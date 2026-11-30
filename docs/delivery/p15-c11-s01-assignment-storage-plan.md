@@ -727,3 +727,134 @@ The C11 PR may merge only when all of these hold. They are the register rule; no
 ### 12.3 Separate events (after the merge; not merge gates)
 
 [actor-b](work-register.md#actor-b) (needs C12 and C20 too), [profile-authority](work-register.md#profile-authority), consumers using B's scope, browser and AX work for any later UI, `p15-integration` and `p15-owner`. None is granted by this plan.
+
+### 12.4 Integration evidence and the E4 gate-timeout investigation (Opus, 2026-11-30)
+
+This section records the C11 integration verification and the investigation of its repeated full-run failure. It grants nothing: §12.2 still requires independent review of this correction and CI on the exact PR head. The full-run evidence below is kept run by run; isolated passes never stand in for a full run.
+
+**Executable-code provenance (corrected).** An earlier unrecorded integration note said every commit after `38863655` was documentation. That is wrong: `beb0ff9` (S02-R3) changed executable tests. The accurate history:
+
+| Commit | Production code | Executable test code | Documentation |
+|---|---|---|---|
+| `38863655766a6bcfd99b3a5e29c0eddb9b08f843` (S02-R2) | last change | changed | changed |
+| `beb0ff965d73b6a61ed2b4f73fc554d86d706d84` (S02-R3) | unchanged | changed (UniqueWait evidence) | changed |
+| `8875356fdb1142636c7b5f10938e159d51f8511d`, `7da1a753ed211728a05b5a02998dc38359b60e68` | unchanged | unchanged | records only |
+| `7fdd656df646d81a6991fac0ba57a18b36785b4c` (this correction) | unchanged | changed (race harness and its tests) | `DEVELOPMENT.md` |
+
+The final executable code is `7fdd656`. Its production code is unchanged since `38863655`.
+
+#### 12.4.1 Integration verification at `7da1a753` (2026-11-27, kept separate)
+
+- *Focused database and scenario set:* 5,133 passed, 6 skipped, 0 failed (56m30s).
+- *Unit, first invocation (incomplete run):* `uv run pytest tests/unit -q ... -x -q`. It stopped at its first failure, the known environmental `tests/unit/test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production`. Its executed and passed counts were not captured: `-q` was given twice and the output was cut with `tail`. It is an incomplete run, not a result for the suite.
+- *Unit, complete invocation (separate):* 2,453 passed, 1 failed (the same environmental `test_config` case), 90.18s.
+- *Full shards, run B:* see §12.4.2.
+- *Isolated rerun after run B:* the target's 30 parametrizations passed (35.62s).
+- *Static checks:* `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`, the documentation check and `git diff --check origin/main...HEAD` were clean.
+- *Alembic:* `alembic check` on a fresh disposable database at head `151` exited 0.
+
+#### 12.4.2 The two failed full runs (kept separate)
+
+Both failed on the same case: `tests/database/test_r01_e4_reference_corpus.py::test_a_lapse_before_the_final_check_refuses_rolls_everything_back_and_a_retry_succeeds[grant-capability_removed_from_the_role-final]`, in shard 4, with the gate's message "the request never reached the gated statement".
+
+| Run | Code | Result | Wait at the assertion | At the report's database capture |
+|---|---|---|---|---|
+| A `run-20261127-083939-7164` | `beb0ff9` | 11,673 passed, 6 skipped, 1 failed (32m25s) | not reached after 18.20s | the request's *pre-final* authority read (`now()`) running, transaction 0.03s old |
+| B `run-20261127-140459-29584` | `7da1a753` | 11,673 passed, 6 skipped, 1 failed (30m15s) | not reached after 16.12s | the request idle in transaction after its grant INSERT, transaction 0.05s old |
+
+After run A, the target alone (30 parametrizations) and the whole file (99) passed. Those reruns are recorded in S02 plan §11.5.
+
+#### 12.4.3 Reconstruction: "not reached" and "reached/fired" in one report
+
+Neither report is internally inconsistent. The sections are taken at different instants, in this order:
+1. The assertion's own `describe()` is evaluated at the deadline.
+2. `activity_report` uses the request's pool.
+3. The report headline's second `describe()` is evaluated.
+4. The report then reads the database section, the gate section, the pool and the stacks, each live at its own instant.
+
+In run B the monotonic event tail shows the sequence. The previous request finished 16.34s before the capture, and the gate was armed then. The request thread started at −16.28s and made **no pool checkout for 16s**, although the pool's only connection was idle in the pool. At −0.21s `activity_report` checked that connection out and back in. The request then checked it out at −0.06s and ran its pre-final read and its INSERT, and its final authority statement matched the gate at −0.03s.
+
+So the headline ("not reached after 16.28s", at about −0.06s) and the gate section ("reached=True fired=True", later) describe one gate and one attempt at two instants. The request resumed during the capture. Run A is the same, with the capture taken 0.03s into the pre-final read.
+
+The gate itself was verified: it matched only the request's final `clock_timestamp()` authority statement, after the INSERT, and never the earlier `now()` read. The request was never waiting on SQL, a lock or the pool: no non-idle backend, deadlock counter 0, and a QueuePool with a queued connection does not wait. It was not executing SQL at the deadline. Earlier deadline reports show the same signature *before* C11:
+- this test on 2026-11-21 (`[revoke-campaign_archived-final]`, shard 1, 16.08s) and 2026-11-24 (`[revoke-membership_ended-final]`, shard 4, 16.62s);
+- other R01 race tests (S4b routes, S5-D invitations).
+
+#### 12.4.4 Discriminating experiments (temporary instrumentation, exact bytes restored)
+
+A temporary probe (`tests/_stall_probe.py` plus a two-line hook in `StatementGate.wait_reached`, removed afterwards; restored hashes compared) sampled every thread's stack every 0.1s on its own thread, with monotonic timestamps. During each gate wait it armed `faulthandler`, which dumps from a C thread without the GIL. It later also timed every garbage collection through `gc.callbacks`. One side effect: while armed, it replaced pytest's `faulthandler_timeout` timer.
+
+- **Probe run 1** (`7da1a753`, `run-20261130-121342-1172`): **passed**, 11,674 passed, 6 skipped (33m38s). No target failure. One near-miss gate waited **13.73s** (S02 `test_f24`):
+  - the sampler itself could not run from +0.13s to +13.68s;
+  - four `faulthandler` dumps, 3s apart, show the TestClient event-loop thread on one line, `pydantic/_internal/_config.py:93`, inside FastAPI's per-app route-state build, with every other thread waiting for the GIL;
+  - the process was not suspended, because the C watchdog fired on time.
+- **Probe run 2** (`7da1a753`, plus GC timing, `run-20261130-124830-820`): **failed**, 11,673 passed, 6 skipped, 1 failed (32m18s). The failure was a different R01 race test, `test_r01_s5e2_membership_routes.py::test_a_role_that_lapses_before_the_final_statement_...[unkeyed-change]`: gate "not reached after 17.77s".
+  - The gate was armed at monotonic 479976.44 and the wait ended at 479993.59.
+  - A **generation-2 collection of 17.087s** on the event-loop thread, freeing 11,447,164 objects, fills that interval.
+  - The shard processes logged gen-2 collections of up to 18.57s (shard 2), 21.05s (shard 3) and 18.75s (shard 4), with up to 19.4 million live objects.
+- **`origin/main` (`ebe6c72`) with the identical probe** (worktree on Python 3.13.12, the same pydantic and FastAPI): 11,358 passed, 6 skipped, 1 failed.
+  - The failure is a **probe artifact**. The probe was first imported inside `test_deadline_diagnostics.py`, which points the report directory at its `tmp_path`, so the probe's extra file broke that test's "one report" assertion. The same artifact put shard 2's GC log in that directory.
+  - Gen-2 collections reached 11.99s (shard 1), 17.98s (shard 3) and 13.26s (shard 4, the E4 shard).
+  - The mechanism therefore exists without C11. One run per side does not establish a difference in frequency.
+- **Per-call garbage** (no database; `create_app()`, TestClient start/stop and one request, five repeats each): HEAD builds 72,757 objects and leaves 70,576 as cyclic garbage; `origin/main` builds 71,225 and leaves 69,090. C11's two routers add 1,532 objects per call (+2.15%). C11's new test files also shifted the round-robin shard assignment of later files. Neither is shown to cause the failure; both are recorded as contributions of unknown size.
+
+#### 12.4.5 Established cause
+
+A long-lived shard process accumulates generation-2 cyclic garbage, most of it from race tests that build a fresh FastAPI application and TestClient for every call. A full collection holds the GIL for its whole run, and runs reached 12–21s under four-shard load. While it runs no thread of the process makes progress: not the request, not the event loop, not the test thread. When such a pause lands inside a gate's 15s wall-clock reach wait, the wait expires although the request is not stuck. The test thread itself wakes only when the collection ends (16.12s and 18.20s in runs A and B), and the request resumes at the same moment, which is why it appeared to be released by the report's own pool use.
+
+This is a **test-harness defect**: the deadline is charged for interpreter-wide pauses. It is not a production or authorization defect. C11's final authority statement was matched correctly and never stalled.
+
+#### 12.4.6 Correction (`7fdd656`)
+
+- **`tests/deadline_diagnostics.py`:**
+  - a `gc.callbacks` meter, `gc_paused_seconds()`. It counts a collection whose stop callback has not yet run, because the waiting thread can take the GIL between the end of the collection and that Python callback (found by the new unit test). The total and the in-progress start are kept as one atomically replaced pair.
+  - a report section listing long collections (first section);
+  - a capture-instant note on the gate section.
+- **`tests/http_race_support.py`:** `wait_for_event`. `StatementGate.wait_reached` (and `NthGate`) allows `WAIT_SECONDS` (15s) of time in which the process could run. Only measured collection time is excluded, and the wait never exceeds 4 budgets (60s) of wall time. The assertion message states the excluded time.
+- **Unchanged:** gate placement and patterns, the lapse point (`during()` after the gate is reached), the refusal, rollback and disclosure assertions, the retry, and the hold and other waits.
+- **`docs/DEVELOPMENT.md`:** the report and deadline semantics.
+
+#### 12.4.7 Verification of the correction
+
+- **Same discriminating condition, old against new** (direct pytest, not the runner). A temporary plugin set the gate budget to 0.6s, prepared 25 million cyclic objects before the gate was armed, and made the request's first pool checkout run one real full collection inside the gate wait.
+
+  | Attempt | Induced pause | Baseline harness (`7da1a753`) | Corrected harness |
+  |---|---|---|---|
+  | First attempt, not discriminating | 0.66–0.69s, against a 1.0s budget | passed | passed |
+  | Calibration | 2.385s, with 40 million objects | — | passed |
+  | Rounds 1 and 2 | 1.31–1.35s | **failed**: "never reached" | **passed** |
+  | Final bytes | 1.79s (baseline), 1.97s (corrected) | **failed** | **passed** |
+
+- **Authorization protection control.** With `AuthorizationPlan.finalize`'s `raise requirement.refusal()` replaced by `pass`, the target fails `201 == 403`, both without and with the induced pause. The corrected wait still gates the final statement and the assertions still bite. Restored, hash equal.
+- **Harness mutations** (restored, hashes equal):
+  - *HM1*, the wait counts pauses: the unit tests (2 failed) and the target under the induced pause (failed) both catch it.
+  - *HM2*, the meter omits the in-progress collection: the unit tests (1 failed) and the target under the induced pause (failed) both catch it.
+- **New unit tests** (`tests/unit/test_gate_wait_collection_pause.py`). A real collection runs inside the wait, started only once the waiter is observed blocked in that event's own `Condition.wait`. The precondition window is checked: a pause outside it fails as inconclusive, never passes. The ceiling is still enforced. Results on the final bytes: alone, 3 of 3 runs passed; inside the full unit suite, 4 of 4 runs gave 2,458 passed and 1 failed (the environmental `test_config` case).
+- **Errors in my own draft, caught by the new test and corrected before commit:**
+  - the collector first mistook `Thread.start`'s internal wait for the gate wait;
+  - the meter missed a collection whose stop callback had not run;
+  - garbage calibration on a single sample under-sized the pause, and sizing at 6× the budget overran the ceiling;
+  - each produced a failing or inconclusive run, not a false pass.
+- **Focused runs** on the final harness bytes:
+  - target: 1 passed;
+  - all 30 parametrizations: 30 passed (36.94s);
+  - whole file: 99 passed (1m43s);
+  - gate and helper group (both diagnostics test files, the new unit file, `test_r01_s5e2_lock_order.py`, `test_authorization_plan_guard.py`): 112 passed, after the unit-test fixes. Earlier runs of that group with the draft unit test showed 1 failed, the draft's own error above.
+- **Shard 4 alone** (a scratch driver using the runner's own partition, cluster and isolation functions; E4 is in shard 4 in every tree compared):
+  - corrected code: 3,227 passed (23m57s);
+  - `origin/main`: 3,369 passed (21m02s).
+- **Final full backend run on `7fdd656`**, alone on the machine (`run-20261130-151918-19908`): **11,679 passed, 6 skipped, 0 failed**, 11,685 collected and executed, 31m15s, no deadline reports.
+- **Static checks:** `ruff format --check` (1,016 files), `ruff check`, `mypy src` (307 files), `uv lock --check`, `scripts/check_documentation.py` and `git diff --check` were clean.
+- **Alembic:** `alembic upgrade head` then `alembic check` on a fresh disposable database exited 0 at single head `151_assign_control_delegations`, and the database was dropped. The configured database was not touched.
+
+Evidence (gitignored, local): `.tmp/c11-e4-investigation/`. It holds both failed runs' shard-4 logs and reports with `SHA256SUMS.txt`, the earlier reports, the finalization session's outputs, both probe runs, the `origin/main` probe run, the shard-4 run and the final run.
+
+#### 12.4.8 Limits
+
+- **The pauses remain.** Long collections still occur. Only the gate-reach deadline stops charging for them. The gate's hold (15s), `Request.wait`, the blocked-session waits, `gated()`'s 30s completion wait and module patience timers still use wall time and can fail the same way. No failure there is established, so they are unchanged.
+- **The ceiling.** A total pause beyond about 45s inside one gate wait, or repeated pauses beyond the 60s ceiling, still fail.
+- **C11's share is not quantified.** Its contribution (+2.15% garbage per call, and the shard reshuffle) is measured but its effect on failure frequency is not; one run per side cannot establish one.
+- **What one passing run shows.** The final full run had no gate failure. That shows the corrected suite can pass; it does not prove such a pause never recurs or was exercised in that run.
+- **Probe artifacts.** The probe replaced pytest's 600s `faulthandler` timer while armed. Its file broke one diagnostics test on `origin/main`, and that run is not counted as a failure of `origin/main`.
+- **Unit-test dependence on calibration.** The unit test relies on calibrated garbage sizes; outside its window it fails as inconclusive.
+- **Not done.** Independent review of this correction, exact-head CI and the checkpoint PR are outstanding. No PR, merge, consumers, browser or AX checks, pilots or acceptance; §12.2 is not waived.
