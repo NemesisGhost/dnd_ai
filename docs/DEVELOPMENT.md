@@ -506,10 +506,21 @@ each shard's `RUNNER_DEADLINE_DIAG_DIR` at `shard-<n>/deadline-diagnostics/`, wh
 produced reports prints their count and directory). A report holds the requests' completion and exception state, every
 thread's stack and asyncio task, the pool's checkout state, every live gate and its listener, and *all* backends of the
 test database (idle and idle-in-transaction included, with locks, blockers and the deadlock counter) read over a separate
-connection, plus machine context. It never extends the deadline, retries, skips or masks the assertion, and a failing
-collector is reported as failed while the others still run. `faulthandler_timeout = 600` additionally dumps all stacks
-of a test that makes no progress at all. A past stall whose cause was not found is **not** a flake: if one recurs, read
-its report; if it does not recur, its cause is still unresolved.
+connection, plus machine context, and, first, the process's long cyclic garbage collections. Each section is read at its
+own instant, so a request that resumes after the deadline can appear in a later section (the gate section says when it
+was captured). The report never extends the deadline, retries, skips or masks the assertion, and a failing collector is
+reported as failed while the others still run. `faulthandler_timeout = 600` additionally dumps all stacks of a test that
+makes no progress at all. A past stall whose cause was not found is **not** a flake: if one recurs, read its report; if
+it does not recur, its cause is still unresolved.
+
+**Garbage-collection pauses and the gate deadline.** A full cyclic collection holds the GIL, so while it runs no thread
+of the test process (request, event loop or test) makes progress. In long four-shard runs single collections reached
+12–21 s, because the race tests build a fresh application per call and its cyclic garbage accumulates; one inside a 15 s
+gate wait failed tests whose request was otherwise on time (the P15-C11 investigation, recorded in section 12.4 of the
+[C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
+`StatementGate.wait_reached` therefore allows `WAIT_SECONDS` of time in which the process could run: measured collection
+time (`deadline_diagnostics.gc_paused_seconds`) is not counted, and the wait never exceeds four budgets of wall time
+(`http_race_support.wait_for_event`). The gate's hold, `Request.wait` and the blocked-session waits still use wall time.
 
 On Windows the four servers and the four pytest processes are put in a Job Object that kills
 them when the runner's handle closes. The coverage is partial, and this is what it is:

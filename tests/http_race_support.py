@@ -24,9 +24,35 @@ from sqlalchemy import Engine, event, text
 from tests import deadline_diagnostics as diagnostics
 
 WAIT_SECONDS = 15.0
+#: `wait_for_event` never waits longer than this many budgets of wall time, however much is paused.
+PAUSE_CEILING_FACTOR = 4.0
 
-# Progress listeners (checkout/checkin, statements, commit/rollback) for the deadline report; idempotent.
+# Progress listeners (checkout/checkin, statements, commit/rollback, collection pauses) for the deadline report;
+# idempotent.
 diagnostics.install()
+
+
+def wait_for_event(event: threading.Event, seconds: float) -> tuple[bool, float]:
+    """Waits until `event` is set, allowing `seconds` of time in which this process could run. Returns (set, excluded):
+    `excluded` is the collection time that was not counted.
+
+    Time spent in cyclic garbage collection (`deadline_diagnostics.gc_paused_seconds`) is not counted: a collection
+    holds the GIL, so during one neither the awaited request nor anything else in the process can make progress, and a
+    deadline charged for it measures the collector, not the request. In the C11 E4 investigation (2026-11-30) single
+    collections of 12-18 s inside a 15 s gate wait failed tests whose request was otherwise on time. Only measured
+    collection time is excluded, and the wait never exceeds `PAUSE_CEILING_FACTOR * seconds` of wall time, so a request
+    that is genuinely stuck still fails."""
+    start = time.monotonic()
+    paused_at_start = diagnostics.gc_paused_seconds()
+    hard_deadline = start + PAUSE_CEILING_FACTOR * seconds
+    while True:
+        now = time.monotonic()
+        excluded = diagnostics.gc_paused_seconds() - paused_at_start
+        remaining = min(seconds - (now - start - excluded), hard_deadline - now)
+        if remaining <= 0:
+            return event.is_set(), excluded
+        if event.wait(remaining):
+            return True, diagnostics.gc_paused_seconds() - paused_at_start
 
 
 def activity_report(engine: Engine) -> str:
@@ -187,10 +213,13 @@ class StatementGate:
 
     def wait_reached(self) -> None:
         # The deadline report is taken here, inside the `with`, before this assertion is raised: the parked requests,
-        # the listener and the pool are all still alive (no teardown has run). The deadline itself is unchanged.
-        assert self.reached.wait(WAIT_SECONDS), (
+        # the listener and the pool are all still alive (no teardown has run). The budget is `WAIT_SECONDS` of time in
+        # which the process could run: measured garbage-collection pauses are excluded (`wait_for_event`).
+        reached, excluded = wait_for_event(self.reached, WAIT_SECONDS)
+        assert reached, (
             "the request never reached the gated statement; "
-            f"{self.describe()}\n{activity_report(self.engine)}"
+            f"{self.describe()}; collection pauses excluded from the budget: {excluded:.2f}s\n"
+            f"{activity_report(self.engine)}"
             f"{diagnostics.deadline_message('gate never reached: ' + self.describe(), engine=self.engine)}"
         )
 
