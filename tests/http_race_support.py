@@ -13,6 +13,7 @@ not match the pattern.
 """
 
 import contextlib
+import gc
 import threading
 import time
 import uuid
@@ -24,35 +25,68 @@ from sqlalchemy import Engine, event, text
 from tests import deadline_diagnostics as diagnostics
 
 WAIT_SECONDS = 15.0
-#: `wait_for_event` never waits longer than this many budgets of wall time, however much is paused.
-PAUSE_CEILING_FACTOR = 4.0
 
-# Progress listeners (checkout/checkin, statements, commit/rollback, collection pauses) for the deadline report;
-# idempotent.
+# Progress listeners (checkout/checkin, statements, collections) for the deadline report; idempotent.
 diagnostics.install()
 
 
-def wait_for_event(event: threading.Event, seconds: float) -> tuple[bool, float]:
-    """Waits until `event` is set, allowing `seconds` of time in which this process could run. Returns (set, excluded):
-    `excluded` is the collection time that was not counted.
+def settle_collections() -> float:
+    """Runs one full cyclic garbage collection now and returns how long it took.
 
-    Time spent in cyclic garbage collection (`deadline_diagnostics.gc_paused_seconds`) is not counted: a collection
-    holds the GIL, so during one neither the awaited request nor anything else in the process can make progress, and a
-    deadline charged for it measures the collector, not the request. In the C11 E4 investigation (2026-11-30) single
-    collections of 12-18 s inside a 15 s gate wait failed tests whose request was otherwise on time. Only measured
-    collection time is excluded, and the wait never exceeds `PAUSE_CEILING_FACTOR * seconds` of wall time, so a request
-    that is genuinely stuck still fails."""
-    start = time.monotonic()
-    paused_at_start = diagnostics.gc_paused_seconds()
-    hard_deadline = start + PAUSE_CEILING_FACTOR * seconds
-    while True:
-        now = time.monotonic()
-        excluded = diagnostics.gc_paused_seconds() - paused_at_start
-        remaining = min(seconds - (now - start - excluded), hard_deadline - now)
+    A gate calls this before it arms, so that garbage accumulated by earlier tests is collected before the bounded race
+    starts rather than inside it. In the C11 E4 investigation (2026-11-30) long-lived shard processes accumulated so
+    much cyclic garbage (the race tests build an application per call) that one collection inside a 15 s gate wait
+    lasted 17 s. Settling first does not bound collections that the race itself triggers; it removes the accumulated
+    debt. The collection is explicit, so it runs whether automatic collection is enabled or not, and it does not
+    change that setting."""
+    started = time.monotonic()
+    gc.collect()
+    return time.monotonic() - started
+
+
+class Arrival:
+    """When a gate was first reached, recorded and signalled together.
+
+    `mark()` reads the clock and sets `event` under one lock, and `at()` reads under the same lock. An observer
+    therefore sees either no arrival or an arrival with its time: never a set event without its time, and never the
+    time of an arrival whose signal is still to come. The first mark wins; later marks return its time. `clock` is
+    `time.monotonic` except in tests of the boundaries."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._at: float | None = None
+        self.event = threading.Event()
+
+    def mark(self) -> float:
+        with self._lock:
+            if self._at is None:
+                self._at = self._clock()
+                self.event.set()
+            return self._at
+
+    def at(self) -> float | None:
+        with self._lock:
+            return self._at
+
+
+def await_arrival(arrival: Arrival, deadline: float) -> tuple[bool, float | None, float]:
+    """Waits until `arrival` is signalled or the monotonic `deadline` passes, then judges the arrival by its own
+    timestamp. Returns (on_time, arrived_at, observed_at).
+
+    Two times are kept apart. The **arrival deadline** is the bound: an arrival is on time exactly when it was marked at
+    or before `deadline`, so a gate first reached after the deadline fails even if the observer sees the event set by
+    the time it wakes, and a gate reached before the deadline passes even if the observer wakes late. The **observation
+    time** (`observed_at`) is when this thread could look; it is reported, never used in the verdict, and nothing here
+    can bound it: a thread that cannot run (another holds the GIL, the process is descheduled) observes late. Every time
+    is one `time.monotonic()` clock, and the verdict reads the arrival once, under its lock."""
+    while not arrival.event.is_set():
+        remaining = deadline - time.monotonic()
         if remaining <= 0:
-            return event.is_set(), excluded
-        if event.wait(remaining):
-            return True, diagnostics.gc_paused_seconds() - paused_at_start
+            break
+        arrival.event.wait(remaining)
+    arrived_at = arrival.at()
+    return (arrived_at is not None and arrived_at <= deadline), arrived_at, time.monotonic()
 
 
 def activity_report(engine: Engine) -> str:
@@ -94,7 +128,12 @@ class StatementGate:
     `hold_seconds` sets the budget, and `strict=True` makes an expired hold fail the parked request with `GateExpired`
     instead of letting it run on. A test whose gate must outlive a wait it is still establishing (for example, a second
     request that must be observed blocked behind the parked one) uses both: the hold is then longer than that wait by a
-    stated margin, and a hold that nevertheless runs out is an error, never a silent release."""
+    stated margin, and a hold that nevertheless runs out is an error, never a silent release.
+
+    Arrival. Entering the gate first settles accumulated garbage (`settle_collections`), then arms: `armed_at` is the
+    arming instant and the gate must be reached by `armed_at + WAIT_SECONDS` (`wait_reached`). Reaching it is recorded
+    by `_signal_reached`, which a subclass's own hook must call instead of setting `reached` itself: the arrival's time
+    and its signal are one event (`Arrival`)."""
 
     def __init__(
         self,
@@ -109,12 +148,13 @@ class StatementGate:
 
         self.engine = engine
         self.pattern = re.compile(pattern)
-        self.reached = threading.Event()
+        self.arrival = Arrival()
+        self.reached = self.arrival.event
         self.resume = threading.Event()
         self.pid: int | None = None
         self.matched: str | None = None
         self.armed_at = time.monotonic()
-        self.reached_at: float | None = None
+        self.settled_seconds: float | None = None
         self.hold_seconds = WAIT_SECONDS if hold_seconds is None else hold_seconds
         self.strict = strict
         self.expired = False
@@ -126,6 +166,15 @@ class StatementGate:
         self.listener_removed = threading.Event()
         self._fired = False
         diagnostics.LIVE_GATES.add(self)
+
+    @property
+    def reached_at(self) -> float | None:
+        """When the gated statement was first reached (monotonic), or None."""
+        return self.arrival.at()
+
+    def _signal_reached(self) -> None:
+        """Records that the gate is reached: its time and its signal together (`Arrival.mark`)."""
+        self.arrival.mark()
 
     def describe(self) -> str:
         reached = (
@@ -147,8 +196,7 @@ class StatementGate:
         self._fired = True
         self.pid = conn.connection.driver_connection.info.backend_pid
         self.matched = " ".join(str(statement).split())[:150]
-        self.reached_at = time.monotonic()
-        self.reached.set()
+        self._signal_reached()
         if self.resume.wait(self.hold_seconds):
             self.released_by = "test"
             return
@@ -160,6 +208,9 @@ class StatementGate:
             )
 
     def __enter__(self) -> "StatementGate":
+        # settle accumulated garbage BEFORE arming: the arrival deadline counts from `armed_at`, after the collection
+        self.settled_seconds = settle_collections()
+        self.armed_at = time.monotonic()
         event.listen(self.engine, "before_cursor_execute", self._hook)
         return self
 
@@ -213,12 +264,20 @@ class StatementGate:
 
     def wait_reached(self) -> None:
         # The deadline report is taken here, inside the `with`, before this assertion is raised: the parked requests,
-        # the listener and the pool are all still alive (no teardown has run). The budget is `WAIT_SECONDS` of time in
-        # which the process could run: measured garbage-collection pauses are excluded (`wait_for_event`).
-        reached, excluded = wait_for_event(self.reached, WAIT_SECONDS)
-        assert reached, (
-            "the request never reached the gated statement; "
-            f"{self.describe()}; collection pauses excluded from the budget: {excluded:.2f}s\n"
+        # the listener and the pool are all still alive (no teardown has run). The gate must be REACHED by
+        # `armed_at + WAIT_SECONDS`; the verdict uses the arrival's own timestamp, not when this thread wakes
+        # (`await_arrival`).
+        deadline = self.armed_at + WAIT_SECONDS
+        on_time, arrived_at, observed_at = await_arrival(self.arrival, deadline)
+        arrival = (
+            f"reached LATE, +{arrived_at - self.armed_at:.2f}s after arming"
+            if arrived_at is not None
+            else "not reached"
+        )
+        assert on_time, (
+            "the request never reached the gated statement by its deadline; "
+            f"{arrival} (deadline +{WAIT_SECONDS:.2f}s, observed at +{observed_at - self.armed_at:.2f}s, "
+            f"garbage settled before arming in {self.settled_seconds or 0.0:.2f}s); {self.describe()}\n"
             f"{activity_report(self.engine)}"
             f"{diagnostics.deadline_message('gate never reached: ' + self.describe(), engine=self.engine)}"
         )

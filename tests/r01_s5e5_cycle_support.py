@@ -85,8 +85,7 @@ class AfterStatementGate(NthGate):
         self._fired = True
         self.pid = pid
         self.matched = flat[:150]
-        self.reached_at = time.monotonic()
-        self.reached.set()
+        self._signal_reached()
         self.resume.wait(PATIENCE)
 
 

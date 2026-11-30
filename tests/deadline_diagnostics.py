@@ -20,9 +20,11 @@ goes into the assertion message. It captures, each in its own best-effort collec
   wait event, xid, blockers, query), their locks, and the deadlock counter, read through a **separate** direct
   connection (never the pool, which may be the thing that is exhausted);
 * machine context: shard, CPU count, load sample, wall time since the session began;
-* interpreter pauses: the process's long cyclic garbage collections (first section). Each section is read at its own
-  instant, in the order listed in `deadline_report`; the gate section says so, because a request that resumes after the
-  deadline can reach its gate while the report is being taken.
+* garbage collections: the process's long collection intervals (first section; evidence of an active collection,
+  not of suspension).
+
+Each section is read at its own instant, in the order listed in `deadline_report`; the gate section says so, because a
+request that resumes after the deadline can reach its gate while the report is being taken.
 
 The report is written to `$RUNNER_DEADLINE_DIAG_DIR` (the four-shard runner sets it per shard, inside the kept run
 directory) or `<tempdir>/deadline-diagnostics/`, and its path is in the assertion message.
@@ -55,17 +57,17 @@ _CHECKED_OUT: dict[int, dict[str, Any]] = {}
 _LOCK = threading.Lock()
 _INSTALLED = False
 
-# -- interpreter pauses: cyclic garbage collection ------------------------------------------------------------------
+# -- cyclic garbage collections (diagnostics only) --------------------------------------------------------------------
 #
-# A full (generation 2) collection holds the GIL for its whole run, so while it runs no thread of this process makes
-# progress: not the parked or running request, not the event loop, not the test thread. In a long four-shard run the
-# collections of a shard process reached 12-18 s (the C11 E4 investigation, 2026-11-30: probe runs logged 17.09 s inside
-# a failed 15 s gate wait). `gc_paused_seconds()` is the process's cumulative collection time since `install()`; a
-# harness deadline can exclude it (`tests.http_race_support.wait_for_event`) and every deadline report lists the long
-# pauses (`_gc_section`).
-GC_LONG_PAUSE = 0.5
-#: (completed collection seconds, start of the collection in progress or None), replaced as one tuple so that a reader
-#: on another thread always sees a consistent pair (a single assignment is atomic under the GIL).
+# What is measured: for each collection, the interval between its `gc.callbacks` start and stop calls. During that
+# interval the collector usually holds the GIL, but not always: a finalizer or another callback can release it (block,
+# sleep, wait on I/O), and other threads then run. An interval is therefore evidence of an active collection, NOT proof
+# that the process was suspended, and no harness deadline is credited with it. (The C11 E4 investigation, 2026-11-30:
+# a 17.09 s interval coincided with a failed 15 s gate wait; the gate now settles accumulated garbage before it arms,
+# `tests.http_race_support.settle_collections`.) Only completed intervals are summed, so the total never goes backwards;
+# a collection still in progress is reported separately by its start time.
+GC_LONG_COLLECTION = 0.5
+#: (completed seconds, start of the collection in progress or None), replaced as one tuple (atomic under the GIL).
 _GC_STATE: list[tuple[float, float | None]] = [(0.0, None)]
 _GC_LONG: collections.deque[tuple[float, float, int, str, int]] = collections.deque(maxlen=64)
 
@@ -78,7 +80,7 @@ def _on_gc(phase: str, info: dict[str, Any]) -> None:
     end = time.monotonic()
     took = end - started if started is not None else 0.0
     _GC_STATE[0] = (total + took, None)
-    if took >= GC_LONG_PAUSE:
+    if took >= GC_LONG_COLLECTION:
         _GC_LONG.append(
             (
                 end,
@@ -90,13 +92,15 @@ def _on_gc(phase: str, info: dict[str, Any]) -> None:
         )
 
 
-def gc_paused_seconds() -> float:
-    """Cumulative seconds this process has spent in cyclic garbage collection since `install()`, including, up to now, a
-    collection whose stop callback has not run yet. That case is real: the collector holds the GIL while it collects,
-    but its start and stop callbacks are Python code, so a waiting thread can take the GIL just after the collection and
-    before the stop callback has added the pause (found by tests/unit/test_gate_wait_collection_pause.py)."""
-    total, started = _GC_STATE[0]
-    return total if started is None else total + (time.monotonic() - started)
+def gc_completed_seconds() -> float:
+    """The summed start-to-stop intervals of every collection completed since `install()`. Monotonic: it changes only
+    when a stop callback adds a finished interval, and it never includes a collection in progress."""
+    return _GC_STATE[0][0]
+
+
+def gc_in_progress_since() -> float | None:
+    """The monotonic start of a collection whose stop callback has not run yet, or None."""
+    return _GC_STATE[0][1]
 
 
 #: Live harness objects, registered by their constructors (weakly: a finished test drops out).
@@ -157,7 +161,7 @@ def install() -> None:
     event.listen(_PoolClass, "checkout", _on_checkout)
     event.listen(_PoolClass, "checkin", _on_checkin)
     event.listen(Engine, "before_cursor_execute", _on_execute)
-    # interpreter pauses (see `gc_paused_seconds`); cheap: two clock reads per collection
+    # collection intervals for the report (`gc_completed_seconds`); cheap: two clock reads per collection
     gc.callbacks.append(_on_gc)
     # No class-level `commit`/`rollback` listeners: they would add an entry to every engine's `dispatch.commit`, which
     # tests/database/test_authorization_plan_guard.py counts (exactly one: the authorization guard's). A checkin marks
@@ -279,17 +283,23 @@ def _gates_section() -> str:
 
 def _gc_section() -> str:
     now = time.monotonic()
+    in_progress = gc_in_progress_since()
     lines = [
-        f"cumulative collection time since install: {gc_paused_seconds():.2f}s; "
-        f"collections of at least {GC_LONG_PAUSE}s (most recent last; each held the GIL, so no thread of this "
-        "process ran during it):"
+        f"completed collection intervals since install: {gc_completed_seconds():.2f}s in total; "
+        + (
+            f"a collection IN PROGRESS since {now - in_progress:.2f}s ago"
+            if in_progress is not None
+            else "no collection in progress"
+        ),
+        f"intervals of at least {GC_LONG_COLLECTION}s, most recent last (start-to-stop callback intervals: evidence of "
+        "an active collection; other threads can run during one if a finalizer or callback releases the GIL):",
     ]
     for end, took, generation, thread, collected in list(_GC_LONG)[-20:]:
         lines.append(
             f"  ended {now - end:7.2f}s ago, lasted {took:6.2f}s (from {now - end + took:7.2f}s ago) "
             f"generation={generation} thread={thread!r} collected={collected}"
         )
-    if len(lines) == 1:
+    if len(lines) == 2:
         lines.append("  (none)")
     return "\n".join(lines)
 
@@ -370,7 +380,7 @@ def deadline_report(
     """Collect everything, write it to a file, return (text, path). Never raises; a failed collector is reported."""
     engines = _engines(engine)
     collectors: list[tuple[str, Callable[[], str]]] = [
-        ("interpreter pauses (cyclic garbage collection)", _gc_section),
+        ("garbage collections (start-to-stop intervals)", _gc_section),
         ("request completion and exception state", lambda: _requests_section(requests)),
         (
             "database activity (all backends, locks, deadlock counter)",

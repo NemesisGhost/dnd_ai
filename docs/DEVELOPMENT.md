@@ -513,14 +513,17 @@ reported as failed while the others still run. `faulthandler_timeout = 600` addi
 makes no progress at all. A past stall whose cause was not found is **not** a flake: if one recurs, read its report; if
 it does not recur, its cause is still unresolved.
 
-**Garbage-collection pauses and the gate deadline.** A full cyclic collection holds the GIL, so while it runs no thread
-of the test process (request, event loop or test) makes progress. In long four-shard runs single collections reached
-12–21 s, because the race tests build a fresh application per call and its cyclic garbage accumulates; one inside a 15 s
-gate wait failed tests whose request was otherwise on time (the P15-C11 investigation, recorded in section 12.4 of the
-[C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
-`StatementGate.wait_reached` therefore allows `WAIT_SECONDS` of time in which the process could run: measured collection
-time (`deadline_diagnostics.gc_paused_seconds`) is not counted, and the wait never exceeds four budgets of wall time
-(`http_race_support.wait_for_event`). The gate's hold, `Request.wait` and the blocked-session waits still use wall time.
+**The gate's arrival deadline and accumulated garbage.** A gate must be *reached* within `WAIT_SECONDS` (15 s) of
+arming. The verdict uses the arrival's own timestamp, recorded together with its signal (`http_race_support.Arrival`):
+a gate first reached after the deadline fails even if the test thread sees it set when it wakes, and a gate reached
+before the deadline passes even if the test thread wakes late. When the test thread can report is not bounded: a
+thread that cannot run reports late. Entering a gate first runs one full garbage collection, before arming
+(`settle_collections`). Long four-shard processes accumulate cyclic garbage (the race tests build an application per
+call), and a collection of that debt inside a gate wait reproduced the E4 timeout (the P15-C11 investigation, S01 plan
+sections 12.4 to 12.6 in the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)). Settling removes the
+accumulated debt; it does not bound a collection the race itself triggers, and no deadline is credited with
+collection time (a collection's callback interval can include time in which other threads ran). The gate's hold,
+`Request.wait` and the blocked-session waits use wall time.
 
 On Windows the four servers and the four pytest processes are put in a Job Object that kills
 them when the runner's handle closes. The coverage is partial, and this is what it is:

@@ -59,8 +59,7 @@ def test_a_gate_that_is_never_reached_reports_the_stalled_request_before_teardow
                 gate.wait_reached()
             elapsed = time.monotonic() - started
             message = str(raised.value)
-            # the original assertion is raised unchanged and the deadline was not extended (beyond any measured
-            # garbage-collection pause, which `wait_for_event` excludes; such a pause stops this thread too)
+            # the original assertion is raised unchanged and the deadline was not extended
             assert "the request never reached the gated statement" in message
             assert DEADLINE <= elapsed < DEADLINE + 6, f"the deadline moved: {elapsed:.1f}s"
             files = list(tmp_path.glob("*.txt"))

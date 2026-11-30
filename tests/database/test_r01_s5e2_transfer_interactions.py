@@ -353,7 +353,7 @@ class HoldAllGate(StatementGate):
         with self._lock:
             self.held += 1
             if self.held >= self.expected:
-                self.reached.set()
+                self._signal_reached()
         self.resume.wait(PATIENCE)
 
 
