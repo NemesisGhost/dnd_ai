@@ -1586,3 +1586,17 @@ Evidence (gitignored): `.tmp/c11-e4-investigation/rereview3-correction-20261201/
 - the unit, focused and static outputs;
 - the failed full run's summary and shard logs;
 - the two reproduction plugins and their outputs.
+
+### 12.13 Independent bounded re-review of the §12.12 corrections (Luna, owner-supplied, 2026-12-01)
+
+**Provenance.** The repository holds no review text from Luna for this re-review. The verdict below is the one the owner supplied to the implementing Claude Code session on 2026-12-01, recorded as given. The checkout was clean at `3872dea817cce44196bfcbc5044c86c96225096f` with no pending review edits.
+
+**Verdict: PASS WITH VERIFICATION LIMITS.**
+- The five §12.12 corrections are accepted, as is the revised setup of the in-collection arrival test (`900601ef`).
+- 62 affected unit and helper tests passed.
+- The production final-check refusal mutation failed the target as expected, with and without induced pre-test debt. The production source was restored exactly.
+- The 297-test database pass of §12.12.5 remains earlier evidence; it was not independently rerun.
+- No full backend run yet covers `900601ef91345b54d620b7e4f156b06071ab380c`. §12.2 item 2 stays unmet until one does.
+- The S01 and S02 passes carry forward.
+
+History is unchanged: the `beb0ff9`, `7da1a753` and `2e648faf` full runs remain failed runs, the reviews of §§12.5–12.11 keep their verdicts, and §12.12.8's limits stand. No acceptance is granted.
