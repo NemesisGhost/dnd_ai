@@ -1039,3 +1039,130 @@ Inspection of the retained final mutation script and output confirmed 5 unit fai
 | Final executable, `4423d3f670102bc01d32991b5d1cb67dc95baa6a` | **11,697 passed, 6 skipped, 0 failed** in 19m31s, eight shards. The summary and eight retained pytest logs agree. All 11,703 collected cases executed. The records-only child preserves those executable bytes. **§12.2 full-backend run requirement satisfied for this revision.** |
 
 The different shard grouping and freeze strategy changed together between the last two full runs. Their wall times cannot isolate the effect of freezing. Other wall-time waits retain the limits in §12.6.7. No full shards were repeated for this re-review.
+
+### 12.8 Correction of the E4 re-review findings (Opus, 2026-12-01)
+
+**Status.** The findings left open by §12.7 are **corrected, pending independent confirmation**: interrupted arrival publication, the observer's unbounded wait on the marker's lock, collector startup cleanup, freeze ownership, task visibility, reclamation that depended on a later full settle, and the runner documentation. The findings §12.7 closed stay closed: §12.5 findings 1–3 and finding 4's raising-body case. No GC-time credit was restored. §12.5 and §12.7 stand unchanged as history. S01 and S02 keep **PASS WITH VERIFICATION LIMITS**; no regression of either was demonstrated. No production code changed: `src/` is identical to `38863655`.
+
+**Baseline and commits.** HEAD equalled origin at `b10749beb74580c166264443d862698571b3502c`, with Luna's §12.7 and register edits uncommitted. Those were committed first, byte-identical to the worktree copies (SHA-256 compared before and after).
+
+| Commit | Content |
+|---|---|
+| `9b3a3a0c643cc2cc10d385bc60b9d7705306a2d2` | Luna's §12.7 and register edits, verbatim |
+| `21daaa3a07037d00e68c5306b164677b9b7d4cf5` | Correction: explicit arrival publication, settling without freezing, session-end cleanup, helper startup, runner documentation |
+| `8248eeeb1d822cc7203e4956ae69267da4adb900` | Test fix: the session probe no longer inherits the shard partition — **final executable code** |
+
+Review range: `b10749be..` this records commit. The correction alone is `9b3a3a0c..8248eeeb`.
+
+#### 12.8.1 Regressions written first, against the unchanged harness
+
+The new cases in `tests/unit/test_gate_arrival_deadline.py` were run against the `b10749be` harness and test helper before any harness change. Nine failed:
+
+| Case | Observed on `b10749be` |
+|---|---|
+| Publication interrupted at entry to `event.set()` | time recorded (`at()` returned a value) although nothing was signalled; the waiter would pass it; a retry could not signal |
+| Publication interrupted just after `event.set()` | same: the time stood as an arrival |
+| Observer while a marker stalls in its clock | the observer waited on the marker's lock until the test's 5 s failsafe released it |
+| Second marker while a first stalls | no bound existed (the case cannot run without one) |
+| Settling, then the deadline report's tasks | a pending named task on an open loop vanished: `(no open asyncio event loop reachable)` |
+| Caller's frozen cycle across 60 settles (fresh interpreter) | the caller's frozen object was reclaimed and the frozen count changed |
+| Pass, fail, interrupt and pass-again sessions in one interpreter | after the first session: 25,080 → 65,741 frozen objects, the caller's frozen object reclaimed, `_on_gc` left in `gc.callbacks`, the three class-level listeners left installed |
+| Collector startup failure, GC initially enabled and disabled | "cannot join thread before it is started" replaced "can't start new thread"; GC left disabled |
+
+My first draft of the frozen-object probe had a name error in its own script; it was corrected and both probes were rerun on the unchanged harness before any change (outputs kept).
+
+#### 12.8.2 Design
+
+- **Collection policy.** The pre-test settle is a plain `gc.collect()` in the same `tryfirst` `pytest_runtest_setup` hook, so it still runs before the item's fixtures, expiry fixtures included. `gc.freeze()` and `gc.unfreeze()` are gone. A collection skips frozen objects and does not change the automatic-collection setting or thresholds, so caller-owned frozen objects and GC state are left alone, and the deadline report again sees every live object. When the session ends (passed, failed or interrupted, through `pytest_unconfigure`), `http_race_support.end_session` removes the harness's own interpreter state: the GC callback and the three class-level SQLAlchemy listeners (`deadline_diagnostics.uninstall`). It also forgets the settle state. The next race test's settle installs them again, so a later in-process session keeps its diagnostics. The completed-collection total is kept, so it stays monotonic.
+- **Arrival publication.** `Arrival.mark` reads the clock (the arrival time), sets the public signal, and only then publishes the time: one assignment, the commit point. If anything interrupts it before that assignment, the signal it may have set is withdrawn and nothing is published. The attempt fails closed and a retry starts over.
+  - **Observer.** It reads the published value without a lock and waits on a private event set after publication. A marker that stalls before publishing therefore never holds it: at the deadline the observer judges what is published then.
+  - **Second marker.** It waits at most `MARK_LOCK_SECONDS` for the marking lock, then gives up without publishing.
+  - **Verdict.** Published and marked at or before the deadline passes, whenever observed. Late or unpublished fails, and a signal without a publication never counts.
+  - **Observation time.** Reported only; a thread that cannot run still observes late.
+- **Test helper.** `held_collection` drops its own reference to the held cycle before starting the collector. If `start()` raises, the release is set, the cycle broken (so no held finalizer waits for a later collection) and the original exception propagates. Only a started collector is joined, and the prior GC setting is restored in an inner `finally` on every path.
+- **Diagnostics.** The GC section reports the frozen count as owned by the caller. The task section says when frozen objects were not scanned (a loop its owner froze is not listed).
+- **Runner documentation (behaviour unchanged).** `docs/DEVELOPMENT.md` §6.3 and the runner's docstrings now say:
+  - by default the eight partitions run as eight simultaneous pytest workers, each with its own cluster;
+  - `--shards N` changes both, N partitions as N workers and N clusters, with no separate concurrency setting;
+  - the partition check runs nine collection processes at once;
+  - the Windows job holds every shard's server and pytest process (sixteen by default).
+
+  The resource note no longer states four-shard figures as the default.
+
+#### 12.8.3 Regressions kept, mechanisms removed
+
+Freeze-specific cases (the periodic full settle reclaiming frozen cycles) were deleted with the mechanism. Non-interference guards replace them:
+
+- the caller's frozen objects and GC state survive settling;
+- passing, failing, interrupted and later sessions leave no callback, listener or added frozen object behind, and the caller's frozen cycle survives;
+- the hooks are active during every one of those sessions;
+- a pending task stays in the report after a settle;
+- the settle happened before this test's own fixture was set up.
+
+The frozen count is required not to *rise*. Exact equality was my first assertion, and it was wrong: a session frees by reference count some objects the caller froze (25,080 → 25,018 observed).
+
+#### 12.8.4 Mutation controls
+
+Each mutation was applied by exact replacement, the file restored byte-for-byte and its SHA-256 compared. The run was made on the `21daaa3a` bytes and repeated on the `8248eeeb` bytes, with identical outcomes. Every mutation was caught.
+
+| Mutation | Caught by |
+|---|---|
+| AUTH production final-check refusal disabled | target fails, plain and with induced pre-test debt |
+| P1 time published before the signal | 2 unit (both interruption cases) |
+| P2 interrupted signal not withdrawn | 1 unit |
+| P3 observer reads under the marking lock | 1 unit |
+| P4 unbounded second marker | 1 unit |
+| M1 verdict from the signal | 5 unit |
+| M3 credit for an active collection | 1 unit |
+| S1 settle freezes again | 3 unit (tasks, caller's frozen objects, sessions) |
+| S2 no settle | 2 unit, and the induced-debt target fails |
+| S3 no session-end cleanup | 1 unit |
+| S4 hooks not reinstalled | 1 unit |
+| M5 meter counts a running collection | 1 unit |
+| H1 helper joins an unstarted collector | 2 unit |
+| H2 held cycle left after a failed start | 2 unit |
+| H3 helper does not restore the GC setting | 3 unit |
+
+Unmutated controls: the unit file passed (30), and the target passed plain and with induced pre-test debt. The induced-debt plugin is the one retained from §12.6.
+
+#### 12.8.5 Verification
+
+| Check | Bytes | Result |
+|---|---|---|
+| Harness unit files (arrival, diagnostics, hold) | `8248eeeb` | 44 passed, twice |
+| Probe with `CI_TEST_SHARD=2/2` | `8248eeeb` | 30 passed |
+| Unit suite, complete | working bytes before `21daaa3a` (before the second-marker failsafe and reinstall check) | 2,483 passed, 1 failed (the environmental `test_config` case, as before) |
+| Unit run with `-x` and `test_config.py` deselected | same working bytes | **Incomplete**: 2,375 passed, 109 deselected. Recorded only as an incomplete run; it is superseded by the complete run above. |
+| Target, and its 30 parameters | same working bytes | 1 passed; 30 passed |
+| Focused batch: the 49 harness-using files, runner/sharding/tmp-setup tests, the authorization plan guard, request cancellation and the 16 route-shape files (71 files, one process) | same working bytes | 3,096 passed, 6 skipped |
+| `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`, documentation check, `git diff --check` | `21daaa3a` bytes; ruff again after `8248eeeb` | clean |
+| `alembic upgrade head` then `alembic check` on a disposable PostgreSQL 18 cluster (scratch `initdb`, loopback, port 55439; removed afterwards) | `21daaa3a` | "No new upgrade operations detected" |
+
+**Full backend runs (eight shards, kept separate).** Each ran alone on the machine.
+
+1. **`21daaa3a`, `run-20261130-225213-33496`: FAILED**, 11,703 passed, 6 skipped, 1 failed, in 48m44s.
+   - The failure was my new session probe. Its inner `pytest.main` sessions inherited the runner's `CI_TEST_SHARD`, deselected the node they name and ran nothing (exit 5).
+   - I reproduced it outside the runner with `CI_TEST_SHARD=2/2` and corrected it in `8248eeeb`: the probe drops that variable and asserts the session exit codes first.
+   - No harness or production failure.
+2. **`8248eeeb`, `run-20261130-234412-27352`: PASSED**, 11,704 passed, 6 skipped, 0 failed, with all 11,710 collected cases executed, in **47m51s**. This is the final full run.
+
+Earlier full runs stay as recorded in §§12.4–12.7. The `4423d3f6` run (11,697 passed, 6 skipped, 19m31s) is the run §12.7 accepted for that revision; it does not cover this code.
+
+**Runtime cost.** The `4423d3f6` and `8248eeeb` runs both used eight shards and essentially the same suite (seven more tests here). Removing freezing took the run from 19m31s to 47m51s: shards 1–7 took 36m54s–47m31s each instead of 13m49s–19m09s, and shard 8 21m49s instead of 15m18s. Every race test's settle is a full collection over every long-lived object of a long shard process. No other memory optimization was introduced. No eight-shard run without any settling was made, so this measures freezing against not freezing, not settling against none. Peak memory was not recorded.
+
+#### 12.8.6 Limits
+
+- **Straddling the deadline.** An arrival whose time was read before the deadline but whose publication completed after it is judged by what the observer finds. An observer that can run at the deadline fails it. One that could not run until after the publication passes it, by its arrival time. Python cannot enforce a deadline for a thread that cannot run.
+- **Withdrawn signal.** A direct waiter on `gate.reached` outside `wait_reached` could have woken in the instant before an interrupted publication withdrew its signal. The verdict is unaffected; such waits remain wall-time waits (§12.6.7).
+- **Hooks after session end.** Removing the class-level listeners means a request thread still running after the session ends (a retained gate listener's worker) is no longer recorded by the report. Nothing reports after the session ends.
+- **Caller-frozen objects.** These remain invisible to `gc.get_objects()`. The report now says how many were not scanned.
+- **Frozen-count invariant.** The guard requires no rise, not equality (see 12.8.3).
+- **Unchanged limits.** Settle selection by module dependency, settling not bounding a collection the test itself triggers, and the other wall-time waits remain as in §12.6.7 and §12.7.
+- **Not done.** Independent confirmation of this correction, exact-head CI and the checkpoint PR. No PR, CI-gate waiver, consumers, browser or AX checks, pilots or acceptance.
+
+Evidence (gitignored): `.tmp/c11-e4-investigation/rereview-correction-20261201/` contains:
+- the regression outputs before the fix;
+- the mutation script and both outputs, with pre-mutation hashes;
+- the probe shard reproduction and fix;
+- the unit, target, focused-batch, static and Alembic outputs;
+- both full runs' summaries and shard logs.
