@@ -683,8 +683,11 @@ def test_a_collection_crossing_the_wait_entry_earns_no_credit() -> None:
 
 def test_an_arrival_during_a_collection_before_the_deadline_is_on_time() -> None:
     arrival = Arrival()
-    deadline = time.monotonic() + 5.0
     with held_collection():
+        # Armed once the collection is held: starting it traverses the whole heap first, which late in a long shard
+        # process took longer than this deadline (12.12: the 2e648faf full run), so a deadline armed before it measured
+        # the helper's setup instead of the arrival.
+        deadline = time.monotonic() + 5.0
         arrival.mark()  # this thread runs during the collection
         on_time, arrived_at, _observed = await_arrival(arrival, deadline)
     assert on_time is True and arrived_at is not None and arrived_at <= deadline
