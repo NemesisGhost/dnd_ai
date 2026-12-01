@@ -1223,3 +1223,184 @@ Two schedules expose consequences of the unconditional `end_session()` in `tests
 - **Full run on `21daaa3a`.** Eight shards, 11,703 passed, 6 skipped, 1 failed in 48m44s. The nested probe inherited the shard partition and deselected its named node. The retained two-file reproduction and fix corroborate the cause.
 - **Final full run on `8248eeeb`.** Eight shards, **11,704 passed, 6 skipped, 0 failed**, all 11,710 collected cases executed in **47m51s**. The retained executable-head file, runner summary and eight per-shard logs agree. A fresh partition-only run independently verified all 11,710 cases across 502 files. This satisfies the existing §12.2 full-backend run requirement on this executable revision. The 11,679-pass and 11,697-pass runs count for their own revisions. No full shards were repeated.
 - **Remaining limits.** The final run took 47m51s versus 19m31s for the preceding eight-shard frozen revision. Peak memory was unmeasured, and no controlled eight-shard run without settling was made. Neither figure adds a gate. The two original E4 failures lacked GC timing. The evidence establishes a GC-induced timeout mechanism and leaves historical attribution and any C11 frequency effect unresolved.
+
+### 12.10 Correction of the §12.9 findings (Opus, 2026-12-01)
+
+**Status.** The two findings §12.9 left open are **corrected, pending independent confirmation**:
+
+- **Deadline discrimination (Medium).** A late publication passed on an earlier clock sample. Observations of one deadline disagreed. A waiter that had timed out was passed by its final read. An already-waiting observer was held by a marker stalled inside a notification.
+- **Session cleanup (Medium).** A nested session removed its outer session's hooks. Teardown during a worker's SQLAlchemy dispatch raised `deque mutated during iteration`. A retained worker contaminated a later session's checkout report.
+
+The DEVELOPMENT.md wording "every live object" is also corrected.
+
+The findings §12.9 closed stay closed:
+- interrupted-mark retry;
+- collector startup;
+- caller-owned frozen state;
+- pending-task reporting;
+- runner documentation.
+
+No GC-time credit was restored, no deadline was extended, and late publication is not excused as delayed observation. §§12.5–12.9 stand unchanged as history. S01 and S02 keep **PASS WITH VERIFICATION LIMITS**; no regression of either was demonstrated. No production code changed: `src/` is identical to `38863655`.
+
+**Baseline and commits.** HEAD equalled origin at `89000357e24a0b619ac12777fcd5bec5b2994aad`, with Luna's §12.9 and register edits uncommitted. Those were committed first, byte-identical to the worktree copies (SHA-256 compared before and after).
+
+| Commit | Content |
+|---|---|
+| `c3d18fb8a60becfb46ee233b6362c41d9a612d23` | Luna's §12.9 and register edits, verbatim |
+| `d5a6917ec9a30c72ca0578ad9de41b3c20419434` | Correction: claim-based arrival publication, session-scoped diagnostics, regressions, DEVELOPMENT.md — **final executable code** |
+
+Review range: `89000357..` this records commit. The correction alone is `c3d18fb8..d5a6917e`.
+
+#### 12.10.1 Regressions written first, against the unchanged harness
+
+The new cases in `tests/unit/test_gate_arrival_deadline.py` were run against the `89000357` harness, diagnostics and conftest before any of them changed. They reproduce the §12.9 schedules through the API the old and new code share: `mark`, `at`, `event`, `wait_published`, the injectable clock and `pytest.main`. Eight failed; three guards passed.
+
+| Case (Luna's schedule) | Observed on `89000357` |
+|---|---|
+| The public event's condition lock held while the marker publishes (schedule 1) | the observer at the deadline failed, `(False, None)`; a later observer of the same deadline passed, `(True, +0 s sample)` |
+| The marker parks just after setting the public signal (schedule 2) | same disagreement |
+| An early clock sample published after the deadline | same disagreement |
+| A waiter whose wait expired, a publication landing before its final read (schedule 3) | an independent look at the deadline failed; the waiter then passed on the early sample |
+| A marker parked inside the post-publication notification, holding its condition lock, with an observer already waiting | the observer was held 4.88 s past its 120 ms deadline, until the test's failsafe released the marker |
+| A real nested `pytest.main()` (pass, fail, interrupt) inside an outer test | the hooks were gone on return (`[[], []]`), and the outer race test failed |
+| The session ends while a worker is parked inside a caller-owned class-level statement listener | the worker resumed with `RuntimeError('deque mutated during iteration')` |
+| A worker holding a pooled connection in application code across the session end, with a retained request and an open loop | while the worker ran, the next session counted its checkout, request and task as its own. After the worker finished, the next session still reported `1 connection(s) checked out` against a real pool count of 0 |
+| Guards (passed): a mark parked on entry, judged once (×2); eight competing markers | — |
+
+Two corrections to my own first draft of these tests, before any harness change:
+- **Comparison.** The first draft compared arrival times as well as verdicts. That failed the on-entry guard spuriously: the arrival was absent at the deadline and recorded late afterwards, so both looks were the same failure but the times differed. The tests now compare verdicts, and accepted times only when the verdict is on time.
+- **Stall point.** The first notification case stalled the public signal, which on the old code precedes publication, so it showed a different failure. It now stalls only a notification made after publication, which is Luna's case.
+
+Both reruns were on the unchanged harness. The outputs are kept.
+
+#### 12.10.2 Design: the linearization point
+
+`tests/http_race_support.py::Arrival` is built from three standard primitives.
+
+- **Publication, the linearization point, is the claim:** `self._claim.acquire(blocking=False)`.
+  - It is an atomic test-and-set that the first `mark()` wins. It never blocks and is never released.
+  - It is the first statement of `mark()`, so nothing is signalled, stored or half-done before it.
+  - An interruption before it leaves nothing, and a retry starts over. Whether it has happened is observable without a lock (`committed()`).
+- **The recorded time is a clock reading taken after the claim was seen.** It is therefore an upper bound on the publication instant, never an earlier sample of an attempt.
+  - The first party to find the claim without a recorded time takes the reading and stores it with one atomic single-assignment, `dict.setdefault("at", …)`. That party may be the marker right after claiming, a competing marker, or an observer (`record()`).
+  - The first stored reading is the arrival time for good.
+- **The verdict:** on time exactly when published with a recorded time at or before the deadline, which proves the publication was at or before it too.
+  - Each look reads the clock *first* and only then checks for a publication. A look that finds nothing once its clock is strictly past the deadline proves that any later publication is late, and a later look records a later time.
+  - Every look at one deadline therefore makes the same judgement, including a waiter's final look after its wait timed out.
+  - A publication before the deadline observed late still passes; a publication after it fails even if `mark()` was entered before it.
+- **Notification never decides a verdict.**
+  - The publisher releases `_wake` once (a `threading.Lock` held since construction), then sets the public `event` (`StatementGate.reached`).
+  - A waiter blocks only in `_wake.acquire(timeout=…)`, a C-level wait bounded by its own deadline. On waking it releases the lock again to pass the wake on.
+  - No marker holds a lock across any work a waiter waits for. A marker that stalls inside `event.set()`, even holding the event's condition lock, delays no verdict.
+- **Interruption and retry.**
+  - Interrupted after the claim, the publication stands. It cannot be withdrawn: an observer may already have judged it.
+  - An observer records the time if the marker did not.
+  - A retry completes the notification and returns the one recorded time.
+  - Competing markers never wait for each other.
+- **Simplification.** The marking lock, `MARK_LOCK_SECONDS`, the signal rollback and the private `Event` are gone.
+  - `threading.Event`, `Condition`, `Semaphore` and `concurrent.futures.Future` all wake a waiter through a Python-level condition. The waiter must then reacquire that condition's lock before returning, which is unbounded, and that is the hold §12.9 reproduced. So an `Event` is kept only as the public signal, which no verdict uses.
+  - The claim and the wake are plain locks, and the time is a single-assignment dict entry.
+
+#### 12.10.3 Design: diagnostic ownership
+
+The report's three class-level SQLAlchemy listeners and its collection callback are installed once per process (`deadline_diagnostics.install`) and **never removed**: removing a class-level listener mutates the deque that every engine iterates while dispatching. What they record is scoped instead.
+
+- **Recording sessions.** Each pytest session owns one, keyed by its config object (`begin_session` at `pytest_sessionstart`, `end_session` at `pytest_unconfigure`, through `tests/conftest.py`).
+  - Sessions stack, and an in-process `pytest.main()` nests its own inside.
+  - Ending a session removes only its own entry, wherever it is in the stack. The enclosing session stays current, and no listener is touched.
+  - When no session remains, the event tail is dropped.
+  - `last_settle()` is kept per session.
+- **Attribution.**
+  - Checkouts and events are tagged with the session current when they happened.
+  - Requests and gates are tagged when constructed (`register`).
+  - Event loops already open when a session began are remembered in a weak set.
+  - A report lists the current session's entries, and lists apart, as an earlier session's, what an earlier or enclosing session left running: checkouts, requests, gates and loops.
+  - A checkin is always seen, whenever it happens, so a worker that finishes between sessions leaves no stale checkout.
+- **Deliberate change from §12.8.** §12.8 removed the hooks at session end, so that a session left no harness state in the interpreter. That removal is the §12.9 defect.
+  - The listeners and the callback now persist, registered exactly once.
+  - What a session leaves behind is: no open recording session, no recorded checkout of its own, an unchanged collection setting and switch interval, and an untouched caller frozen cycle with no added frozen objects.
+  - The sequential pass, fail, interrupt and pass-again guard asserts exactly that.
+- **No runner change.** The request runner, gate listener retention and the settle are unchanged apart from tagging.
+
+#### 12.10.4 Regressions kept, replaced and added
+
+- **Kept unchanged:**
+  - late arrival, early arrival, boundaries, the never-reached case and a signal without publication;
+  - the GC accounting and no-credit cases;
+  - the settle wiring, its GC setting and its module selection;
+  - pending-task visibility and caller frozen state across 60 settles;
+  - the collector-helper cases, the gate verdict cases and the diagnostics unit tests.
+- **Replaced (they pinned deleted internals or reversed semantics):**
+  - the two signal-rollback interruption cases. They are now an interruption on entry (nothing left, retry publishes) and interruptions in the clock, at the signal and after the signal (the publication stands, an observer records its time, the retry completes it, and no signal ever stands without a publication);
+  - the stalled-clock observer case, now covered by the judged-once cases;
+  - the bounded second marker, now "a second marker never waits for a stalled first";
+  - the sequential sessions guard, now asserting a closed recording session and hooks registered once instead of hooks removed.
+- **Added as discriminating guards:**
+  - a look reads the clock before it checks. A publication lands, before the deadline, between a look's clock reading and its check, and the deadline passes before the look ends. That look and a later look must both pass;
+  - the nested probe asserts that the outer recording session is current again after the inner one ends.
+
+#### 12.10.5 Mutation controls
+
+Each mutation was applied by exact replacement. The file was then restored byte-for-byte and its SHA-256 compared, and all five touched files matched their pre-mutation hashes afterwards. The runs were on the bytes committed as `d5a6917e`. Every mutation was caught.
+
+| Mutation | Caught by |
+|---|---|
+| AUTH production final-check refusal disabled | target fails, plain and with induced pre-test debt |
+| A1 time sampled before the claim (early sample) | 3 unit (after-clock-sample judged-once and timed-out waiter, interruption in the clock) |
+| A2 a look checks before reading the clock | 1 unit (look order) |
+| A3 waiters wait on the public signal's condition | 1 unit (stalled notification) |
+| A4 signal set before the claim | 3 unit (interruptions after publication) |
+| A5 a competing marker waits for the first | 1 unit |
+| A6 verdict from the signal | 12 unit |
+| A7 credit for an active collection | 1 unit |
+| L1 the session end removes a class-level listener | 3 unit (sequential, nested, dispatch) |
+| L2 ending one session ends every session | 1 unit (nested) |
+| L3 checkouts not attributed to their session | 1 unit (retained worker) |
+| L4 event loops not attributed to their session | 1 unit (retained worker) |
+| S1 settle freezes again | 4 unit |
+| S2 no settle | 1 unit, and the induced-debt target fails |
+| M5 meter counts a running collection | 2 unit |
+| H1 helper joins an unstarted collector | 2 unit |
+| H2 held cycle left after a failed start | 2 unit |
+| H3 helper does not restore the GC setting | 3 unit |
+
+Unmutated controls: the unit file passed (43), and the target passed plain and with induced pre-test debt. The induced-debt plugin is the one retained from §12.6.
+
+#### 12.10.6 Verification
+
+| Check | Bytes | Result |
+|---|---|---|
+| Harness and diagnostics unit files | `d5a6917e` | 47 passed |
+| Diagnostics database tests, the three S5-E2 harness users, harness unit files | working bytes before the `end_session` id fix, the `current_session` race fix and the two added guards (superseded for those files by the 47 and 165 rows) | 159 passed |
+| Target, and its 30 parameters | `d5a6917e` | 1 passed (control); 30 passed |
+| Runner, sharding and tmp-setup tests, authorization plan guard, request cancellation, diagnostics (database and unit), arrival file | `d5a6917e` | 165 passed |
+| Documentation check, `uv lock --check`, `git diff --check`, `ruff format --check`, `ruff check`, `mypy src` | `d5a6917e` | clean |
+| `alembic upgrade head` then `alembic check` on a disposable PostgreSQL 18 cluster (scratch `initdb`, loopback, port 55439; removed afterwards) | `d5a6917e` | "No new upgrade operations detected" |
+
+**Full backend run (eight shards), on `d5a6917e`, `run-20261201-020220-31976`: PASSED.**
+- 11,717 passed, 6 skipped, 0 failed; all 11,723 collected cases executed.
+- Elapsed **53m23s**. Shards 1–7 took 40m32s–52m57s each, and shard 8 took 24m26s.
+- It ran alone on the machine, after the mutation and focused runs had finished.
+
+The `8248eeeb` run (11,704 passed, 6 skipped, 47m51s) is the run §12.9 accepted for that revision only; it does not cover this code. The earlier full runs stay as recorded in §§12.4–12.9.
+
+This suite has 13 more cases than the `8248eeeb` run. The 5m32s longer elapsed time is about the same as the shard-to-shard spread seen before. No cause was isolated, and none is claimed.
+
+#### 12.10.7 Limits
+
+- **A conservative failure remains possible.** A marker that claims before the deadline but stalls before recording its time, across the deadline, while an observer looks, is judged by the observer's own reading, which is later. It therefore fails. This fails closed and every look agrees. The window is the claim and one clock read.
+- **Delayed observation.** A publication recorded on time and observed late passes. That is not lateness excused: the recorded time follows the publication.
+- **Clock comparisons use the arrival's own clock.** That is `time.monotonic` except in boundary tests. The CPython atomicity of `Lock.acquire(blocking=False)` and `dict.setdefault` with a `str` key is relied on (also per-object atomic in free-threaded builds).
+- **Lost wakes.** An interruption between taking the one-time notification and releasing `_wake` leaves waiters to wake at their own deadline. They then find the publication and judge it by its recorded time, so only latency changes.
+- **Direct waiters.** A direct waiter on `gate.reached` still uses `Event.wait`, which a marker stalled inside `event.set()` can hold. No verdict uses it. The gate's hold, `Request.wait`, direct `reached` waits and blocked-session waits remain wall-time waits (§12.6.7).
+- **Process-level hooks persist.** After the last session ends they remain registered and record outside any session; nothing reports then. The report attributes event loops by whether they were open at the session's start. A loop created in an enclosing session's test after a nested session began is shown as the nested session's.
+- **Caller-frozen objects.** These remain unscanned and are counted (DEVELOPMENT.md §6.2 now says so).
+- **Unchanged limits.** Settle selection by module dependency, settling not bounding a collection the test itself triggers, the runtime cost of a plain settle (§12.8.5), unmeasured peak memory and the unresolved historical attribution remain.
+- **Not done.** Independent confirmation of this correction, exact-head CI and the checkpoint PR. No PR, CI-gate waiver, consumers, browser or AX checks, pilots or acceptance.
+
+Evidence (gitignored): `.tmp/c11-e4-investigation/rereview2-correction-20261201/` contains:
+- Luna's pre-commit hashes;
+- the regression outputs before the fix and their rerun;
+- the mutation script and output, with pre-mutation hashes;
+- the focused, target, static and Alembic outputs;
+- the full run's summary and shard logs.
