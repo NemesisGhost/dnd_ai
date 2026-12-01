@@ -457,7 +457,11 @@ def test_settling_keeps_live_pending_tasks_in_the_deadline_report() -> None:
 def _run_probe(script: str) -> dict[str, Any]:
     """Runs `script` in a fresh interpreter (its frozen generation and GC state are its own) and returns the JSON it
     prints on its last line prefixed with PROBE:."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    # A probe's own pytest session must run exactly the node it names: neither the outer session's pytest variables nor
+    # the shard runner's partition (`CI_TEST_SHARD`, which would deselect it) are inherited.
+    env = {
+        k: v for k, v in os.environ.items() if not k.startswith("PYTEST_") and k != "CI_TEST_SHARD"
+    }
     env["RUNNER_DEADLINE_DIAG_DIR"] = str(REPO_ROOT / ".tmp" / "probe-deadline-diagnostics")
     done = subprocess.run(
         [sys.executable, "-c", script],
@@ -579,15 +583,15 @@ print("PROBE:" + json.dumps({{"before": before, "runs": runs, "during": during}}
 """
     )
     result = _run_probe(script)
-    hooks = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_execute"]]
-    assert result["during"] == [
-        [name, hooks] for name in ("pass", "fail", "interrupt", "pass-again")
-    ]
     assert [(name, code) for name, code, _state in result["runs"]] == [
         ("pass", 0),
         ("fail", 1),
         ("interrupt", 2),
         ("pass-again", 0),
+    ]
+    hooks = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_execute"]]
+    assert result["during"] == [
+        [name, hooks] for name in ("pass", "fail", "interrupt", "pass-again")
     ]
     before = dict(result["before"])
     frozen_before = before.pop("frozen")
