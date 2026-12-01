@@ -900,3 +900,94 @@ The probes used temporary processes, plugins and clusters. The harness, meter, p
 **Full-run verdict.** The retained final runner summary and all four pytest logs agree for `run-20261130-151918-19908`. Its disjoint partition covered 502 files and all 11,685 collected cases. All four shards exited zero, with **11,679 passed and 6 skipped** in 31m15s and no deadline reports. The investigation identifies `7fdd656` as the executable revision, consistent with the commit/run chronology and records-only child. The logs verify the counts and partition. They contain no per-gate trace establishing that a long collection occurred during E4 on that run. The review used this recorded full run without repeating shards.
 
 **Scope of the remaining risk.** Gate holds (including `NthGate`'s own patience), request completion, blocked-session waits, the E4 helper's 30 s completion wait and module patience timers still charge wall time. They can expire under a long collection. Neither §12.2 nor DEVELOPMENT.md requires conversion of all waits. This is an existing limitation. The open findings concern promises made for the corrected reach wait itself and cleanup in its new unit helper.
+
+### 12.6 Correction of the E4 harness review findings (Opus, 2026-11-30)
+
+**Status.** Harness findings 1–4 of §12.5 are **corrected, pending independent confirmation**. §12.5's findings, dispositions and attribution limits stand unchanged as history. S01 and S02 keep **PASS WITH VERIFICATION LIMITS**. No production code changed: `src/` is identical to `38863655`.
+
+**Baseline and commits.** HEAD equalled origin at `99a94b93ebb845521b54f071b31446114b79385f` with Luna's uncommitted review edits present; those were committed verbatim first.
+
+| Commit | Content |
+|---|---|
+| `0082c6c72ad485cd66489bdce72c3a7871c1b7d5` | Luna's §12.5 and register edits, byte-identical to the worktree copies |
+| `21a03822664467782484cec499f8a6bab0fad610` | First redesign: timestamped arrival verdict; settling on gate entry (superseded, see below) |
+| `9e8f783f2e524f2b04e1a3756fc895757e5a3f5b` | Settling moved before the test starts (conftest setup hook) |
+| `438103f4caaca770ca00a4de7cb89a148c561cce` | Tooling: the local shard runner defaults to CI's eight shards (owner request; separate from the correction) |
+| `4423d3f670102bc01d32991b5d1cb67dc95baa6a` | Settling freezes its survivors (cost) — **final executable code** |
+
+Review range: `99a94b93..` this records commit; the correction alone is `0082c6c7..4423d3f6` (minus the tooling commit `438103f4`). Before anything was pushed, a staged deletion of the old unit file slipped into my first commit of Luna's review; both unpushed commits were rebuilt so that `0082c6c7` holds only her two files.
+
+#### 12.6.1 The four findings reproduced before any change (at `99a94b93`)
+
+A controlled script (no repository change) ran each case against the reviewed harness:
+
+| Finding | Reproduction | Observed |
+|---|---|---|
+| 1 | Zero-GC late arrival: a thread kept the GIL past a 0.05 s deadline (switch interval 5 s), then set the event | `wait_for_event` returned **true** at 0.100 s; GC 0.000 s |
+| 2 | A reader held an active meter tuple, resumed 80 ms after the collection's stop callback | cumulative reading went **backwards**, 0.139 s then 0.058 s |
+| 2 | A real collection forced between the entry clock read and the baseline meter read | early refusal at 0.119 s with **0 s excluded** (budget 0.06 s) |
+| 3 | A collection held by a finalizer blocked on an event; another thread ran and set the awaited event at about 0.12 s | **true** at 0.123 s with 0.123 s credited as GC (budget 0.05 s) |
+| 4 | Unit helper with GC initially disabled; then a wait that raises | GC left **enabled**; one **live collector thread** after the exception |
+
+#### 12.6.2 Reassessment and design
+
+Subtracting callback intervals cannot be made sound: an interval between a collection's start and stop callbacks can include runnable time (finding 3), and any credit therefore rewards it. The pause-credit wait was removed, not patched. The design keeps two times apart and moves collection debt out of the race:
+
+- **Arrival deadline (the verdict).** `Arrival` records the arrival time and sets the event under one lock; `at()` reads under the same lock. `await_arrival` judges the arrival by that timestamp against a plain monotonic deadline, `armed_at + WAIT_SECONDS`: on time exactly when marked at or before it. A gate first reached after the deadline fails even if the observer finds the event set when it wakes; a gate reached before passes even if the observer wakes late. There is no ceiling and no GC credit.
+- **Observation time (reporting only).** When the waiting thread can look is reported (`observed at +…s`) and never used in the verdict. Nothing in the harness can bound it: a thread that cannot run observes late.
+- **Subclasses.** `NthGate`, `HoldAllGate` and the S5-E5 cycle gate signal through `_signal_reached`; an event set without its arrival time is never on time.
+- **Collection debt settled before the test.** A `tryfirst` `pytest_runtest_setup` hook in `tests/conftest.py` runs one full collection before the fixtures and body of each of the 2,515 tests (of 11,700; 59 files) whose module uses the race harness, directly or through another test module (every one of the 49 gate-using files is selected). Each settle ends with `gc.freeze()`, so later collections walk only newer objects; every 50th settle unfreezes first and collects everything, still before the test. Reference counting is unaffected; only cyclic garbage formed from frozen objects waits for a full settle.
+- **Diagnostics only.** The meter keeps a monotonic completed-collection total and reports a collection in progress separately, with the frozen count. Its text calls an interval evidence of an active collection, not proof of suspension.
+
+**How the design was reached (each step kept as evidence).**
+1. `21a03822` settled on `StatementGate.__enter__`. Its full four-shard run **failed 3 tests** (11,691 passed, 6 skipped, 46m; `run-20261130-171855-33272`): a recipient role created to expire 2 s later lapsed during a settle of over 2 s, before its race (`200` instead of `409`, `test_a_recipient_assignment_that_lapses_while_the_transfer_waits_is_refused_unchanged`); and two timing assertions measured from before the gate (`test_the_cleanup_wait_is_bounded_in_total_across_workers`, about 2.9 s of settle; `test_a_gate_that_is_never_reached_…`, "the deadline moved: 15.3 s", about 12 s of settle). Settling inside a test moves time-based setup relative to the race, which this correction must not do.
+2. `9e8f783f` settled in the setup hook instead. Its full four-shard run **passed**, 11,696 passed, 6 skipped, in **1h18m24s** (`run-20261130-181924-25588`): one unfrozen full collection before each race test walked millions of long-lived objects.
+3. `4423d3f6` freezes the survivors: a synthetic five-million-object heap collected in 0.002 s instead of 0.161 s.
+
+#### 12.6.3 Regressions (`tests/unit/test_gate_arrival_deadline.py`, replaces `test_gate_wait_collection_pause.py`)
+
+Finding 1: late arrival with zero GC fails although the waiter then sees the event set; a pre-deadline arrival passes although the waiter looks late; boundaries — an arrival at −1 µs and exactly at the deadline is on time, +1 µs and +5 s is not (no second bound); a gate never reached fails at its deadline; `StatementGate.wait_reached` fails a late arrival ("reached LATE"). Finding 2: the marker is inside `mark` when the deadline passes and the observer still judges by the recorded pre-deadline time; completed collection time never goes backwards and a running collection is reported apart. Finding 3: a collection whose finalizer lets other threads run, crossing the wait's entry (still active at the verdict, late arrival judged after the mark) earns no credit; an arrival during a collection before the deadline is on time; a collection crossing the deadline earns no credit; a gate reached on time passes although such a collection spans its entry, arming, arrival and deadline. Settling: the setup hook settled this very test; settling collects accumulated garbage and keeps the GC setting (initially disabled and enabled); survivors are frozen and a periodic full settle reclaims frozen cycles; only modules that use the harness, directly or indirectly, are settled. Finding 4: the controlled-collection helper restores the prior GC setting (disabled and enabled) and, when its body raises, ends its collector and restores state.
+
+#### 12.6.4 The induced-pause authorization experiment, against the revised design
+
+Same target, plugin and condition as §12.4.7 (25 million cycles, 0.6 s gate budget, one forced full collection at the request worker's first checkout after the gate is armed), with three garbage placements and each harness version's files swapped in and restored by hash. Accumulated debt from earlier tests is the real scenario; garbage created inside the test is a collection the test itself triggers.
+
+| Harness | Debt before the test | Garbage in the test body, before the gate | Garbage inside the race |
+|---|---|---|---|
+| Baseline `7da1a753` | fails "never reached" (1.68 s collection) | fails (1.67 s) | fails (1.63 s) |
+| Pause credit `7fdd656` | passes (1.61 s, credited) | passes (1.66 s, credited) | passes (1.65 s, credited) |
+| Revised (`9e8f783f` bytes) | **passes**: settled at setup; in-race collection 0.174 s | **fails**: late arrival | **fails**: late arrival |
+| Revised (`4423d3f6`, freezing) | **passes**: in-race collection 0.017 s | **fails**: late arrival | **fails**: late arrival |
+
+The revised failures are the required semantics: a gate first reached after its deadline fails. An earlier version of the "debt before the test" placement fired its collection at the test's preparation request, before any gate existed, and so did not discriminate; it is not counted, and the trigger now waits for a checkout after arming.
+
+**Mutation controls on the final bytes** (each restored byte-for-byte, hash compared): production final-check refusal disabled — the target fails `201`≠`403` without a pause and with induced debt; M1 verdict from the event sampled after waking — 5 unit failures; M2 arrival read without its lock — 1; M3 credit for an active collection — 1 (an earlier, weaker crossing-entry case let M3 survive; the case was strengthened); M4 no settling before a race test — 1 unit failure and the induced-debt target fails; M5 meter counts the collection in progress — 1; M6 helper does not restore the GC setting — 2; M7 settle does not freeze — 1. Unmutated: 23 unit passed, target passed with and without induced debt.
+
+#### 12.6.5 Verification
+
+- Unit suite on the final bytes: 2,476 passed, 1 failed (the environmental `test_config` case); the arrival/diagnostics/hold unit files 37 passed twice.
+- Database on the final bytes: the transfer lapse test, both diagnostics files, the whole E4 file and the S5-E2 lock-order file, 168 passed in one process.
+- On the working bytes just before `21a03822` (kept separate): target 1, its 30 parameters, whole file 99 passed; the 49 gate-using files plus structural tests 2,364 passed, 6 skipped, 1 failed — my crossing-collection unit case, whose collection started after a 0.05 s deadline in a large process; it was reordered before that commit. These files were not rerun as one set on the final bytes; the final full run covers them.
+- **Final full backend run on `4423d3f6`** (eight shards, alone on the machine, `run-20261130-194556-20104`): **11,697 passed, 6 skipped, 0 failed**, 11,703 collected and executed, 19m31s.
+- Static: `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`, the documentation check and `git diff --check` clean. Migrations are unchanged since §12.4's Alembic check.
+- Full runs kept separate: `7fdd656` (§12.4, 11,679 passed, accepted in §12.5 as that revision's full run); `21a03822` failed (3); `9e8f783f` passed (1h18m); `4423d3f6` passed (final).
+
+#### 12.6.6 Causal conclusions (bounded)
+
+- GC-induced gate timeouts were reproduced (§12.4.4 probe run 2; the induced experiments).
+- Neither original E4 failure (runs A and B) recorded GC timing; GC remains a plausible, unproven explanation for each.
+- Runs A and B have different diagnostic evidence (§12.5): A's gate snapshot was still unreached; B's had fired during capture.
+- No frequency comparison and no production or C11 defect was established.
+- §12.4.5's and the earlier DEVELOPMENT.md wording that no thread makes progress during a collection is overstated (finding 3); DEVELOPMENT.md and the diagnostics now say evidence of an active collection.
+
+#### 12.6.7 Limits
+
+- Settling does not bound a collection the test itself triggers; such a collection inside a race still fails the gate, by design.
+- The gate's hold, `NthGate` patience, `Request.wait`, direct waits on `gate.reached`, blocked-session waits and `gated()`'s 30 s completion wait still use wall time.
+- Observation time is unbounded; only arrival is judged.
+- Freezing keeps cyclic garbage formed from frozen objects for up to 50 race tests; memory was not separately measured.
+- The setup hook selects by module dependency; a future gate user reached only through a non-`tests` helper would not be settled (its gate is still judged correctly).
+- Settling costs time: the final eight-shard run took 19m31s; no eight-shard run without settling was made for comparison.
+- Not done: independent confirmation of this correction, exact-head CI and the checkpoint PR. No PR, CI-gate waiver, consumers, browser or AX checks, pilots or acceptance.
+
+Evidence (gitignored): `.tmp/c11-e4-investigation/review-correction-20261130/` — reproduction script and output, matrix and mutation scripts and outputs, the plugin, the three full runs and edit scripts.
