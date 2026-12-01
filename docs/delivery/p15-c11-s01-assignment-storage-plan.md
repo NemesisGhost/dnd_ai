@@ -1166,3 +1166,60 @@ Evidence (gitignored): `.tmp/c11-e4-investigation/rereview-correction-20261201/`
 - the probe shard reproduction and fix;
 - the unit, target, focused-batch, static and Alembic outputs;
 - both full runs' summaries and shard logs.
+
+### 12.9 Independent confirmation of the remaining E4 findings (Codex, 2026-12-01)
+
+**Harness verdict — CHANGES REQUIRED.** An arrival first published after expiry can pass. Session cleanup can also change a still-running request's outcome or remove diagnostics from a live outer session. **Full-backend run — SATISFIED for `8248eeeb`.** The records-only child preserves that executable revision. S01 and S02 retain **PASS WITH VERIFICATION LIMITS**. Exact-head CI remains outstanding.
+
+**Provenance.** The initial worktree was clean on `phase15/completion`. HEAD and its local upstream ref agreed. Git verified the following direct-parent chain in order.
+
+| Revision | Scope |
+|---|---|
+| `b10749beb74580c166264443d862698571b3502c` | Review baseline |
+| `9b3a3a0c643cc2cc10d385bc60b9d7705306a2d2` | Prior independent review and register only |
+| `21daaa3a07037d00e68c5306b164677b9b7d4cf5` | Test harness, conftest, diagnostics, regression tests and documentation, including runner docstrings |
+| `8248eeeb1d822cc7203e4956ae69267da4adb900` | Nested-session regression test correction only |
+| `89000357e24a0b619ac12777fcd5bec5b2994aad` | Correction record and register only |
+
+The production tree matches `38863655`. The E4 target and its authorization, rollback and HTTP retry assertions are unchanged.
+
+#### Arrival verdict and termination
+
+**Deadline discrimination — OPEN (Medium).** The successful mark becomes visible to `at()` at `self._published = at` in `tests/http_race_support.py:137`. This is the linearization point for a successful publication. The saved clock reading occurs earlier at line 134, before even the public signal. Either step between the clock read and the store can be delayed or interrupted. The private event wakes observers after the store. The verdict at line 174 checks the saved time whenever it finds a published value. It cannot determine whether publication itself met the deadline.
+
+| Controlled schedule on the real monotonic clock | Result |
+|---|---|
+| Hold the public event's condition lock after the marker samples +0.2 ms. Deadline +60 ms. | An observer at +69.5 ms found neither signal nor publication and failed. Neither the signal nor the commit could occur before +129.5 ms. A second observer of the **same gate and deadline**, through `StatementGate.wait_reached()`, passed. |
+| Park the marker after the real public signal and before the store. Deadline +60 ms. | An observer at +63.0 ms found no publication and failed. The marker resumed at +123.5 ms. The same gate subsequently passed using its +0.2 ms sample. |
+| Schedule a handoff between timeout and the waiting thread's final read. Deadline +80 ms. | The event wait had already expired and the waiter was running at +83.85 ms with no signal or publication. The marker then signalled and published its +0.38 ms sample. That **same wait** returned true at +84.00 ms. |
+
+Delayed observation of an already committed on-time mark is valid. In these schedules the arrival was still unpublished at expiry, and the first and third schedules had no public signal either. The §12.8.6 qualification documents a reproducible false success, including when the waiter demonstrably could run. Ordinary late and missing arrivals still fail. There is no GC credit.
+
+**Interrupted publication and retry — CLOSED for the arrival primitive.** An injected cancellation at the store line, after the public event was set, propagated, withdrew the signal and left no published time. The expired wait failed. Eight competing retries returned the same single published timestamp. Interruption after the store and before private notification left an already committed mark visible. A direct consumer of the provisional public event can still wake before it is withdrawn, as recorded in §12.8.6.
+
+**Stalled marker — prior marking-lock defect CLOSED, termination qualified.** The observer reads publication without taking the marking lock. A competing marker's acquisition is bounded by `MARK_LOCK_SECONDS`. The stall regressions exercise both paths. A narrower handoff still depends on marker progress. Parking a publisher **after commit**, inside the real private event notification while it held the condition lock, kept an already-waiting observer in `_acquire_restore` at +303 ms on a 120 ms deadline. A fresh observer immediately read the on-time publication. The first returned only after release. This forced scheduling probe establishes where the bound ends. The normal short notification and the recorded shard runs showed no such stall.
+
+#### Collection, diagnostics and session ownership
+
+| Prior finding | Disposition and independent evidence |
+|---|---|
+| Collector startup | **CLOSED.** With automatic GC initially enabled and disabled, the original injected startup exception propagated by object identity and the prior setting was restored. The helper releases the finalizer and breaks the uncollected cycle on failed start. Only a started collector is joined. |
+| Freeze ownership | **CLOSED.** Selected-item setup calls `gc.collect()` before its fixtures. The harness performs no freeze or unfreeze. The 60-settle guard preserves the caller's frozen cycle, thresholds and automatic-GC setting. Frozen counts can fall through reference counting. |
+| Pending-task diagnostics | **CLOSED in the report.** An open loop's named pending task was visible after an ordinary settle. After the caller froze the loop, the task was absent and the report explicitly identified the frozen generation excluded from scanning. The “every live object” wording in DEVELOPMENT.md §6.3 and the settle docstring still overstates that coverage. |
+| Runner documentation | **CLOSED.** §6.3 and the runner describe eight partitions, eight simultaneous workers, eight clusters and nine collection processes for the default partition check. `--shards N` changes partitioning and concurrency together. The Windows job description accounts for sixteen primary processes by default. |
+
+**Session cleanup — PARTIAL (Medium).** The pass, fail, interrupt and pass-again sessions in the retained probe are sequential calls in a child interpreter. They exercise removal and re-registration. With `CI_TEST_SHARD=2/2` on the outer two-file invocation, the corrected test file passed all 30 cases and the outer partition deselected four. The named inner nodes executed with the expected exit codes 0, 1, 2 and 0. Distinct caller GC and SQLAlchemy callbacks survived independent cleanup probes.
+
+Two schedules expose consequences of the unconditional `end_session()` in `tests/conftest.py:283` and class-listener removal in `tests/deadline_diagnostics.py:171`.
+
+- **An outer session is still active.** A real inner `pytest.main()` called from an outer test passed, failed or was interrupted in separate runs. All four harness hooks were present in both sessions before inner teardown. All four were gone on return to the outer test, although its caller-owned callbacks survived. The existing active-collection regression then failed in the outer session for each inner exit. The same outer test passed without nesting.
+- **A retained request is still active.** On deliberately failing a test with a tracked worker and an open SQLAlchemy connection, the gate retained its own listener as designed. Allowing the worker to finish before unconfiguration returned SQL result 1 and left zero reported checkouts. With the worker parked in a caller-owned statement listener across unconfiguration, it instead raised `RuntimeError: deque mutated during iteration` when SQLAlchemy resumed dispatch. With the worker parked in application code, the query completed, but checkin occurred after the diagnostics hook was removed. The next session reported one checked-out connection against a real pool count of zero. Each case used a real SQLite QueuePool in its own interpreter. The caller listener survived, and the retained gate listener was eventually removed. These are worker and diagnostic outcomes beyond the loss of post-session logging described in §12.8.6.
+
+#### Verification and limits
+
+- **Independent focused runs on the final bytes.** Exact E4 target 1 passed, parameter group 30 passed, and combined harness, diagnostics, cleanup, guard, E4/C11/shared structural and runner checks 274 passed against a disposable PostgreSQL 18 cluster where required. With the retained placement plugin and a 0.6 s budget, pre-test debt passed with a 0.182 s checkout collection. In-race placement failed at the gate with a 1.408 s collection. Disabling only the final refusal in memory produced HTTP 201 against expected 403 both plain and with pre-test debt. Seven checked source paths matched their Git bytes, including all five retained pre-mutation SHA-256 hashes.
+- **Fail-before and mutation evidence.** The baseline regression run recorded 9 failures and 21 passes. The first frozen-object probe had a script error, and the corrected baseline rerun demonstrated frozen-object loss. The baseline second-marker case first failed on the missing bound setting. P4 on the revised code supplied the behavioral discrimination. The two mutation runs caught all 15 changes in §12.8.4, including both interruption sides, both lock waits, restored GC credit, freeze/settle/session changes, collector cleanup and removed authorization refusal. Their controls passed. None targets the gap between timestamp and publication, a genuinely nested live session, or listener removal during an active dispatch.
+- **Earlier focused evidence.** The recorded 3,096 passed / 6 skipped batch and the complete unit result of 2,483 passed / 1 environmental config failure were on working bytes before `21daaa3a`. The 2,375 passed / 109 deselected unit invocation was incomplete. They remain separate from both the final focused checks and the full runs.
+- **Full run on `21daaa3a`.** Eight shards, 11,703 passed, 6 skipped, 1 failed in 48m44s. The nested probe inherited the shard partition and deselected its named node. The retained two-file reproduction and fix corroborate the cause.
+- **Final full run on `8248eeeb`.** Eight shards, **11,704 passed, 6 skipped, 0 failed**, all 11,710 collected cases executed in **47m51s**. The retained executable-head file, runner summary and eight per-shard logs agree. A fresh partition-only run independently verified all 11,710 cases across 502 files. This satisfies the existing §12.2 full-backend run requirement on this executable revision. The 11,679-pass and 11,697-pass runs count for their own revisions. No full shards were repeated.
+- **Remaining limits.** The final run took 47m51s versus 19m31s for the preceding eight-shard frozen revision. Peak memory was unmeasured, and no controlled eight-shard run without settling was made. Neither figure adds a gate. The two original E4 failures lacked GC timing. The evidence establishes a GC-induced timeout mechanism and leaves historical attribution and any C11 frequency effect unresolved.
