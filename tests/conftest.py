@@ -280,12 +280,26 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
         harness.settle_before_race_test(item)
 
 
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """This session's recording session for the deadline report begins, before collection: what the report's
+    process-level listeners record from now on is this session's (`tests.deadline_diagnostics.begin_session`; an
+    in-process `pytest.main()` nests its own inside)."""
+    from tests import deadline_diagnostics
+
+    deadline_diagnostics.begin_session(session.config)
+
+
 def pytest_unconfigure(config: pytest.Config) -> None:
-    """When the session ends, passed, failed or interrupted, the race harness removes what it added to the interpreter
-    (`tests.http_race_support.end_session`)."""
+    """When the session ends, passed, failed or interrupted, only its own recording session ends
+    (`tests.http_race_support.end_session`): no listener is removed, so an enclosing session and a worker still
+    dispatching are unaffected."""
     harness = sys.modules.get("tests.http_race_support")
     if harness is not None:
-        harness.end_session()
+        harness.end_session(config)
+        return
+    diagnostics = sys.modules.get("tests.deadline_diagnostics")
+    if diagnostics is not None:
+        diagnostics.end_session(config)
 
 
 def _shard_files(files: Sequence[str], index: int, total: int) -> set[str]:

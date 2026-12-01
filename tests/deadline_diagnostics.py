@@ -10,9 +10,10 @@ What it does. `deadline_message()` is called at every harness deadline *before* 
 parked requests, the gate listeners and the pool are all still alive, before any teardown), and returns the text that
 goes into the assertion message. It captures, each in its own best-effort collector:
 
-* request completion and exception state (`Request`), per-request progress markers (checkout, checkin, last statements) recorded by class-level SQLAlchemy listeners installed by `install()`;
-* every thread's stack (test threads, the TestClient portal, anyio workers) and, where reachable, every asyncio
-  task's stack;
+* request completion and exception state (`Request`), per-request progress markers (checkout, checkin, last statements) recorded by class-level SQLAlchemy listeners that `install()` adds once per process and never removes;
+* every thread's stack (test threads, the TestClient portal, anyio workers) and the stacks of the tasks of every open
+  asyncio event loop the collector tracks (`gc.get_objects()`: a loop its owner froze is not scanned, and the number of
+  frozen objects skipped is reported);
 * the connection pool's status, which connections are checked out and by which thread, and the recent event tail;
 * every live `StatementGate`: pattern, reached/released, backend pid, hit count, and whether its listener is still
   registered;
@@ -24,7 +25,9 @@ goes into the assertion message. It captures, each in its own best-effort collec
   not of suspension).
 
 Each section is read at its own instant, in the order listed in `deadline_report`; the gate section says so, because a
-request that resumes after the deadline can reach its gate while the report is being taken.
+request that resumes after the deadline can reach its gate while the report is being taken. Requests, gates, checkouts,
+events and event loops belong to the recording session (one per pytest session, `begin_session`) in which they
+appeared; what an earlier or enclosing session left running is listed apart from the current session's.
 
 The report is written to `$RUNNER_DEADLINE_DIAG_DIR` (the shard runner sets it per shard, inside the kept run
 directory) or `<tempdir>/deadline-diagnostics/`, and its path is in the assertion message.
@@ -36,6 +39,7 @@ that fails is reported as failed and the others still run. The original assertio
 import asyncio
 import collections
 import gc
+import itertools
 import os
 import re
 import sys
@@ -52,7 +56,10 @@ from sqlalchemy import Engine, event
 from sqlalchemy.pool import Pool as _PoolClass
 
 _SESSION_START = time.monotonic()
-_EVENTS: collections.deque[tuple[float, str, str, int | None, str]] = collections.deque(maxlen=4000)
+#: (monotonic time, kind, thread, backend pid, detail, recording session)
+_EVENTS: collections.deque[tuple[float, str, str, int | None, str, int | None]] = collections.deque(
+    maxlen=4000
+)
 _CHECKED_OUT: dict[int, dict[str, Any]] = {}
 _LOCK = threading.Lock()
 _INSTALLED = False
@@ -116,8 +123,94 @@ def _pid(dbapi_connection: Any) -> int | None:
         return None
 
 
+# -- recording sessions -----------------------------------------------------------------------------------------------
+#
+# The listeners and the collection callback are process-level: `install()` adds them once and nothing removes them.
+# Removing a class-level SQLAlchemy listener mutates the listener collection that every engine iterates while it
+# dispatches, so a worker still inside a dispatch (a retained request, a nested session's outer test) would fail with
+# "deque mutated during iteration" (S01 plan 12.9). Instead, what they record is scoped: each pytest session is a
+# recording session, begun and ended explicitly by its owner (`begin_session` / `end_session`, tests/conftest.py, keyed
+# by the session's config), and nested sessions stack. Every checkout, event, request, gate and event loop is tagged
+# with the session current when it appeared, and a report lists the current session's apart from anything an earlier
+# (or enclosing) session left running. A checkin is always seen, whenever it happens, so a retained worker that finishes
+# between sessions leaves no checkout behind.
+_SESSIONS: list[
+    tuple[object, int, "weakref.WeakSet[Any]"]
+] = []  # (owner, id, loops open at its start), innermost last
+_SESSION_IDS = itertools.count(1)
+
+
+def _open_loops() -> list[asyncio.AbstractEventLoop]:
+    return [
+        o
+        for o in gc.get_objects()
+        if isinstance(o, asyncio.AbstractEventLoop) and not o.is_closed()
+    ]
+
+
+def begin_session(owner: object) -> int:
+    """Begins (or, if `owner` already has one, keeps) the recording session of `owner`, innermost from now on."""
+    with _LOCK:
+        for existing, session, _loops in _SESSIONS:
+            if existing is owner:
+                return session
+    before: weakref.WeakSet[Any] = weakref.WeakSet(_open_loops())
+    with _LOCK:
+        session = next(_SESSION_IDS)
+        _SESSIONS.append((owner, session, before))
+    return session
+
+
+def end_session(owner: object) -> int | None:
+    """Ends `owner`'s recording session, wherever it is in the stack: an enclosing session stays current for its own
+    owner. Touches no listener. Returns the ended session's id, or None if `owner` had none. When none remains, the
+    event tail is dropped."""
+    with _LOCK:
+        ended = [session for existing, session, _loops in _SESSIONS if existing is owner]
+        _SESSIONS[:] = [entry for entry in _SESSIONS if entry[0] is not owner]
+        if not _SESSIONS:
+            _EVENTS.clear()
+    return ended[0] if ended else None
+
+
+def _innermost() -> tuple[object, int, "weakref.WeakSet[Any]"] | None:
+    try:
+        return _SESSIONS[-1]
+    except IndexError:  # none, or the last one ended concurrently
+        return None
+
+
+def current_session() -> int | None:
+    """The innermost recording session's id, or None outside any."""
+    entry = _innermost()
+    return entry[1] if entry is not None else None
+
+
+def active_sessions() -> int:
+    return len(_SESSIONS)
+
+
+def _is_current(session: int | None) -> bool:
+    """Whether something tagged `session` belongs to the current session (outside any session, everything does)."""
+    current = current_session()
+    return current is None or session == current
+
+
+def _loops_before_current() -> "weakref.WeakSet[Any]":
+    entry = _innermost()
+    return entry[2] if entry is not None else weakref.WeakSet()
+
+
+def register(registry: "weakref.WeakSet[Any]", obj: Any) -> None:
+    """Registers a harness request or gate in `registry`, tagged with the current session."""
+    obj.diagnostic_session = current_session()
+    registry.add(obj)
+
+
 def _record(kind: str, pid: int | None, detail: str = "") -> None:
-    _EVENTS.append((time.monotonic(), kind, threading.current_thread().name, pid, detail))
+    _EVENTS.append(
+        (time.monotonic(), kind, threading.current_thread().name, pid, detail, current_session())
+    )
 
 
 def _on_checkout(dbapi_connection: Any, record: Any, proxy: Any) -> None:
@@ -128,6 +221,7 @@ def _on_checkout(dbapi_connection: Any, record: Any, proxy: Any) -> None:
             "thread": threading.current_thread().name,
             "since": time.monotonic(),
             "last": "",
+            "session": current_session(),
         }
     _record("checkout", pid)
 
@@ -153,46 +247,36 @@ def _on_execute(conn: Any, cursor: Any, statement: Any, *rest: Any) -> None:
 
 
 def install() -> None:
-    """Install the class-level progress listeners once per process (idempotent; cheap: bounded ring buffer)."""
+    """Install the class-level progress listeners and the collection callback once per process. Idempotent and never
+    undone: what they record is scoped by recording session (`begin_session`), never by adding and removing them.
+    Cheap: a bounded ring buffer, two clock reads per collection."""
     global _INSTALLED
-    if _INSTALLED:
-        return
-    _INSTALLED = True
+    with _LOCK:
+        if _INSTALLED:
+            return
+        _INSTALLED = True
     event.listen(_PoolClass, "checkout", _on_checkout)
     event.listen(_PoolClass, "checkin", _on_checkin)
     event.listen(Engine, "before_cursor_execute", _on_execute)
-    # collection intervals for the report (`gc_completed_seconds`); cheap: two clock reads per collection
+    # collection intervals for the report (`gc_completed_seconds`)
     gc.callbacks.append(_on_gc)
     # No class-level `commit`/`rollback` listeners: they would add an entry to every engine's `dispatch.commit`, which
     # tests/database/test_authorization_plan_guard.py counts (exactly one: the authorization guard's). A checkin marks
     # the end of a connection's transaction instead.
 
 
-def uninstall() -> None:
-    """Removes what `install()` added to the interpreter (the class-level listeners and the collection callback), so a
-    pytest session leaves nothing behind (`tests.http_race_support.end_session`). The completed-collection total is
-    kept, so it stays monotonic if the listeners are installed again. Idempotent; never raises."""
-    global _INSTALLED
-    for target, name, fn in (
-        (_PoolClass, "checkout", _on_checkout),
-        (_PoolClass, "checkin", _on_checkin),
-        (Engine, "before_cursor_execute", _on_execute),
-    ):
-        try:
-            if event.contains(target, name, fn):
-                event.remove(target, name, fn)
-        except Exception:  # noqa: BLE001 - cleanup at session end must not fail the session
-            pass
-    while _on_gc in gc.callbacks:
-        gc.callbacks.remove(_on_gc)
-    _INSTALLED = False
-
-
 # -- collectors (each returns text; any exception is caught by `deadline_report`) -----------------------------------
 
 
 def _requests_section(requests: Iterable[Any]) -> str:
-    seen = list(requests) or sorted(LIVE_REQUESTS, key=lambda r: r.started)
+    given = list(requests)
+    registered = sorted(LIVE_REQUESTS, key=lambda r: r.started)
+    seen = given or [r for r in registered if _is_current(getattr(r, "diagnostic_session", None))]
+    earlier = (
+        []
+        if given
+        else [r for r in registered if not _is_current(getattr(r, "diagnostic_session", None))]
+    )
     now = time.monotonic()
     frames = sys._current_frames()
     lines: list[str] = []
@@ -210,7 +294,15 @@ def _requests_section(requests: Iterable[Any]) -> str:
                 "    stack:\n"
                 + _indent("".join(traceback.format_stack(frames[ident], limit=30)), 6)
             )
-    return "\n".join(lines) or "(no live requests registered)"
+    found = "\n".join(lines) or "(no live requests registered in this session)"
+    if (
+        earlier
+    ):  # retained by an earlier (or an enclosing) session: not this session's, listed apart
+        found += "\nstill registered from an earlier session (not this session's):\n" + "\n".join(
+            f"  - {r.name}: done={r.done.is_set()} started={now - r.started:.2f}s ago"
+            for r in earlier
+        )
+    return found
 
 
 def _indent(text: str, n: int) -> str:
@@ -229,25 +321,40 @@ def _threads_section() -> str:
     return "\n".join(lines)
 
 
-def _tasks_section() -> str:
-    lines: list[str] = []
-    for obj in gc.get_objects():
-        if isinstance(obj, asyncio.AbstractEventLoop) and not obj.is_closed():
-            try:
-                tasks = list(asyncio.all_tasks(obj))
-            except Exception as exc:  # noqa: BLE001 - another thread's loop: best effort
+def _loop_lines(loop: Any, *, frames: bool) -> list[str]:
+    try:
+        tasks = list(asyncio.all_tasks(loop))
+    except Exception as exc:  # noqa: BLE001 - another thread's loop: best effort
+        return [f"- loop {id(loop):#x} running={loop.is_running()}: tasks unavailable ({exc!r})"]
+    lines = [f"- loop {id(loop):#x} running={loop.is_running()} tasks={len(tasks)}"]
+    for task in tasks[:40]:
+        lines.append(f"    {task!r}")
+        if frames:
+            for frame in task.get_stack(limit=6):
                 lines.append(
-                    f"- loop {id(obj):#x} running={obj.is_running()}: tasks unavailable ({exc!r})"
+                    f"      at {frame.f_code.co_filename}:{frame.f_lineno} in {frame.f_code.co_name}"
                 )
-                continue
-            lines.append(f"- loop {id(obj):#x} running={obj.is_running()} tasks={len(tasks)}")
-            for task in tasks[:40]:
-                lines.append(f"    {task!r}")
-                for frame in task.get_stack(limit=6):
-                    lines.append(
-                        f"      at {frame.f_code.co_filename}:{frame.f_lineno} in {frame.f_code.co_name}"
-                    )
-    found = "\n".join(lines) or "(no open asyncio event loop reachable)"
+    return lines
+
+
+def _tasks_section() -> str:
+    """Open event loops and their tasks. Coverage: the loops `gc.get_objects()` returns, which are the loops the
+    collector tracks and that are not frozen; a loop its owner froze (`gc.freeze()`) is not scanned and is counted
+    instead. Loops already open when the current session began are listed apart, as an earlier session's."""
+    before = _loops_before_current()
+    lines: list[str] = []
+    earlier: list[str] = []
+    for obj in _open_loops():
+        if obj in before:
+            earlier.extend(_loop_lines(obj, frames=False))
+        else:
+            lines.extend(_loop_lines(obj, frames=True))
+    found = "\n".join(lines) or "(no open asyncio event loop reachable from this session)"
+    if earlier:
+        found += (
+            "\nloops open before this session began (an earlier session's, not this session's):\n"
+            + "\n".join(earlier)
+        )
     frozen = gc.get_freeze_count()
     if frozen:  # `gc.get_objects()` omits frozen objects; the harness freezes nothing, but a caller may have
         found += f"\n({frozen} frozen objects were not scanned: a loop frozen by its owner is not listed)"
@@ -270,13 +377,23 @@ def _pool_section(engines: list[Engine]) -> str:
         lines.append(f"- engine {e.url.render_as_string(hide_password=True)}: {e.pool.status()}")
     with _LOCK:
         held = list(_CHECKED_OUT.values())
-    lines.append(f"- {len(held)} connection(s) checked out (process-wide):")
-    for h in held:
+    mine = [h for h in held if _is_current(h["session"])]
+    others = [h for h in held if not _is_current(h["session"])]
+
+    def describe(h: dict[str, Any]) -> str:
+        return f"    pid={h['pid']} thread={h['thread']!r} held {now - h['since']:.2f}s last={h['last']!r}"
+
+    lines.append(f"- {len(mine)} connection(s) checked out in this session:")
+    lines.extend(describe(h) for h in mine)
+    if others:
         lines.append(
-            f"    pid={h['pid']} thread={h['thread']!r} held {now - h['since']:.2f}s last={h['last']!r}"
+            f"- {len(others)} connection(s) still checked out by an earlier session's worker "
+            "(not this session's):"
         )
-    lines.append("- recent events (oldest first):")
-    for stamp, kind, thread, pid, detail in list(_EVENTS)[-40:]:
+        lines.extend(describe(h) for h in others)
+    lines.append("- recent events of this session (oldest first):")
+    events = [e for e in list(_EVENTS) if _is_current(e[5])]
+    for stamp, kind, thread, pid, detail, _session in events[-40:]:
         lines.append(f"    -{now - stamp:7.2f}s {kind:<8} thread={thread!r} pid={pid} {detail}")
     return "\n".join(lines)
 
@@ -296,6 +413,11 @@ def _gates_section() -> str:
             f"{getattr(g, 'n', getattr(g, 'expected', None))} armed {now - g.armed_at:.2f}s ago "
             f"reached_at={'+%.2fs after arming' % (reached_at - g.armed_at) if reached_at is not None else None} "
             f"matched={g.matched!r} listener_registered={registered}"
+            + (
+                ""
+                if _is_current(getattr(g, "diagnostic_session", None))
+                else " (from an earlier session)"
+            )
         )
     # This section is read live, at its own instant, after the database section: a request that resumes after the
     # deadline (for example when a collection pause ends) can reach the gate between the headline and this line.

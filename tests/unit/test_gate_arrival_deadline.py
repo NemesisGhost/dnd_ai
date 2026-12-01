@@ -1,17 +1,24 @@
-"""A gate's arrival deadline (P15-C11 E4 harness correction, after the independent reviews in S01 plan sections 12.5
-and 12.7).
+"""A gate's arrival deadline (P15-C11 E4 harness correction, after the independent reviews in S01 plan sections 12.5,
+12.7 and 12.9).
 
-The verdict is decided by when the gate was *reached*, as published by the marker (`Arrival`), never by when the
-waiting thread happens to wake, and no time is credited for garbage collection. These cases pin the semantics:
+The verdict is decided by when the gate was *reached* (`Arrival`: published by an atomic claim, timed by a clock reading
+taken after it), never by when the waiting thread happens to wake, and no time is credited for garbage collection.
+These cases pin the semantics:
 
 * a gate first reached after its deadline fails, also with no garbage collection at all (12.5 finding 1);
 * a gate reached before its deadline passes, also when the waiting thread wakes late;
 * boundaries: an arrival exactly at the deadline is on time, one later is not; there is no second (ceiling) bound;
-* publication (12.7): an arrival exists only once it is published, after its signal; an interrupted publication fails
-  closed and can be retried; the observer never waits on the marker's lock;
+* publication (12.7, 12.9): nothing is signalled before the claim; an interruption before it leaves nothing and a retry
+  publishes, one after it keeps the publication and a retry completes it; competing markers record one time;
+* one judgement per deadline (12.9): whatever the marker's stall (in the public signal, after it, after an early clock
+  sample, on entry, inside a notification), every look at one deadline agrees, a waiter that timed out is not passed by
+  a later publication, and no look is held by the marker;
 * a collection that lets other threads run, crossing the wait's entry or its deadline, earns no credit (finding 3);
 * settling before a race test collects accumulated garbage, before the test's fixtures, and leaves the caller's
-  collection state, its frozen objects and live asyncio tasks alone; a pytest session leaves nothing behind (12.7);
+  collection state, its frozen objects and live asyncio tasks alone (12.7);
+* recording sessions (12.9): sequential sessions end their recording and keep the caller's state; a nested session
+  leaves its outer session's hooks; a session ending mid-dispatch leaves the worker intact; a retained worker stays
+  out of a later session's report;
 * the controlled-collection helper restores the prior GC setting and leaves no work behind on every exit path,
   including a collector that cannot start (finding 4, 12.7).
 """
@@ -21,12 +28,13 @@ import contextlib
 import gc
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
 import time
 import weakref
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -191,103 +199,377 @@ def test_an_event_set_without_a_published_arrival_is_never_on_time() -> None:
     assert (on_time, arrived_at) == (False, None)
 
 
-# -- publication (12.7): an arrival exists only once published ---------------------------------------------------------
+# -- publication (12.7, 12.9): one commit point, nothing signalled before it ---------------------------------------------
 
 
 class _Interrupted(BaseException):
     """Stands for an asynchronous interruption (KeyboardInterrupt, a cancellation) inside the marker."""
 
 
-def _interrupt_signal_once(arrival: Arrival, *, after_signal: bool) -> None:
-    """The arrival's next signal is interrupted once: at entry to `event.set()`, or just after it has set the event."""
-    real_set = arrival.event.set
-    calls: list[int] = []
+def _interrupt_on_entry_once() -> Callable[[Any, str, Any], None]:
+    """A trace function that interrupts the traced thread on its first entry into `Arrival.mark`: before anything in it
+    has run."""
+    fired: list[int] = []
 
-    def interrupted_set() -> None:
-        calls.append(1)
-        if len(calls) == 1:
-            if after_signal:
-                real_set()
+    def tracer(frame: Any, event_: str, _arg: Any) -> None:
+        if event_ == "call" and frame.f_code is Arrival.mark.__code__ and not fired:
+            fired.append(1)
             raise _Interrupted
-        real_set()
 
-    arrival.event.set = interrupted_set  # type: ignore[method-assign]
+    return tracer
 
 
-@pytest.mark.parametrize("after_signal", [False, True], ids=["at-signal", "after-signal"])
-def test_an_interrupted_publication_fails_closed_and_a_retry_publishes(after_signal: bool) -> None:
+def test_an_interruption_before_publication_leaves_nothing_and_a_retry_publishes() -> None:
     arrival = Arrival()
-    _interrupt_signal_once(arrival, after_signal=after_signal)
     deadline = time.monotonic() + 0.1
-    with pytest.raises(_Interrupted):
-        arrival.mark()
-    # nothing is published: no time, and no signal left standing
-    assert arrival.at() is None
-    assert not arrival.event.is_set()
+    sys.settrace(_interrupt_on_entry_once())
+    try:
+        with pytest.raises(_Interrupted):
+            arrival.mark()
+    finally:
+        sys.settrace(None)
+    assert not arrival.committed() and arrival.at() is None and not arrival.event.is_set()
     assert await_arrival(arrival, deadline)[:2] == (False, None)
-    # a retry is not poisoned by the half-finished attempt: it publishes in full
-    published = arrival.mark()
-    assert published is not None and arrival.at() == published and arrival.event.is_set()
+    published = arrival.mark()  # the retry is not poisoned
+    assert arrival.committed() and arrival.at() == published and arrival.event.is_set()
     assert await_arrival(arrival, published + 1.0)[:2] == (True, published)
 
 
-def test_the_observer_does_not_wait_for_a_stalled_publisher() -> None:
-    """The marker has read its clock and stalls (holding its marking lock) past the deadline. The observer can run: it
-    judges at the deadline what is published then (nothing) and returns, without waiting for the marker."""
-    in_clock, go = threading.Event(), threading.Event()
+@pytest.mark.parametrize("where", ["in-the-clock", "at-the-signal", "after-the-signal"])
+def test_an_interruption_after_publication_keeps_it_and_a_retry_completes_it(where: str) -> None:
+    """Interrupted after the commit point: the publication stands (it cannot be withdrawn: an observer may already have
+    judged it). Its time is the first reading taken after it, by an observer if the marker did not record one, and a
+    retry completes the notification and returns that one time. A signal is never left standing without a publication."""
+    calls: list[int] = []
 
-    def stalled_clock() -> float:
-        in_clock.set()
-        go.wait(10)
+    def clock() -> float:
+        calls.append(1)
+        if where == "in-the-clock" and len(calls) == 1:
+            raise _Interrupted
         return time.monotonic()
 
-    arrival = Arrival(clock=stalled_clock)
-    marker = threading.Thread(target=arrival.mark)
-    marker.start()
-    failsafe = threading.Timer(5.0, go.set)  # only if the observer wrongly waits for the marker
+    arrival = Arrival(clock=clock)
+    if where != "in-the-clock":
+        real_set = arrival.event.set
+
+        def interrupted_set() -> None:
+            if not getattr(interrupted_set, "fired", False):
+                interrupted_set.fired = True  # type: ignore[attr-defined]
+                if where == "after-the-signal":
+                    real_set()
+                raise _Interrupted
+            real_set()
+
+        arrival.event.set = interrupted_set  # type: ignore[method-assign]
+    deadline = time.monotonic() + 1.0
+    with pytest.raises(_Interrupted):
+        arrival.mark()
+    assert arrival.committed()
+    assert arrival.event.is_set() == (where == "after-the-signal")
+    on_time, arrived_at, _observed = await_arrival(arrival, deadline)  # records a time if none was
+    assert on_time is True and arrived_at is not None and arrived_at <= deadline
+    assert arrival.mark() == arrived_at and arrival.event.is_set()
+    assert await_arrival(arrival, deadline)[:2] == (True, arrived_at)
+
+
+def test_a_second_marker_never_waits_for_a_stalled_first() -> None:
+    """The first marker has published and stalls in its clock: a second mark returns at once with the one recorded
+    time (its own reading, taken after it found the publication), and so does the first when it resumes."""
+    release, parked = threading.Event(), threading.Event()
+    arrival = Arrival(clock=_clock_parked_after_sampling(release, parked))
+    first: list[float] = []
+    marker = threading.Thread(target=lambda: first.append(arrival.mark()), name="marker")
+    failsafe = threading.Timer(5.0, release.set)  # only if the second marker waits for the first
     failsafe.start()
     try:
-        assert in_clock.wait(10)
-        on_time, arrived_at, _observed = await_arrival(arrival, time.monotonic() + 0.05)
-        returned_while_stalled = not go.is_set()
+        marker.start()
+        assert parked.wait(10)
+        started = time.monotonic()
+        second = arrival.mark()
+        waited = time.monotonic() - started
+        stalled_throughout = not release.is_set()
     finally:
-        go.set()
+        release.set()
         failsafe.cancel()
         marker.join(10)
-    assert returned_while_stalled
-    assert (on_time, arrived_at) == (False, None)
-    assert (
-        arrival.at() is not None
-    )  # the marker then published (late; another observation would judge it so)
+    assert stalled_throughout and waited < 1.0
+    assert first == [second] and arrival.at() == second
 
 
-def test_a_second_marker_does_not_wait_unboundedly_for_a_stalled_first(
-    monkeypatch: pytest.MonkeyPatch,
+# -- one judgement per deadline (12.9): Luna's schedules ----------------------------------------------------------------
+#
+# Each schedule stalls a marker somewhere between being called and having published, across the deadline, and then
+# judges the same arrival against the same deadline more than once. Whatever the stall, every observation of one
+# deadline must agree, and an observer must never be held by the stalled marker.
+
+
+def _marker(arrival: Arrival, *, park_on_entry: threading.Event | None = None) -> threading.Thread:
+    """A `marker` thread that calls `arrival.mark()`; with `park_on_entry` (an event the test sets to release it), it
+    parks on entering `mark` — marking has begun, nothing is done yet."""
+    parked = threading.Event()
+
+    def run() -> None:
+        if park_on_entry is not None:
+
+            def tracer(frame: Any, event_: str, _arg: Any) -> None:
+                if event_ == "call" and frame.f_code is Arrival.mark.__code__:
+                    parked.set()
+                    park_on_entry.wait(10)
+
+            sys.settrace(tracer)
+        try:
+            arrival.mark()
+        finally:
+            sys.settrace(None)
+
+    thread = threading.Thread(target=run, name="marker", daemon=True)
+    thread.parked = parked  # type: ignore[attr-defined]
+    return thread
+
+
+def _clock_parked_after_sampling(
+    release: threading.Event, parked: threading.Event
+) -> Callable[[], float]:
+    """A clock whose first read on the `marker` thread samples the time and then parks until `release`: an early sample
+    that is returned late. Every other read is the plain clock."""
+    used: list[float] = []
+
+    def clock() -> float:
+        now = time.monotonic()
+        if threading.current_thread().name == "marker" and not used:
+            used.append(now)
+            parked.set()
+            release.wait(10)
+        return now
+
+    return clock
+
+
+def _same_judgement(
+    a: tuple[bool, float | None, float], b: tuple[bool, float | None, float]
+) -> bool:
+    """Two observations of one deadline agree: the same verdict and, when on time, the same accepted time. (An arrival
+    absent at one look and recorded late by the next is the same failure.)"""
+    return a[0] == b[0] and (not a[0] or a[1] == b[1])
+
+
+def test_a_marker_held_in_the_public_signal_is_judged_the_same_by_every_observer() -> None:
+    """Luna 12.9 schedule 1: the public event's condition lock is held while the marker publishes. An observer at the
+    deadline and a later observer of the same deadline must agree."""
+    arrival = Arrival()
+    deadline = time.monotonic() + 0.06
+    marker = _marker(arrival)
+    arrival.event._cond.acquire()  # type: ignore[attr-defined]
+    try:
+        marker.start()
+        first = await_arrival(arrival, deadline)
+    finally:
+        arrival.event._cond.release()  # type: ignore[attr-defined]
+    marker.join(10)
+    second = await_arrival(arrival, deadline)
+    assert first[2] - deadline < 1.0  # the observer was not held by the marker
+    assert _same_judgement(first, second)
+
+
+def test_a_marker_parked_after_its_public_signal_is_judged_the_same_by_every_observer() -> None:
+    """Luna 12.9 schedule 2: the marker parks just after setting the public signal, across the deadline."""
+    arrival = Arrival()
+    real_set = arrival.event.set
+    parked, release = threading.Event(), threading.Event()
+
+    def set_then_park() -> None:
+        real_set()
+        parked.set()
+        release.wait(10)
+
+    arrival.event.set = set_then_park  # type: ignore[method-assign]
+    deadline = time.monotonic() + 0.06
+    marker = _marker(arrival)
+    try:
+        marker.start()
+        first = await_arrival(arrival, deadline)
+    finally:
+        release.set()
+    marker.join(10)
+    second = await_arrival(arrival, deadline)
+    assert parked.is_set()
+    assert first[2] - deadline < 1.0
+    assert _same_judgement(first, second)
+
+
+@pytest.mark.parametrize("park", ["after-clock-sample", "on-entry"])
+def test_marking_begun_before_the_deadline_is_judged_once(park: str) -> None:
+    """An early clock sample whose publication completes after the deadline (Luna 12.9), and a mark that parks on
+    entry: the observer at the deadline and every later observer of that deadline agree. A mark parked on entry has
+    published nothing by the deadline and fails."""
+    release, parked = threading.Event(), threading.Event()
+    if park == "on-entry":
+        arrival = Arrival()
+        marker = _marker(arrival, park_on_entry=release)
+        parked = marker.parked  # type: ignore[attr-defined]
+    else:
+        arrival = Arrival(clock=_clock_parked_after_sampling(release, parked))
+        marker = _marker(arrival)
+    deadline = time.monotonic() + 0.06
+    try:
+        marker.start()
+        assert parked.wait(10)
+        first = await_arrival(arrival, deadline)
+    finally:
+        release.set()
+    marker.join(10)
+    second = await_arrival(arrival, deadline)
+    assert first[2] - deadline < 1.0
+    assert _same_judgement(first, second)
+    if park == "on-entry":
+        assert first[0] is False
+
+
+@pytest.mark.parametrize("park", ["after-clock-sample", "on-entry"])
+def test_a_waiter_that_timed_out_is_not_passed_by_a_publication_after_its_timeout(
+    park: str,
 ) -> None:
-    monkeypatch.setattr(harness, "MARK_LOCK_SECONDS", 0.05)
-    in_clock, go = threading.Event(), threading.Event()
+    """Luna 12.9 schedule 3: the waiter's wait has expired and, before its final read, a parked marker publishes. The
+    waiter, an independent observer at the deadline and a later observer of the same deadline agree."""
+    release, parked = threading.Event(), threading.Event()
+    if park == "on-entry":
+        arrival = Arrival()
+        marker = _marker(arrival, park_on_entry=release)
+    else:
+        arrival = Arrival(clock=_clock_parked_after_sampling(release, parked))
+        marker = _marker(arrival)
+    deadline = time.monotonic() + 0.08
+    at_the_deadline: list[tuple[bool, float | None, float]] = []
+    real_wait = arrival.wait_published
 
-    def stalled_clock() -> float:
-        in_clock.set()
-        go.wait(10)
-        return time.monotonic()
+    def wait_then_publish(timeout: float) -> bool:
+        result = real_wait(timeout)
+        if not at_the_deadline and time.monotonic() >= deadline:
+            at_the_deadline.append(await_arrival(arrival, deadline))  # before the publication
+            release.set()
+            marker.join(10)  # the publication lands between the timeout and the waiter's final read
+        return result
 
-    arrival = Arrival(clock=stalled_clock)
-    first = threading.Thread(target=arrival.mark)
-    first.start()
-    failsafe = threading.Timer(5.0, go.set)  # only if the second marker wrongly waits for the first
+    arrival.wait_published = wait_then_publish  # type: ignore[method-assign]
+    try:
+        marker.start()
+        waiter = await_arrival(arrival, deadline)
+    finally:
+        release.set()
+    marker.join(10)
+    later = await_arrival(arrival, deadline)
+    assert _same_judgement(waiter, later)
+    if at_the_deadline:
+        assert at_the_deadline[0][0] == waiter[0]
+    if park == "on-entry":
+        assert waiter[0] is False
+
+
+def test_a_look_reads_the_clock_before_it_checks_for_a_publication() -> None:
+    """A look begins before the deadline; between its clock reading and its check, a marker publishes (before the
+    deadline) and the deadline then passes. The look must not fail what is on time: the waiter's verdict and a later
+    look's agree (both pass). A look that checked first and read the clock after would fail it."""
+    release = threading.Event()
+    arrival = Arrival()
+    marker = _marker(arrival, park_on_entry=release)
+    deadline = time.monotonic() + 0.3
+    real_wait, real_record = arrival.wait_published, arrival.record
+    published_inside_a_look: list[float | None] = []
+
+    def short_wait(timeout: float) -> bool:  # wakes the waiter shortly before the deadline
+        return real_wait(max(0.0, min(timeout, deadline - 0.05 - time.monotonic())))
+
+    def record_with_a_publication_inside() -> float | None:
+        found = real_record()
+        if found is None and not published_inside_a_look and deadline - time.monotonic() < 0.1:
+            release.set()
+            marker.join(10)  # published now, before the deadline
+            published_inside_a_look.append(arrival.at())
+            spin_until(deadline + 0.01)  # and the deadline passes before the look ends
+        return found
+
+    arrival.wait_published = short_wait  # type: ignore[method-assign]
+    arrival.record = record_with_a_publication_inside  # type: ignore[method-assign]
+    try:
+        marker.start()
+        waiter = await_arrival(arrival, deadline)
+    finally:
+        release.set()
+    marker.join(10)
+    later = await_arrival(arrival, deadline)
+    assert published_inside_a_look and published_inside_a_look[0] is not None
+    assert published_inside_a_look[0] <= deadline
+    assert _same_judgement(waiter, later) and waiter[0] is True
+
+
+def test_an_observer_is_not_held_by_a_marker_stalled_inside_a_notification() -> None:
+    """Luna 12.9: after publishing, a marker parks inside an event notification, holding that event's condition lock,
+    while an observer is already waiting. The observer returns by its deadline (plus scheduling slack), not when the
+    marker resumes."""
+    arrival = Arrival()
+    stalled, release = threading.Event(), threading.Event()
+    for value in list(vars(arrival).values()):
+        if isinstance(value, threading.Event):
+            condition = value._cond  # type: ignore[attr-defined]
+
+            def stalling_notify(
+                *args: Any, _real: Any = condition.notify_all, **kwargs: Any
+            ) -> None:
+                if arrival.at() is None:  # only a notification made after publication stalls
+                    _real(*args, **kwargs)
+                    return
+                stalled.set()
+                release.wait(10)
+                _real(*args, **kwargs)
+
+            condition.notify_all = stalling_notify
+    waiting = threading.Event()
+    real_wait = arrival.wait_published
+
+    def entered_wait(timeout: float) -> bool:
+        waiting.set()
+        return real_wait(timeout)
+
+    arrival.wait_published = entered_wait  # type: ignore[method-assign]
+    deadline = time.monotonic() + 0.12
+    result: list[tuple[bool, float | None, float]] = []
+    observer = threading.Thread(target=lambda: result.append(await_arrival(arrival, deadline)))
+    marker = _marker(arrival)
+    failsafe = threading.Timer(5.0, release.set)  # only if the observer is held by the marker
     failsafe.start()
     try:
-        assert in_clock.wait(10)
-        started = time.monotonic()
-        second = arrival.mark()  # gives up: it publishes nothing of its own
-        waited = time.monotonic() - started
+        observer.start()
+        assert waiting.wait(10)
+        marker.start()
+        observer.join(10)
     finally:
-        go.set()
+        release.set()
         failsafe.cancel()
-        first.join(10)
-    assert second is None and waited < 5.0
-    assert arrival.at() is not None  # the first marker's publication stands
+        marker.join(10)
+    assert stalled.is_set() and result
+    on_time, arrived_at, observed_at = result[0]
+    assert observed_at - deadline < 1.0, (
+        f"observer held {observed_at - deadline:.2f}s past its deadline"
+    )
+    assert on_time is True and arrived_at is not None and arrived_at <= deadline
+
+
+def test_competing_markers_publish_a_single_time() -> None:
+    arrival = Arrival()
+    barrier = threading.Barrier(8)
+    results: list[float | None] = []
+
+    def run() -> None:
+        barrier.wait(10)
+        results.append(arrival.mark())
+
+    threads = [threading.Thread(target=run) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    assert len(results) == 8 and len(set(results)) == 1
+    assert results[0] is not None and results[0] == arrival.at()
 
 
 # -- finding 2: accounting ---------------------------------------------------------------------------------------------
@@ -510,6 +792,8 @@ def gc_state(ref):
         "switch_interval": sys.getswitchinterval(),
         "listeners": listeners,
         "caller_object_alive": ref() is not None,
+        "recording_sessions": 0 if diag is None else diag.active_sessions(),
+        "checkouts_recorded": 0 if diag is None else len(diag._CHECKED_OUT),
     }}
 """
 
@@ -537,10 +821,14 @@ print("PROBE:" + json.dumps({"before": before, "after": after}))
     assert result["after"] == result["before"]
 
 
-def test_passing_failing_and_interrupted_sessions_leave_no_harness_state_behind() -> None:
-    """Three pytest sessions in one interpreter, each running a race-harness test: one passes, one fails, one is
-    interrupted. After each, the interpreter's collection state, the caller's frozen object, the collection callbacks
-    and the class-level listeners are as they were before the first session."""
+def test_passing_failing_and_interrupted_sessions_end_their_recording_and_keep_the_callers_state() -> (
+    None
+):
+    """Sequential pytest sessions in one interpreter, each running a race-harness test: one passes, one fails, one is
+    interrupted, one passes again. During each, the report's hooks are active and exactly one recording session is
+    open. After each, its recording session has ended and nothing it recorded is left; the report's process-level hooks
+    stay registered exactly once (they are never removed: 12.9); the caller's collection state and frozen cycle are as
+    they were before the first session."""
     node = (
         "tests/unit/test_gate_arrival_deadline.py::test_a_gate_never_reached_fails_at_its_deadline"
     )
@@ -567,7 +855,7 @@ class Seen:
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_call(self, item):
         state = gc_state(ref)
-        self.during = [state["callbacks"], state["listeners"]]
+        self.during = [state["callbacks"], state["listeners"], state["recording_sessions"]]
         yield
 
 ref = caller_frozen_cycle()
@@ -591,16 +879,223 @@ print("PROBE:" + json.dumps({{"before": before, "runs": runs, "during": during}}
     ]
     hooks = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_execute"]]
     assert result["during"] == [
-        [name, hooks] for name in ("pass", "fail", "interrupt", "pass-again")
+        [name, [*hooks, 1]] for name in ("pass", "fail", "interrupt", "pass-again")
     ]
     before = dict(result["before"])
+    assert (before["callbacks"], before["listeners"]) == ([], [])  # nothing of the harness yet
     frozen_before = before.pop("frozen")
+    expected = {**before, "callbacks": hooks[0], "listeners": hooks[1]}
     for name, _code, state in result["runs"]:
         state = dict(state)
         # Frozen objects can still be freed by reference count (a session drops modules and caches the caller froze),
         # so the count may fall; nothing may be added to the frozen generation, and the caller's frozen cycle survives.
         assert 0 < state.pop("frozen") <= frozen_before, name
-        assert state == before, name
+        assert state == expected, name
+
+
+_FAST_RACE_NODE = (
+    "tests/unit/test_gate_arrival_deadline.py::test_a_gate_never_reached_fails_at_its_deadline"
+)
+_COLLECTION_NODE = (
+    "tests/unit/test_gate_arrival_deadline.py::"
+    "test_completed_collection_time_never_goes_backwards_and_a_running_one_is_reported_apart"
+)
+
+
+def test_a_nested_session_leaves_its_outer_sessions_hooks_in_place() -> None:
+    """Luna 12.9: a real inner `pytest.main()` run from inside an outer session's test, passing, failing or interrupted.
+    On return the outer session still has the report's hooks, and its own race test (one that needs the collection
+    callback) passes."""
+    script = (
+        _PROBE_PRELUDE.format(root=str(REPO_ROOT))
+        + f"""
+import pytest
+
+class Fail:
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_runtest_call(self, item):
+        raise AssertionError("injected failure")
+
+class Interrupt:
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_runtest_call(self, item):
+        raise KeyboardInterrupt
+
+class Nest:
+    def __init__(self, plugins):
+        self.plugins = plugins
+        self.inner = None
+        self.after = None
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        if self.inner is None:
+            from tests import deadline_diagnostics as diagnostics
+            outer_session = diagnostics.current_session()
+            self.inner = int(pytest.main([{_FAST_RACE_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=self.plugins))
+            state = gc_state(ref)
+            # the outer session's own recording session is current again, and still open
+            current = diagnostics.current_session()
+            self.after = [state["callbacks"], state["listeners"], current is not None and current == outer_session]
+        yield
+
+ref = caller_frozen_cycle()
+runs = []
+for name, plugins in (("pass", []), ("fail", [Fail()]), ("interrupt", [Interrupt()])):
+    nest = Nest(plugins)
+    outer = int(pytest.main([{_COLLECTION_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=[nest]))
+    runs.append([name, nest.inner, outer, nest.after])
+print("PROBE:" + json.dumps({{"runs": runs}}))
+"""
+    )
+    result = _run_probe(script)
+    after = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_execute"], True]
+    assert result["runs"] == [
+        ["pass", 0, 0, after],
+        ["fail", 1, 0, after],
+        ["interrupt", 2, 0, after],
+    ]
+
+
+_WORKER_PRELUDE = """
+import asyncio, os, re, tempfile, threading
+import pytest
+from sqlalchemy import Engine, create_engine, event, text
+from tests import http_race_support as harness
+from tests import deadline_diagnostics as diagnostics
+
+workdir = tempfile.mkdtemp(prefix="c11-retained-")
+engine = create_engine("sqlite:///" + os.path.join(workdir, "probe.db"))  # a real QueuePool
+"""
+
+
+def test_a_session_ending_while_a_retained_worker_dispatches_leaves_the_worker_intact() -> None:
+    """Luna 12.9: a worker is parked inside a caller-owned class-level statement listener (SQLAlchemy is iterating the
+    listener collection) when the session ends. When it resumes, its statement completes."""
+    script = (
+        _PROBE_PRELUDE.format(root=str(REPO_ROOT))
+        + _WORKER_PRELUDE
+        + f"""
+parked, release = threading.Event(), threading.Event()
+
+def park(conn, cursor, statement, *rest):
+    if threading.current_thread().name == "retained-worker":
+        parked.set()
+        release.wait(30)
+
+event.listen(Engine, "before_cursor_execute", park)  # the caller's own, registered after the report's
+outcome = {{}}
+
+def work():
+    try:
+        with engine.connect() as connection:
+            outcome["result"] = connection.execute(text("SELECT 1")).scalar_one()
+    except BaseException as exc:
+        outcome["error"] = repr(exc)
+
+class StartWorker:
+    thread = None
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        StartWorker.thread = threading.Thread(target=work, name="retained-worker", daemon=True)
+        StartWorker.thread.start()
+        assert parked.wait(10)
+        yield
+
+code = int(pytest.main([{_FAST_RACE_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=[StartWorker()]))
+release.set()  # the session has ended; the worker resumes inside the dispatch
+StartWorker.thread.join(10)
+caller_listener_kept = event.contains(Engine, "before_cursor_execute", park)
+event.remove(Engine, "before_cursor_execute", park)
+engine.dispose()
+print("PROBE:" + json.dumps({{"code": code, "outcome": outcome, "caller_listener_kept": caller_listener_kept}}))
+"""
+    )
+    result = _run_probe(script)
+    assert result == {"code": 0, "outcome": {"result": 1}, "caller_listener_kept": True}
+
+
+def test_a_retained_worker_does_not_enter_a_later_sessions_report() -> None:
+    """Luna 12.9: a worker holds a pooled connection (parked in application code) when its session ends, alongside a
+    retained request and an open event loop with a pending task. While it is still running, the next session's report
+    keeps them apart from that session's own; once it has finished, the next session reports no checkout at all."""
+    script = (
+        _PROBE_PRELUDE.format(root=str(REPO_ROOT))
+        + _WORKER_PRELUDE
+        + f"""
+holding, release = threading.Event(), threading.Event()
+
+def app_work():
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+        holding.set()
+        release.wait(30)  # in application code, holding the connection
+
+class EarlierSession:
+    thread = None
+    request = None
+    loop = None
+    task = None
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        EarlierSession.thread = threading.Thread(target=app_work, name="retained-worker", daemon=True)
+        EarlierSession.thread.start()
+        assert holding.wait(10)
+        EarlierSession.request = harness.run_in_thread("c11-earlier-request", lambda: release.wait(30))
+        EarlierSession.loop = asyncio.new_event_loop()
+        EarlierSession.task = EarlierSession.loop.create_task(asyncio.sleep(3600), name="c11-earlier-task")
+        yield
+
+class Capture:
+    def __init__(self):
+        self.report = None
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        self.report = {{
+            "pool": diagnostics._pool_section([engine]),
+            "requests": diagnostics._requests_section(()),
+            "tasks": diagnostics._tasks_section(),
+            "checked_out": engine.pool.checkedout(),
+        }}
+        yield
+
+codes = [int(pytest.main([{_FAST_RACE_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=[EarlierSession()]))]
+while_running = Capture()
+codes.append(int(pytest.main([{_FAST_RACE_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=[while_running])))
+release.set()
+EarlierSession.thread.join(10)
+EarlierSession.request.done.wait(10)
+after_finish = Capture()
+codes.append(int(pytest.main([{_FAST_RACE_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=[after_finish])))
+EarlierSession.task.cancel()
+EarlierSession.loop.run_until_complete(asyncio.gather(EarlierSession.task, return_exceptions=True))
+EarlierSession.loop.close()
+engine.dispose()
+print("PROBE:" + json.dumps({{"codes": codes, "while_running": while_running.report, "after_finish": after_finish.report}}))
+"""
+    )
+    result = _run_probe(script)
+    assert result["codes"] == [0, 0, 0]
+    running, finished = result["while_running"], result["after_finish"]
+    detail = json.dumps(result, indent=1)
+    # still running: the connection really is checked out, but by an earlier session's worker
+    assert running["checked_out"] == 1, detail
+    assert re.search(r"^- 0 connection\(s\) checked out in this session", running["pool"], re.M), (
+        detail
+    )
+    assert "retained-worker" in running["pool"].split("earlier session", 1)[-1], detail
+    for section, name in (("requests", "c11-earlier-request"), ("tasks", "c11-earlier-task")):
+        current, _sep, earlier = running[section].partition("earlier session")
+        assert name not in current and name in earlier, detail
+    # finished after its session ended: its checkin was seen, nothing is reported as checked out
+    assert finished["checked_out"] == 0, detail
+    assert re.search(r"^- 0 connection\(s\) checked out in this session", finished["pool"], re.M), (
+        detail
+    )
+    assert "retained-worker" not in finished["pool"].split("recent events", 1)[0], detail
 
 
 # -- the gate judged by its published arrival -------------------------------------------------------------------------

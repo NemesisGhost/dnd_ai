@@ -508,9 +508,13 @@ reached, a request that does not finish, sessions that never block), `tests/dead
 **before** the assertion is raised and before any teardown, and the assertion message names the file. The runner points
 each shard's `RUNNER_DEADLINE_DIAG_DIR` at `shard-<n>/deadline-diagnostics/`, which is kept with the logs (a run that
 produced reports prints their count and directory). A report holds the requests' completion and exception state, every
-thread's stack and asyncio task, the pool's checkout state, every live gate and its listener, and *all* backends of the
-test database (idle and idle-in-transaction included, with locks, blockers and the deadlock counter) read over a separate
-connection, plus machine context, and, first, the process's long cyclic garbage collections. Each section is read at its
+thread's stack, the tasks of every open asyncio event loop the collector tracks (a loop that a caller froze with
+`gc.freeze()` is not scanned; the report gives the number of frozen objects it skipped), the pool's checkout state,
+every live gate and its listener, and *all* backends of the test database (idle and idle-in-transaction included, with
+locks, blockers and the deadlock counter) read over a separate connection, plus machine context, and, first, the
+process's long cyclic garbage collections. Requests, gates, checkouts, events and event loops are attributed to the
+pytest session in which they appeared: anything an earlier (or enclosing) session left running is listed apart, never
+as the current session's. Each section is read at its
 own instant, so a request that resumes after the deadline can appear in a later section (the gate section says when it
 was captured). The report never extends the deadline, retries, skips or masks the assertion, and a failing collector is
 reported as failed while the others still run. `faulthandler_timeout = 600` additionally dumps all stacks of a test that
@@ -518,24 +522,33 @@ makes no progress at all. A past stall whose cause was not found is **not** a fl
 it does not recur, its cause is still unresolved.
 
 **The gate's arrival deadline and accumulated garbage.** A gate must be *reached* within `WAIT_SECONDS` (15 s) of
-arming. The verdict uses the arrival's own time as the gate's request thread **published** it
-(`http_race_support.Arrival`): the time is read, the gate's `reached` signal set, and only then is the time published,
-so an interrupted publication publishes nothing (and withdraws its signal) and can be retried. A gate first reached
-after the deadline fails even if the test thread finds it published when it wakes, a gate reached and published before
-the deadline passes even if the test thread wakes late, and a signal without a publication never counts. The test
-thread reads the publication without a lock, so a request thread that stalls before publishing never holds it; when
-the test thread can report is not bounded (a thread that cannot run reports late). Before the fixtures and body of
+arming (`http_race_support.Arrival`). Reaching it is **published** by one atomic, non-blocking claim, the first thing
+the request thread does, and its time is a clock reading taken *after* the claim, by the request thread or, if that
+thread has not recorded one yet, by whoever next finds the claim. The first reading stored is the arrival time for good.
+A gate is on time exactly when its recorded time is at or before the deadline, which proves the publication was too:
+a publication after the deadline fails even if the request thread began marking before it, and one before the deadline
+passes even if the test thread observes it late. Each look reads the clock before checking for a publication, so a
+look that finds none once the deadline has passed means any later publication is late as well, and every look at one
+deadline (a test thread whose wait timed out included) makes the same judgement. Nothing is signalled before the
+claim, so an interruption before it leaves nothing and a retry starts over; after it, the publication stands and a
+retry completes its notification. Waiters wake on a lock the publisher releases once and wait on it only up to their
+own deadline, so a request thread that stalls, even inside a notification, never holds a test thread; when the test
+thread can report is not bounded (a thread that cannot run reports late). Before the fixtures and body of
 every test whose module uses the race harness (directly or through another test module), `tests/conftest.py` runs one
 full garbage collection (`http_race_support.settle_before_race_test`). Long shard processes accumulate cyclic garbage
 (the race tests build an application per call), and a collection of that debt inside a gate wait reproduced the E4
-timeout (the P15-C11 investigation, sections 12.4 to 12.8 of the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
+timeout (the P15-C11 investigation, sections 12.4 to 12.10 of the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
 Settling removes the accumulated debt before anything the test times or sets up (settling inside the test, on entering
-a gate, moved a two-second role expiry relative to its race). It is a plain collection: it freezes nothing, keeps the
-automatic-collection setting and the objects a caller froze, and leaves every live object visible to the deadline
-report. It costs time: a full collection walks every long-lived object before each of about 2,500 race tests (with
-four shards a full run took 78 minutes instead of about 31; the eight-shard figure is in the plan's section 12.8).
-When the pytest session ends, passed, failed or interrupted, the harness removes its collection callback and the
-report's class-level listeners (`http_race_support.end_session`). Settling does not bound a collection the test itself
+a gate, moved a two-second role expiry relative to its race). It is a plain collection: it freezes nothing and keeps
+the automatic-collection setting and the objects a caller froze, so the deadline report's task scan still covers
+every event loop the collector tracks (only loops a caller froze are skipped, and counted). It costs time: a full
+collection walks every long-lived object before each of about 2,500 race tests (with four shards a full run took 78
+minutes instead of about 31; the eight-shard figures are in the plan's sections 12.8 and 12.10). The report's
+class-level SQLAlchemy listeners and its collection callback are installed once per process and never removed:
+removing a class-level listener mutates the collection a worker may be iterating mid-dispatch. Instead, each pytest
+session is a recording session (`tests/conftest.py`: begun at `pytest_sessionstart`, ended at `pytest_unconfigure`,
+whether the session passed, failed or was interrupted), an in-process `pytest.main()` nests its own inside, and ending
+one leaves an enclosing session's recording and every listener in place. Settling does not bound a collection the test itself
 triggers, and no deadline is credited with collection time (a collection's callback interval can include time in
 which other threads ran). The gate's hold, `Request.wait`, direct waits on `gate.reached` and the blocked-session
 waits use wall time.

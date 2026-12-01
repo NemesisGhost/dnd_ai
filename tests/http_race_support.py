@@ -26,15 +26,13 @@ from sqlalchemy import Engine, event, text
 from tests import deadline_diagnostics as diagnostics
 
 WAIT_SECONDS = 15.0
-#: How long a second marker waits for a first one that is still publishing before it gives up (`Arrival.mark`).
-MARK_LOCK_SECONDS = WAIT_SECONDS
 
-# Progress listeners (checkout/checkin, statements, collections) for the deadline report; idempotent. They are removed
-# when the pytest session ends (`end_session`) and installed again by the next race test's settle.
+# Progress listeners (checkout/checkin, statements, collections) for the deadline report: installed once per process and
+# never removed; what they record is scoped to the pytest session that is current (`deadline_diagnostics.begin_session`).
 diagnostics.install()
 
-#: (node id, duration, monotonic end) of the last settle before a race test's setup.
-_LAST_SETTLE: list[tuple[str, float, float] | None] = [None]
+#: Per recording session: (node id, duration, monotonic end) of its last settle before a race test's setup.
+_LAST_SETTLE: dict[int | None, tuple[str, float, float]] = {}
 _USES: dict[str, bool] = {}
 
 
@@ -77,101 +75,127 @@ def settle_before_race_test(item: Any) -> float | None:
     created, relative to the race; this is why it happens before the test starts, and before its fixtures.
 
     It changes nothing it does not own: the automatic-collection setting, the thresholds and the objects a caller froze
-    (`gc.freeze()`; a collection skips them) are left as they were, and nothing is frozen, so the deadline report still
-    finds every live object (asyncio loops and tasks included). Cost: a full collection walks every tracked object, and
-    late in a shard process that is millions of long-lived ones, before each of about 2,500 race tests (S01 plan section
-    12.8 records the full-run times). The progress listeners are installed again if a previous session removed them."""
+    (`gc.freeze()`; a collection skips them) are left as they were, and nothing is frozen, so the deadline report's
+    object scan (asyncio loops and their tasks) still covers every object the collector tracks except those a caller
+    froze, which it counts instead (`deadline_diagnostics._tasks_section`). Cost: a full collection walks every tracked
+    object, and late in a shard process that is millions of long-lived ones, before each of about 2,500 race tests (S01
+    plan section 12.8 records the full-run times)."""
     module = getattr(item, "module", None)
     if module is None or not uses_race_harness(module):
         return None
-    diagnostics.install()
     started = time.monotonic()
     gc.collect()
     ended = time.monotonic()
-    _LAST_SETTLE[0] = (item.nodeid, ended - started, ended)
+    _LAST_SETTLE[diagnostics.current_session()] = (item.nodeid, ended - started, ended)
     return ended - started
 
 
 def last_settle() -> tuple[str, float, float] | None:
-    """(node id, duration, monotonic end) of the most recent settle before a race test, or None."""
-    return _LAST_SETTLE[0]
+    """(node id, duration, monotonic end) of the current session's most recent settle before a race test, or None."""
+    return _LAST_SETTLE.get(diagnostics.current_session())
 
 
-def end_session() -> None:
-    """Called when the pytest session ends, whether it passed, failed or was interrupted (tests/conftest.py,
-    `pytest_unconfigure`): removes what this harness added to the interpreter (the collection callback and the
-    class-level SQLAlchemy listeners of the deadline report) and forgets this session's settle state."""
-    diagnostics.uninstall()
-    _LAST_SETTLE[0] = None
-    _USES.clear()
+def end_session(owner: object) -> None:
+    """A pytest session ends, passed, failed or interrupted (tests/conftest.py, `pytest_unconfigure`): only *its*
+    recording session ends, and its settle record is dropped. An enclosing session keeps its own, and no listener is
+    added or removed, so neither an outer session nor a worker still dispatching is affected."""
+    ended = diagnostics.end_session(owner)
+    if ended is not None:
+        _LAST_SETTLE.pop(ended, None)
 
 
 class Arrival:
-    """When a gate was first reached, published explicitly.
+    """When a gate was first reached: one publication, one recorded time.
 
-    `mark()` reads the clock (the arrival time), signals `event`, and only then **publishes** the time: one assignment,
-    which is the commit point. An arrival exists for an observer only once published; `at()` returns the published time
-    or None and takes no lock, so an observer never waits on a marker. If the marker is interrupted before it publishes
-    (an exception or an asynchronous interruption inside `event.set()`), nothing is published and a signal it may have
-    set is withdrawn: the attempt fails closed and leaves nothing half-done, so a later mark starts over. The first
-    published mark wins; later marks return its time. Markers serialize on a lock that a second marker waits for at
-    most `MARK_LOCK_SECONDS` (it then gives up, publishing nothing of its own). `clock` is `time.monotonic` except in
-    tests of the boundaries."""
+    **Publication (the linearization point)** is the claim, `self._claim.acquire(blocking=False)`: an atomic
+    test-and-set that the first `mark()` wins and that never blocks. It is the first thing `mark()` does, so nothing is
+    signalled, stored or half-done before it, and an attempt interrupted before it leaves nothing at all (a later mark
+    starts over). Whether it has happened is observable without a lock (`committed()`).
+
+    **The recorded time** is a clock reading taken *after* the claim was seen, so it is never earlier than the
+    publication itself: an upper bound on it, never an earlier sample of an attempt. Whoever first finds the claim
+    without a recorded time takes that reading and stores it with one atomic single-assignment (`dict.setdefault`): the
+    marker right after claiming, a competing marker, or an observer (`record()`). The first stored reading is the
+    arrival time for good, so every observation of one deadline makes the same judgement, and a time stored at or
+    before a deadline proves the publication was too.
+
+    **Notification** follows the recorded time and is never needed for a verdict: a lock that the publisher releases
+    once (`_wake`, held from construction) wakes waiters, and then the public signal `event` is set
+    (`StatementGate.reached`). A waiter blocks only in `_wake.acquire(timeout=...)`, a C-level wait bounded by its own
+    timeout that no marker holds a lock across; a marker that stalls inside a notification, or is interrupted there,
+    delays nobody's verdict. Competing markers never wait for each other: a later mark completes what an interrupted one
+    left (the recorded time, the notification) and returns the one recorded time.
+
+    `clock` is `time.monotonic` except in tests of the boundaries."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
-        self._marking = threading.Lock()
-        self._published: float | None = None
-        self._committed = threading.Event()  # set after publication: what an observer waits on
+        self._claim = threading.Lock()  # acquired once, by the publication, and never released
+        self._recorded: dict[str, float] = {}  # "at": the single recorded time
+        self._notified = threading.Lock()  # acquired once, by whoever releases `_wake`
+        self._wake = threading.Lock()
+        self._wake.acquire()  # released once, after publication: what waiters wait on
         self.event = threading.Event()  # the public signal (`StatementGate.reached`)
 
-    def mark(self) -> float | None:
-        """Publishes the arrival (first mark only) and returns the published time, or None if none is published."""
-        if not self._marking.acquire(timeout=MARK_LOCK_SECONDS):
-            return self._published
-        try:
-            if self._published is None:
-                at = self._clock()
-                try:
-                    self.event.set()
-                    self._published = at
-                except BaseException:
-                    if self._published is None:
-                        self.event.clear()
-                    raise
-                self._committed.set()
-            return self._published
-        finally:
-            self._marking.release()
+    def mark(self) -> float:
+        """Publishes the arrival (the first mark only), then records its time and notifies, completing either if an
+        earlier mark was interrupted before it; returns the one recorded time."""
+        self._claim.acquire(blocking=False)  # the publication; a later mark finds it already made
+        at = self.record()
+        assert at is not None
+        if self._notified.acquire(blocking=False):
+            self._wake.release()
+        self.event.set()
+        return at
+
+    def committed(self) -> bool:
+        """Whether the arrival is published (lock-free)."""
+        return self._claim.locked()
+
+    def record(self) -> float | None:
+        """The recorded arrival time, recording it now (a clock reading taken after seeing the publication) if the
+        publisher has not yet; None if nothing is published."""
+        at = self._recorded.get("at")
+        if at is not None:
+            return at
+        if not self._claim.locked():
+            return None
+        return self._recorded.setdefault("at", self._clock())
 
     def at(self) -> float | None:
-        """The published arrival time, or None. Lock-free: one read of the committed value."""
-        return self._published
+        """The recorded arrival time, or None (a pure read: it records nothing)."""
+        return self._recorded.get("at")
 
     def wait_published(self, timeout: float) -> bool:
-        """Waits up to `timeout` seconds for a publication; whether one has been made."""
-        return self._committed.wait(timeout) or self._published is not None
+        """Waits up to `timeout` seconds to be woken by a publication; whether the arrival is published."""
+        if self._wake.acquire(timeout=max(0.0, timeout)):
+            self._wake.release()  # pass the wake on to any other waiter
+        return self.committed()
 
 
 def await_arrival(arrival: Arrival, deadline: float) -> tuple[bool, float | None, float]:
-    """Waits until `arrival` is published or the monotonic `deadline` passes, then judges the published arrival by its
-    own time. Returns (on_time, arrived_at, observed_at).
+    """Waits until `arrival` is published or the `deadline` (on the arrival's clock) passes, and judges it by its
+    recorded time. Returns (on_time, arrived_at, observed_at).
 
-    Two times are kept apart. The **arrival deadline** is the bound: an arrival is on time exactly when it was marked at
-    or before `deadline` and is published when this thread looks; a gate first reached after the deadline fails even if
-    the observer finds it published by the time it wakes, and a gate reached and published before the deadline passes
-    even if the observer wakes late. A signal without a publication (an interrupted marker, or `event` set directly) is
-    never an arrival. The **observation time** (`observed_at`) is when this thread could look; it is reported, never used
-    in the verdict, and nothing here can bound it: a thread that cannot run (another holds the GIL, the process is
-    descheduled) observes late. A thread that can run is never held by a marker: it reads the published value without a
-    lock, so a marker that stalls before publishing is judged unpublished at the deadline. Every time is one
-    `time.monotonic()` clock."""
-    while arrival.at() is None:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
+    On time means: published, with a recorded time at or before `deadline`. The recorded time is read after the
+    publication (`Arrival`), so on time proves the publication happened by the deadline; a publication after the
+    deadline fails even if marking began before it, and a publication before the deadline that is observed late still
+    passes. Each look reads the clock **first** and only then checks for a publication: a look that finds nothing with
+    its clock already past the deadline proves the publication (if any) comes later, so a later look records a later
+    time and fails too. Every look at one deadline therefore makes the same judgement, including a waiter's final look
+    after its wait timed out. A signal (`event`) without a publication is never an arrival.
+
+    `observed_at` (`time.monotonic()`) is when this thread could look. It is reported, never used in the verdict, and
+    nothing here can bound it: a thread that cannot run (another holds the GIL, the process is descheduled) observes
+    late. A thread that can run is never held by a marker: it waits only on the wake lock, bounded by its own timeout."""
+    clock = arrival._clock
+    while True:
+        now = clock()
+        arrived_at = arrival.record()
+        # strictly past: a publication not found by this look is recorded later, so past the deadline too
+        if arrived_at is not None or now > deadline:
             break
-        arrival.wait_published(remaining)
-    arrived_at = arrival.at()
+        arrival.wait_published(deadline - now)
     return (arrived_at is not None and arrived_at <= deadline), arrived_at, time.monotonic()
 
 
@@ -218,8 +242,8 @@ class StatementGate:
 
     Arrival. The gate must be reached by `armed_at + WAIT_SECONDS` (`wait_reached`). Reaching it is published by
     `_signal_reached`, which a subclass's own hook must call instead of setting `reached` itself: an arrival exists only
-    once published with its time (`Arrival`). Accumulated garbage is collected before the test starts
-    (`settle_before_race_test`), never inside it."""
+    once published, and is judged by the time recorded after its publication (`Arrival`). Accumulated garbage is
+    collected before the test starts (`settle_before_race_test`), never inside it."""
 
     def __init__(
         self,
@@ -250,7 +274,7 @@ class StatementGate:
         self.listener_retained = False
         self.listener_removed = threading.Event()
         self._fired = False
-        diagnostics.LIVE_GATES.add(self)
+        diagnostics.register(diagnostics.LIVE_GATES, self)
 
     @property
     def reached_at(self) -> float | None:
@@ -447,7 +471,7 @@ class Request:
         self.done = threading.Event()
         self.thread = threading.Thread()
         self.thread_ident: int | None = None
-        diagnostics.LIVE_REQUESTS.add(self)
+        diagnostics.register(diagnostics.LIVE_REQUESTS, self)
 
     def wait(self, why: str) -> Any:
         assert self.done.wait(WAIT_SECONDS), (
