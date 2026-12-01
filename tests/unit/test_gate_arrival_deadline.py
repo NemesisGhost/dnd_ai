@@ -306,6 +306,26 @@ def test_settling_collects_accumulated_garbage_and_keeps_the_gc_setting(enabled:
         (gc.enable if was else gc.disable)()
 
 
+def test_a_settle_freezes_its_survivors_and_a_periodic_full_settle_reclaims_frozen_cycles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Survivors are frozen (later collections skip them); a cycle that becomes garbage while frozen is reclaimed only by
+    the next full settle, which unfreezes first."""
+    monkeypatch.setattr(harness, "FULL_SETTLE_EVERY", 2)
+    monkeypatch.setattr(harness, "_SETTLES", [0])
+    item = _Item(sys.modules[__name__], "this::freeze")
+    collected = threading.Event()
+    keep = [_Marker()]
+    weakref.finalize(keep[0], collected.set)
+    harness.settle_before_race_test(item)  # 1st: full, then the marker (alive) is frozen
+    assert harness.last_settle()[3] is True and gc.get_freeze_count() > 0  # type: ignore[index]
+    keep.clear()  # the marker's cycle is now garbage, but frozen
+    harness.settle_before_race_test(item)  # 2nd: not full, frozen objects are skipped
+    assert harness.last_settle()[3] is False and not collected.is_set()  # type: ignore[index]
+    harness.settle_before_race_test(item)  # 3rd: full, unfreezes first
+    assert harness.last_settle()[3] is True and collected.is_set()  # type: ignore[index]
+
+
 def test_only_modules_that_use_the_harness_are_settled() -> None:
     import types
 

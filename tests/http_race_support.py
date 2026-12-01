@@ -39,8 +39,11 @@ def settle_collections() -> float:
     return time.monotonic() - started
 
 
-#: (node id, duration, monotonic end) of the last settle made before a race test's setup (`settle_before_race_test`).
-_LAST_SETTLE: list[tuple[str, float, float] | None] = [None]
+#: Every this many settles, the frozen objects are first returned to collection (`settle_before_race_test`).
+FULL_SETTLE_EVERY = 50
+_SETTLES = [0]
+#: (node id, duration, monotonic end, full) of the last settle before a race test's setup.
+_LAST_SETTLE: list[tuple[str, float, float, bool] | None] = [None]
 _USES: dict[str, bool] = {}
 
 
@@ -80,17 +83,32 @@ def settle_before_race_test(item: Any) -> float | None:
     collection lasted 17 s inside a 15 s gate wait. Settling here removes that accumulated debt; it does not bound a
     collection the test itself triggers, and no deadline is credited with collection time. Settling inside the test
     instead (on entering a gate) moved time-based setup, such as a role that expires two seconds after it is created,
-    relative to the race; this is why it happens before the test starts."""
+    relative to the race; this is why it happens before the test starts.
+
+    Cost. A full collection walks every tracked object, and late in a shard process that is millions of long-lived ones:
+    one full collection before each of about 2,500 race tests took a four-shard run from 31 to 78 minutes. So each
+    settle ends with `gc.freeze()`, which moves every survivor to the permanent generation that collections skip: the
+    next settle, and any automatic collection during a race, walks only what was allocated since (measured about 80
+    times cheaper with five million live objects). Freezing never delays freeing by reference count; it only keeps
+    cyclic garbage formed from frozen objects until a full settle, which every `FULL_SETTLE_EVERY`-th settle is: it
+    first returns the frozen objects to collection (`gc.unfreeze()`), still before the test starts."""
     module = getattr(item, "module", None)
     if module is None or not uses_race_harness(module):
         return None
-    took = settle_collections()
-    _LAST_SETTLE[0] = (item.nodeid, took, time.monotonic())
-    return took
+    _SETTLES[0] += 1
+    full = (_SETTLES[0] - 1) % FULL_SETTLE_EVERY == 0
+    started = time.monotonic()
+    if full:
+        gc.unfreeze()
+    gc.collect()
+    gc.freeze()
+    ended = time.monotonic()
+    _LAST_SETTLE[0] = (item.nodeid, ended - started, ended, full)
+    return ended - started
 
 
-def last_settle() -> tuple[str, float, float] | None:
-    """(node id, duration, monotonic end) of the most recent settle before a race test, or None."""
+def last_settle() -> tuple[str, float, float, bool] | None:
+    """(node id, duration, monotonic end, full) of the most recent settle before a race test, or None."""
     return _LAST_SETTLE[0]
 
 

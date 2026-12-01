@@ -523,7 +523,10 @@ thread that cannot run reports late. Before the fixtures and body of every test 
 build an application per call), and a collection of that debt inside a gate wait reproduced the E4 timeout (the
 P15-C11 investigation, S01 plan sections 12.4 to 12.6 in the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
 Settling removes the accumulated debt before anything the test times or sets up (settling inside the test, on entering
-a gate, moved a two-second role expiry relative to its race); it does not bound a collection the test itself
+a gate, moved a two-second role expiry relative to its race). Each settle then freezes the survivors (`gc.freeze()`),
+so later collections walk only newer objects, and every 50th settle unfreezes first and collects everything; one
+unfrozen full collection per race test made a four-shard run take 78 minutes instead of 31. Settling does not
+bound a collection the test itself
 triggers, and no deadline is credited with collection time (a collection's callback interval can include time in
 which other threads ran). The gate's hold, `Request.wait`, direct waits on `gate.reached` and the blocked-session
 waits use wall time.

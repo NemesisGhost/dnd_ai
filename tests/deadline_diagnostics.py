@@ -290,7 +290,8 @@ def _gc_section() -> str:
             f"a collection IN PROGRESS since {now - in_progress:.2f}s ago"
             if in_progress is not None
             else "no collection in progress"
-        ),
+        )
+        + f"; {gc.get_freeze_count()} objects frozen (skipped by collections; see settle_before_race_test)",
         f"intervals of at least {GC_LONG_COLLECTION}s, most recent last (start-to-stop callback intervals: evidence of "
         "an active collection; other threads can run during one if a finalizer or callback releases the GIL):",
     ]
