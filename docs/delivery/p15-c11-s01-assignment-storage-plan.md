@@ -1444,3 +1444,145 @@ The loop snapshot distinguishes loops open at session start. It cannot establish
 - **Late fixes.** The historical 159-pass batch predates the session-ID return fix, the concurrent session-end lookup fix and the two guards. Section 12.10 assigns 165 passes to the correction. Its retained focused log contains only the summary line. The full run has a separate executable-head record and eight shard logs. This review reran both harness and diagnostics unit files (47 passed) and the broader focused batch (287 passed), including lifecycle, runner, sharding, E4, guard and structural checks. These counts overlap. With the outer two-file invocation explicitly set to `CI_TEST_SHARD=2/2`, all 43 arrival-file cases passed and the four diagnostics cases were deselected. The named inner nodes and restored outer-session ID were exercised on final bytes.
 - **Authorization discrimination.** The target passed alone and all 30 parameters passed. The target also passed with induced pre-test debt. Placing that debt inside the test produced a genuine failed 0.60 s deadline, observed at +1.96 s. A process-local bypass of final refusal returned HTTP 201 against expected 403, both plain and with pre-test debt. Gate placement, lapse, rollback and retry assertions match baseline. Production `src/` matches `38863655`. No production mutation was left on disk.
 - **Backend requirement — SATISFIED for `d5a6917e`.** The retained executable-head file, runner summary and eight individual pytest logs agree on **11,717 passed, 6 skipped, zero failed, all 11,723 collected cases executed in 53m23s**. A fresh collection-only partition check found exactly those shard counts in 502 files, disjoint and complete. HEAD changes only records after that run. Earlier full runs, including 11,704 passed and 6 skipped on `8248eeeb`, cover their own revisions. No full shards were rerun. The 5m32s difference is unexplained, peak memory unmeasured, and the original E4 timeouts lacked GC timing. No C11-specific cause or frequency change was established. The independent slice passes stand. Exact-head CI is still outstanding.
+
+### 12.12 Triage and bounded correction of the §12.11 findings (Opus, 2026-12-01)
+
+**Status.** The §12.11 open items are triaged with the [grading rubric](grading.md) (test, harness and verification track) and DEVELOPMENT.md §10 ("reopen only for concrete production risk, false results, persistent external-state leaks or repeatable CI instability"). **None is a C11 blocker on its own.** None yields a false verdict or a false authorization result, and §12.11 confirmed the E4 authorization discrimination independently.
+
+The one existing requirement these items engage is §12.2:
+- item 1, "corrections confirmed": the bounded corrections below need Luna's confirmation;
+- item 2, "one full backend shard run on the final executable code": the correction changes executable test code that every shard loads.
+
+No merge gate is added. S01 and S02 keep **PASS WITH VERIFICATION LIMITS**. No production code changed: `src/` is identical to `38863655`. The closed §12.11 items stay closed:
+- the late false success and changing verdict;
+- the waiting observer;
+- nested sessions and teardown during dispatch after installation;
+- collector startup, frozen-state ownership, pending-task coverage and clean retry;
+- runner documentation.
+
+| Commit | Content |
+|---|---|
+| `8defd2056864cfb4b5dea9d36768311b91760938` | Luna's §12.11 and register edits, verbatim (SHA-256 compared) |
+| `2e648faf07d51bfed01e2578f9d4e5142a8dec6a` | Bounded correction of the five §12.11 items |
+| `900601ef91345b54d620b7e4f156b06071ab380c` | Test fix for the failure of the `2e648faf` full run (12.12.6) — **final executable code** |
+
+Review range: `2e885418..` this records commit. The corrections alone are `8defd205..900601ef`.
+
+#### 12.12.1 Classification
+
+The track is test/tooling for every item. The scores use the rubric's factors with that scope.
+
+| # | Finding | Class | Score and severity | Disposition |
+|---|---|---|---|---|
+| 1 | Competing marker blocked inside `Event.set()` | **Execution correctness of the helper** (liveness). The verdict is unaffected: §12.11 shows the observer returning at once. | Exposure 1: one real caller marks repeatedly, `HoldAllGate` (S5-E2 transfer interactions), but its own lock serializes the marks, so a later mark finds the signal set. Impact 1: a test thread delayed. Triggerability 0: needs a first marker parked inside `notify_all`; nothing in real use does. Detection 0: a visible timeout. Blast 0. **2, Low** | **Execution defect, corrected.** Not a blocker: no false result, no repeatable CI instability. |
+| 2 | Retained-worker attribution | **Diagnostic accuracy only.** No verdict reads the report. | Exposure 1 (a failure report while an earlier session's request is still running). Impact 0. Triggerability 1. Detection 1 (misleading). Blast 0. **3, Low** | **Nonblocking, corrected by explicit reporting.** No further session tracking. |
+| 3 | Detached connections reported as outstanding checkouts | **Diagnostic accuracy only**, plus in-process metadata that grew without bound. It is not an external-state leak: nothing outside the process is affected. | Exposure 1 (`Connection.detach()` is used by the production advisory-lock cleanup fallback, `src/dnd_ai/commands/integration.py:1090`, which tests exercise). Impact 0. Triggerability 1. Detection 1. Blast 0. **3, Low** | **Nonblocking, corrected** (a `detach` hook). |
+| 4 | Interrupted or late listener installation | **Unsupported lifecycle**, established from the callers. Every importer of the harness is a pytest test module or support module, which pytest imports at collection, before any test runs a worker. No script or production code imports it. A first import during another thread's dispatch, or an interrupt during that import, never happens in a supported run. | Exposure 0. **0, Informational** | **Nonblocking; the boundary is now explicit and enforced** (below). |
+| 5 | Overstated timely-claim guarantee | **Documentation** of a conservative (fail-closed) behaviour. It never produces a false pass, and authorization evidence is unaffected. §12.10.7 understated the window as "the claim and one clock read"; it extends through the winning store and has no wall-time bound. | **0, Informational** (documentation accuracy) | **Corrected in DEVELOPMENT.md §6.2 and the `Arrival` and `await_arrival` docstrings.** §12.10 stays as history. |
+
+#### 12.12.2 Corrections
+
+1. **Competing marker.** `Arrival.mark` enters `event.set()` only when `event.is_set()` is false. The event's flag is set before its notification, so a marker that finds the signal already set never waits on the event's condition lock.
+   - A marker stalled before setting the signal still leaves a later marker to set it: the retry completes the notification as before.
+   - Publication, the recorded time and the verdict are unchanged.
+2. **Timely-claim guarantee, documented one-sided.**
+   - A pass is never wrong.
+   - A publication whose time was recorded by the deadline passes, however late it is observed.
+   - A claim made before the deadline whose time is first recorded after it fails, and every look agrees. That interval has no wall-time bound.
+3. **Attribution: explicit, not further tracked.** Checkouts and events are attributed to the session current when they happen, as before. When a request an earlier session left running is still alive, the pool section now opens with "attribution is approximate". It names those requests and says that the checkouts and events below may include their resumed work.
+4. **Detached connections.** A class-level `detach` hook drops a detached connection from the checkout list (the event is emitted after the connection leaves its record).
+5. **Installation boundary.** The hooks are installed at one supported point, `pytest_sessionstart` in `tests/conftest.py`: before collection imports any test module, and before any test runs a worker.
+   - Importing the harness installs nothing.
+   - `install()` adds each hook only if it is missing, and marks installation complete only after all of them are in, so an interrupted installation is completed by the next call.
+   - `deadline_diagnostics.register` refuses, with a `RuntimeError` naming the boundary, to register a gate or request when the hooks are not installed. The pytest-only lifecycle is therefore enforced rather than just labelled.
+   - Nested `pytest.main()` sessions find the hooks already installed, which is a no-op.
+
+#### 12.12.3 Regressions
+
+These were written first and run against the unchanged `2e885418` harness. Four new cases failed:
+- **Competing marker:** a second marker held by a first parked inside the public event's `notify_all` waited 5.01 s, until the failsafe released it.
+- **Detach:** three detached connections were still listed as checked out.
+- **Attribution:** a session-A request resumed in session B with no approximate-attribution notice.
+- **Installation:** importing the harness installed every hook, and an unsupported registration was not refused.
+
+The sequential and nested session probes also failed there, only because they now expect the `detach` hook.
+
+One further case pins the documented conservative outcome. The marker claims before the deadline, then stalls before storing its reading; the first look comes after the deadline. Every look fails with that look's later time. It was written after the baseline run and was run only on the corrected code: it pins existing behaviour that the correction documents, not a behaviour it changes.
+
+Kept unchanged: every timestamp-verdict case of §§12.8–12.10, the authorization discrimination target and its parameters, the GC and helper cases, and the session probes. The probes now expect four listeners instead of three.
+
+#### 12.12.4 Mutation controls
+
+The same procedure as §12.10.5 was used: exact replacement, then byte-for-byte restoration with SHA-256 comparison, and all three touched files matched afterwards. The runs were on the bytes committed as `2e648faf`.
+
+| Mutation | Caught by |
+|---|---|
+| AUTH production final-check refusal disabled | target fails, plain and with induced pre-test debt |
+| C1 a competing marker always enters `Event.set` | 1 unit (competing marker) |
+| C2 no `detach` hook | 4 unit (detach, installation, sequential and nested session probes) |
+| C3 no approximate-attribution notice | 1 unit |
+| C4 registration without installed hooks | 1 unit (installation boundary) |
+| C5 installation marked complete before its hooks | 1 unit (interrupted installation) |
+| A1 time sampled before the publication (kept timestamp verdict) | 4 unit |
+
+Unmutated controls: the unit file passed (48), and the target passed plain and with induced pre-test debt.
+
+#### 12.12.5 Verification
+
+| Check | Bytes | Result |
+|---|---|---|
+| Arrival, diagnostics and gate-hold unit files | `2e648faf` | 62 passed |
+| Diagnostics database tests, the three S5-E2 harness users, authorization plan guard and pre-write guard, request cancellation, runner, sharding and tmp-setup tests, and the E4 target's 30 parameters | `2e648faf` | 297 passed |
+| Documentation check, `uv lock --check`, `git diff --check`, `ruff format --check`, `ruff check`, `mypy src` | `2e648faf` | clean |
+| `alembic check` | — | not rerun: no migration, model or `src/` change since `d5a6917e`, whose disposable-cluster check stands (§12.10.6) |
+
+After the `900601ef` test fix, the arrival, diagnostics and gate-hold unit files passed again (62), and the fixed case passed under the emulation of 12.12.6.
+
+#### 12.12.6 Full run on `2e648faf`: FAILED (kept), and its test-only cause
+
+**Why it was run.** It was not a routine rerun. `tests/conftest.py` now installs the report's hooks in every pytest session, and every pool now carries the `detach` hook. That reaches every shard process, and §12.2 item 2 needs a full run on the final executable code.
+
+**`run-20261201-034558-30700` on `2e648faf`: FAILED.**
+- 11,721 passed, 6 skipped, **1 failed**; all 11,728 collected cases executed; elapsed 1h00m20s.
+- Shards 1–7 took 43m44s–59m57s each, and shard 8 took 25m46s. That is slower than the `d5a6917e` run, with no cause isolated.
+
+The failure was shard 5's `tests/unit/test_gate_arrival_deadline.py::test_an_arrival_during_a_collection_before_the_deadline_is_on_time`. The recorded arrival was 51 ms after its deadline (`arrived_at` 536197.0548 against `deadline` 536197.0032), so the verdict was `False`.
+
+| Field | Assessment |
+|---|---|
+| Track | Test/tooling: a harness scheduling-sensitivity finding in a unit case, not an application or harness-verdict defect |
+| Cause | The test armed its 5 s deadline **before** entering `held_collection()`. That helper starts a full collection on a collector thread and returns only once the collection reaches the held finalizer, after traversing the whole heap. Late in shard 5's hour-long process, that setup alone took about 5.05 s. The verdict was correct for the times given; the test measured its own setup. The gate case beside it already arms inside the collection for exactly this reason (§12.6). |
+| Prior existence | Present since `21a03822` (§12.6), unexposed by the `4423d3f6`, `21daaa3a`, `8248eeeb` and `d5a6917e` runs. That the §12.11 correction made the traversal slower was **not established**; the shard-time increase has no isolated cause. |
+| Reproduction | The test is unchanged, run with a reproduction plugin: a caller-owned collection callback that stalls 5.5 s at the start of the helper's collection, emulating the traversal. It failed with the same assertion, and passed without the stall. A first attempt to reproduce at scale with 60 million live objects produced only a 1.88 s collection and passed, so it is not evidence. |
+| Score | Exposure 1 (a full run late in a long shard). Impact 1 (a false failure: it is never a false pass, and it cannot pass an authorization case). Triggerability 1 (timing). Detection 0 (visible). Blast 0. **3, Low.** |
+| Disposition | **Corrected in `900601ef`**: the deadline is armed once the collection is held. With the emulation, it passes. Not an authorization-evidence issue. |
+
+The run remains a **failed run** for `2e648faf`. A targeted pass of the corrected case does not convert it.
+
+#### 12.12.7 Effect on accepted evidence
+
+- **Unaffected:**
+  - the S01 and S02 passes;
+  - the E4 authorization discrimination, rerun here, AUTH mutation included;
+  - the timestamp-verdict evidence: the verdict code is unchanged, only the competing marker's notification path is.
+- **The `d5a6917e` full run** (11,717 passed, 6 skipped) stays valid for that revision only. It does not cover the final executable code: `tests/conftest.py`, the diagnostics hooks and the harness changed in every shard process.
+- **The `2e648faf` full run failed** (12.12.6).
+- **Not rerun after `900601ef`.** That commit changes one unit test's setup; every other case passed on otherwise identical bytes in the `2e648faf` run. No concern about reach remains that only another full run would settle.
+- **§12.2 item 2 is therefore UNMET on this head.** It requires one passing full backend run on the final executable code. That run is to be made once, on the code that survives Luna's bounded re-review, before the checkpoint PR. It is not waived.
+
+#### 12.12.8 Limits
+
+- Attribution while an earlier session's request is alive is approximate by design and says so.
+- A loop that an enclosing worker creates after an inner session began is shown as the inner session's.
+- A harness used outside pytest is refused, not supported.
+- The conservative failure of 12.12.2 remains: it is documented, not removed.
+- §12.10.7's other limits stand.
+- **Not done.** Luna's bounded confirmation, a passing full backend run on the final executable code (§12.2 item 2; 12.12.7), exact-head CI and the checkpoint PR. No PR, consumers, browser or AX checks, pilots or acceptance.
+
+Evidence (gitignored): `.tmp/c11-e4-investigation/rereview3-correction-20261201/` contains:
+- Luna's pre-commit hashes;
+- the regressions before the fix;
+- the mutation script, its output and the pre-mutation hashes;
+- the unit, focused and static outputs;
+- the failed full run's summary and shard logs;
+- the two reproduction plugins and their outputs.
