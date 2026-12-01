@@ -26,24 +26,15 @@ from sqlalchemy import Engine, event, text
 from tests import deadline_diagnostics as diagnostics
 
 WAIT_SECONDS = 15.0
+#: How long a second marker waits for a first one that is still publishing before it gives up (`Arrival.mark`).
+MARK_LOCK_SECONDS = WAIT_SECONDS
 
-# Progress listeners (checkout/checkin, statements, collections) for the deadline report; idempotent.
+# Progress listeners (checkout/checkin, statements, collections) for the deadline report; idempotent. They are removed
+# when the pytest session ends (`end_session`) and installed again by the next race test's settle.
 diagnostics.install()
 
-
-def settle_collections() -> float:
-    """Runs one full cyclic garbage collection now and returns how long it took. The collection is explicit, so it runs
-    whether automatic collection is enabled or not, and it does not change that setting."""
-    started = time.monotonic()
-    gc.collect()
-    return time.monotonic() - started
-
-
-#: Every this many settles, the frozen objects are first returned to collection (`settle_before_race_test`).
-FULL_SETTLE_EVERY = 50
-_SETTLES = [0]
-#: (node id, duration, monotonic end, full) of the last settle before a race test's setup.
-_LAST_SETTLE: list[tuple[str, float, float, bool] | None] = [None]
+#: (node id, duration, monotonic end) of the last settle before a race test's setup.
+_LAST_SETTLE: list[tuple[str, float, float] | None] = [None]
 _USES: dict[str, bool] = {}
 
 
@@ -77,82 +68,109 @@ def uses_race_harness(module: Any, _seen: frozenset[str] = frozenset()) -> bool:
 
 def settle_before_race_test(item: Any) -> float | None:
     """Called first in every test's setup (tests/conftest.py, `tryfirst`), before its fixtures and body. For a test whose
-    module uses this harness it runs one full collection, so that garbage accumulated by earlier tests is collected
-    before anything the test times or sets up, and not inside a bounded race. In the C11 E4 investigation (2026-11-30)
-    long four-shard processes accumulated so much cyclic garbage (the race tests build an application per call) that one
-    collection lasted 17 s inside a 15 s gate wait. Settling here removes that accumulated debt; it does not bound a
-    collection the test itself triggers, and no deadline is credited with collection time. Settling inside the test
-    instead (on entering a gate) moved time-based setup, such as a role that expires two seconds after it is created,
-    relative to the race; this is why it happens before the test starts.
+    module uses this harness it runs one full collection (`gc.collect()`), so that garbage accumulated by earlier tests
+    is collected before anything the test times or sets up, and not inside a bounded race. In the C11 E4 investigation
+    (2026-11-30) long shard processes accumulated so much cyclic garbage (the race tests build an application per call)
+    that one collection lasted 17 s inside a 15 s gate wait. Settling here removes that accumulated debt; it does not
+    bound a collection the test itself triggers, and no deadline is credited with collection time. Settling inside the
+    test instead (on entering a gate) moved time-based setup, such as a role that expires two seconds after it is
+    created, relative to the race; this is why it happens before the test starts, and before its fixtures.
 
-    Cost. A full collection walks every tracked object, and late in a shard process that is millions of long-lived ones:
-    one full collection before each of about 2,500 race tests took a four-shard run from 31 to 78 minutes. So each
-    settle ends with `gc.freeze()`, which moves every survivor to the permanent generation that collections skip: the
-    next settle, and any automatic collection during a race, walks only what was allocated since (measured about 80
-    times cheaper with five million live objects). Freezing never delays freeing by reference count; it only keeps
-    cyclic garbage formed from frozen objects until a full settle, which every `FULL_SETTLE_EVERY`-th settle is: it
-    first returns the frozen objects to collection (`gc.unfreeze()`), still before the test starts."""
+    It changes nothing it does not own: the automatic-collection setting, the thresholds and the objects a caller froze
+    (`gc.freeze()`; a collection skips them) are left as they were, and nothing is frozen, so the deadline report still
+    finds every live object (asyncio loops and tasks included). Cost: a full collection walks every tracked object, and
+    late in a shard process that is millions of long-lived ones, before each of about 2,500 race tests (S01 plan section
+    12.8 records the full-run times). The progress listeners are installed again if a previous session removed them."""
     module = getattr(item, "module", None)
     if module is None or not uses_race_harness(module):
         return None
-    _SETTLES[0] += 1
-    full = (_SETTLES[0] - 1) % FULL_SETTLE_EVERY == 0
+    diagnostics.install()
     started = time.monotonic()
-    if full:
-        gc.unfreeze()
     gc.collect()
-    gc.freeze()
     ended = time.monotonic()
-    _LAST_SETTLE[0] = (item.nodeid, ended - started, ended, full)
+    _LAST_SETTLE[0] = (item.nodeid, ended - started, ended)
     return ended - started
 
 
-def last_settle() -> tuple[str, float, float, bool] | None:
-    """(node id, duration, monotonic end, full) of the most recent settle before a race test, or None."""
+def last_settle() -> tuple[str, float, float] | None:
+    """(node id, duration, monotonic end) of the most recent settle before a race test, or None."""
     return _LAST_SETTLE[0]
 
 
-class Arrival:
-    """When a gate was first reached, recorded and signalled together.
+def end_session() -> None:
+    """Called when the pytest session ends, whether it passed, failed or was interrupted (tests/conftest.py,
+    `pytest_unconfigure`): removes what this harness added to the interpreter (the collection callback and the
+    class-level SQLAlchemy listeners of the deadline report) and forgets this session's settle state."""
+    diagnostics.uninstall()
+    _LAST_SETTLE[0] = None
+    _USES.clear()
 
-    `mark()` reads the clock and sets `event` under one lock, and `at()` reads under the same lock. An observer
-    therefore sees either no arrival or an arrival with its time: never a set event without its time, and never the
-    time of an arrival whose signal is still to come. The first mark wins; later marks return its time. `clock` is
-    `time.monotonic` except in tests of the boundaries."""
+
+class Arrival:
+    """When a gate was first reached, published explicitly.
+
+    `mark()` reads the clock (the arrival time), signals `event`, and only then **publishes** the time: one assignment,
+    which is the commit point. An arrival exists for an observer only once published; `at()` returns the published time
+    or None and takes no lock, so an observer never waits on a marker. If the marker is interrupted before it publishes
+    (an exception or an asynchronous interruption inside `event.set()`), nothing is published and a signal it may have
+    set is withdrawn: the attempt fails closed and leaves nothing half-done, so a later mark starts over. The first
+    published mark wins; later marks return its time. Markers serialize on a lock that a second marker waits for at
+    most `MARK_LOCK_SECONDS` (it then gives up, publishing nothing of its own). `clock` is `time.monotonic` except in
+    tests of the boundaries."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
-        self._lock = threading.Lock()
-        self._at: float | None = None
-        self.event = threading.Event()
+        self._marking = threading.Lock()
+        self._published: float | None = None
+        self._committed = threading.Event()  # set after publication: what an observer waits on
+        self.event = threading.Event()  # the public signal (`StatementGate.reached`)
 
-    def mark(self) -> float:
-        with self._lock:
-            if self._at is None:
-                self._at = self._clock()
-                self.event.set()
-            return self._at
+    def mark(self) -> float | None:
+        """Publishes the arrival (first mark only) and returns the published time, or None if none is published."""
+        if not self._marking.acquire(timeout=MARK_LOCK_SECONDS):
+            return self._published
+        try:
+            if self._published is None:
+                at = self._clock()
+                try:
+                    self.event.set()
+                    self._published = at
+                except BaseException:
+                    if self._published is None:
+                        self.event.clear()
+                    raise
+                self._committed.set()
+            return self._published
+        finally:
+            self._marking.release()
 
     def at(self) -> float | None:
-        with self._lock:
-            return self._at
+        """The published arrival time, or None. Lock-free: one read of the committed value."""
+        return self._published
+
+    def wait_published(self, timeout: float) -> bool:
+        """Waits up to `timeout` seconds for a publication; whether one has been made."""
+        return self._committed.wait(timeout) or self._published is not None
 
 
 def await_arrival(arrival: Arrival, deadline: float) -> tuple[bool, float | None, float]:
-    """Waits until `arrival` is signalled or the monotonic `deadline` passes, then judges the arrival by its own
-    timestamp. Returns (on_time, arrived_at, observed_at).
+    """Waits until `arrival` is published or the monotonic `deadline` passes, then judges the published arrival by its
+    own time. Returns (on_time, arrived_at, observed_at).
 
     Two times are kept apart. The **arrival deadline** is the bound: an arrival is on time exactly when it was marked at
-    or before `deadline`, so a gate first reached after the deadline fails even if the observer sees the event set by
-    the time it wakes, and a gate reached before the deadline passes even if the observer wakes late. The **observation
-    time** (`observed_at`) is when this thread could look; it is reported, never used in the verdict, and nothing here
-    can bound it: a thread that cannot run (another holds the GIL, the process is descheduled) observes late. Every time
-    is one `time.monotonic()` clock, and the verdict reads the arrival once, under its lock."""
-    while not arrival.event.is_set():
+    or before `deadline` and is published when this thread looks; a gate first reached after the deadline fails even if
+    the observer finds it published by the time it wakes, and a gate reached and published before the deadline passes
+    even if the observer wakes late. A signal without a publication (an interrupted marker, or `event` set directly) is
+    never an arrival. The **observation time** (`observed_at`) is when this thread could look; it is reported, never used
+    in the verdict, and nothing here can bound it: a thread that cannot run (another holds the GIL, the process is
+    descheduled) observes late. A thread that can run is never held by a marker: it reads the published value without a
+    lock, so a marker that stalls before publishing is judged unpublished at the deadline. Every time is one
+    `time.monotonic()` clock."""
+    while arrival.at() is None:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             break
-        arrival.event.wait(remaining)
+        arrival.wait_published(remaining)
     arrived_at = arrival.at()
     return (arrived_at is not None and arrived_at <= deadline), arrived_at, time.monotonic()
 
@@ -198,9 +216,9 @@ class StatementGate:
     request that must be observed blocked behind the parked one) uses both: the hold is then longer than that wait by a
     stated margin, and a hold that nevertheless runs out is an error, never a silent release.
 
-    Arrival. The gate must be reached by `armed_at + WAIT_SECONDS` (`wait_reached`). Reaching it is recorded by
-    `_signal_reached`, which a subclass's own hook must call instead of setting `reached` itself: the arrival's time and
-    its signal are one event (`Arrival`). Accumulated garbage is collected before the test starts
+    Arrival. The gate must be reached by `armed_at + WAIT_SECONDS` (`wait_reached`). Reaching it is published by
+    `_signal_reached`, which a subclass's own hook must call instead of setting `reached` itself: an arrival exists only
+    once published with its time (`Arrival`). Accumulated garbage is collected before the test starts
     (`settle_before_race_test`), never inside it."""
 
     def __init__(
@@ -240,7 +258,7 @@ class StatementGate:
         return self.arrival.at()
 
     def _signal_reached(self) -> None:
-        """Records that the gate is reached: its time and its signal together (`Arrival.mark`)."""
+        """Publishes that the gate is reached, with its time (`Arrival.mark`)."""
         self.arrival.mark()
 
     def describe(self) -> str:
@@ -329,7 +347,7 @@ class StatementGate:
     def wait_reached(self) -> None:
         # The deadline report is taken here, inside the `with`, before this assertion is raised: the parked requests,
         # the listener and the pool are all still alive (no teardown has run). The gate must be REACHED by
-        # `armed_at + WAIT_SECONDS`; the verdict uses the arrival's own timestamp, not when this thread wakes
+        # `armed_at + WAIT_SECONDS`; the verdict uses the published arrival's own time, not when this thread wakes
         # (`await_arrival`).
         deadline = self.armed_at + WAIT_SECONDS
         on_time, arrived_at, observed_at = await_arrival(self.arrival, deadline)

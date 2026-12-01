@@ -4,8 +4,10 @@
     uv run python scripts/run_sharded_tests.py --verify-partition-only
     uv run python scripts/run_sharded_tests.py -- -x      # extra arguments go to every shard's pytest
 
-It reproduces `.github/workflows/ci.yml`'s `postgres-tests` job locally, with CI's eight shards by default (`--shards N`
-groups the same suite N ways, for example `--shards 4` on a smaller machine). It reuses CI's partition mechanism
+It reproduces `.github/workflows/ci.yml`'s `postgres-tests` job locally, with CI's eight shards by default: eight
+partitions run as eight simultaneous pytest workers, each with its own server. `--shards N` changes both, N partitions
+run as N simultaneous workers (for example `--shards 4` on a smaller machine); there is no separate concurrency cap.
+It reuses CI's partition mechanism
 (`CI_TEST_SHARD=<index>/<total>`, whole files dealt round-robin by `tests/conftest.py`) and, like CI,
 gives every shard **its own PostgreSQL 18 server**. That is the point of this script, not a nicety:
 migrations and the downgrade tests create and drop cluster-global roles (`migration_owner`, the
@@ -26,8 +28,8 @@ plus `isolation/` (the configuration-isolation plugin, docs/DEVELOPMENT.md secti
 (an empty directory, so the application's own `.env` lookup, which is relative to the current
 directory, finds nothing; the repository `.env` that `tests/conftest.py` loads is neutralised by
 the generated plugin). `PGAPPNAME=dnd_ai_shard_<n>` names each shard's
-sessions. On Windows the four servers and four pytest processes (and what they start after
-assignment) are in a Job Object that kills them if this script dies; the short-lived `subprocess.run`
+sessions. On Windows every shard's server and pytest process (eight of each by default; `--shards N`: N of each),
+and what they start after assignment, are in a Job Object that kills them if this script dies; the short-lived `subprocess.run`
 utilities are not (see KillOnCloseJob). On Ctrl+C and on normal exit they are stopped and only the
 resources this run created are removed. The run directory itself (logs) is always kept.
 
@@ -59,8 +61,9 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 CI_SHARDS = 8  # must match the matrix and the "/8" in .github/workflows/ci.yml
-# Locally the default is CI's grouping: eight servers and eight test processes (about twice the CPU and RAM of four;
-# docs/DEVELOPMENT.md section 6.3). The runner covers the same whole suite with any count; `--shards 4` halves the load.
+# Locally the default is CI's grouping: eight partitions run at once, so eight servers and eight test processes
+# (docs/DEVELOPMENT.md section 6.3). The runner covers the same whole suite with any count; `--shards 4` regroups it into
+# four partitions run as four simultaneous workers.
 DEFAULT_SHARDS = CI_SHARDS
 REQUIRED_MAJOR = 18
 _DB_NAME = "dnd_ai_ci"
@@ -230,8 +233,8 @@ class KillOnCloseJob:
 
     Every step is checked, and a failure raises `JobObjectError`: the run refuses to start rather
     than run children it could not contain. `add` also confirms membership with `IsProcessInJob`.
-    Coverage is partial, and this is exactly what it covers. **In the job:** the four PostgreSQL
-    servers and the four pytest processes, and every process they create *after* they were assigned.
+    Coverage is partial, and this is exactly what it covers. **In the job:** every shard's PostgreSQL
+    server and pytest process (eight of each by default), and every process they create *after* they were assigned.
     **Outside the job:** the utilities run with `subprocess.run` (`postgres --version`, `initdb`,
     `pg_isready`, `createdb`, `pg_ctl stop`, `taskkill`, and the partition check's `pytest
     --collect-only` processes), which are short-lived and not killed if this script is hard-killed

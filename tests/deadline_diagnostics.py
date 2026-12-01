@@ -26,7 +26,7 @@ goes into the assertion message. It captures, each in its own best-effort collec
 Each section is read at its own instant, in the order listed in `deadline_report`; the gate section says so, because a
 request that resumes after the deadline can reach its gate while the report is being taken.
 
-The report is written to `$RUNNER_DEADLINE_DIAG_DIR` (the four-shard runner sets it per shard, inside the kept run
+The report is written to `$RUNNER_DEADLINE_DIAG_DIR` (the shard runner sets it per shard, inside the kept run
 directory) or `<tempdir>/deadline-diagnostics/`, and its path is in the assertion message.
 
 What it does not do. It never extends or retries a deadline, never skips, never reruns, and never raises: a collector
@@ -63,9 +63,9 @@ _INSTALLED = False
 # interval the collector usually holds the GIL, but not always: a finalizer or another callback can release it (block,
 # sleep, wait on I/O), and other threads then run. An interval is therefore evidence of an active collection, NOT proof
 # that the process was suspended, and no harness deadline is credited with it. (The C11 E4 investigation, 2026-11-30:
-# a 17.09 s interval coincided with a failed 15 s gate wait; the gate now settles accumulated garbage before it arms,
-# `tests.http_race_support.settle_collections`.) Only completed intervals are summed, so the total never goes backwards;
-# a collection still in progress is reported separately by its start time.
+# a 17.09 s interval coincided with a failed 15 s gate wait; accumulated garbage is now collected before each race test
+# starts, `tests.http_race_support.settle_before_race_test`.) Only completed intervals are summed, so the total never
+# goes backwards; a collection still in progress is reported separately by its start time.
 GC_LONG_COLLECTION = 0.5
 #: (completed seconds, start of the collection in progress or None), replaced as one tuple (atomic under the GIL).
 _GC_STATE: list[tuple[float, float | None]] = [(0.0, None)]
@@ -168,6 +168,26 @@ def install() -> None:
     # the end of a connection's transaction instead.
 
 
+def uninstall() -> None:
+    """Removes what `install()` added to the interpreter (the class-level listeners and the collection callback), so a
+    pytest session leaves nothing behind (`tests.http_race_support.end_session`). The completed-collection total is
+    kept, so it stays monotonic if the listeners are installed again. Idempotent; never raises."""
+    global _INSTALLED
+    for target, name, fn in (
+        (_PoolClass, "checkout", _on_checkout),
+        (_PoolClass, "checkin", _on_checkin),
+        (Engine, "before_cursor_execute", _on_execute),
+    ):
+        try:
+            if event.contains(target, name, fn):
+                event.remove(target, name, fn)
+        except Exception:  # noqa: BLE001 - cleanup at session end must not fail the session
+            pass
+    while _on_gc in gc.callbacks:
+        gc.callbacks.remove(_on_gc)
+    _INSTALLED = False
+
+
 # -- collectors (each returns text; any exception is caught by `deadline_report`) -----------------------------------
 
 
@@ -227,7 +247,11 @@ def _tasks_section() -> str:
                     lines.append(
                         f"      at {frame.f_code.co_filename}:{frame.f_lineno} in {frame.f_code.co_name}"
                     )
-    return "\n".join(lines) or "(no open asyncio event loop reachable)"
+    found = "\n".join(lines) or "(no open asyncio event loop reachable)"
+    frozen = gc.get_freeze_count()
+    if frozen:  # `gc.get_objects()` omits frozen objects; the harness freezes nothing, but a caller may have
+        found += f"\n({frozen} frozen objects were not scanned: a loop frozen by its owner is not listed)"
+    return found
 
 
 def _engines(engine: Engine | None) -> list[Engine]:
@@ -291,7 +315,7 @@ def _gc_section() -> str:
             if in_progress is not None
             else "no collection in progress"
         )
-        + f"; {gc.get_freeze_count()} objects frozen (skipped by collections; see settle_before_race_test)",
+        + f"; {gc.get_freeze_count()} objects frozen by their owner (the harness freezes nothing)",
         f"intervals of at least {GC_LONG_COLLECTION}s, most recent last (start-to-stop callback intervals: evidence of "
         "an active collection; other threads can run during one if a finalizer or callback releases the GIL):",
     ]

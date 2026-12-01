@@ -280,6 +280,14 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
         harness.settle_before_race_test(item)
 
 
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """When the session ends, passed, failed or interrupted, the race harness removes what it added to the interpreter
+    (`tests.http_race_support.end_session`)."""
+    harness = sys.modules.get("tests.http_race_support")
+    if harness is not None:
+        harness.end_session()
+
+
 def _shard_files(files: Sequence[str], index: int, total: int) -> set[str]:
     """The test files shard `index` of `total` runs (round-robin over the
     sorted, de-duplicated file list)."""

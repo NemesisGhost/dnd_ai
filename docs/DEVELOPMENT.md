@@ -450,8 +450,10 @@ uv run python scripts/run_sharded_tests.py
 
 One command, Windows or POSIX. It reproduces CI's `postgres-tests` job: the same partition mechanism
 (`CI_TEST_SHARD=<index>/<total>`, whole files dealt round-robin by `tests/conftest.py`), the whole of
-`tests/` (unit, database and scenario), CI's eight shards at once by default (`--shards N` groups the same suite
-N ways). The cause of the "don't run shards
+`tests/` (unit, database and scenario). By default the suite is split into CI's eight partitions and all eight run
+at once: eight simultaneous pytest workers, each with its own PostgreSQL cluster. `--shards N` changes both together,
+N partitions run as N simultaneous workers and N clusters (`--shards 4`: four of each); there is no separate
+concurrency setting. The cause of the "don't run shards
 concurrently" warning above is that the migrations and downgrade tests create and drop
 **cluster-global roles**, so two shards on one server collide. CI gives each shard its own server;
 so does this script, with a throwaway PostgreSQL 18 cluster per shard (`initdb` into the run
@@ -470,8 +472,10 @@ What it does, in order:
    prints the names it dropped, never the values.
 2. **Proves the partition.** It collects the whole suite and each shard's selection and fails (exit
    2) unless every test file is in exactly one shard with all of its tests, so a newly added test or
-   file is covered by exactly one shard. `--verify-partition-only` stops here (about 20 seconds).
-3. **Starts four servers and four pytest processes**, each with its own `DATABASE_URL`,
+   file is covered by exactly one shard. The collections run at once, one process for the whole suite and one per
+   shard (nine by default). `--verify-partition-only` stops here (about 20 seconds).
+3. **Starts one server and one pytest process per shard, all at once** (eight of each by default, four of each
+   with `--shards 4`), each with its own `DATABASE_URL`,
    `CI_TEST_SHARD`, `PGAPPNAME=dnd_ai_shard_<n>`, `TEMP`/`TMP`/`TMPDIR` and `--basetemp`. The
    configuration isolation of section 6.2 is built in, without pinning defaults: pytest runs from an
    empty directory, with the plugin that drops `DND_AI_LOCAL_SESSION_ALLOWED_ORIGINS`.
@@ -514,27 +518,33 @@ makes no progress at all. A past stall whose cause was not found is **not** a fl
 it does not recur, its cause is still unresolved.
 
 **The gate's arrival deadline and accumulated garbage.** A gate must be *reached* within `WAIT_SECONDS` (15 s) of
-arming. The verdict uses the arrival's own timestamp, recorded together with its signal (`http_race_support.Arrival`):
-a gate first reached after the deadline fails even if the test thread sees it set when it wakes, and a gate reached
-before the deadline passes even if the test thread wakes late. When the test thread can report is not bounded: a
-thread that cannot run reports late. Before the fixtures and body of every test whose module uses the race harness
-(directly or through another test module), `tests/conftest.py` runs one full garbage collection
-(`http_race_support.settle_before_race_test`). Long four-shard processes accumulate cyclic garbage (the race tests
-build an application per call), and a collection of that debt inside a gate wait reproduced the E4 timeout (the
-P15-C11 investigation, S01 plan sections 12.4 to 12.6 in the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
+arming. The verdict uses the arrival's own time as the gate's request thread **published** it
+(`http_race_support.Arrival`): the time is read, the gate's `reached` signal set, and only then is the time published,
+so an interrupted publication publishes nothing (and withdraws its signal) and can be retried. A gate first reached
+after the deadline fails even if the test thread finds it published when it wakes, a gate reached and published before
+the deadline passes even if the test thread wakes late, and a signal without a publication never counts. The test
+thread reads the publication without a lock, so a request thread that stalls before publishing never holds it; when
+the test thread can report is not bounded (a thread that cannot run reports late). Before the fixtures and body of
+every test whose module uses the race harness (directly or through another test module), `tests/conftest.py` runs one
+full garbage collection (`http_race_support.settle_before_race_test`). Long shard processes accumulate cyclic garbage
+(the race tests build an application per call), and a collection of that debt inside a gate wait reproduced the E4
+timeout (the P15-C11 investigation, sections 12.4 to 12.8 of the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
 Settling removes the accumulated debt before anything the test times or sets up (settling inside the test, on entering
-a gate, moved a two-second role expiry relative to its race). Each settle then freezes the survivors (`gc.freeze()`),
-so later collections walk only newer objects, and every 50th settle unfreezes first and collects everything; one
-unfrozen full collection per race test made a four-shard run take 78 minutes instead of 31. Settling does not
-bound a collection the test itself
+a gate, moved a two-second role expiry relative to its race). It is a plain collection: it freezes nothing, keeps the
+automatic-collection setting and the objects a caller froze, and leaves every live object visible to the deadline
+report. It costs time: a full collection walks every long-lived object before each of about 2,500 race tests (with
+four shards a full run took 78 minutes instead of about 31; the eight-shard figure is in the plan's section 12.8).
+When the pytest session ends, passed, failed or interrupted, the harness removes its collection callback and the
+report's class-level listeners (`http_race_support.end_session`). Settling does not bound a collection the test itself
 triggers, and no deadline is credited with collection time (a collection's callback interval can include time in
 which other threads ran). The gate's hold, `Request.wait`, direct waits on `gate.reached` and the blocked-session
 waits use wall time.
 
-On Windows the four servers and the four pytest processes are put in a Job Object that kills
-them when the runner's handle closes. The coverage is partial, and this is what it is:
+On Windows every shard's server and pytest process (eight of each by default, so sixteen processes; eight with
+`--shards 4`) are put in a Job Object that kills them when the runner's handle closes. The coverage is partial, and
+this is what it is:
 
-- **In the job:** those eight processes and everything they create *after* they were assigned to it.
+- **In the job:** those servers and pytest processes and everything they create *after* they were assigned to it.
 - **Outside the job:** the short-lived utilities the runner starts with `subprocess.run`:
   `postgres --version`, `initdb`, `pg_isready`, `createdb`, `pg_ctl stop`, `taskkill`, and the
   `pytest --collect-only` processes of the partition check. A hard kill of the runner while one is
@@ -548,7 +558,7 @@ them when the runner's handle closes. The coverage is partial, and this is what 
   the run stops. On a normal exit and on Ctrl+C the runner kills the pytest process trees and stops
   the servers itself, with or without a job.
 
-After a **hard kill** of the runner (Task Manager, `taskkill /F`) the job ends the eight processes
+After a **hard kill** of the runner (Task Manager, `taskkill /F`) the job ends the servers and pytest processes
 and whatever was created after their assignment, but nothing ran the runner's cleanup: that run's
 `shard-*/pgdata`, `tmp` and `basetemp` directories remain under `.tmp/shards/run-<stamp>-<pid>/`, and
 anything created inside the window or by an in-flight utility may still be running. Check for stray
@@ -557,8 +567,9 @@ anywhere else, and your own server is untouched.
 
 Extra pytest arguments go after `--` (for example `-- -x`), subject to the allowlist above;
 `--shards N` changes the count. The local default is CI's eight (`DEFAULT_SHARDS = CI_SHARDS`, set in `ci.yml`), so a
-local run groups the suite exactly as CI does; it needs about twice the CPU and RAM of four (16 logical CPUs and
-32 GB are enough). On a smaller machine `--shards 4` covers the same whole suite with half the load.
+local run groups the suite exactly as CI does, and runs all eight partitions at once. On a smaller machine
+`--shards 4` covers the same whole suite as four partitions run as four simultaneous workers (and four clusters):
+both the grouping and the concurrency change, so a file can land in a different shard than in CI.
 
 A second cause of one run harming another was fixed alongside: every pytest session used to delete
 every other session's `.tmp/pytest-tmp-*` directory at startup, so a focused test run started while a
@@ -568,8 +579,9 @@ full run was in progress removed the full run's temporary files. A run now holds
 short mutex file (`.tmp/sweep.mutex`), so a sweep can never see a lock file that its owner has created
 but not yet locked; a two-process test holds a registrant in exactly that interval. The runner's own directories are outside that pattern.
 
-**Resource constraints.** Four servers and four test processes: about 16 CPU threads and 31 GB of RAM
-were comfortable; a smaller machine runs the same shards slower, and a few timing-sensitive tests
+**Resource constraints.** Eight servers and eight test processes (the default) have completed full runs on 16 logical
+CPUs and 31 GB of RAM; peak memory was not recorded, and four of each were comfortable on the same machine. A smaller
+machine runs the same shards slower, and a few timing-sensitive tests
 (the lock-wait observations and the worker start-up handshake timeouts) are the first to fail under
 CPU starvation. Judge such a failure by rerunning its file alone, and report both results.
 
@@ -589,7 +601,7 @@ A write route is protected by a final authorization check as the last statement 
 - **Observe a lock claim before documenting it.** State a wait or an order in a doc only after a test shows it with `pg_blocking_pids` (the waiting backend, the holder, the statement), in both arrivals for races. A role revoke, role expiry or membership end cannot COMMIT while a request holds the campaign row `KEY SHARE`, so a lapse of that kind is committed **before** the request's first campaign-referencing write or the one-way wait is tested directly; changes that take no such lock (a role-capability removal, an account deactivation, a plain lifecycle `UPDATE`) can be committed at the final statement. `assert_clean` flags every driver exception, including an expected unique violation behind a 409; use a narrower assertion where that is the intended outcome, and always assert the deadlock counter did not move.
 - **Fail-before and mutations.** Run the new tests against `git archive <parent> src` placed first on `PYTHONPATH` and report which fail and which pass (the passing ones must be controls). Mutate the production source one change at a time (a removed final check, a dropped requirement, a weakened binding), require each to be killed, include a no-op control that must survive, and verify the source is restored byte-identical (compare `sha256` before and after).
 - **Isolation for verification runs.** Use a disposable PostgreSQL 18 cluster (`initdb` into a scratch directory, loopback only). Start it with an explicit port and address (`pg_ctl start -o "-p <port> -c listen_addresses=127.0.0.1"`): without them it tries the default port, which is a developer's own server. Override all three of `DATABASE_URL`, `MIGRATION_DATABASE_URL` and `API_DATABASE_URL`, set `DND_AI_TEST_DATABASE_URL` empty, run from an empty working directory with absolute paths (see §6.2), and never touch the developer's server or `.env`.
-- **Reporting.** A failed run stays recorded as failed; its rerun is reported separately and does not replace it. Say whether a failure was in a test, in the environment or in the source, and say what was **not** run (for example the four-shard runner of §6.3). Focused passes and a full four-shard run are different evidence.
+- **Reporting.** A failed run stays recorded as failed; its rerun is reported separately and does not replace it. Say whether a failure was in a test, in the environment or in the source, and say what was **not** run (for example the shard runner of §6.3). Focused passes and a full shard run are different evidence.
 
 ---
 

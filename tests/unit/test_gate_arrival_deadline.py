@@ -1,20 +1,27 @@
-"""A gate's arrival deadline (P15-C11 E4 harness correction, after the independent review in S01 plan section 12.5).
+"""A gate's arrival deadline (P15-C11 E4 harness correction, after the independent reviews in S01 plan sections 12.5
+and 12.7).
 
-The verdict is decided by when the gate was *reached*, recorded together with its signal (`Arrival`), never by when the
-waiting thread happens to wake, and no time is credited for garbage collection. These cases reproduce the review's
-findings against the earlier pause-credit wait and pin the corrected semantics:
+The verdict is decided by when the gate was *reached*, as published by the marker (`Arrival`), never by when the
+waiting thread happens to wake, and no time is credited for garbage collection. These cases pin the semantics:
 
-* a gate first reached after its deadline fails, also with no garbage collection at all (finding 1);
+* a gate first reached after its deadline fails, also with no garbage collection at all (12.5 finding 1);
 * a gate reached before its deadline passes, also when the waiting thread wakes late;
 * boundaries: an arrival exactly at the deadline is on time, one later is not; there is no second (ceiling) bound;
-* the arrival's time and its signal are one observation (finding 2): an observer never sees one without the other;
+* publication (12.7): an arrival exists only once it is published, after its signal; an interrupted publication fails
+  closed and can be retried; the observer never waits on the marker's lock;
 * a collection that lets other threads run, crossing the wait's entry or its deadline, earns no credit (finding 3);
-* entering a gate settles accumulated garbage before arming and keeps the caller's automatic-collection setting;
-* the controlled-collection helper restores the prior GC setting and ends its collector on every exit path (finding 4).
+* settling before a race test collects accumulated garbage, before the test's fixtures, and leaves the caller's
+  collection state, its frozen objects and live asyncio tasks alone; a pytest session leaves nothing behind (12.7);
+* the controlled-collection helper restores the prior GC setting and leaves no work behind on every exit path,
+  including a collector that cannot start (finding 4, 12.7).
 """
 
+import asyncio
 import contextlib
 import gc
+import json
+import os
+import subprocess
 import sys
 import threading
 import time
@@ -31,6 +38,8 @@ from tests import http_race_support as harness
 from tests.http_race_support import Arrival, StatementGate, await_arrival
 
 pytestmark = pytest.mark.unit
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 # -- controlled scheduling --------------------------------------------------------------------------------------------
@@ -58,7 +67,7 @@ class _Held:
     test decides and during which other threads run."""
 
     def __init__(self, entered: threading.Event, release: threading.Event) -> None:
-        self.me = self
+        self.me: _Held | None = self
         self.entered = entered
         self.release = release
 
@@ -73,22 +82,37 @@ def held_collection() -> Iterator[threading.Event]:
     path the finalizer is released, the collector joined and the caller's automatic-collection setting restored."""
     was_enabled = gc.isenabled()
     entered, release = threading.Event(), threading.Event()
-    collector: threading.Thread | None = None
+    started: threading.Thread | None = None
     gc.disable()  # the cycle must wait for the explicit collection
     try:
-        _Held(entered, release)
+        held = _Held(entered, release)
+        unreferenced = weakref.ref(held)
+        del held  # only the cycle keeps it alive now: the collection finds it
         collector = threading.Thread(target=gc.collect, name="collector", daemon=True)
-        collector.start()
+        try:
+            collector.start()
+        except BaseException:
+            # The collector never ran: break the cycle so no held finalizer waits for a later collection. The original
+            # exception propagates unchanged; `release` is set first, so the finalizer returns at once if it runs here.
+            release.set()
+            leftover = unreferenced()
+            if leftover is not None:
+                leftover.me = None
+            del leftover
+            raise
+        started = collector
         assert entered.wait(10), "the collection never reached the held finalizer"
         assert diagnostics.gc_in_progress_since() is not None
         yield release
     finally:
         release.set()
-        if collector is not None:
-            collector.join(10)
-            assert not collector.is_alive(), "the collector thread did not end"
-        if was_enabled:
-            gc.enable()
+        try:
+            if started is not None:  # only a started thread can be joined
+                started.join(10)
+                assert not started.is_alive(), "the collector thread did not end"
+        finally:
+            if was_enabled:
+                gc.enable()
 
 
 def dummy_engine() -> Any:
@@ -159,33 +183,114 @@ def test_a_gate_never_reached_fails_at_its_deadline() -> None:
     assert 0.1 <= observed_at - started < 2.0
 
 
-# -- finding 2: one observation ---------------------------------------------------------------------------------------
+def test_an_event_set_without_a_published_arrival_is_never_on_time() -> None:
+    """A subclass must signal through `_signal_reached`; setting `reached` directly publishes nothing and fails."""
+    arrival = Arrival()
+    arrival.event.set()
+    on_time, arrived_at, _observed = await_arrival(arrival, time.monotonic() + 0.1)
+    assert (on_time, arrived_at) == (False, None)
 
 
-def test_the_arrival_time_and_its_signal_are_one_observation() -> None:
-    """The marker is inside `mark` (it has read its clock and not yet signalled) when the deadline passes. The observer
-    waits for the mark to finish and judges by the recorded time; it never decides on 'not yet signalled'."""
+# -- publication (12.7): an arrival exists only once published ---------------------------------------------------------
+
+
+class _Interrupted(BaseException):
+    """Stands for an asynchronous interruption (KeyboardInterrupt, a cancellation) inside the marker."""
+
+
+def _interrupt_signal_once(arrival: Arrival, *, after_signal: bool) -> None:
+    """The arrival's next signal is interrupted once: at entry to `event.set()`, or just after it has set the event."""
+    real_set = arrival.event.set
+    calls: list[int] = []
+
+    def interrupted_set() -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            if after_signal:
+                real_set()
+            raise _Interrupted
+        real_set()
+
+    arrival.event.set = interrupted_set  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize("after_signal", [False, True], ids=["at-signal", "after-signal"])
+def test_an_interrupted_publication_fails_closed_and_a_retry_publishes(after_signal: bool) -> None:
+    arrival = Arrival()
+    _interrupt_signal_once(arrival, after_signal=after_signal)
+    deadline = time.monotonic() + 0.1
+    with pytest.raises(_Interrupted):
+        arrival.mark()
+    # nothing is published: no time, and no signal left standing
+    assert arrival.at() is None
+    assert not arrival.event.is_set()
+    assert await_arrival(arrival, deadline)[:2] == (False, None)
+    # a retry is not poisoned by the half-finished attempt: it publishes in full
+    published = arrival.mark()
+    assert published is not None and arrival.at() == published and arrival.event.is_set()
+    assert await_arrival(arrival, published + 1.0)[:2] == (True, published)
+
+
+def test_the_observer_does_not_wait_for_a_stalled_publisher() -> None:
+    """The marker has read its clock and stalls (holding its marking lock) past the deadline. The observer can run: it
+    judges at the deadline what is published then (nothing) and returns, without waiting for the marker."""
     in_clock, go = threading.Event(), threading.Event()
-    when: dict[str, float] = {}
 
-    def slow_clock() -> float:
+    def stalled_clock() -> float:
         in_clock.set()
         go.wait(10)
-        return when["t"]
+        return time.monotonic()
 
-    arrival = Arrival(clock=slow_clock)
+    arrival = Arrival(clock=stalled_clock)
     marker = threading.Thread(target=arrival.mark)
     marker.start()
-    assert in_clock.wait(10)
-    deadline = time.monotonic() + 0.02
-    when["t"] = deadline - 0.01  # the arrival happened before the deadline
-    timer = threading.Timer(0.2, go.set)  # the mark completes well after the deadline
-    timer.start()
-    on_time, arrived_at, observed_at = await_arrival(arrival, deadline)
-    marker.join(10)
-    timer.join(10)
-    assert observed_at > deadline
-    assert (on_time, arrived_at) == (True, deadline - 0.01)
+    failsafe = threading.Timer(5.0, go.set)  # only if the observer wrongly waits for the marker
+    failsafe.start()
+    try:
+        assert in_clock.wait(10)
+        on_time, arrived_at, _observed = await_arrival(arrival, time.monotonic() + 0.05)
+        returned_while_stalled = not go.is_set()
+    finally:
+        go.set()
+        failsafe.cancel()
+        marker.join(10)
+    assert returned_while_stalled
+    assert (on_time, arrived_at) == (False, None)
+    assert (
+        arrival.at() is not None
+    )  # the marker then published (late; another observation would judge it so)
+
+
+def test_a_second_marker_does_not_wait_unboundedly_for_a_stalled_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(harness, "MARK_LOCK_SECONDS", 0.05)
+    in_clock, go = threading.Event(), threading.Event()
+
+    def stalled_clock() -> float:
+        in_clock.set()
+        go.wait(10)
+        return time.monotonic()
+
+    arrival = Arrival(clock=stalled_clock)
+    first = threading.Thread(target=arrival.mark)
+    first.start()
+    failsafe = threading.Timer(5.0, go.set)  # only if the second marker wrongly waits for the first
+    failsafe.start()
+    try:
+        assert in_clock.wait(10)
+        started = time.monotonic()
+        second = arrival.mark()  # gives up: it publishes nothing of its own
+        waited = time.monotonic() - started
+    finally:
+        go.set()
+        failsafe.cancel()
+        first.join(10)
+    assert second is None and waited < 5.0
+    assert arrival.at() is not None  # the first marker's publication stands
+
+
+# -- finding 2: accounting ---------------------------------------------------------------------------------------------
 
 
 def test_completed_collection_time_never_goes_backwards_and_a_running_one_is_reported_apart() -> (
@@ -265,7 +370,7 @@ def test_a_collection_crossing_the_deadline_earns_no_credit() -> None:
     assert on_time is False
 
 
-# -- settling before a race test; the gate judged by its arrival --------------------------------------------------------
+# -- settling before a race test --------------------------------------------------------------------------------------
 
 
 class _Marker:
@@ -279,12 +384,19 @@ class _Item:
         self.nodeid = nodeid
 
 
+@pytest.fixture
+def settle_seen_by_a_fixture() -> Any:
+    """What a fixture of this test sees at its own setup: the settle must already have happened."""
+    return harness.last_settle()
+
+
 def test_this_race_test_was_settled_by_the_setup_hook_before_its_fixtures(
-    request: pytest.FixtureRequest,
+    request: pytest.FixtureRequest, settle_seen_by_a_fixture: Any
 ) -> None:
-    """The wiring: tests/conftest.py's `tryfirst` setup hook settled for this very test (its module uses the harness)."""
-    settled = harness.last_settle()
-    assert settled is not None and settled[0] == request.node.nodeid
+    """The wiring: tests/conftest.py's `tryfirst` setup hook settled for this very test (its module uses the harness),
+    before this test's fixtures were set up (so before any fixture that creates something with an expiry)."""
+    assert settle_seen_by_a_fixture is not None
+    assert settle_seen_by_a_fixture[0] == request.node.nodeid
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -306,26 +418,6 @@ def test_settling_collects_accumulated_garbage_and_keeps_the_gc_setting(enabled:
         (gc.enable if was else gc.disable)()
 
 
-def test_a_settle_freezes_its_survivors_and_a_periodic_full_settle_reclaims_frozen_cycles(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Survivors are frozen (later collections skip them); a cycle that becomes garbage while frozen is reclaimed only by
-    the next full settle, which unfreezes first."""
-    monkeypatch.setattr(harness, "FULL_SETTLE_EVERY", 2)
-    monkeypatch.setattr(harness, "_SETTLES", [0])
-    item = _Item(sys.modules[__name__], "this::freeze")
-    collected = threading.Event()
-    keep = [_Marker()]
-    weakref.finalize(keep[0], collected.set)
-    harness.settle_before_race_test(item)  # 1st: full, then the marker (alive) is frozen
-    assert harness.last_settle()[3] is True and gc.get_freeze_count() > 0  # type: ignore[index]
-    keep.clear()  # the marker's cycle is now garbage, but frozen
-    harness.settle_before_race_test(item)  # 2nd: not full, frozen objects are skipped
-    assert harness.last_settle()[3] is False and not collected.is_set()  # type: ignore[index]
-    harness.settle_before_race_test(item)  # 3rd: full, unfreezes first
-    assert harness.last_settle()[3] is True and collected.is_set()  # type: ignore[index]
-
-
 def test_only_modules_that_use_the_harness_are_settled() -> None:
     import types
 
@@ -345,6 +437,169 @@ def test_only_modules_that_use_the_harness_are_settled() -> None:
         )  # nothing collected for a plain module
     finally:
         del sys.modules["tests.fake_direct"]
+
+
+def test_settling_keeps_live_pending_tasks_in_the_deadline_report() -> None:
+    """The deadline report finds asyncio tasks through the collector's object list; a settle must not hide them."""
+    loop = asyncio.new_event_loop()
+    task = loop.create_task(asyncio.sleep(3600), name="c11-pending-probe")
+    try:
+        assert "c11-pending-probe" in diagnostics._tasks_section()
+        harness.settle_before_race_test(_Item(sys.modules[__name__], "this::tasks"))
+        assert not task.done()
+        assert "c11-pending-probe" in diagnostics._tasks_section()
+    finally:
+        task.cancel()
+        loop.run_until_complete(asyncio.gather(task, return_exceptions=True))
+        loop.close()
+
+
+def _run_probe(script: str) -> dict[str, Any]:
+    """Runs `script` in a fresh interpreter (its frozen generation and GC state are its own) and returns the JSON it
+    prints on its last line prefixed with PROBE:."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PYTEST_")}
+    env["RUNNER_DEADLINE_DIAG_DIR"] = str(REPO_ROOT / ".tmp" / "probe-deadline-diagnostics")
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=REPO_ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    lines = [line for line in done.stdout.splitlines() if line.startswith("PROBE:")]
+    assert lines, (
+        f"probe printed no result (exit {done.returncode}):\n{done.stdout[-3000:]}\n{done.stderr[-3000:]}"
+    )
+    return json.loads(lines[-1][len("PROBE:") :])  # type: ignore[no-any-return]
+
+
+_PROBE_PRELUDE = """
+import gc, json, sys, weakref
+sys.path.insert(0, {root!r})
+
+class Cycle:
+    def __init__(self):
+        self.me = self
+
+def caller_frozen_cycle():
+    c = Cycle()
+    ref = weakref.ref(c)
+    gc.freeze()  # the caller's own frozen object, which becomes cyclic garbage while frozen
+    del c
+    return ref
+
+def gc_state(ref):
+    from sqlalchemy import Engine, event
+    from sqlalchemy.pool import Pool
+    diag = sys.modules.get("tests.deadline_diagnostics")
+    listeners = (
+        [] if diag is None else
+        [fn for target, kind, fn in ((Pool, "checkout", "_on_checkout"), (Pool, "checkin", "_on_checkin"),
+                                       (Engine, "before_cursor_execute", "_on_execute"))
+         if event.contains(target, kind, getattr(diag, fn))]
+    )
+    return {{
+        "frozen": gc.get_freeze_count(),
+        "enabled": gc.isenabled(),
+        "callbacks": [getattr(cb, "__qualname__", repr(cb)) for cb in gc.callbacks],
+        "switch_interval": sys.getswitchinterval(),
+        "listeners": listeners,
+        "caller_object_alive": ref() is not None,
+    }}
+"""
+
+
+def test_settling_leaves_the_callers_frozen_objects_and_gc_state_alone() -> None:
+    script = (
+        _PROBE_PRELUDE.format(root=str(REPO_ROOT))
+        + """
+from tests import http_race_support as harness
+ref = caller_frozen_cycle()
+gc.disable()
+before = gc_state(ref)
+class Item:
+    module = harness
+    nodeid = "probe::settle"
+for _ in range(60):  # more settles than any periodic schedule would need
+    harness.settle_before_race_test(Item())
+after = gc_state(ref)
+gc.enable()
+print("PROBE:" + json.dumps({"before": before, "after": after}))
+"""
+    )
+    result = _run_probe(script)
+    assert result["before"]["frozen"] > 0 and result["before"]["caller_object_alive"] is True
+    assert result["after"] == result["before"]
+
+
+def test_passing_failing_and_interrupted_sessions_leave_no_harness_state_behind() -> None:
+    """Three pytest sessions in one interpreter, each running a race-harness test: one passes, one fails, one is
+    interrupted. After each, the interpreter's collection state, the caller's frozen object, the collection callbacks
+    and the class-level listeners are as they were before the first session."""
+    node = (
+        "tests/unit/test_gate_arrival_deadline.py::test_a_gate_never_reached_fails_at_its_deadline"
+    )
+    script = (
+        _PROBE_PRELUDE.format(root=str(REPO_ROOT))
+        + f"""
+import pytest
+
+class Fail:
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_runtest_call(self, item):
+        raise AssertionError("injected failure")
+
+class Interrupt:
+    @pytest.hookimpl(tryfirst=True)
+    def pytest_runtest_call(self, item):
+        raise KeyboardInterrupt
+
+class Seen:
+    # what the race test itself runs with: the report's hooks must be active in every session, the later ones included
+    def __init__(self):
+        self.during = None
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        state = gc_state(ref)
+        self.during = [state["callbacks"], state["listeners"]]
+        yield
+
+ref = caller_frozen_cycle()
+before = gc_state(ref)
+runs = []
+during = []
+for name, plugins in (("pass", []), ("fail", [Fail()]), ("interrupt", [Interrupt()]), ("pass-again", [])):
+    seen = Seen()
+    code = pytest.main([{node!r}, "-q", "-p", "no:cacheprovider"], plugins=[seen, *plugins])
+    runs.append([name, int(code), gc_state(ref)])
+    during.append([name, seen.during])
+print("PROBE:" + json.dumps({{"before": before, "runs": runs, "during": during}}))
+"""
+    )
+    result = _run_probe(script)
+    hooks = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_execute"]]
+    assert result["during"] == [
+        [name, hooks] for name in ("pass", "fail", "interrupt", "pass-again")
+    ]
+    assert [(name, code) for name, code, _state in result["runs"]] == [
+        ("pass", 0),
+        ("fail", 1),
+        ("interrupt", 2),
+        ("pass-again", 0),
+    ]
+    before = dict(result["before"])
+    frozen_before = before.pop("frozen")
+    for name, _code, state in result["runs"]:
+        state = dict(state)
+        # Frozen objects can still be freed by reference count (a session drops modules and caches the caller froze),
+        # so the count may fall; nothing may be added to the frozen generation, and the caller's frozen cycle survives.
+        assert 0 < state.pop("frozen") <= frozen_before, name
+        assert state == before, name
+
+
+# -- the gate judged by its published arrival -------------------------------------------------------------------------
 
 
 def test_a_gate_reached_on_time_passes_although_a_collection_crosses_its_wait(
@@ -393,15 +648,7 @@ def test_a_gate_reached_after_its_deadline_fails_with_a_late_verdict(
     assert "reached LATE" in message or "not reached" in message
 
 
-def test_an_event_set_without_its_arrival_time_is_never_on_time() -> None:
-    """A subclass must signal through `_signal_reached`; setting `reached` directly gives no arrival time and fails."""
-    arrival = Arrival()
-    arrival.event.set()
-    on_time, arrived_at, _observed = await_arrival(arrival, time.monotonic() + 1.0)
-    assert (on_time, arrived_at) == (False, None)
-
-
-# -- finding 4: the helper restores state and ends its thread on every path ---------------------------------------------
+# -- finding 4: the helper restores state and leaves nothing behind on every path ---------------------------------------
 
 
 @pytest.mark.parametrize("enabled", [False, True])
@@ -425,4 +672,28 @@ def test_the_collection_helper_ends_its_collector_and_restores_state_when_the_bo
         assert not [t for t in threading.enumerate() if t.name == "collector" and t.is_alive()]
         assert gc.isenabled() is False
     finally:
+        (gc.enable if was else gc.disable)()
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_the_collection_helper_keeps_a_startup_failure_and_leaves_nothing_behind(
+    enabled: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def cannot_start(_self: threading.Thread) -> None:
+        raise RuntimeError("can't start new thread")
+
+    was = gc.isenabled()
+    (gc.enable if enabled else gc.disable)()
+    try:
+        monkeypatch.setattr(threading.Thread, "start", cannot_start)
+        with pytest.raises(RuntimeError, match="can't start new thread"), held_collection():
+            pytest.fail("the body must not run when the collector cannot start")
+        monkeypatch.undo()
+        assert gc.isenabled() is enabled  # the prior setting, restored
+        assert not [
+            o for o in gc.get_objects() if isinstance(o, _Held)
+        ]  # no held finalizer left for later
+        assert not [t for t in threading.enumerate() if t.name == "collector"]
+    finally:
+        monkeypatch.undo()
         (gc.enable if was else gc.disable)()
