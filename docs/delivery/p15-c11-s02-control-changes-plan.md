@@ -316,9 +316,11 @@ There are no lifecycle hooks. When the role ends, the delegation simply stops be
 
 ## 7. Verification
 
+Sections 7 and 11.1 describe the completed slice work. The original per-task local full run was superseded by the [Phase 15 verification policy](../DEVELOPMENT.md#113-phase-15-verification). Use the [C11 checkpoint requirements](p15-c11-s01-assignment-storage-plan.md#122-c11-checkpoint-merge-requirements) for the draft PR.
+
 1. **Focused:** the section 4 test files. Add the neighbors, found with `rg -l "character-relationships|reveal-delegations|end_membership|recover|membership_roles" tests/database`, together with `tests/unit/test_r01_*.py` and the S01 test files.
 2. **Manifest:** `uv run python -m tests.r01_manifest`, then `tests/unit/test_r01_pending_routes.py`.
-3. **Full backend** once per task on its final executable code: `uv run python scripts/run_sharded_tests.py`. A first run and any rerun are reported separately, with no cause claimed without evidence.
+3. Obtain broad suite coverage from final checkpoint PR CI.
 4. **Non-pytest checks:** `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`, `alembic check`, `scripts/check_documentation.py`, `git diff --check`.
 5. **Portal:** no portal change; no portal run unless a portal file changes, which is a stop condition.
 
@@ -391,7 +393,7 @@ No owner decision blocks S02.
    Report the actual baseline SHA and any difference. Stop if a section 2.2 contract differs.
 2. Write F1–F33 and the route-shape test first. Run them at the baseline; record designated failures and the F12 guard.
 3. Implement section 3.1 only.
-4. Regenerate the manifest. Run the section 7 focused set, full shards and non-pytest checks.
+4. Regenerate the manifest. Run the section 7 focused set and relevant non-pytest checks.
 5. Run N1–N5.
 6. Commit with the T01 subject and push. Record in section 11.3 and the T01 register row, then commit and push the records.
 
@@ -399,7 +401,7 @@ No owner decision blocks S02.
 1. Revalidate: HEAD equals origin, the worktree is clean, T01's records commit is present, T01's authority component and routes exist as section 3.1 states, and the next free migration number. Report the actual baseline SHA.
 2. Write H1–H22 first. Run at the baseline; record fails and guards.
 3. Implement section 3.2 only.
-4. Regenerate the manifest. Run section 7 in full.
+4. Regenerate the manifest. Run the section 7 focused set and relevant non-pytest checks.
 5. Run N6–N10.
 6. Commit with the T02 subject, push, then record and push the records.
 
@@ -424,6 +426,8 @@ Report and stop.
 No PR, no consumers, no browser/AX checks, no acceptance. CI pending the checkpoint PR.
 
 ### 11.2 Independent review boundary
+
+Use targeted checks for this boundary under the [Phase 15 verification policy](../DEVELOPMENT.md#113-phase-15-verification).
 
 T01's actual baseline through T02's records commit, with the compatibility review (section 5).
 

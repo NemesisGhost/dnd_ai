@@ -606,7 +606,7 @@ machine runs the same shards slower, and a few timing-sensitive tests
 (the lock-wait observations and the worker start-up handshake timeouts) are the first to fail under
 CPU starvation. Judge such a failure by rerunning its file alone, and report both results.
 
-**Full backend verification** is this runner (all of `tests/`) plus the checks that are not pytest:
+**Local full backend verification**, when called for, is this runner (all of `tests/`) plus the checks that are not pytest:
 `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy src`, `uv lock --check`,
 `uv run alembic -c database/alembic.ini check` (the migrations job) and `git diff --check`. The
 portal and the Foundry module have their own npm commands (section 7). Focused runs are unchanged:
@@ -634,7 +634,7 @@ uv run ruff check . --fix
 uv run mypy src
 ```
 
-Run all three before committing. CI runs them without `--fix`.
+Run all three before committing, subject to the [Phase 15 verification policy](#113-phase-15-verification) for the affected change. CI runs them without `--fix`.
 
 Portal changes have their own checks because `portal/` is an independent npm
 project:
@@ -646,7 +646,7 @@ npm run lint
 npm run build
 ```
 
-Run all three before committing portal work. The build command includes the
+Run all three before committing portal work, subject to the [Phase 15 verification policy](#113-phase-15-verification) for local test scope. The build command includes the
 TypeScript project build (`tsc -b`) as well as the Vite production build.
 
 `scripts/verify.sh` wraps the read-only form of these checks, plus the
@@ -806,6 +806,24 @@ For prose, links and comment-only reference updates, inspect the diff, validate 
 local links/anchors and run `git diff --check`. Do not create a database or run the full
 application suite solely for a documentation reorganization. If a tool/test reads a changed
 document or a comment edit changes behavior, run the affected check and report it separately.
+
+### 11.3 Phase 15 verification
+
+**Owner-approved amendment, 2026-12-01.** For the remainder of Phase 15, this section supersedes conflicting verification instructions, including C11 §12.2's former local full-suite gate. It changes the evidence required going forward. Every earlier run retains its recorded result and limitations.
+
+| Stage or change | Required evidence |
+|---|---|
+| Implementation | Run the affected tests and directly relevant security and compatibility checks. Use mutation probes where they materially demonstrate that a test detects a security or behavioral regression. Choose probes for the distinction they establish. |
+| Independent review | Inspect the change and run targeted checks. Broaden the review runs only for a concrete concern and identify it. |
+| Checkpoint PR | Obtain complete passing CI on the final PR head for full-suite verification. Record the head, run and results. Check the workflow against the checkpoint requirements, identify checks CI omits, and cover those separately. If the PR head changes, verify CI on the new head. |
+| Documentation only | Carry forward executable-code evidence at its original revision. Run the documentation checker, changed link/table checks and `git diff --check`, plus any automatically triggered CI. |
+| Test-only correction | Run the affected test files and checks for the helpers they exercise or change. Checkpoint CI supplies broad coverage. |
+
+A duplicate local full-suite run is optional. Launch one only after explaining the specific risk that warrants it. Small corrections and documentation edits do not automatically trigger local full suites.
+
+Allow one recorded rerun for an apparent intermittent failure. If it repeats, perform targeted triage. Record failures, incomplete runs, isolated passes and reruns separately, with their scope and revision. Preserve production assertions and report every failure. Quarantining a test requires an explicit disposition. Reducing coverage also requires owner approval unless the owner has already authorized that reduction.
+
+Track test-performance work separately unless it prevents usable required verification. Browser and accessibility checks, actual zoom, pilots, human verification and owner acceptance each retain their existing tier, timing and evidence requirements.
 
 ## 12. Contribution and assistance
 

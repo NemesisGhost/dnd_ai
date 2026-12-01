@@ -167,7 +167,7 @@ A hook that changes an existing command's behavior is category 3 even if its def
 - **Layering, migrations, commands, tests, docs and review** follow the first draft:
   - `NNN_` migration numbers are claimed at merge and renumbered on rebase.
   - Commands follow PLANv2 §3.1 and §17.
-  - Each checkpoint runs `ruff`, `mypy`, its focused tests, the full suites and final-head CI.
+  - Each Phase 19 checkpoint runs `ruff`, `mypy`, its focused tests, the full suites and final-head CI. For the P03-A/B/C/S work delivered in Phase 15 under P19-C02, apply the [Phase 15 verification policy](../DEVELOPMENT.md#113-phase-15-verification).
   - Each PR names its parent and target SHAs.
 - **No unresolved owner default may be encoded.** Where an OD is open, the command or path ships disabled (it refuses with `feature_policy_unresolved`, a 404-equivalent for clients) or is not merged.
 

@@ -322,12 +322,14 @@ Fixtures use the existing factories plus a test-only helper, `make_control_assig
 
 ## 7. Verification
 
+Sections 7 and 11.1 describe the completed slice work. The original handoff called for a local full run per task. For remaining work, use the [Phase 15 verification policy](../DEVELOPMENT.md#113-phase-15-verification) and [checkpoint requirements](#122-c11-checkpoint-merge-requirements).
+
 From `C:\Users\nemes\dnd_ai` (PowerShell; the local PostgreSQL 18 server and `.env` as for focused runs):
 
 1. Focused:
    - T01: `uv run pytest tests/database/test_control_assignment_storage.py tests/database/test_control_assignment_migration.py -q`, plus every existing test file that touches the table. Find them with `rg -l "membership_character_relationship|make_membership_character_relationship|character-relationships" tests`. The search covers the R01 relationship files; run these explicitly as well: `test_r01_s5e4_access_grants.py`, `test_r01_s5e4_access_races.py`, `test_r01_s5e3_end_membership.py`, `test_r01_s5e3_end_races.py`, `test_r01_s5e3_end_interactions.py`, `test_r01_s5f_keyed_cross_family_races.py`, `test_api_access_grants.py` and `tests/unit`. G3 also needs `uv run pytest tests --collect-only -q` with no errors.
    - T02: adds `test_control_assignment_resolution.py`, `tests/unit/test_control_assignment_matrix.py`, `test_access_snapshot_differential.py`, `test_api_effective_access.py`, `test_api_access_overview.py`, `test_api_party_roster.py`, `test_character_relationship_concurrency.py`, `test_r01_s5e3_end_membership.py`, `test_supersession_publish_preconditions.py`, and the files the same search finds. *Added 2026-11-26:* `tests/unit/test_r01_authorization_structure.py`, `tests/unit/test_control_assignment_separation.py`, `tests/database/test_control_assignment_clock_routes.py`, and the E36 files. *Added 2026-11-26 (A5a guard):* `tests/unit/test_player_profiles_structure.py` and `tests/database/test_character_player_profiles_schema.py`.
-2. Full backend, once per task on the task's final executable code: `uv run python scripts/run_sharded_tests.py`. A failed first run and any rerun are reported separately; no cause is claimed without evidence.
+2. Obtain broad suite coverage from final checkpoint PR CI.
 3. Non-pytest checks: `uv run ruff format --check`, `uv run ruff check`, `uv run mypy src`, `uv lock --check`, `alembic check` (as [DEVELOPMENT §6](../DEVELOPMENT.md#6-testing) states it), `uv run python scripts/check_documentation.py`, `git diff --check`.
 4. Portal: no portal file changes, so no portal run is required. If any portal file changes, stop (section 11.1).
 
@@ -423,7 +425,7 @@ No owner decision blocks S01.
 1. Confirm that HEAD equals `origin/phase15/completion`, the worktree is clean, and HEAD is the planning commit. Confirm the Alembic head is still `149_reservation_fk_deferrable` and that the section 2.1 facts for the table, trigger and index hold. Report any difference before implementing.
 2. Write D1–D20 first. Run them at the baseline; record designated failures and guards (D12, D16's pre-change part).
 3. Implement section 3.1 only, in the section 4 T01 files.
-4. Run the section 7 focused set, the full shard run and the non-pytest checks. Report a failed first run and any rerun separately.
+4. Run the section 7 focused set and relevant non-pytest checks. Report a failed first run and any rerun separately.
 5. Run M1–M3 with byte restoration and hash comparison.
 6. Commit with the T01 subject and push. Record in section 11.3 and the T01 register row (actual SHAs and runs), then commit and push the records.
 
@@ -435,7 +437,7 @@ No owner decision blocks S01.
    - **Draft schema, before item 9:** run G1, G1-control, G2 and G4 in the main worktree with a temporary, byte-restored copy of the two plan modules that only lets them import. G1, G1-control and G2 are expected to pass already, because they test the schema's wait behavior, not the declarations. G3 is expected to fail.
    - Record every result. Never commit the temporary copy.
 4. Make the section 3.1 item 9 changes and the name fix in item 4, then the documentation in item 8.
-5. Run the section 7 focused set (T01, including G3), then one full shard run and the non-pytest checks.
+5. Run the section 7 focused set (T01, including G3) and relevant non-pytest checks.
 6. Run M1–M3 and M11–M14, restoring bytes and comparing hashes.
 7. Commit the implementation with the T01 subject (unchanged) and push. Then commit and push the records (section 11.3 and the T01 register row).
 
@@ -447,7 +449,7 @@ No owner decision blocks S01.
    - (2026-11-26) the "R01 reader tables" row of section 2.1 still holds: the constants' contents, the 156-route pin, and the three clock-table writers and their requirements.
 2. Write E1–E37 first; run them at the baseline and record fails and guards (E11, E14, E20's revocation part, E21, E27, E30, E32 and E36 are guards).
 3. Implement section 3.2 only, including items 1a and 3a and the item 5 documentation.
-4. Run the section 7 focused set (T02), full shards and non-pytest checks.
+4. Run the section 7 focused set (T02) and relevant non-pytest checks.
 5. Run M4–M10 and M15–M25.
 6. Commit with the T02 subject and push, then record and push the records commit.
 
@@ -496,6 +498,8 @@ Report and stop; do not adapt the contract.
 No PR, no S02 work, no consumers, no browser/AX checks, no acceptance.
 
 ### 11.2 Independent review boundary
+
+Use targeted checks for this boundary under the [Phase 15 verification policy](../DEVELOPMENT.md#113-phase-15-verification).
 
 The plan commit through T02's records commit. The review includes the compatibility review the C11 criteria require: legacy rights, the legacy index name and semantics, and every reader in section 3.2 item 4 for legacy rows. It also covers the section 3.2 item 1a scope transition of A5a's guard (R-17).
 
@@ -714,21 +718,19 @@ The clock/E36 supplement ran 8 files: 265 passed, 1 failure, the documented cloc
 
 ### 12.2 C11 checkpoint merge requirements
 
-The C11 PR may merge only when all of these hold. They are the register rule; nothing is added.
+**Draft PR ready to open.** The [owner-approved Phase 15 amendment](../DEVELOPMENT.md#113-phase-15-verification) supersedes the former requirement for a passing local full backend shard run on the final executable revision. S01 and S02 each retain PASS WITH VERIFICATION LIMITS, including the legacy compatibility review. The bounded harness re-review in §12.13 also retains PASS WITH VERIFICATION LIMITS. Opening the draft requires neither another local full run nor another harness redesign.
 
-1. S01 and S02 are each independently reviewed, including the compatibility review in the C11 criteria, with any corrections confirmed.
-2. On the integration head, D1–D21 (with D11b and D16b), G1–G4 (with G1-control) and E1–E37 (this plan) and F1–F38, H1–H26 and W1–W4 (the S02 correction cases added 2026-11-27) ([S02 plan](p15-c11-s02-control-changes-plan.md#6-acceptance-cases)) pass, with:
-   - one full backend shard run on the final executable code;
-   - the non-pytest checks (`ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`, `alembic check`, `git diff --check`).
-
-   A portal run is required only if a portal file changed.
-3. CI passes on that exact PR head.
+1. Retain the independent slice reviews and confirmed corrections. Before merge, the following integration cases must pass on the PR head: D1–D21 (including D11b and D16b), G1–G4 (including G1-control), E1–E37, and [S02's F1–F38, H1–H26 and W1–W4](p15-c11-s02-control-changes-plan.md#6-acceptance-cases).
+2. Obtain complete passing CI on the final C11 PR head before merge. Record the PR head SHA, run ID, all job outcomes and the synthetic merge SHA if CI checks out one. The [CI workflow](../../.github/workflows/ci.yml) runs the backend suite across eight shards, Ruff format and lint, mypy, migrations including Alembic drift, and the portal, Foundry and Compose jobs. Exact-head CI is outstanding.
+3. Cover the C11 checks outside that workflow separately. It has no explicit `uv lock --check`, documentation checker or PR-range `git diff --check` step. Cite the recorded lock check for the unchanged dependency inputs (§12.12.5) or run it if those inputs change. Run `uv run python scripts/check_documentation.py` and `git diff --check origin/main...HEAD` for the PR documentation and diff. The reviewed compatibility checks and material mutation probes retain their recorded scope. Reassess affected evidence if the executable inputs change.
 
 ### 12.3 Separate events (after the merge; not merge gates)
 
 [actor-b](work-register.md#actor-b) (needs C12 and C20 too), [profile-authority](work-register.md#profile-authority), consumers using B's scope, browser and AX work for any later UI, `p15-integration` and `p15-owner`. None is granted by this plan.
 
 ### 12.4 Integration evidence and the E4 gate-timeout investigation (Opus, 2026-11-30)
+
+Sections 12.4–12.13 are dated evidence. References there to a required local full run describe the gate in force at the time. The [amended §12.2](#122-c11-checkpoint-merge-requirements) governs the draft and merge.
 
 This section records the C11 integration verification and the investigation of its repeated full-run failure. It grants nothing: §12.2 still requires independent review of this correction and CI on the exact PR head. The full-run evidence below is kept run by run; isolated passes never stand in for a full run.
 
@@ -1568,7 +1570,7 @@ The run remains a **failed run** for `2e648faf`. A targeted pass of the correcte
 - **The `d5a6917e` full run** (11,717 passed, 6 skipped) stays valid for that revision only. It does not cover the final executable code: `tests/conftest.py`, the diagnostics hooks and the harness changed in every shard process.
 - **The `2e648faf` full run failed** (12.12.6).
 - **Not rerun after `900601ef`.** That commit changes one unit test's setup; every other case passed on otherwise identical bytes in the `2e648faf` run. No concern about reach remains that only another full run would settle.
-- **§12.2 item 2 is therefore UNMET on this head.** It requires one passing full backend run on the final executable code. That run is to be made once, on the code that survives Luna's bounded re-review, before the checkpoint PR. It is not waived.
+- **The former §12.2 item 2 was UNMET on this head.** At the time it required a passing local full backend run after Luna's bounded re-review and before the checkpoint PR. The owner subsequently superseded that requirement in [§12.2](#122-c11-checkpoint-merge-requirements).
 
 #### 12.12.8 Limits
 
@@ -1596,7 +1598,18 @@ Evidence (gitignored): `.tmp/c11-e4-investigation/rereview3-correction-20261201/
 - 62 affected unit and helper tests passed.
 - The production final-check refusal mutation failed the target as expected, with and without induced pre-test debt. The production source was restored exactly.
 - The 297-test database pass of §12.12.5 remains earlier evidence; it was not independently rerun.
-- No full backend run yet covers `900601ef91345b54d620b7e4f156b06071ab380c`. §12.2 item 2 stays unmet until one does.
+- At the time of this review, no full backend run covered `900601ef91345b54d620b7e4f156b06071ab380c`. The then-current §12.2 item 2 was unmet.
 - The S01 and S02 passes carry forward.
 
 History is unchanged: the `beb0ff9`, `7da1a753` and `2e648faf` full runs remain failed runs, the reviews of §§12.5–12.11 keep their verdicts, and §12.12.8's limits stand. No acceptance is granted.
+
+### 12.14 Local shard failures after the bounded review
+
+The retained shard logs under `.tmp/shards/` record two further attempts on 2026-12-01. Counts below sum the terminal summaries for every shard in each run.
+
+| Run | Result | Failing case and observed failure |
+|---|---|---|
+| `run-20261201-081607-28264`, eight shards | 11,721 passed, 6 skipped, 1 failed | Shard 2, `test_r01_s5e5_group_routes.py::test_the_legacy_single_id_field_a_self_add_and_a_batch_of_one_hundred`. Windows reported `WinError 10055` during loopback connect while asyncio created its event-loop socket pair. |
+| `run-20261201-095357-34580`, four shards | 11,721 passed, 6 skipped, 1 failed | Shard 3, `test_request_transaction.py::test_an_unkeyed_commit_time_deadlock_error_is_not_a_success`. The same Windows error occurred during loopback bind while creating the socket pair. |
+
+Both full runs failed. The traces identify where socket allocation failed. The cause of the resource pressure remains undetermined. The earlier E4 timeouts retain their bounded attribution (§12.4–§12.5), and the separate failure on `2e648faf` retains its reproduced test-setup cause (§12.12.6). The [amended checkpoint gate](#122-c11-checkpoint-merge-requirements) applies prospectively.
