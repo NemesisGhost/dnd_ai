@@ -517,13 +517,16 @@ it does not recur, its cause is still unresolved.
 arming. The verdict uses the arrival's own timestamp, recorded together with its signal (`http_race_support.Arrival`):
 a gate first reached after the deadline fails even if the test thread sees it set when it wakes, and a gate reached
 before the deadline passes even if the test thread wakes late. When the test thread can report is not bounded: a
-thread that cannot run reports late. Entering a gate first runs one full garbage collection, before arming
-(`settle_collections`). Long four-shard processes accumulate cyclic garbage (the race tests build an application per
-call), and a collection of that debt inside a gate wait reproduced the E4 timeout (the P15-C11 investigation, S01 plan
-sections 12.4 to 12.6 in the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)). Settling removes the
-accumulated debt; it does not bound a collection the race itself triggers, and no deadline is credited with
-collection time (a collection's callback interval can include time in which other threads ran). The gate's hold,
-`Request.wait` and the blocked-session waits use wall time.
+thread that cannot run reports late. Before the fixtures and body of every test whose module uses the race harness
+(directly or through another test module), `tests/conftest.py` runs one full garbage collection
+(`http_race_support.settle_before_race_test`). Long four-shard processes accumulate cyclic garbage (the race tests
+build an application per call), and a collection of that debt inside a gate wait reproduced the E4 timeout (the
+P15-C11 investigation, S01 plan sections 12.4 to 12.6 in the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
+Settling removes the accumulated debt before anything the test times or sets up (settling inside the test, on entering
+a gate, moved a two-second role expiry relative to its race); it does not bound a collection the test itself
+triggers, and no deadline is credited with collection time (a collection's callback interval can include time in
+which other threads ran). The gate's hold, `Request.wait`, direct waits on `gate.reached` and the blocked-session
+waits use wall time.
 
 On Windows the four servers and the four pytest processes are put in a Job Object that kills
 them when the runner's handle closes. The coverage is partial, and this is what it is:

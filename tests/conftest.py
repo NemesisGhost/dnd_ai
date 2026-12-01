@@ -270,6 +270,16 @@ def _parse_test_shard(value: str) -> tuple[int, int]:
     return index, total
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Before any fixture of a test that uses the HTTP race harness, collect the garbage earlier tests left
+    (`tests.http_race_support.settle_before_race_test`; the P15-C11 E4 harness correction). The harness is consulted
+    only if a collected module has already imported it."""
+    harness = sys.modules.get("tests.http_race_support")
+    if harness is not None:
+        harness.settle_before_race_test(item)
+
+
 def _shard_files(files: Sequence[str], index: int, total: int) -> set[str]:
     """The test files shard `index` of `total` runs (round-robin over the
     sorted, de-duplicated file list)."""

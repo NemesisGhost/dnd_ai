@@ -14,6 +14,7 @@ not match the pattern.
 
 import contextlib
 import gc
+import sys
 import threading
 import time
 import uuid
@@ -31,17 +32,66 @@ diagnostics.install()
 
 
 def settle_collections() -> float:
-    """Runs one full cyclic garbage collection now and returns how long it took.
-
-    A gate calls this before it arms, so that garbage accumulated by earlier tests is collected before the bounded race
-    starts rather than inside it. In the C11 E4 investigation (2026-11-30) long-lived shard processes accumulated so
-    much cyclic garbage (the race tests build an application per call) that one collection inside a 15 s gate wait
-    lasted 17 s. Settling first does not bound collections that the race itself triggers; it removes the accumulated
-    debt. The collection is explicit, so it runs whether automatic collection is enabled or not, and it does not
-    change that setting."""
+    """Runs one full cyclic garbage collection now and returns how long it took. The collection is explicit, so it runs
+    whether automatic collection is enabled or not, and it does not change that setting."""
     started = time.monotonic()
     gc.collect()
     return time.monotonic() - started
+
+
+#: (node id, duration, monotonic end) of the last settle made before a race test's setup (`settle_before_race_test`).
+_LAST_SETTLE: list[tuple[str, float, float] | None] = [None]
+_USES: dict[str, bool] = {}
+
+
+def uses_race_harness(module: Any, _seen: frozenset[str] = frozenset()) -> bool:
+    """Whether a test module uses this harness, directly or through another test module: one of its globals comes from
+    this module, is a `StatementGate` subclass, or comes from (or is) a `tests` module that itself uses it."""
+    name = getattr(module, "__name__", "")
+    if name in _USES:
+        return _USES[name]
+    if name == __name__:
+        return True
+    if not name.startswith("tests") or name in _seen:
+        return False
+    found = False
+    for value in list(vars(module).values()):
+        if isinstance(value, type) and issubclass(value, StatementGate):
+            found = True
+        else:
+            origin = (
+                value.__name__
+                if isinstance(value, type(sys))
+                else getattr(value, "__module__", None)
+            )
+            other = sys.modules.get(origin) if isinstance(origin, str) and origin != name else None
+            found = other is not None and uses_race_harness(other, _seen | {name})
+        if found:
+            break
+    _USES[name] = found
+    return found
+
+
+def settle_before_race_test(item: Any) -> float | None:
+    """Called first in every test's setup (tests/conftest.py, `tryfirst`), before its fixtures and body. For a test whose
+    module uses this harness it runs one full collection, so that garbage accumulated by earlier tests is collected
+    before anything the test times or sets up, and not inside a bounded race. In the C11 E4 investigation (2026-11-30)
+    long four-shard processes accumulated so much cyclic garbage (the race tests build an application per call) that one
+    collection lasted 17 s inside a 15 s gate wait. Settling here removes that accumulated debt; it does not bound a
+    collection the test itself triggers, and no deadline is credited with collection time. Settling inside the test
+    instead (on entering a gate) moved time-based setup, such as a role that expires two seconds after it is created,
+    relative to the race; this is why it happens before the test starts."""
+    module = getattr(item, "module", None)
+    if module is None or not uses_race_harness(module):
+        return None
+    took = settle_collections()
+    _LAST_SETTLE[0] = (item.nodeid, took, time.monotonic())
+    return took
+
+
+def last_settle() -> tuple[str, float, float] | None:
+    """(node id, duration, monotonic end) of the most recent settle before a race test, or None."""
+    return _LAST_SETTLE[0]
 
 
 class Arrival:
@@ -130,10 +180,10 @@ class StatementGate:
     request that must be observed blocked behind the parked one) uses both: the hold is then longer than that wait by a
     stated margin, and a hold that nevertheless runs out is an error, never a silent release.
 
-    Arrival. Entering the gate first settles accumulated garbage (`settle_collections`), then arms: `armed_at` is the
-    arming instant and the gate must be reached by `armed_at + WAIT_SECONDS` (`wait_reached`). Reaching it is recorded
-    by `_signal_reached`, which a subclass's own hook must call instead of setting `reached` itself: the arrival's time
-    and its signal are one event (`Arrival`)."""
+    Arrival. The gate must be reached by `armed_at + WAIT_SECONDS` (`wait_reached`). Reaching it is recorded by
+    `_signal_reached`, which a subclass's own hook must call instead of setting `reached` itself: the arrival's time and
+    its signal are one event (`Arrival`). Accumulated garbage is collected before the test starts
+    (`settle_before_race_test`), never inside it."""
 
     def __init__(
         self,
@@ -154,7 +204,6 @@ class StatementGate:
         self.pid: int | None = None
         self.matched: str | None = None
         self.armed_at = time.monotonic()
-        self.settled_seconds: float | None = None
         self.hold_seconds = WAIT_SECONDS if hold_seconds is None else hold_seconds
         self.strict = strict
         self.expired = False
@@ -208,9 +257,6 @@ class StatementGate:
             )
 
     def __enter__(self) -> "StatementGate":
-        # settle accumulated garbage BEFORE arming: the arrival deadline counts from `armed_at`, after the collection
-        self.settled_seconds = settle_collections()
-        self.armed_at = time.monotonic()
         event.listen(self.engine, "before_cursor_execute", self._hook)
         return self
 
@@ -276,8 +322,8 @@ class StatementGate:
         )
         assert on_time, (
             "the request never reached the gated statement by its deadline; "
-            f"{arrival} (deadline +{WAIT_SECONDS:.2f}s, observed at +{observed_at - self.armed_at:.2f}s, "
-            f"garbage settled before arming in {self.settled_seconds or 0.0:.2f}s); {self.describe()}\n"
+            f"{arrival} (deadline +{WAIT_SECONDS:.2f}s, observed at +{observed_at - self.armed_at:.2f}s; "
+            f"last settle before a race test: {last_settle()}); {self.describe()}\n"
             f"{activity_report(self.engine)}"
             f"{diagnostics.deadline_message('gate never reached: ' + self.describe(), engine=self.engine)}"
         )

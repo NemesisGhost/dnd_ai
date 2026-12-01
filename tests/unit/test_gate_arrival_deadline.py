@@ -265,7 +265,7 @@ def test_a_collection_crossing_the_deadline_earns_no_credit() -> None:
     assert on_time is False
 
 
-# -- the gate: settled before arming, judged by its arrival ------------------------------------------------------------
+# -- settling before a race test; the gate judged by its arrival --------------------------------------------------------
 
 
 class _Marker:
@@ -273,13 +273,24 @@ class _Marker:
         self.me = self  # a cycle: only a collection frees it
 
 
-@pytest.mark.parametrize("enabled", [False, True])
-def test_entering_a_gate_settles_accumulated_garbage_before_arming_and_keeps_the_gc_setting(
-    enabled: bool,
+class _Item:
+    def __init__(self, module: Any, nodeid: str = "fake::test") -> None:
+        self.module = module
+        self.nodeid = nodeid
+
+
+def test_this_race_test_was_settled_by_the_setup_hook_before_its_fixtures(
+    request: pytest.FixtureRequest,
 ) -> None:
+    """The wiring: tests/conftest.py's `tryfirst` setup hook settled for this very test (its module uses the harness)."""
+    settled = harness.last_settle()
+    assert settled is not None and settled[0] == request.node.nodeid
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_settling_collects_accumulated_garbage_and_keeps_the_gc_setting(enabled: bool) -> None:
     was = gc.isenabled()
     collected = threading.Event()
-    engine = dummy_engine()
     gc.disable()  # accumulate the debt without an automatic collection
     try:
         marker = _Marker()
@@ -287,15 +298,33 @@ def test_entering_a_gate_settles_accumulated_garbage_before_arming_and_keeps_the
         del marker
         assert not collected.is_set()
         (gc.enable if enabled else gc.disable)()
-        before = time.monotonic()
-        with StatementGate(engine, r"^NEVER$") as gate:
-            assert collected.is_set(), "the accumulated cycle was not collected on entry"
-            assert gate.settled_seconds is not None
-            assert gate.armed_at >= before + gate.settled_seconds  # armed after the collection
-            assert gc.isenabled() is enabled
+        took = harness.settle_before_race_test(_Item(sys.modules[__name__], "this::settle"))
+        assert collected.is_set() and took is not None
+        assert harness.last_settle() is not None and harness.last_settle()[0] == "this::settle"  # type: ignore[index]
+        assert gc.isenabled() is enabled
     finally:
-        engine.dispose()
         (gc.enable if was else gc.disable)()
+
+
+def test_only_modules_that_use_the_harness_are_settled() -> None:
+    import types
+
+    plain = types.ModuleType("tests.fake_plain")
+    plain.helper = len  # type: ignore[attr-defined]
+    direct = types.ModuleType("tests.fake_direct")
+    direct.Gate = StatementGate  # type: ignore[attr-defined]
+    via = types.ModuleType("tests.fake_via")
+    via.helper = type("Helper", (), {"__module__": "tests.fake_direct"})  # type: ignore[attr-defined]
+    sys.modules["tests.fake_direct"] = direct
+    try:
+        assert harness.uses_race_harness(plain) is False
+        assert harness.uses_race_harness(direct) is True
+        assert harness.uses_race_harness(via) is True  # through another test module that uses it
+        assert (
+            harness.settle_before_race_test(_Item(plain)) is None
+        )  # nothing collected for a plain module
+    finally:
+        del sys.modules["tests.fake_direct"]
 
 
 def test_a_gate_reached_on_time_passes_although_a_collection_crosses_its_wait(
