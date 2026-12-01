@@ -526,8 +526,11 @@ arming (`http_race_support.Arrival`). Reaching it is **published** by one atomic
 the request thread does, and its time is a clock reading taken *after* the claim, by the request thread or, if that
 thread has not recorded one yet, by whoever next finds the claim. The first reading stored is the arrival time for good.
 A gate is on time exactly when its recorded time is at or before the deadline, which proves the publication was too:
-a publication after the deadline fails even if the request thread began marking before it, and one before the deadline
-passes even if the test thread observes it late. Each look reads the clock before checking for a publication, so a
+a publication after the deadline fails even if the request thread began marking before it, and one whose time was
+recorded by the deadline passes however late the test thread observes it. The guarantee is one-sided: a claim made
+before the deadline whose time is first recorded after it (the request thread stalled between claiming and storing its
+reading, and a look past the deadline recorded its own) **fails**, conservatively, and every look agrees; that interval
+has no wall-time bound. A pass is never wrong; a timely claim can still fail. Each look reads the clock before checking for a publication, so a
 look that finds none once the deadline has passed means any later publication is late as well, and every look at one
 deadline (a test thread whose wait timed out included) makes the same judgement. Nothing is signalled before the
 claim, so an interruption before it leaves nothing and a retry starts over; after it, the publication stands and a
@@ -544,11 +547,16 @@ the automatic-collection setting and the objects a caller froze, so the deadline
 every event loop the collector tracks (only loops a caller froze are skipped, and counted). It costs time: a full
 collection walks every long-lived object before each of about 2,500 race tests (with four shards a full run took 78
 minutes instead of about 31; the eight-shard figures are in the plan's sections 12.8 and 12.10). The report's
-class-level SQLAlchemy listeners and its collection callback are installed once per process and never removed:
+class-level SQLAlchemy listeners and its collection callback are installed once per process, at `pytest_sessionstart`
+(before collection and before any test runs a worker; importing the harness installs nothing, and a gate or request
+refuses to register without them, so the harness is supported only under pytest), and never removed: adding or
 removing a class-level listener mutates the collection a worker may be iterating mid-dispatch. Instead, each pytest
 session is a recording session (`tests/conftest.py`: begun at `pytest_sessionstart`, ended at `pytest_unconfigure`,
 whether the session passed, failed or was interrupted), an in-process `pytest.main()` nests its own inside, and ending
-one leaves an enclosing session's recording and every listener in place. Settling does not bound a collection the test itself
+one leaves an enclosing session's recording and every listener in place. Attribution is by the session current when a
+checkout or event happens; when a request an earlier session left running is still alive, the report says the
+attribution is approximate, since its resumed work would be counted as the current session's. A detached connection
+is dropped from the checkout list. Settling does not bound a collection the test itself
 triggers, and no deadline is credited with collection time (a collection's callback interval can include time in
 which other threads ran). The gate's hold, `Request.wait`, direct waits on `gate.reached` and the blocked-session
 waits use wall time.

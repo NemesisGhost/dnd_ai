@@ -202,7 +202,15 @@ def _loops_before_current() -> "weakref.WeakSet[Any]":
 
 
 def register(registry: "weakref.WeakSet[Any]", obj: Any) -> None:
-    """Registers a harness request or gate in `registry`, tagged with the current session."""
+    """Registers a harness request or gate in `registry`, tagged with the current session. The hooks must already be
+    installed: the race harness is supported only under pytest, where tests/conftest.py installs them at
+    `pytest_sessionstart`, before collection and before any test runs a worker. Installing them later (on first use,
+    or on the harness's first import) would add class-level listeners while another thread may be iterating them."""
+    if not _INSTALLED:
+        raise RuntimeError(
+            "the deadline report's hooks are not installed: the race harness is supported only in a pytest session, "
+            "where tests/conftest.py installs them at pytest_sessionstart (tests.deadline_diagnostics.install)"
+        )
     obj.diagnostic_session = current_session()
     registry.add(obj)
 
@@ -232,6 +240,13 @@ def _on_checkin(dbapi_connection: Any, record: Any) -> None:
     _record("checkin", _pid(dbapi_connection) if dbapi_connection is not None else None)
 
 
+def _on_detach(dbapi_connection: Any, record: Any) -> None:
+    """A detached connection (`Connection.detach()`) leaves its pool and never checks in: it is no longer a checkout."""
+    with _LOCK:
+        _CHECKED_OUT.pop(id(record), None)
+    _record("detach", _pid(dbapi_connection) if dbapi_connection is not None else None)
+
+
 def _on_execute(conn: Any, cursor: Any, statement: Any, *rest: Any) -> None:
     head = " ".join(str(statement).split())[:120]
     pid = None
@@ -251,15 +266,22 @@ def install() -> None:
     undone: what they record is scoped by recording session (`begin_session`), never by adding and removing them.
     Cheap: a bounded ring buffer, two clock reads per collection."""
     global _INSTALLED
-    with _LOCK:
-        if _INSTALLED:
-            return
-        _INSTALLED = True
-    event.listen(_PoolClass, "checkout", _on_checkout)
-    event.listen(_PoolClass, "checkin", _on_checkin)
-    event.listen(Engine, "before_cursor_execute", _on_execute)
+    if _INSTALLED:
+        return
+    # Each hook is added only if missing, and `_INSTALLED` is set only once all are in place, so an installation
+    # interrupted part-way is completed by the next call rather than left partial for the interpreter's lifetime.
+    for target, name, fn in (
+        (_PoolClass, "checkout", _on_checkout),
+        (_PoolClass, "checkin", _on_checkin),
+        (_PoolClass, "detach", _on_detach),
+        (Engine, "before_cursor_execute", _on_execute),
+    ):
+        if not event.contains(target, name, fn):
+            event.listen(target, name, fn)
     # collection intervals for the report (`gc_completed_seconds`)
-    gc.callbacks.append(_on_gc)
+    if _on_gc not in gc.callbacks:
+        gc.callbacks.append(_on_gc)
+    _INSTALLED = True
     # No class-level `commit`/`rollback` listeners: they would add an entry to every engine's `dispatch.commit`, which
     # tests/database/test_authorization_plan_guard.py counts (exactly one: the authorization guard's). A checkin marks
     # the end of a connection's transaction instead.
@@ -383,6 +405,20 @@ def _pool_section(engines: list[Engine]) -> str:
     def describe(h: dict[str, Any]) -> str:
         return f"    pid={h['pid']} thread={h['thread']!r} held {now - h['since']:.2f}s last={h['last']!r}"
 
+    # Checkouts and events are attributed to the session current when they happen. A worker an earlier session left
+    # running can resume and check out again now; its work then looks like this session's. That cannot be told apart
+    # here, so the report says so instead of presenting the attribution as exact.
+    still_running = [
+        r
+        for r in list(LIVE_REQUESTS)
+        if not r.done.is_set() and not _is_current(getattr(r, "diagnostic_session", None))
+    ]
+    if still_running:
+        lines.append(
+            f"- attribution is approximate: {len(still_running)} request(s) from an earlier session are still "
+            f"running ({', '.join(r.name for r in still_running)}); checkouts and events below are attributed to "
+            "the session current when they happened, and may include theirs:"
+        )
     lines.append(f"- {len(mine)} connection(s) checked out in this session:")
     lines.extend(describe(h) for h in mine)
     if others:

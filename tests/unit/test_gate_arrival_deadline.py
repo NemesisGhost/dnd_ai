@@ -425,6 +425,30 @@ def test_marking_begun_before_the_deadline_is_judged_once(park: str) -> None:
         assert first[0] is False
 
 
+def test_a_timely_claim_whose_time_is_first_recorded_after_the_deadline_fails_conservatively() -> (
+    None
+):
+    """The documented one-sided guarantee (Luna 12.11): the marker claims before the deadline, then stalls before storing
+    its reading; the first look comes after the deadline and records its own (later) time. The verdict is a failure,
+    and the marker's earlier reading, offered after that, does not change it for any look."""
+    release, parked = threading.Event(), threading.Event()
+    arrival = Arrival(clock=_clock_parked_after_sampling(release, parked))
+    marker = _marker(arrival)
+    deadline = time.monotonic() + 0.05
+    try:
+        marker.start()
+        assert parked.wait(10)  # claimed (before the deadline), reading taken, not stored
+        assert arrival.committed() and arrival.at() is None
+        spin_until(deadline + 0.01)
+        first = await_arrival(arrival, deadline)
+    finally:
+        release.set()
+    marker.join(10)
+    later = await_arrival(arrival, deadline)
+    assert first[0] is False and first[1] is not None and first[1] > deadline
+    assert later[:2] == first[:2]
+
+
 @pytest.mark.parametrize("park", ["after-clock-sample", "on-entry"])
 def test_a_waiter_that_timed_out_is_not_passed_by_a_publication_after_its_timeout(
     park: str,
@@ -552,6 +576,42 @@ def test_an_observer_is_not_held_by_a_marker_stalled_inside_a_notification() -> 
         f"observer held {observed_at - deadline:.2f}s past its deadline"
     )
     assert on_time is True and arrived_at is not None and arrived_at <= deadline
+
+
+def test_a_competing_marker_is_not_held_by_a_first_marker_stalled_inside_the_public_signal() -> (
+    None
+):
+    """Luna 12.11: the first marker is parked inside the public event's notification, holding its condition lock. A
+    second mark finds the arrival published and signalled, and returns the one recorded time without waiting."""
+    arrival = Arrival()
+    condition = arrival.event._cond  # type: ignore[attr-defined]
+    real_notify = condition.notify_all
+    stalled, release = threading.Event(), threading.Event()
+
+    def stalling_notify(*args: Any, **kwargs: Any) -> None:
+        if threading.current_thread().name == "marker":
+            stalled.set()
+            release.wait(10)
+        real_notify(*args, **kwargs)
+
+    condition.notify_all = stalling_notify
+    first: list[float] = []
+    marker = threading.Thread(target=lambda: first.append(arrival.mark()), name="marker")
+    failsafe = threading.Timer(5.0, release.set)  # only if the second marker waits for the first
+    failsafe.start()
+    try:
+        marker.start()
+        assert stalled.wait(10)
+        started = time.monotonic()
+        second = arrival.mark()
+        waited = time.monotonic() - started
+        held_throughout = not release.is_set()
+    finally:
+        release.set()
+        failsafe.cancel()
+        marker.join(10)
+    assert held_throughout and waited < 1.0, f"the second marker waited {waited:.2f}s"
+    assert first == [second] and arrival.at() == second
 
 
 def test_competing_markers_publish_a_single_time() -> None:
@@ -782,8 +842,9 @@ def gc_state(ref):
     listeners = (
         [] if diag is None else
         [fn for target, kind, fn in ((Pool, "checkout", "_on_checkout"), (Pool, "checkin", "_on_checkin"),
+                                       (Pool, "detach", "_on_detach"),
                                        (Engine, "before_cursor_execute", "_on_execute"))
-         if event.contains(target, kind, getattr(diag, fn))]
+         if getattr(diag, fn, None) is not None and event.contains(target, kind, getattr(diag, fn))]
     )
     return {{
         "frozen": gc.get_freeze_count(),
@@ -877,7 +938,7 @@ print("PROBE:" + json.dumps({{"before": before, "runs": runs, "during": during}}
         ("interrupt", 2),
         ("pass-again", 0),
     ]
-    hooks = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_execute"]]
+    hooks = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_detach", "_on_execute"]]
     assert result["during"] == [
         [name, [*hooks, 1]] for name in ("pass", "fail", "interrupt", "pass-again")
     ]
@@ -949,7 +1010,7 @@ print("PROBE:" + json.dumps({{"runs": runs}}))
 """
     )
     result = _run_probe(script)
-    after = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_execute"], True]
+    after = [["_on_gc"], ["_on_checkout", "_on_checkin", "_on_detach", "_on_execute"], True]
     assert result["runs"] == [
         ["pass", 0, 0, after],
         ["fail", 1, 0, after],
@@ -1096,6 +1157,130 @@ print("PROBE:" + json.dumps({{"codes": codes, "while_running": while_running.rep
         detail
     )
     assert "retained-worker" not in finished["pool"].split("recent events", 1)[0], detail
+
+
+def test_a_detached_connection_is_not_reported_as_checked_out(tmp_path: Path) -> None:
+    """Luna 12.11: a connection detached from its pool (SQLAlchemy `Connection.detach()`, which the advisory-lock
+    cleanup fallback uses) never checks in. The report must not keep it as an outstanding checkout."""
+    engine = create_engine(f"sqlite:///{tmp_path / 'detach.db'}")
+    try:
+
+        def detach_one() -> None:
+            connection = engine.connect()
+            connection.detach()
+            connection.close()
+
+        threads = [threading.Thread(target=detach_one, name=f"c11-detached-{i}") for i in range(3)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(10)
+        assert engine.pool.checkedout() == 0  # type: ignore[attr-defined]
+        assert "c11-detached" not in diagnostics._pool_section([engine]).split("recent events")[0]
+    finally:
+        engine.dispose()
+
+
+def test_a_resumed_earlier_session_worker_makes_the_attribution_explicitly_approximate() -> None:
+    """Luna 12.11: a request started in session A resumes during session B and checks a connection out again. The
+    report cannot know whose that checkout is, so it says so instead of presenting it as B's alone."""
+    script = (
+        _PROBE_PRELUDE.format(root=str(REPO_ROOT))
+        + _WORKER_PRELUDE
+        + f"""
+holding, resume, again, release = threading.Event(), threading.Event(), threading.Event(), threading.Event()
+
+def app_work():
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+        holding.set()
+        resume.wait(30)
+        connection.execute(text("SELECT 2"))
+    with engine.connect() as connection:  # a new checkout, made while session B is current
+        connection.execute(text("SELECT 3"))
+        again.set()
+        release.wait(30)
+
+class SessionA:
+    request = None
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        SessionA.request = harness.run_in_thread("c11-session-a-request", app_work)
+        assert holding.wait(10)
+        yield
+
+class SessionB:
+    pool = None
+
+    @pytest.hookimpl(hookwrapper=True)
+    def pytest_runtest_call(self, item):
+        resume.set()
+        assert again.wait(10)
+        SessionB.pool = diagnostics._pool_section([engine])
+        yield
+
+codes = [int(pytest.main([{_FAST_RACE_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=[SessionA()]))]
+codes.append(int(pytest.main([{_FAST_RACE_NODE!r}, "-q", "-p", "no:cacheprovider"], plugins=[SessionB()])))
+release.set()
+SessionA.request.done.wait(10)
+engine.dispose()
+print("PROBE:" + json.dumps({{"codes": codes, "pool": SessionB.pool}}))
+"""
+    )
+    result = _run_probe(script)
+    assert result["codes"] == [0, 0]
+    assert "attribution is approximate" in result["pool"], result["pool"]
+    assert "c11-session-a-request" in result["pool"], result["pool"]
+
+
+def test_the_report_hooks_are_installed_only_at_an_explicit_boundary_and_completely() -> None:
+    """Luna 12.11: the hooks were installed as a side effect of the harness's first import (possibly during another
+    thread's class-level dispatch), and an interrupted installation was never completed. Importing the harness now
+    installs nothing; registering a gate or request without the installation (outside a pytest session) is refused;
+    an installation interrupted part-way is completed by the next one, each hook exactly once."""
+    script = (
+        _PROBE_PRELUDE.format(root=str(REPO_ROOT))
+        + """
+from sqlalchemy import event as sa_event
+from tests import http_race_support as harness
+from tests import deadline_diagnostics as diagnostics
+ref = caller_frozen_cycle()
+after_import = gc_state(ref)
+try:
+    harness.Request("outside-a-session")
+    refused = None
+except RuntimeError as exc:
+    refused = str(exc)
+real_listen = sa_event.listen
+calls = []
+def listen_once_then_interrupt(*args, **kwargs):
+    calls.append(1)
+    if len(calls) == 2:
+        raise KeyboardInterrupt
+    return real_listen(*args, **kwargs)
+sa_event.listen = listen_once_then_interrupt
+try:
+    diagnostics.install()
+    interrupted = False
+except KeyboardInterrupt:
+    interrupted = True
+sa_event.listen = real_listen
+diagnostics.install()
+completed = gc_state(ref)
+diagnostics.install()
+again = gc_state(ref)
+print("PROBE:" + json.dumps({"after_import": after_import, "refused": refused, "interrupted": interrupted,
+                             "completed": completed, "again": again}))
+"""
+    )
+    result = _run_probe(script)
+    assert (result["after_import"]["callbacks"], result["after_import"]["listeners"]) == ([], [])
+    assert result["refused"] is not None and "pytest_sessionstart" in result["refused"]
+    assert result["interrupted"] is True
+    for state in (result["completed"], result["again"]):
+        assert state["callbacks"] == ["_on_gc"]
+        assert state["listeners"] == ["_on_checkout", "_on_checkin", "_on_detach", "_on_execute"]
 
 
 # -- the gate judged by its published arrival -------------------------------------------------------------------------

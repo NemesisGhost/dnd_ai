@@ -27,9 +27,11 @@ from tests import deadline_diagnostics as diagnostics
 
 WAIT_SECONDS = 15.0
 
-# Progress listeners (checkout/checkin, statements, collections) for the deadline report: installed once per process and
-# never removed; what they record is scoped to the pytest session that is current (`deadline_diagnostics.begin_session`).
-diagnostics.install()
+# The deadline report's progress listeners (checkout/checkin/detach, statements, collections) are installed once per
+# process at pytest session start (tests/conftest.py, `pytest_sessionstart`), never by importing this module, and never
+# removed; what they record is scoped to the pytest session that is current (`deadline_diagnostics.begin_session`).
+# Gates and requests refuse to register without them (`deadline_diagnostics.register`): this harness is supported only
+# under pytest.
 
 #: Per recording session: (node id, duration, monotonic end) of its last settle before a race test's setup.
 _LAST_SETTLE: dict[int | None, tuple[str, float, float]] = {}
@@ -124,7 +126,8 @@ class Arrival:
     (`StatementGate.reached`). A waiter blocks only in `_wake.acquire(timeout=...)`, a C-level wait bounded by its own
     timeout that no marker holds a lock across; a marker that stalls inside a notification, or is interrupted there,
     delays nobody's verdict. Competing markers never wait for each other: a later mark completes what an interrupted one
-    left (the recorded time, the notification) and returns the one recorded time.
+    left (the recorded time, the notification) and returns the one recorded time; it enters `event.set()` only if the
+    signal is not yet set, so it is not held by another marker stalled inside that notification.
 
     `clock` is `time.monotonic` except in tests of the boundaries."""
 
@@ -145,7 +148,10 @@ class Arrival:
         assert at is not None
         if self._notified.acquire(blocking=False):
             self._wake.release()
-        self.event.set()
+        # `Event.set` takes the event's condition lock with no timeout. A marker that finds the signal already set (its
+        # flag is set before the notification) does not enter it, so it is never held by another marker's notification.
+        if not self.event.is_set():
+            self.event.set()
         return at
 
     def committed(self) -> bool:
@@ -179,8 +185,10 @@ def await_arrival(arrival: Arrival, deadline: float) -> tuple[bool, float | None
 
     On time means: published, with a recorded time at or before `deadline`. The recorded time is read after the
     publication (`Arrival`), so on time proves the publication happened by the deadline; a publication after the
-    deadline fails even if marking began before it, and a publication before the deadline that is observed late still
-    passes. Each look reads the clock **first** and only then checks for a publication: a look that finds nothing with
+    deadline fails even if marking began before it, and a publication whose time was recorded by the deadline passes
+    however late it is observed. The guarantee is one-sided: a claim made before the deadline whose time is first
+    recorded after it (the marker stalled between claiming and storing its reading, and a later look recorded its own)
+    fails, and every look agrees. A pass is never wrong; a timely claim can still fail. Each look reads the clock **first** and only then checks for a publication: a look that finds nothing with
     its clock already past the deadline proves the publication (if any) comes later, so a later look records a later
     time and fails too. Every look at one deadline therefore makes the same judgement, including a waiter's final look
     after its wait timed out. A signal (`event`) without a publication is never an arrival.

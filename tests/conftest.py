@@ -281,11 +281,14 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
 
 
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """This session's recording session for the deadline report begins, before collection: what the report's
-    process-level listeners record from now on is this session's (`tests.deadline_diagnostics.begin_session`; an
-    in-process `pytest.main()` nests its own inside)."""
+    """The deadline report's process-level hooks are installed here, the one supported installation point: before
+    collection imports any test module and before any test runs a worker, so no thread can be iterating the class-level
+    listener collections being extended (`tests.deadline_diagnostics.install`; idempotent, never undone). Then this
+    session's recording session begins: what those hooks record from now on is this session's
+    (`tests.deadline_diagnostics.begin_session`; an in-process `pytest.main()` nests its own inside)."""
     from tests import deadline_diagnostics
 
+    deadline_diagnostics.install()
     deadline_diagnostics.begin_session(session.config)
 
 
