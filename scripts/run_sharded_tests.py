@@ -1,11 +1,11 @@
-"""Run the whole backend suite as CI's four shards at once, on this machine (Windows or POSIX).
+"""Run the whole backend suite as CI's eight shards at once, on this machine (Windows or POSIX).
 
-    uv run python scripts/run_sharded_tests.py            # all four shards, concurrently
+    uv run python scripts/run_sharded_tests.py            # all eight shards, concurrently
     uv run python scripts/run_sharded_tests.py --verify-partition-only
     uv run python scripts/run_sharded_tests.py -- -x      # extra arguments go to every shard's pytest
 
-It reproduces `.github/workflows/ci.yml`'s `postgres-tests` job locally, with four shards by default (CI groups the
-same suite eight ways; `--shards 8` reproduces that grouping). It reuses CI's partition mechanism
+It reproduces `.github/workflows/ci.yml`'s `postgres-tests` job locally, with CI's eight shards by default (`--shards N`
+groups the same suite N ways, for example `--shards 4` on a smaller machine). It reuses CI's partition mechanism
 (`CI_TEST_SHARD=<index>/<total>`, whole files dealt round-robin by `tests/conftest.py`) and, like CI,
 gives every shard **its own PostgreSQL 18 server**. That is the point of this script, not a nicety:
 migrations and the downgrade tests create and drop cluster-global roles (`migration_owner`, the
@@ -59,9 +59,9 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 CI_SHARDS = 8  # must match the matrix and the "/8" in .github/workflows/ci.yml
-# Locally the default stays four: eight servers and eight test processes need about twice the CPU and RAM of four
-# (docs/DEVELOPMENT.md section 6.3). The runner covers the same whole suite either way; `--shards 8` reproduces CI's grouping.
-DEFAULT_SHARDS = 4
+# Locally the default is CI's grouping: eight servers and eight test processes (about twice the CPU and RAM of four;
+# docs/DEVELOPMENT.md section 6.3). The runner covers the same whole suite with any count; `--shards 4` halves the load.
+DEFAULT_SHARDS = CI_SHARDS
 REQUIRED_MAJOR = 18
 _DB_NAME = "dnd_ai_ci"
 _DB_PASSWORD = "postgres"  # a throwaway loopback cluster, as CI's container
