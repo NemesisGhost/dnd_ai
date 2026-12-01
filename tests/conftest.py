@@ -45,6 +45,12 @@ from dotenv import load_dotenv
 from sqlalchemy import URL, Connection, Engine, create_engine, make_url, text
 from sqlalchemy.exc import DBAPIError
 
+# Registered by name as this conftest's `pytest_runtest_teardown` hook (trylast: after the test's fixture finalizers).
+from tests.fastapi_cache_support import check_at_session_start as _check_fastapi_caches
+from tests.fastapi_cache_support import (
+    pytest_runtest_teardown as pytest_runtest_teardown,  # noqa: F401, PLC0414
+)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALEMBIC_INI = REPO_ROOT / "database" / "alembic.ini"
 
@@ -288,6 +294,7 @@ def pytest_sessionstart(session: pytest.Session) -> None:
     (`tests.deadline_diagnostics.begin_session`; an in-process `pytest.main()` nests its own inside)."""
     from tests import deadline_diagnostics
 
+    _check_fastapi_caches()
     deadline_diagnostics.install()
     deadline_diagnostics.begin_session(session.config)
 
