@@ -625,3 +625,22 @@ Stop and report instead of proceeding if any of these occurs:
   6. **Owner-to-GM reveal flow.** As the campaign owner, grant reveal delegation to the specific live built-in GM assignment. In the GM session, perform the next reveal and verify success for the selected audience. Have the owner revoke the delegation; the GM's next reveal is refused. Revoke the GM role and verify the delegation is no longer usable/available. A custom manager may read the applicable management information but does not gain reveal authority. This covers the separate C02 §7.3 persona obligation if run in the same fixture; retain its result under the browser gate as well.
   7. **Evidence.** Retain the exact served code SHA and schema revision, browser/version/viewport, fixture namespace and sanitized persona IDs, step-by-step outcomes against the T82 matrix, screenshots of positive and negative states, and redacted response/body evidence for marker/ID disclosure and revocation. Record owner, date and the separate scoped actor-a decision only after the run. Do not put credentials or real campaign data in evidence. This is not screen-reader/zoom/AX or final integrated Phase 15 evidence.
 - **Environment setup to arrange before the run:** owner-provisioned disposable database and API/portal stack at the chosen integrated head; synthetic accounts and memberships above; no production/owner campaign access. The acceptance ledger requires the code SHA, schema revision, tester/date, browser, viewport, and separate human/scripted/accessibility evidence fields. No environment was started for this documentation task.
+
+### 10.9 Scripted Sella/T82/D6.8 persona run (2026-12-02)
+
+- **What ran:** the §10.8 checklist, steps 1 to 6, at `f262d5c2c3d319756f2144b42e14b02c095ebcec`, schema `152_controller_player_profiles`. The run used a disposable database and stack (since dropped), namespaced synthetic personas, and headless Chrome 158 driven by Playwright through the production portal build. It is **scripted, agent-driven browser evidence, not a human run**. Record: [actor-a Sella browser evidence](p15-actor-a-sella-browser-evidence.md).
+- **Results (scripted):**
+  - Publication and session attachment do not reveal: pass.
+  - The T82 matrix passes for all four audience kinds, including the late joiner, leave and invitation-reopen, and group changes.
+  - Revocation, independent-source survival, whole versus operation-specific denies, archive and restore, and reloading an open tab: pass.
+  - Disclosure sweep: pass for the player, observer, late-joiner and campaign-B personas, with reference gaps (quest, knowledge, encounter) recorded.
+  - Owner-to-GM delegation, revocation, GM-role revocation and the custom manager: pass.
+- **Observations O-1 to O-9** are for the owner's decision; none is recorded as a defect. For example: a custom manager's access overview names Sella; a controller sees the canonical summary; private reads of shared-world NPCs need a world role; a delegated GM can reveal campaign-wide only.
+- **Harness defects** were corrected mid-run, and every attempt is kept in the evidence folder's run log. No production code changed.
+- **C02 browser gate:** the C02 §7.3 persona checks the same fixture supplied pass as **scripted** evidence. They are recorded separately in the evidence record §5 and under [browser](work-register.md#browser). They are not AT or final-integrated-head evidence.
+- **Not done and not claimed:**
+  - actor-a acceptance (owner decision pending);
+  - a human run;
+  - AT, zoom or responsive checks;
+  - a C12 merge or enablement, a PR, consumers;
+  - final Phase 15 acceptance.
