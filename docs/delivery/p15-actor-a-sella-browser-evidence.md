@@ -177,3 +177,9 @@ No production code changed.
 - the main run's credential-scan claim has no retained scan log. This check retains `credential-scan.log` for its own folder only.
 
 Nothing here accepts actor-a, merges or enables C12, opens a PR or grants broader acceptance.
+
+## 9. Owner decision (2026-12-02)
+
+The owner approved the §10.10 bounded scripted-evidence exception, including the §8 archived-revoke supplement, and granted **scoped actor-a acceptance with the recorded limitations**. Record: [C12 plan §10.12](p15-c12-s01-controller-profile-plan.md#1012-owner-decision-scoped-actor-a-acceptance-2026-12-02).
+
+The decision does not change any result above, and the limitations in §6 to §8 still apply. Human, AT/keyboard, zoom and responsive checks remain pending. The acceptance is not final Phase 15 acceptance and does not authorize a C12 merge, which still needs exact-head CI and the normal merge decision.

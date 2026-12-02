@@ -690,3 +690,24 @@ Stop and report instead of proceeding if any of these occurs:
   - the human, AT/keyboard, zoom and responsive gaps;
   - the main run's unretained credential-scan log.
 - **Decision remains open.** The owner still decides on the §10.10 bounded exception. Nothing here accepts actor-a, merges or enables C12, opens a PR or starts consumers.
+
+### 10.12 Owner decision: scoped actor-a acceptance (2026-12-02)
+
+- **Decision (owner, 2026-12-02):** the owner approves the §10.10 bounded scripted-evidence exception, including the §10.11 archived-revoke supplement. The owner grants **scoped actor-a acceptance with the recorded limitations**.
+- **Evidence accepted:**
+  - the scripted Playwright production-build Sella/T82/D6.8 run served from `f262d5c2c3d319756f2144b42e14b02c095ebcec` ([evidence §1–7](p15-actor-a-sella-browser-evidence.md));
+  - the archived-revoke supplement served from `716a9de4`, which is executable-identical to `f262d5c2` ([evidence §8](p15-actor-a-sella-browser-evidence.md#8-supplemental-check-archived-revelation-revoke-through-the-portal-2026-12-02)).
+
+  Both are accepted as functional actor-a evidence for the journeys and surfaces actually exercised, read with the §10.10 dispositions.
+- **Recorded limitations carried with the acceptance:**
+  - O-1 to O-9 as dispositioned in §10.10;
+  - O-2, a canonical-summary fixture classification issue and not a blanket no-marker result;
+  - X's step-5 sweep is vacuous (X had no role);
+  - quest, Knowledge, encounter and additional backlink references were not exercised in a persona run; the implementation-level HTTP and database tests named in §10.10 are supporting evidence only;
+  - mixed UI and API setup as recorded;
+  - the main run has no retained credential-scan log.
+- **Not covered by this acceptance:**
+  - human usability, keyboard/AT, zoom and responsive checks remain pending under [browser](work-register.md#browser) and [ax](work-register.md#ax);
+  - final Phase 15 acceptance ([p15-owner](work-register.md#p15-owner)) is not granted;
+  - [profile-authority](work-register.md#profile-authority) production writer enablement is not granted.
+- **Effect on C12:** this satisfies C12's actor-a merge prerequisite. It does not authorize the C12 merge: that still needs exact-head CI and the normal owner merge decision. No PR has been opened.
