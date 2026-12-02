@@ -31,7 +31,11 @@ from dnd_ai.commands.player_profiles import (
 )
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authorization import AuthorizationPlan
-from dnd_ai.domain.player_profiles import PLAYER_PROFILE_FIELDS, PLAYER_PROFILE_TEXT_MAX_LENGTH
+from dnd_ai.domain.player_profiles import (
+    PLAYER_PROFILE_FIELDS,
+    PLAYER_PROFILE_TEXT_MAX_LENGTH,
+    player_profile_receipt_codes,
+)
 from dnd_ai.queries.player_profiles import read_player_profile, read_player_profile_version
 
 from ._authoring import (
@@ -220,6 +224,14 @@ def edit_character_player_profile_endpoint(
         "changed_fields": list(result.changed_fields),
     }
     response.status_code = 201 if result.created else 200
-    finish_campaign_idempotency(connection, idem, status_code=response.status_code, body=payload)
+    # The receipt contract (plan 2.4): a replay repeats `changed_fields`, stored only as validated D13 field codes.
+    codes = player_profile_receipt_codes(payload["changed_fields"])
+    finish_campaign_idempotency(
+        connection,
+        idem,
+        status_code=response.status_code,
+        body=payload,
+        validated_codes=None if codes is None else {"changed_fields": codes},
+    )
     plan.finalize(connection)  # R01: the last statement of the request
     return payload

@@ -70,6 +70,20 @@ COPY_ELIGIBLE_PLAYER_PROFILE_FIELDS: Final = tuple(
 )
 
 
+def player_profile_receipt_codes(value: object) -> list[str] | None:
+    """`changed_fields` as the controller edit's stored receipt may hold it (P15-C12-S01-T02, review F1): the list
+    itself when it is a list or tuple of distinct codes from `PLAYER_PROFILE_FIELDS`, otherwise `None`, meaning the
+    key is not stored at all. A receipt therefore never carries profile text or any other string."""
+    if not isinstance(value, list | tuple):
+        return None
+    codes = list(value)
+    if len(set(codes)) != len(codes) or not all(
+        isinstance(code, str) and code in PLAYER_PROFILE_FIELDS for code in codes
+    ):
+        return None
+    return codes
+
+
 def may_read_player_profile_as_gm(access: AccessContext, character_id: uuid.UUID) -> bool:
     """The GM branch (D15): effective character-scoped `canon.edit`, nothing else."""
     return has_effective_character_canon_edit(access, character_id)

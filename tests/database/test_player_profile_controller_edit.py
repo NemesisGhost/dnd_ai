@@ -545,14 +545,16 @@ def test_a_keyed_replay_returns_the_receipt_after_revocation_it_is_refused_and_r
     assert state[2] == 1
     # a replay returns the receipt and writes no second version, row or audit entry
     replay = edit(client_factory, user, g, npc, None, key=key, personality=marker)
-    # The shared receipt keeps ids, flags and numbers only (`replay_body`), so the list of changed field codes is the
-    # one part of the first response a replay does not repeat; the client refetches the profile.
+    # The receipt contract (plan 2.4, review F1): the replay repeats the whole fresh receipt, `changed_fields`
+    # included, and the stored receipt holds the field codes and never the text.
     assert code(replay) == 201
-    assert body(replay) == {k: v for k, v in body(first).items() if k != "changed_fields"}
+    assert body(replay) == body(first)
+    assert body(replay)["changed_fields"] == ["personality"]
     assert written(postgres_engine, g, npc) == state
-    assert [
-        (r["completed"], r["response_status_code"]) for r in receipts(postgres_engine, key)
-    ] == [(True, 201)]
+    stored = receipts(postgres_engine, key)
+    assert [(r["completed"], r["response_status_code"]) for r in stored] == [(True, 201)]
+    assert json.loads(stored[0]["response_body"]) == body(first)
+    assert marker not in stored[0]["response_body"] and marker not in replay.text
     # the same key with a different body is the idempotency conflict, not a replay
     other_body = edit(client_factory, user, g, npc, None, key=key, personality="another")
     assert code(other_body) == 409 and error_code(other_body) != "stale_write"

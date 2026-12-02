@@ -218,14 +218,19 @@ def finish_campaign_idempotency(
     *,
     status_code: int,
     body: dict[str, Any],
+    validated_codes: dict[str, list[str]] | None = None,
 ) -> None:
     """Store the response for replay. Only the minimal receipt part is stored (`replay_body`,
     checkpoint 15.2A-4), so a replay of any authoring write returns ids, flags and codes and
-    never a name, summary or GM-only text; the client refetches the record."""
+    never a name, summary or GM-only text; the client refetches the record.
+
+    `validated_codes` adds lists of closed codes a route's receipt contract promises and `replay_body` would drop.
+    The route validates each list against its own closed vocabulary before passing it (the controller profile edit's
+    `changed_fields`, `player_profile_receipt_codes`); no other caller passes it."""
     if state.reservation_id is not None:
         complete_idempotent_request(
             connection,
             idempotent_request_id=state.reservation_id,
             response_status_code=status_code,
-            response_body=replay_body(body),
+            response_body={**replay_body(body), **(validated_codes or {})},
         )
