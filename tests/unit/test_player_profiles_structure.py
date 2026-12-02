@@ -211,6 +211,16 @@ def test_the_gm_branch_is_exactly_effective_character_scoped_canon_edit(
         other_character_deny=other_character_deny,
     )
     expected = has_effective_character_canon_edit(access, character)
+    # Design 9.3: the edit rule (D8) implies the GM read rule, because in A5 both are effective
+    # character-scoped `canon.edit`. The copy route still checks the edit rule itself, then this read
+    # rule, so the edit gate stays independent. P03-B adds a separate controller branch to the combined
+    # `may_read_player_profile`; it neither broadens `may_read_player_profile_as_gm` nor changes who may
+    # copy. The equalities below pin today's exact GM branch; if a later slice relaxes the combined
+    # predicate's equality, this implication must remain (anyone who may edit may also GM-read).
+    if expected:
+        assert may_read_player_profile_as_gm(access, character), (
+            "design 9.3: whoever may edit (effective character-scoped canon.edit) must pass the GM read"
+        )
     assert may_read_player_profile_as_gm(access, character) is expected
     # A5's only branch is the GM branch.
     assert may_read_player_profile(access, character) is expected
@@ -581,35 +591,6 @@ def test_the_player_profile_provenance_never_reuses_the_legacy_source_version_co
 
 
 # --- A5c: the copy route's pre-check and the command's lock order --------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("roles", "whole_deny", "edit_deny", "edit_allow_grant", "other_character_deny"),
-    list(itertools.product(_ROLE_SETS, (False, True), (False, True), (False, True), (False, True))),
-)
-def test_the_copy_prechecks_second_step_is_implied_by_the_edit_rule(
-    roles: frozenset[str],
-    whole_deny: bool,
-    edit_deny: bool,
-    edit_allow_grant: bool,
-    other_character_deny: bool,
-) -> None:
-    """Design 9.3: in A5 the player-profile GM read rule is implied by the D8 edit rule, because both
-    are effective character-scoped `canon.edit`. The route still checks both, so a P03-B controller
-    branch (which adds a read branch, never an edit branch) cannot widen who may copy."""
-    from dnd_ai.domain.player_profiles import may_read_player_profile_as_gm
-
-    character = uuid.uuid4()
-    access = _access(
-        character,
-        roles=roles,
-        whole_deny=whole_deny,
-        edit_deny=edit_deny,
-        edit_allow_grant=edit_allow_grant,
-        other_character_deny=other_character_deny,
-    )
-    if has_effective_character_canon_edit(access, character):
-        assert may_read_player_profile_as_gm(access, character)
 
 
 def test_the_copy_command_locks_in_the_designed_order_and_never_writes_the_profile() -> None:
