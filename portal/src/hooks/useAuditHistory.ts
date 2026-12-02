@@ -100,11 +100,6 @@ export function useAuditHistory(
             state: initialState,
         }))
 
-    const snapshotRef = useRef(snapshot)
-    useEffect(() => {
-        snapshotRef.current = snapshot
-    }, [snapshot])
-
     const abortControllerRef =
         useRef<AbortController | null>(null)
 
@@ -218,8 +213,10 @@ export function useAuditHistory(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [campaignId, filtersKey, reload, requestVersion])
 
+    // Reads the snapshot of the render that showed the button, not a ref an effect updates after the commit: a click
+    // made after the DOM shows "Load more" but before passive effects have run must still find that page.
     const loadMore = useCallback(() => {
-        const current = snapshotRef.current
+        const current = snapshot
         if (
             current.campaignId !== campaignId ||
             current.filtersKey !== filtersKey ||
@@ -316,7 +313,7 @@ export function useAuditHistory(
                         : prev,
                 )
             })
-    }, [campaignId, filters, filtersKey, requestVersion])
+    }, [campaignId, filters, filtersKey, requestVersion, snapshot])
 
     return {
         state,

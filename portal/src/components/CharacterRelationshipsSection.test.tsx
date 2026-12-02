@@ -236,12 +236,15 @@ describe("CharacterRelationshipsSection", () => {
 
     it("does not show a previous character's list for the next one while it loads", async () => {
         const server = installMockServer()
-        let release: (() => void) | undefined
+        // The response is held by a gate that exists before the navigation, so releasing it cannot happen before the
+        // request does: the read starts in an effect, after "Loading relationships…" is already on screen.
+        let release!: () => void
+        const gate = new Promise<void>((resolve) => {
+            release = resolve
+        })
         server.on("GET", PATH("aria"), { body: listing([FAMILY]) })
         server.on("GET", PATH("bran"), async () => {
-            await new Promise<void>((resolve) => {
-                release = resolve
-            })
+            await gate
             return { body: listing([EMPLOYMENT], "bran") }
         })
         const { router } = render(["campaign.view"], "aria", server)
@@ -249,7 +252,7 @@ describe("CharacterRelationshipsSection", () => {
         await router.navigate("/app/c1/characters/bran")
         await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Loading relationships…"))
         expect(screen.queryByText("Ser Bran")).not.toBeInTheDocument()
-        release?.()
+        release()
         expect(await screen.findByText("Eld Discoverable")).toBeInTheDocument()
         expect(screen.queryByText("Ser Bran")).not.toBeInTheDocument()
     })
