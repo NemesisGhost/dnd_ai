@@ -7,15 +7,16 @@ the application roles receive nothing — while migrations succeed, every test
 using the admin connection passes, and CI goes green. Only the running
 application notices, in a later phase that did not cause the problem.
 
-Parameterized over every table rather than a sample, so a table added without
-the right ownership is caught by the suite rather than by production.
+Checked for every table rather than a sample (one check each for owners, required
+grants and forbidden grants, each reporting every mismatch), so a table added
+without the right ownership is caught by the suite rather than by production.
 
 See docs/PLAN.md §23.1 (recurring obligations) and
 docs/adr/0009-separate-owning-role-from-login-roles.md.
 """
 
 import pytest
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 
 pytestmark = pytest.mark.database
 
@@ -352,60 +353,123 @@ EXPECTED_GRANTS = {
 }
 
 
-@pytest.mark.parametrize(("schema", "table"), MANAGED_TABLES)
-def test_table_is_owned_by_migration_owner(
-    db_connection: Connection, schema: str, table: str
-) -> None:
-    owner = db_connection.execute(
-        text("SELECT tableowner FROM pg_tables WHERE schemaname = :s AND tablename = :t"),
-        {"s": schema, "t": table},
-    ).scalar()
-    assert owner == "migration_owner", (
-        f"{schema}.{table} is owned by {owner!r}, not migration_owner. "
-        "SET ROLE is not holding — the application roles will silently have no "
-        "access to this table. See ADR 0009."
+#: The role the owner check expects to own every managed table (ADR 0009).
+EXPECTED_OWNER = "migration_owner"
+#: The role whose write privileges are forbidden (the negative half of §32.1) and the privileges that count.
+READ_ONLY_ROLE = "app_read_only"
+WRITE_PRIVILEGES = frozenset({"INSERT", "UPDATE", "DELETE", "TRUNCATE"})
+
+Privileges = dict[tuple[str, str, str], frozenset[str]]
+
+
+def fetch_table_owners(connection: Connection) -> dict[tuple[str, str], str]:
+    """(schema, table) -> `pg_tables.tableowner` for the tables of every managed schema, fetched once. A table
+    absent from the result is absent from the database."""
+    rows = connection.execute(
+        text(
+            "SELECT schemaname, tablename, tableowner FROM pg_tables WHERE schemaname = ANY(:schemas)"
+        ),
+        {"schemas": sorted({schema for schema, _table in MANAGED_TABLES})},
+    )
+    return {(r[0], r[1]): r[2] for r in rows}
+
+
+def fetch_application_privileges(connection: Connection) -> Privileges:
+    """(schema, table, grantee) -> the privileges `information_schema.role_table_grants` lists, for the roles the
+    grant checks name, fetched once. A key that is absent means the view lists no privilege at all."""
+    grantees = sorted({*EXPECTED_GRANTS, READ_ONLY_ROLE})
+    rows = connection.execute(
+        text(
+            "SELECT table_schema, table_name, grantee, privilege_type "
+            "FROM information_schema.role_table_grants "
+            "WHERE table_schema = ANY(:schemas) AND grantee = ANY(:grantees)"
+        ),
+        {"schemas": sorted({schema for schema, _table in MANAGED_TABLES}), "grantees": grantees},
+    )
+    found: dict[tuple[str, str, str], set[str]] = {}
+    for schema, table, grantee, privilege in rows:
+        found.setdefault((schema, table, grantee), set()).add(privilege)
+    return {key: frozenset(privileges) for key, privileges in found.items()}
+
+
+@pytest.fixture(scope="module")
+def application_privileges(postgres_engine: Engine) -> Privileges:
+    """The privileges both grant checks compare, read once for the module."""
+    with postgres_engine.connect() as connection:
+        return fetch_application_privileges(connection)
+
+
+def owner_mismatches(owners: dict[tuple[str, str], str]) -> list[str]:
+    found = []
+    for schema, table in sorted(MANAGED_TABLES):
+        if (schema, table) not in owners:
+            found.append(
+                f"{schema}.{table}: the table is missing (expected owner {EXPECTED_OWNER})"
+            )
+        elif owners[(schema, table)] != EXPECTED_OWNER:
+            found.append(
+                f"{schema}.{table} is owned by {owners[(schema, table)]!r}, not {EXPECTED_OWNER}"
+            )
+    return found
+
+
+def missing_grant_mismatches(privileges: Privileges) -> list[str]:
+    """For each role in `EXPECTED_GRANTS`, every managed table whose granted privileges do not include all of the
+    expected ones (extra privileges are not this check's concern)."""
+    found = []
+    for role in sorted(EXPECTED_GRANTS):
+        expected = EXPECTED_GRANTS[role]
+        for schema, table in sorted(MANAGED_TABLES):
+            key = (schema, table, role)
+            granted = privileges.get(key, frozenset())
+            if not expected <= granted:
+                found.append(
+                    f"{schema}.{table}: {role} is missing {sorted(expected - granted)}"
+                    + ("" if key in privileges else f" (no privilege is listed for {role} at all)")
+                )
+    return found
+
+
+def write_grant_mismatches(privileges: Privileges) -> list[str]:
+    found = []
+    for schema, table in sorted(MANAGED_TABLES):
+        writes = privileges.get((schema, table, READ_ONLY_ROLE), frozenset()) & WRITE_PRIVILEGES
+        if writes:
+            found.append(
+                f"{schema}.{table}: {READ_ONLY_ROLE} has write privileges {sorted(writes)}"
+            )
+    return found
+
+
+def test_every_managed_table_is_owned_by_migration_owner(db_connection: Connection) -> None:
+    mismatches = owner_mismatches(fetch_table_owners(db_connection))
+    assert not mismatches, (
+        f"{len(mismatches)} of {len(MANAGED_TABLES)} managed tables are not owned by {EXPECTED_OWNER}. "
+        "SET ROLE is not holding — the application roles will silently have no access to these "
+        "tables. See ADR 0009.\n" + "\n".join(f"  - {m}" for m in mismatches)
     )
 
 
-@pytest.mark.parametrize(("schema", "table"), MANAGED_TABLES)
-@pytest.mark.parametrize("role", sorted(EXPECTED_GRANTS))
-def test_application_role_has_expected_grants(
-    db_connection: Connection, schema: str, table: str, role: str
+def test_application_roles_hold_the_expected_grants_on_every_managed_table(
+    application_privileges: Privileges,
 ) -> None:
-    granted = {
-        r[0]
-        for r in db_connection.execute(
-            text("""
-                SELECT privilege_type
-                FROM information_schema.role_table_grants
-                WHERE table_schema = :s AND table_name = :t AND grantee = :g
-            """),
-            {"s": schema, "t": table, "g": role},
-        )
-    }
-    expected = EXPECTED_GRANTS[role]
-    assert expected <= granted, (
-        f"{role} is missing {sorted(expected - granted)} on {schema}.{table}. "
-        "ALTER DEFAULT PRIVILEGES did not fire — most likely the table was not "
-        "created by migration_owner."
+    mismatches = missing_grant_mismatches(application_privileges)
+    assert not mismatches, (
+        f"{len(mismatches)} managed table/role pairs lack an expected grant. ALTER DEFAULT PRIVILEGES "
+        "did not fire — most likely the table was not created by migration_owner.\n"
+        + "\n".join(f"  - {m}" for m in mismatches)
     )
 
 
-@pytest.mark.parametrize(("schema", "table"), MANAGED_TABLES)
-def test_read_only_role_cannot_write(db_connection: Connection, schema: str, table: str) -> None:
+def test_read_only_role_holds_no_write_privilege_on_any_managed_table(
+    application_privileges: Privileges,
+) -> None:
     """app_read_only must hold no write privilege — the negative half of §32.1."""
-    writes = {
-        r[0]
-        for r in db_connection.execute(
-            text("""
-                SELECT privilege_type
-                FROM information_schema.role_table_grants
-                WHERE table_schema = :s AND table_name = :t AND grantee = 'app_read_only'
-            """),
-            {"s": schema, "t": table},
-        )
-    } & {"INSERT", "UPDATE", "DELETE", "TRUNCATE"}
-    assert not writes, f"app_read_only has write privileges {sorted(writes)} on {schema}.{table}"
+    mismatches = write_grant_mismatches(application_privileges)
+    assert not mismatches, (
+        f"{READ_ONLY_ROLE} holds a write privilege on {len(mismatches)} managed tables:\n"
+        + "\n".join(f"  - {m}" for m in mismatches)
+    )
 
 
 def test_migration_owner_cannot_log_in(db_connection: Connection) -> None:
