@@ -1,6 +1,6 @@
 # PostgreSQL table inventory
 
-The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) at `881786c` declares 229 tables in 12 populated schemas. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `151_assign_control_delegations`. This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
+The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) at `881786c` declares 229 tables in 12 populated schemas. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `152_controller_player_profiles`. This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
 
 ## Declared tables
 

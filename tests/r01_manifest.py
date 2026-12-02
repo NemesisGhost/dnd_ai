@@ -35,6 +35,7 @@ _LAYERS = ("dnd_ai.api.", "dnd_ai.commands.", "dnd_ai.queries.", "dnd_ai.domain.
 MARKERS: dict[str, str] = {
     "lock_authoring_scope": "scope:authoring",
     "lock_operation_scope": "scope:operation",
+    "lock_controller_profile_scope": "scope:authoring",
     "_lock_campaign_for_manage": "scope:campaign_manage",
     "_lock_and_authorize": "scope:world_access",
     "resolve_access_context": "reader:access_context",
@@ -687,6 +688,14 @@ _C11S02T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: P15-C12-S01-T02 migrates the controller profile edit: a **keyed-optional post-write** plan in the authoring-scope
+#: family (`dnd_ai.commands.player_profiles.lock_controller_profile_scope`, which shares `lock_authoring_scope`'s prefix
+#: and adds the caller's live control assignment instead of `canon.edit`). It opts in to the reservation deferral like
+#: the A5c copy. The route requirement is `campaign.view`.
+_C12_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {("POST", _CAMPAIGN + "/characters/{character_id}/player-profile")}
+)
+
 #: R01 E1 migrates the proposal-review route: an **unkeyed post-write** plan on the request-owned transaction
 #: (`dnd_ai.commands.ai_proposals.review_proposed_change`, `lock_operation_scope` first). It calls the operation
 #: scope helper but is **not** an operation-scope route for the reservation opt-in: it has no reservation, so it
@@ -765,6 +774,7 @@ MIGRATED_ROUTES: frozenset[tuple[str, str]] = (
     | _S5E6_ROUTES
     | _C11S02_ROUTES
     | _C11S02T02_ROUTES
+    | _C12_ROUTES
     | E1_ROUTES
     | E2_ROUTES
     | E3_ROUTES

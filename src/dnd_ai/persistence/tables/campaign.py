@@ -2145,8 +2145,9 @@ character_player_profiles = Table(
         "player-authored narrative for the campaign's GMs and the character's controllers. "
         "Never world canon and never a GM-private store. One row per (campaign, character); "
         "campaign B has its own for the same character. It holds no text: content lives in "
-        "character_player_profile_versions. It is the lock anchor of the edit protocol. The "
-        "application cannot write it until P03-B."
+        "character_player_profile_versions. It is the lock anchor of the edit protocol. Only "
+        "the controller edit command writes it (P15-C12): app_read_write holds SELECT, INSERT "
+        "and UPDATE, never DELETE or TRUNCATE."
     ),
 )
 
@@ -2234,8 +2235,9 @@ character_player_profile_versions = Table(
     comment=(
         "Immutable versions of a character's campaign player profile (P03-A A5): one row per "
         "profile state, attributed to the editing campaign membership. Append-only: UPDATE, "
-        "DELETE and TRUNCATE are refused. Player-authored, campaign-scoped, never canon. The "
-        "application cannot write it until P03-B."
+        "DELETE and TRUNCATE are refused. Player-authored, campaign-scoped, never canon. Only "
+        "the controller edit command inserts it (P15-C12): app_read_write holds SELECT and "
+        "INSERT."
     ),
 )
 

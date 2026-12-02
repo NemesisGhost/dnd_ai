@@ -300,14 +300,14 @@ EXCLUDED_TABLES: dict[tuple[str, str], str] = {
         "asserted in test_character_player_profiles_schema.py"
     ),
     ("campaign", "character_player_profiles"): (
-        "the player-profile head (P03-A A5a, revision 147): infrastructure with no production "
-        "writer until P03-B, so app_read_write holds SELECT only and the other roles hold nothing "
-        "- asserted in test_character_player_profiles_schema.py"
+        "the player-profile head (P03-A A5a, revision 147; grants widened by revision 152, P15-C12): "
+        "app_read_write holds SELECT/INSERT/UPDATE but never DELETE or TRUNCATE and the other roles "
+        "hold nothing - asserted in test_character_player_profiles_schema.py"
     ),
     ("campaign", "character_player_profile_versions"): (
-        "append-only player-profile versions (P03-A A5a, revision 147): app_read_write holds SELECT "
-        "only until P03-B, and the other roles hold nothing - asserted in "
-        "test_character_player_profiles_schema.py"
+        "append-only player-profile versions (P03-A A5a, revision 147; grants widened by revision "
+        "152, P15-C12): app_read_write holds SELECT/INSERT only and the other roles hold nothing - "
+        "asserted in test_character_player_profiles_schema.py"
     ),
     ("security", "character_revelations"): (
         "closed-once revelations (P03-A A3a, revision 145): app roles hold SELECT/INSERT and "

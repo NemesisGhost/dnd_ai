@@ -92,7 +92,9 @@ def test_the_two_routes_are_the_s5e6_set_finalized_unkeyed_and_no_longer_pending
     # provider routes: 182 finalized, 5 pending; R01 E3 (plan 6.51) the Foundry combat sync: 183 finalized, 4 pending
     # R01 E4 (plan 6.54) the four reference-corpus routes: 187 finalized, 0 pending
     # 187 at R01 E4; 190 with the three P15-C11-S02-T01 control-assignment routes; 192 with the two T02 delegation routes
-    assert len(R01_FINALIZED_ROUTES) == 192 and len(R01_PENDING_ROUTES) == 0
+    assert (
+        len(R01_FINALIZED_ROUTES) == 193 and len(R01_PENDING_ROUTES) == 0
+    )  # 192 + P15-C12-S01-T02
     # S5-F bookkeeping: the five world routes are the explicit exclusions, neither finalized nor pending
     assert len([r for r in R01_EXCLUDED_WORLD_ROUTES if r[1].startswith("/worlds/")]) == 5
     assert not [r for r in R01_PENDING_ROUTES if r[1].startswith("/worlds/")]

@@ -218,8 +218,9 @@ def test_a_fresh_database_upgrades_to_head_with_the_table_and_no_drift() -> None
                 text("SELECT sort_order FROM security.capabilities WHERE code = 'character.reveal'")
             ).scalar_one()
             assert sort_order > reveal_order
-            heads = _alembic(test_url, "heads")
-            assert _REVISION in heads.stdout
+            # The revision is in the chain, not necessarily its head: later revisions (152) advance the head.
+            history = _alembic(test_url, "history")
+            assert _REVISION in history.stdout
         checked = _alembic(test_url, "check")
         assert checked.returncode == 0, checked.stdout + checked.stderr
         engine.dispose()

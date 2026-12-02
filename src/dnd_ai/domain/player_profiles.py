@@ -153,3 +153,12 @@ class PlayerProfileFieldEmptyError(SafeMessageError):
     safe_status_code = 409
     safe_error_code = "player_profile_field_empty"
     safe_message = "That player-profile field is empty."
+
+
+class PlayerProfileEditDeniedError(SafeMessageError):
+    """The caller may read the character's player profile but holds no live control of the character (403).
+    The caller can already read the profile, so the fixed message discloses nothing (RC-3)."""
+
+    safe_status_code = 403
+    safe_error_code = "player_profile_edit_denied"
+    safe_message = "You may not edit this character's player profile."

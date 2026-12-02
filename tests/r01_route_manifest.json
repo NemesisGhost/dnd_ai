@@ -5388,6 +5388,63 @@
  {
   "audit": true,
   "command_markers": {
+   "dnd_ai.commands.player_profiles.edit_character_player_profile": [
+    "reader:access_context",
+    "scope:authoring"
+   ],
+   "dnd_ai.commands.player_profiles.require_may_edit_player_profile": []
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands.player_profiles.edit_character_player_profile": [],
+   "dnd_ai.commands.player_profiles.require_may_edit_player_profile": []
+  },
+  "commands": [
+   "dnd_ai.commands.player_profiles.edit_character_player_profile",
+   "dnd_ai.commands.player_profiles.require_may_edit_player_profile"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   },
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.player_profiles.edit_character_player_profile_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/player-profile",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign",
+   "reader:access_context",
+   "reader:world_authority",
+   "reader:world_capability"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
    "dnd_ai.commands.character_public_profile.require_may_edit": [
     "reader:reveal_authority"
    ],

@@ -91,7 +91,7 @@ def test_the_inventory_is_187_finalized_0_pending_5_excluded() -> None:
     # 187 at R01 E4; P15-C11-S02-T01 added its three keyed control-assignment routes: 190; T02 its two unkeyed
     # delegation routes: 192
     assert (len(R01_FINALIZED_ROUTES), len(R01_PENDING_ROUTES), len(R01_EXCLUDED_WORLD_ROUTES)) == (
-        192,
+        193,  # 192 + P15-C12-S01-T02 controller profile edit
         0,
         5,
     )

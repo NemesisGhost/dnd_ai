@@ -353,6 +353,13 @@ GRANT_TRIGGERS = frozenset(
             "reject_view_public_profile_capability_row",
             "a385af3db8ebf52afa9c149229c3544e",
         ),
+        # revision 152 (P15-C12-S01-T02): neither player-profile code is ever a grant, for either effect
+        _pin(
+            "tr_resource_grants_reject_controller_profile",
+            "security",
+            "reject_controller_profile_capability_row",
+            "22dacb279786f429e75b77a2408aec0e",
+        ),
     }
 )
 GROUP_MEMBERSHIP_TRIGGERS = frozenset(
