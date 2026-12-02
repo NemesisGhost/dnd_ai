@@ -13,16 +13,20 @@ Plan sections 7.3 and 12.5: AST checks are inventory safeguards only (the runtim
   no lock and moves none;
 - the Foundry-callable routes are exactly 1-4 and 18 of plan section 7.3, each with the scope it names.
 
+Each route is one test case that runs every rule above that applies to it and fails once with every
+violation it finds, each naming the route's method and path and the failed rule
+(`tests/route_shape_support.py`). The route map is built once for the module.
+
 The decision table at the end runs the Foundry part of the route requirement over constructed
 snapshots: no database.
 """
 
 import ast
+import functools
 import inspect
 import json
-import textwrap
+import types
 import uuid
-from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -32,6 +36,17 @@ from dnd_ai.api.access import FoundryRouteFacts, route_capability_requirement
 from dnd_ai.api.app import create_app
 from dnd_ai.api.errors import ForbiddenError, NotFoundError
 from tests.r01_manifest import _S4B_ROUTES, E4_ROUTES, MANIFEST_PATH, _iter_api_routes
+from tests.route_shape_support import (
+    Route,
+    assert_route_follows_rules,
+    calls,
+    name,
+    passes_plan_keyword,
+    plan_after_access_violations,
+    replay_branch_calls,
+    route_params,
+    tree,
+)
 from tests.unit.test_r01_s2_route_shape import USER, _access, _decide, _snapshot
 
 pytestmark = pytest.mark.unit
@@ -80,42 +95,17 @@ NO_IDEMPOTENCY = {
 }
 
 
-def _routes() -> dict[tuple[str, str], APIRoute]:
+@functools.cache
+def _routes() -> types.MappingProxyType[Route, APIRoute]:
+    """The 21 S4b routes, found in the application's routes once for this module."""
     app = create_app()
-    found: dict[tuple[str, str], APIRoute] = {}
+    found: dict[Route, APIRoute] = {}
     for route in _iter_api_routes(list(app.routes)):
         assert isinstance(route, APIRoute)
         for method in route.methods:
             if (method, route.path) in _S4B_ROUTES:
                 found[(method, route.path)] = route
-    return found
-
-
-def _tree(function: Callable[..., Any]) -> ast.FunctionDef:
-    tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
-    return next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))
-
-
-def _name(call: ast.Call) -> str:
-    func = call.func
-    if isinstance(func, ast.Name):
-        return func.id
-    if isinstance(func, ast.Attribute):
-        return func.attr
-    return ""
-
-
-def _calls(node: ast.AST) -> list[ast.Call]:
-    return [n for n in ast.walk(node) if isinstance(n, ast.Call)]
-
-
-def _replay_branch_calls(tree: ast.FunctionDef) -> list[ast.Call]:
-    return [
-        c
-        for node in ast.walk(tree)
-        if isinstance(node, ast.If) and "IdempotentReplay" in ast.unparse(node.test)
-        for c in _calls(node)
-    ]
+    return types.MappingProxyType(found)
 
 
 def test_the_s4b_inventory_resolves_to_21_handlers() -> None:
@@ -131,71 +121,106 @@ def test_the_s4b_inventory_is_the_manifests_route_capability_only_family() -> No
     )  # R01 E4's four corpus routes classify the same way
 
 
-@pytest.mark.parametrize("route", sorted(_S4B_ROUTES))
-def test_a_migrated_handler_takes_the_plan_after_its_access_dependency(
-    route: tuple[str, str],
-) -> None:
-    handler = _tree(_routes()[route].endpoint)
-    arguments = [a.arg for a in handler.args.args]
-    assert "plan" in arguments, "the handler does not take the plan"
-    assert "access" in arguments
-    assert arguments.index("plan") > arguments.index("access"), (
-        "the plan precedes the dependency that opens it"
-    )
-
-
-@pytest.mark.parametrize("route", sorted(_S4B_ROUTES))
-def test_a_replay_is_judged_before_the_receipt_leaves(route: tuple[str, str]) -> None:
-    tree = _tree(_routes()[route].endpoint)
-    calls = _calls(tree)
-    starts = [c for c in calls if _name(c) == "start_campaign_idempotency"]
-    begins = [c for c in calls if _name(c) == "begin_idempotent_request"]
+def _replay_violations(route: Route, handler: ast.FunctionDef) -> list[str]:
+    """A handler that starts an idempotency passes the plan to it, or, where it calls
+    `begin_idempotent_request` itself, finalizes the plan inside the replay branch before the stored
+    receipt leaves (R-D4). The five routes of plan section 7.3 without a key start none."""
+    all_calls = calls(handler)
+    starts = [c for c in all_calls if name(c) == "start_campaign_idempotency"]
+    begins = [c for c in all_calls if name(c) == "begin_idempotent_request"]
     if route in NO_IDEMPOTENCY:
         # plan section 7.3: no idempotency key, so R-D4's replay rule does not apply
-        assert not starts and not begins
-        return
-    assert starts or begins, "the handler no longer starts an idempotency"
+        if starts or begins:
+            return ["the route takes no idempotency key but the handler starts one"]
+        return []
+    found: list[str] = []
+    if not (starts or begins):
+        found.append("the handler no longer starts an idempotency")
     for start in starts:
-        assert any(
-            k.arg == "plan" and isinstance(k.value, ast.Name) and k.value.id == "plan"
-            for k in start.keywords
-        ), "start_campaign_idempotency does not receive the plan"
+        if not passes_plan_keyword(start):
+            found.append("start_campaign_idempotency does not receive the plan")
     if begins:
-        replay_finals = [c for c in _replay_branch_calls(tree) if _name(c) == "finalize"]
-        assert len(replay_finals) == 1, "the replay does not finalize the plan before it returns"
-        # and that finalize precedes the receipt's return inside the branch
-        branch = next(
-            n
-            for n in ast.walk(tree)
-            if isinstance(n, ast.If) and "IdempotentReplay" in ast.unparse(n.test)
-        )
-        finalize_line = replay_finals[0].lineno
-        returns = [n for n in ast.walk(branch) if isinstance(n, ast.Return)]
-        assert returns and all(r.lineno > finalize_line for r in returns)
+        replay_finals = [c for c in replay_branch_calls(handler) if name(c) == "finalize"]
+        if len(replay_finals) != 1:
+            found.append(
+                "the replay does not finalize the plan before it returns "
+                f"(finalize calls in the replay branch: {len(replay_finals)}, expected 1)"
+            )
+        else:
+            # and that finalize precedes the receipt's return inside the branch
+            branch = next(
+                n
+                for n in ast.walk(handler)
+                if isinstance(n, ast.If) and "IdempotentReplay" in ast.unparse(n.test)
+            )
+            finalize_line = replay_finals[0].lineno
+            returns = [n for n in ast.walk(branch) if isinstance(n, ast.Return)]
+            if not returns:
+                found.append("the replay branch has no return")
+            elif not all(r.lineno > finalize_line for r in returns):
+                found.append("the replay branch returns before it finalizes the plan")
+    return found
 
 
-@pytest.mark.parametrize("route", sorted(_S4B_ROUTES))
-def test_one_final_statement_follows_every_database_call(route: tuple[str, str]) -> None:
-    tree = _tree(_routes()[route].endpoint)
-    replay = _replay_branch_calls(tree)
-    finals = [c for c in _calls(tree) if _name(c) == "finalize" and c not in replay]
-    assert len(finals) == 1, "exactly one final finalize outside the replay branch"
-    statement = next(s for s in tree.body if isinstance(s, ast.Expr) and s.value is finals[0])
-    after = [s for s in tree.body if s.lineno > statement.lineno and not isinstance(s, ast.Return)]
-    assert after == [], "a statement follows the final check"
-    for returned in (s for s in tree.body if isinstance(s, ast.Return)):
-        if returned.lineno > statement.lineno:
-            # the return builds nothing from the database
-            assert {_name(c) for c in _calls(returned)} == set()
-    for call in _calls(tree):
+def _final_violations(handler: ast.FunctionDef) -> list[str]:
+    """Exactly one `plan.finalize(connection)` is a top-level statement of the handler, after every call that
+    touches the database, with nothing but the return following it; the command takes no plan."""
+    replay = replay_branch_calls(handler)
+    finals = [c for c in calls(handler) if name(c) == "finalize" and c not in replay]
+    if len(finals) != 1:
+        return [f"exactly one final finalize outside the replay branch (found {len(finals)})"]
+    found: list[str] = []
+    statement = next(
+        (s for s in handler.body if isinstance(s, ast.Expr) and s.value is finals[0]), None
+    )
+    if statement is None:
+        found.append("the final finalize is not a top-level statement of the handler")
+    else:
+        after = [
+            s for s in handler.body if s.lineno > statement.lineno and not isinstance(s, ast.Return)
+        ]
+        if after:
+            found.append(
+                f"a statement follows the final check: {[type(s).__name__ for s in after]}"
+            )
+        for returned in (s for s in handler.body if isinstance(s, ast.Return)):
+            if returned.lineno > statement.lineno:
+                # the return builds nothing from the database
+                called = {name(c) for c in calls(returned)}
+                if called:
+                    found.append(f"the return after the final check calls {sorted(called)}")
+    for call in calls(handler):
         if call in replay or call is finals[0]:
             continue
-        if _name(call) in DB_CALLS or _name(call).endswith("_impl"):
-            assert call.lineno < finals[0].lineno, f"{_name(call)} follows the final check"
+        touches_database = name(call) in DB_CALLS or name(call).endswith("_impl")
+        if touches_database and call.lineno >= finals[0].lineno:
+            found.append(f"{name(call)} follows the final check")
     # the command is called, and receives no plan: it takes no scope helper (plan section 7.3)
-    impls = [c for c in _calls(tree) if _name(c).endswith("_impl")]
-    assert len(impls) == 1, "the handler calls exactly one command"
-    assert not any(k.arg == "plan" for k in impls[0].keywords)
+    impls = [c for c in calls(handler) if name(c).endswith("_impl")]
+    if len(impls) != 1:
+        found.append(f"the handler calls exactly one command (found {len(impls)})")
+    elif any(k.arg == "plan" for k in impls[0].keywords):
+        found.append(f"the command {name(impls[0])} receives the plan")
+    return found
+
+
+@pytest.mark.parametrize("route", **route_params(_S4B_ROUTES))
+def test_a_migrated_route_satisfies_every_applicable_rule(route: Route) -> None:
+    handler = tree(_routes()[route].endpoint)
+    assert_route_follows_rules(
+        route,
+        [
+            ("plan after the access dependency", lambda: plan_after_access_violations(handler)),
+            (
+                "a replay is judged before the receipt leaves",
+                lambda: _replay_violations(route, handler),
+            ),
+            (
+                "one final statement follows every database call",
+                lambda: _final_violations(handler),
+            ),
+        ],
+    )
 
 
 def test_none_of_the_21_commands_takes_a_plan_or_a_scope_helper() -> None:
