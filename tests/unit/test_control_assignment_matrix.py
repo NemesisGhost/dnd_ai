@@ -42,6 +42,9 @@ _EXCLUDED = (
     "character.assign_control",
 )
 
+# The two operation codes stay reserved for C20. The two profile codes have a consumer since P15-C12 (domain only,
+# through `CONTROLLER_PROFILE_READ` and `CONTROLLER_PROFILE_EDIT`); no route or command passes any of the four as a
+# literal.
 _RESERVED_FOR_LATER_CHECKPOINTS = (
     "character.control",
     "character.edit_mechanical_state",

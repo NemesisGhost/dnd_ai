@@ -1,11 +1,12 @@
-"""Character player-profile GM reads (P03-A A5a): storage and reads, no writer.
+"""Character player-profile reads (P03-A A5a; controller reads P15-C12-S01-T01): storage and reads, no writer.
 
     GET /campaigns/{campaign_id}/characters/{character_id}/player-profile
     GET /campaigns/{campaign_id}/characters/{character_id}/player-profile/versions/{profile_row_version}
 
-The route dependency is `campaign.view`, not `canon.edit`: P03-B's controller read reuses these
+The route dependency is `campaign.view`, not `canon.edit`: the controller read reuses these
 routes and controllers need not hold `canon.edit` (D15). The read rule runs in the query
-(`may_read_player_profile`, whose only A5 branch is effective character-scoped `canon.edit`), and a
+(`may_read_player_profile`: effective character-scoped `canon.edit`, or a live in-effect control
+assignment of the character), and a
 caller who fails it gets the same generic 404 as for a missing profile version or a non-canon
 character; no body says whether a profile exists.
 
