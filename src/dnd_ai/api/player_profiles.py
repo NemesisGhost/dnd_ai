@@ -44,7 +44,7 @@ from ._authoring import (
     start_campaign_idempotency,
 )
 from ._shared import timeline_world_id
-from .access import require_campaign_capability
+from .access import active_account_requirement, require_campaign_capability
 from .audit import record_change_log
 from .correlation import get_request_correlation_id
 from .deps import get_connection, get_idempotency_key
@@ -98,7 +98,10 @@ def _edit_precheck(
     connection: _Conn,
     plan: _Plan,
 ) -> None:
-    """Before the idempotency lookup and the body: the controller edit rule (404 or 403 `player_profile_edit_denied`)."""
+    """Before the idempotency lookup and the body: the caller's active account, then the controller edit rule (404 or
+    403 `player_profile_edit_denied`). Both are judged again by the plan's final check, a keyed replay's included: a
+    replay never runs the command, so the shared prefix's account lock and check do not cover it (review F2)."""
+    plan.require(connection, active_account_requirement())
     require_may_edit_player_profile(connection, access=access, character_id=character_id, plan=plan)
 
 

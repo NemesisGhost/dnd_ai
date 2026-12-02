@@ -672,9 +672,10 @@ def test_the_route_registers_the_route_requirement_then_the_edit_rule_for_a_writ
     g: Gate,
     npc: uuid.UUID,
 ) -> None:
-    """A fresh keyed write and its replay both finalize the plan with `route.campaign.view`, then the controller edit
-    rule: a caller who lost control is refused at the replay as well (B6), and the edit rule is not a `canon.edit`
-    requirement."""
+    """A fresh keyed write and its replay both finalize the plan with `route.campaign.view`, the caller's active
+    account (registered before the idempotency lookup, review F2), then the controller edit rule: a caller who lost
+    control or whose account was disabled is refused at the replay as well (B6), and the edit rule is not a
+    `canon.edit` requirement."""
     from dnd_ai.domain.authorization import AuthorizationPlan
 
     seen: list[list[str]] = []
@@ -691,5 +692,5 @@ def test_the_route_registers_the_route_requirement_then_the_edit_rule_for_a_writ
     key = new_key()
     assert code(edit(client_factory, user, g, npc, None, key=key, goals="g")) == 201
     assert code(edit(client_factory, user, g, npc, None, key=key, goals="g")) == 201
-    expected = ["route.campaign.view", "player_profile.controller_edit"]
+    expected = ["route.campaign.view", "account.active", "player_profile.controller_edit"]
     assert seen == [expected, expected]
