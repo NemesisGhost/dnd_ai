@@ -20,6 +20,7 @@ message that names what to do if a FastAPI upgrade moved them."""
 from __future__ import annotations
 
 import importlib
+from collections.abc import Generator
 from typing import Any
 
 import pytest
@@ -70,7 +71,11 @@ def check_at_session_start() -> None:
         pytest.exit(str(error), returncode=4)
 
 
-@pytest.hookimpl(trylast=True)
-def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> None:
-    """After every other implementation, which includes the fixture finalizers of this test."""
-    clear_caches()
+@pytest.hookimpl(wrapper=True, trylast=True)
+def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> Generator[None]:
+    """Around every other implementation, so after the fixture finalizers of this test, and in `finally`: a finalizer
+    that raises still leaves the caches cleared, and its original error propagates unchanged."""
+    try:
+        return (yield)
+    finally:
+        clear_caches()

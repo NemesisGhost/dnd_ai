@@ -565,8 +565,8 @@ What a settle costs depends on the live heap. FastAPI 0.141.1 memoises each depe
 async generator, coroutine) in three `lru_cache` functions of `fastapi.dependencies.models` whose keys hold the callable,
 so a per-app override (a bound method or closure) kept its application, harness and test clients alive for the rest of the
 process: about 4.7 M tracked objects and a 2.7 to 3.3 s settle after 250 tests of shard 2, against 0.6 M and about 0.3 s.
-`tests/fastapi_cache_support.py` clears those caches after every test, as the last `pytest_runtest_teardown`
-implementation (after the fixture finalizers, before the next test's settle). It uses FastAPI-private names, so
+`tests/fastapi_cache_support.py` clears those caches after every test, in a `finally` around the last `pytest_runtest_teardown`
+implementation (after the fixture finalizers, also when one fails, and before the next test's settle). It uses FastAPI-private names, so
 `pytest_sessionstart` stops the run once, with the remedy, if an upgrade moves them. `tests/unit/test_fastapi_cache_support.py`
 shows the retention and its removal through a real pytest run.
 

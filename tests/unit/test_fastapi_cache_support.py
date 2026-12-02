@@ -103,6 +103,68 @@ def test_without_the_hook_the_cache_retains_the_application(sandbox: pytest.Pyte
         support.clear_caches()
 
 
+FAILING_FINALIZER_FILE = textwrap.dedent(
+    """
+    import pytest
+    from fastapi import Depends, FastAPI
+    from fastapi.dependencies import models
+    from fastapi.testclient import TestClient
+
+    CACHES = (
+        models._is_gen_callable_cached,
+        models._is_async_gen_callable_cached,
+        models._is_coroutine_callable_cached,
+    )
+
+
+    def real_dependency():
+        return "real"
+
+
+    @pytest.fixture
+    def warm_then_fail_to_finalize():
+        app = FastAPI()
+
+        @app.get("/")
+        def route(value: str = Depends(real_dependency)):
+            return {"value": value}
+
+        app.dependency_overrides[real_dependency] = lambda: "overridden"
+        with TestClient(app) as client:
+            assert client.get("/").json() == {"value": "overridden"}
+        assert all(cache.cache_info().currsize > 0 for cache in CACHES)
+        yield
+        raise RuntimeError("distinctive-finalizer-error-7f3a")
+
+
+    def test_a_the_finalizer_fails(warm_then_fail_to_finalize):
+        pass
+
+
+    def test_b_the_next_test_sees_every_cache_cleared():
+        sizes = [cache.cache_info().currsize for cache in CACHES]
+        assert sizes == [0, 0, 0], sizes
+    """
+)
+
+
+def test_a_failing_fixture_finalizer_is_reported_and_the_caches_are_still_cleared(
+    pytester: pytest.Pytester,
+) -> None:
+    """The caches are checked directly (`cache_info().currsize`): the failure's traceback can itself keep objects
+    alive, so a weak reference would not show whether the cleanup ran."""
+    pytester.makepyfile(test_sandbox=FAILING_FINALIZER_FILE)
+    pytester.makeconftest(
+        "from tests.fastapi_cache_support import pytest_runtest_teardown  # noqa: F401\n"
+    )
+    try:
+        result = pytester.runpytest_inprocess("-p", "no:cacheprovider", "-p", "no:asyncio")
+        result.assert_outcomes(passed=2, errors=1)
+        result.stdout.fnmatch_lines(["*RuntimeError: distinctive-finalizer-error-7f3a*"])
+    finally:
+        support.clear_caches()
+
+
 def test_this_repositorys_conftest_installs_the_hook() -> None:
     """The hook the retention tests exercise is the one tests/conftest.py registers."""
     import tests.conftest as conftest
