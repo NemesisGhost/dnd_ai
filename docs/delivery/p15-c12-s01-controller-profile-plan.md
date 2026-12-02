@@ -1,0 +1,483 @@
+# P15-C12-S01 plan: controllers read and edit the campaign player profile
+
+**Status:** Opus plan, 2026-12-02. This is a planning document only. It changes no code, grants no acceptance, and starts no consumer, browser check or accessibility check.
+
+**Register rows:** [P15-C12](work-register.md#p15-c12), [S01](work-register.md#p15-c12-s01), [T01](work-register.md#p15-c12-s01-t01), [T02](work-register.md#p15-c12-s01-t02). Attached gate: [profile-authority](work-register.md#profile-authority).
+
+**Baseline:** `phase15/completion` at `db762e80edf9e2342d4ba82a37b1fdd1df8abf38`, equal to `origin`, with C11 merged and the C23 consolidation and grading rubric in place. The bookkeeping commit `e9f6edd1c979b6628d17a2cdea5bf5a0bbef95cc` sits on top of it. This plan is committed after that.
+
+## 1. Gate
+
+| Entry criterion | State | Evidence |
+|---|---|---|
+| [P15-C11](work-register.md#p15-c11) merged | **Met** | PR #80 merged at `e3a42de1aec46d9cdded0d4067509163d5b3dc7a`. Exact-head CI run `46786043812` passed ([C11 S01 plan §12.15](p15-c11-s01-assignment-storage-plan.md#1215-checkpoint-pr-final-head-ci-and-merge-bookkeeping-2026-12-02)). |
+| [actor-a](work-register.md#actor-a) owner accepted | **Open** | No acceptance is recorded anywhere. The [acceptance ledger](acceptance-ledger.md) has no actor-a entry. The register row reads "Scoped acceptance, pending". No commit records a decision. Two of actor-a's own prerequisites are also unrecorded: the [preview](work-register.md#preview) and [copy-ui](work-register.md#copy-ui) dispositions. |
+
+An instruction to proceed with C12 is not actor-a acceptance, and this plan does not treat it as one.
+
+**Eligible now:** this plan, the owner decisions in §3.1, and an optional independent review of the plan.
+
+**Blocked:**
+
+- **Sonnet implementation of T01 and T02.** It may start only when one of these is recorded in the register:
+  - (a) actor-a owner accepted;
+  - (b) the owner's decision OD-C12-1(b) (§3.1).
+
+  Under (b), the work is done on the dedicated branch `p15-c12/controller-profile`, created from a `phase15/completion` that contains this plan, not on `phase15/completion` itself. Any later checkpoint PR cut from `phase15/completion` would otherwise carry an ungated profile writer to `main`.
+- **The C12 PR merge.** It needs all of the following:
+  - S01 independently reviewed;
+  - the [profile-authority](work-register.md#profile-authority) record;
+  - OD-C12-2 recorded;
+  - actor-a owner accepted;
+  - complete passing CI on the final head.
+- **Production use of the writer.** It follows the merge, by OD-C12-3. Deployment to the owner's host is a separate operational event.
+
+## 2. Contract
+
+### 2.1 Sources
+
+- [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md):
+  - §2.4: in-effect rule and one request clock;
+  - §2.5: the matrix, and that profile and narrative capabilities are distinct;
+  - §2.8: the player-profile edit row of the lock protocol;
+  - §2.9: revocation scope;
+  - §2.10: no legacy promotion;
+  - §7 and OD-18 with its 2026-11-04 clarification;
+  - acceptance scenario T85.
+- [Player-profile design](player-profile-design.md):
+  - D13 to D18;
+  - §6.2: P03-B's writer;
+  - §7: lifecycle;
+  - §8.2: the read rule as a disjunction;
+  - §9.1: the source rule per origin;
+  - §10.1: lock orders.
+- [C11 S01 plan](p15-c11-s01-assignment-storage-plan.md):
+  - §3.2 item 1a: E37, which C12 narrows;
+  - R-7: vocabulary rows and display names arrive with C12;
+  - R-16: the clock residual.
+- [ACCESS_CONTROL](../api/ACCESS_CONTROL.md): §3x, §3y and R01 S6, "Authorization timing and the final check".
+- [Test grading rubric](test-grading.md) and [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification).
+
+### 2.2 Who reads and who edits
+
+Route campaign A, character K: canon, active and in A's world. Both GET routes use the read rule. The new POST route uses the edit rule.
+
+| Caller | Read | Edit |
+|---|---|---|
+| Role `canon.edit` (owner, GM, assistant GM, custom role), no deny on K | 200 (GM branch, unchanged) | 403 `player_profile_edit_denied` |
+| Live, in-effect `primary_controller` or `co_controller` assignment of K in A, from any role holding `campaign.view` | 200 (controller branch) | 200, or 201 when the profile is created |
+| The same, plus a `canon.edit` deny on K (also a GM) | 200 (controller branch, which is independent) | 200 |
+| Dated assignment that is upcoming, ended, or has no campaign clock (undetermined) | 404 | 404 |
+| Revoked assignment, or a replaced primary | 404 | 404 |
+| Live controller of K in campaign B only, or of another character J in A | 404 | 404 |
+| Any caller with a whole-character deny on K (`campaign.view` on `entity_id`) | 404 | 404 |
+| Legacy `primary_controller` or `co_controller` relationship row only | 404 | 404 |
+| Player, observer, revelation holder, or holder of a raw `allow` grant | 404 | 404 |
+| Ended membership, inactive account, archived campaign | The existing gate's refusal | The existing gate's refusal |
+
+- An archived character keeps the GM read. It has no in-effect assignment, because the resolver requires an active character and archiving is refused while an unrevoked assignment exists.
+- Every 404 is the existing generic body, byte-identical for a missing profile.
+
+### 2.3 Capability sourcing
+
+- **The controller branch reads only the in-effect assignment.** It reads `AccessContext.control_assignments[K]`, checks that the role's `CONTROL_ASSIGNMENT_CAPABILITIES` entry contains the code, and checks that K has no whole-character deny.
+- **What the branch never consults:**
+  - `has_capability`, because its baseline includes role capabilities and `allow` grants;
+  - `role_capabilities`;
+  - `grant_effects` allows;
+  - a relationship type, the character's kind, or a world role.
+- **Read and edit are two separate codes.** `character.view_player_profile` gates reads and `character.edit_player_profile` gates edits.
+- **The edit check is not a controller operation.** It is never checked against `CONTROLLER_OPERATIONS` (OD-3), and it never extends that allow-list (ADR §2.8). C20 owns the allow-list.
+- **Nothing else confers either code.** Roles, relationship types and resource grants never carry them. Migration 152 adds database refusals for this (§5).
+
+### 2.4 Fields, versions and conflicts
+
+- **Fields.** The edit may write the eleven D13 fields and nothing else.
+  - `boundaries` and `profile_notes` are editable, and remain excluded from copy and publication (D13).
+  - Each field is text of at most 4,000 characters, or `null`.
+  - Whitespace is stripped, so blank text clears the field (`BaseAuthoringRequest`).
+  - The request refuses extra keys.
+  - At least one field must be present (422).
+- **Token.** `expected_row_version` is required: an integer of at least 1, or `null`, meaning "no profile yet".
+  - The token is checked before any comparison.
+  - `null` when a profile exists: 409 `stale_write`.
+  - An integer when the profile is missing: 409 `player_profile_missing`.
+  - A moved head, or a lost insert race: 409 `stale_write`.
+- **Merge.** Omitted fields keep their current values, and an explicit `null` clears. If the result equals the current values, nothing is written and the response is 200 with `changed: false`. A missing profile counts as all-null, so a creation that sets nothing writes nothing.
+- **Writes, in one transaction:**
+  1. head `INSERT … ON CONFLICT (campaign_id, character_id) DO NOTHING`, or head `UPDATE`, where the trigger bumps `row_version`;
+  2. one version row at that `row_version`, with `edited_by_campaign_membership_id` set to the editor's membership;
+  3. one `audit.change_log` row naming the changed fields and the new `row_version`, never text;
+  4. the idempotency receipt.
+- **Response and receipt:** `character_player_profile_id`, `character_id`, `row_version`, `created`, `changed` and `changed_fields` (codes only). Status 201 when created, otherwise 200.
+
+### 2.5 Locks and fresh checks
+
+The new scope, `lock_controller_profile_scope`, takes the prefix of `lock_authoring_scope` in the same order:
+
+1. world `FOR SHARE`;
+2. the caller's role rows `FOR SHARE`, in id order;
+3. the caller's membership `FOR SHARE`;
+4. the account `FOR SHARE`;
+5. the plan's campaign evidence, when it is owed;
+6. the campaign `FOR KEY SHARE` (DEF-014; the ADR's "campaign `FOR SHARE`" refers to this same prefix);
+7. lifecycle checks.
+
+It does **not** require `canon.edit`. After the prefix:
+
+1. the character's `core.entities` row `FOR SHARE`, which must be canon, active and in the world, else 404;
+2. the caller's live assignment rows for (membership, K) `FOR SHARE`, re-read under lock;
+3. `resolve_access_context` again, then the edit rule judged on the fresh context. This is never a cached context (ADR §2.8);
+4. the head `FOR UPDATE`, or the insert race.
+
+The route also registers a final-check requirement that re-judges the edit rule from the R01 snapshot after the writes.
+
+Pairwise against C11's writers, which take membership, then campaign `FOR UPDATE`, then account, then entity `FOR UPDATE`, then assignment rows:
+
+- A revocation of the editor's own assignment serializes at the editor's membership.
+- Any other revocation or assignment serializes at the campaign row.
+- Neither order forms a cycle.
+- An edit that holds its locks completes first. A revocation that commits first refuses the edit.
+- Against the A5c copy, the copy holds the head `FOR SHARE` and the edit waits for `FOR UPDATE` (design §10.1, already analysed).
+
+### 2.6 Revocation, expiry and clock
+
+- **Revocation, replacement and membership end** refuse the next read or edit. A read is judged at the moment of the read. An edit is judged after its waits and again in the final check.
+- **Assignments have no real-time expiry** (CHECK: `expires_at IS NULL`). A role's expiry, account status and denies follow R01's final check.
+- **Dated assignments** are judged against the one campaign clock the request resolves (ADR §2.4). The edit takes no clock lock. A clock change committed before the final statement is seen. One committed after it does not retract the edit. This is the R-D1 instant residual, the same as C11 R-16, and is documented, not tested.
+
+### 2.7 Isolation
+
+- Every statement is keyed by the route campaign.
+- The head is unique per (campaign, character).
+- A version's composite foreign key names its own head.
+- An edit in A never writes B's profile, world canon, `character.character_descriptions`, `npc_portrayal_profiles` or mechanical state (T85).
+- An account's control in B confers nothing in A.
+
+### 2.8 Legacy and disclosure
+
+- **Legacy relationship rows confer neither code** (ADR §2.5 item 5, §2.10). C12 promotes nothing.
+- **The profile survives control changes** (design §7). A later controller reads earlier controllers' text, including `profile_notes`, and their display names. ACCESS_CONTROL states this. The Phase 16A interface must say it too.
+- **A controller's response has the same key set as the GM's.**
+- **No profile text** reaches an audit row, receipt, log, error body or any response other than an authorized read.
+
+### 2.9 Effect on the A5b and A5c rules
+
+- **Source rule.** `player_profile`-origin draft fields use `may_read_player_profile` as their source rule (design §9.1). That rule now includes the controller branch.
+  - The only caller this can affect is a draft reader or releaser who is also a live controller of K. That means an owner or a GM with reveal authority, usually one with a `canon.edit` deny on K.
+  - For them, copied text is no longer withheld, and they may release it. They can already read the source.
+- **The copy stays a GM operation.** It keeps `may_read_player_profile_as_gm` and the D8 edit rule, so a controller cannot copy.
+
+## 3. Decisions
+
+### 3.1 Owner decisions
+
+| ID | Question | Options | Recommendation |
+|---|---|---|---|
+| OD-C12-1 | May implementation start before actor-a is accepted? | (a) No: wait for actor-a. (b) Yes: implementation and independent review may proceed on `p15-c12/controller-profile`; the PR merge, the merge into `phase15/completion` and the profile writer's enablement still require actor-a. | **(b).** actor-a cannot be accepted until the preview and copy-ui dispositions are recorded. C12 only adds an independent branch beside the reviewed A read. The rework risk is limited to whatever the actor-a persona run changes in that read. |
+| OD-C12-2 | Can a GM deny a controller the profile without revoking control? | (a) No profile-specific deny: both codes are refused in role, relationship-type and resource-grant rows, for both effects, and only the whole-character deny or a revocation removes access. (b) Admit a `deny` resource grant of either code on the character, and refuse `allow`. | **(a).** It is the strictest choice and the simplest third authority. (b) can be added later. T02 implements (a) unless the owner records (b) before T02 starts. Either way, the decision must be recorded before the C12 merge. |
+| OD-C12-3 | When does the writer become usable? | (a) The profile-authority record (§7) is made on the reviewed C12 head before the merge; merging ships the writer, and deployment stays operational. (b) Additionally ship it behind a runtime setting that defaults to off. | **(a).** (b) adds an untested configuration path, and the register already keeps deployment separate. |
+
+### 3.2 Routine resolutions
+
+| ID | Resolution |
+|---|---|
+| RC-1 | The controller branch is a pure predicate over `control_assignments`, the matrix and `whole_character_denied` (§2.3). `may_read_player_profile` = GM branch **or** controller-read branch. The GM branch is unchanged. |
+| RC-2 | The edit request and merge semantics mirror the public-draft save (§2.4). |
+| RC-3 | A caller who fails the edit rule gets 403 `player_profile_edit_denied` if they pass the read rule, otherwise the generic 404. This is the D8 pattern. The new code's message is fixed text. |
+| RC-4 | No clock lock. The R-D1 residual is documented (§2.6). |
+| RC-5 | Migration 152 inserts the two `security.capabilities` rows, which give the display names the effective-access explanation lacked (C11 R-7). It also adds a refusal trigger in the pattern of migration 151. |
+| RC-6 | The source rule follows the full read rule (§2.9). Tests pin the consequence. |
+| RC-7 | C12 adds no portal change, no audit-history category and no consumer. The controller interface is Phase 16A. |
+| RC-8 | The route is `POST /campaigns/{campaign_id}/characters/{character_id}/player-profile`, keyed and optional. It is a finalized post-write route with the O-2 deferred reservation, like the A5c copy. |
+| RC-9 | The scope prefix is factored out of `lock_authoring_scope` into a shared helper. The statements and their order stay unchanged, and C20's controller-operation scope can reuse the helper. |
+| RC-10 | `app_read_write` gains `INSERT` on the head and versions and `UPDATE` on the head. `DELETE` and `TRUNCATE` stay revoked. `integration_worker` and `app_read_only` gain nothing. Versions stay immutable through the existing trigger. |
+
+## 4. T01: resolve controller profile access
+
+**Files:**
+
+- `src/dnd_ai/domain/access.py`:
+  - Declare two module-level constants beside the matrix: `CONTROLLER_PROFILE_READ` and `CONTROLLER_PROFILE_EDIT`.
+  - `_CONTROL_ASSIGNMENT_SET` names them. Its contents are unchanged.
+- `src/dnd_ai/domain/player_profiles.py`:
+  - Add `may_read_player_profile_as_controller` and `may_edit_player_profile_as_controller` (RC-1).
+  - `may_read_player_profile` becomes the disjunction.
+  - Update the module docstring.
+- `src/dnd_ai/queries/player_profiles.py` and `src/dnd_ai/api/player_profiles.py`: docstrings only. Their logic already calls `may_read_player_profile`.
+- No migration, no write path and no portal change.
+
+**Acceptance cases:**
+
+- **A1 (unit).** The controller predicates over a synthetic matrix:
+  - no assignment, a primary or a co-controller;
+  - an assignment of K or of another character;
+  - roles with or without `canon.edit`;
+  - a whole-character deny;
+  - a `canon.edit` deny.
+
+  Read equals the GM branch, or an assignment of K with no whole-character deny. Edit equals the assignment of K with no whole-character deny.
+- **A2 (unit).** Three properties hold:
+  - The GM-branch equality with `has_effective_character_canon_edit` still holds.
+  - The design 9.3 implication (edit rule ⇒ GM read) still holds. C23 folded it into the line-197 test, where it must survive this relaxation.
+  - The combined rule equals GM **or** controller.
+
+  The copy pre-check still refuses a controller who lacks `canon.edit`.
+- **A3 (structural).**
+  - The read-rule identifier test admits exactly the two branches' identifiers.
+  - The controller branch names no `has_capability`, `role_capabilities`, `grant_effects`, `character_capabilities`, kind or relationship type.
+- **A4 (database, HTTP, new file `tests/database/test_player_profile_controller_access.py`).** Every read row of §2.2 on both GET routes, with:
+  - exact key sets equal to the GM's response;
+  - every 404 byte-identical to the missing-profile body.
+
+  Assignments come from `tests/factories.py::make_control_assignment`. The dated rows use a campaign clock.
+- **A5.** Campaign isolation: K is controlled in A and B, each with a profile carrying markers. Each route returns only its own campaign's profile.
+- **A6.** Revocation and replacement go through the real C11 routes. Afterwards the old controller gets 404, a co-controller is unaffected and the new primary gets 200.
+- **A7.** The §2.9 consequence, as one pair:
+  - A reveal-holding GM with a `canon.edit` deny on K who is a live controller: the copied field is not withheld, and `source_changed` is computed.
+  - The same caller without the assignment: the field is withheld.
+- **A8.** A controller's read writes no audit row and stores no receipt. Profile markers appear only in authorized read bodies. Reuse the existing marker sweep for the new callers.
+
+**Test adaptations, each replacing a guard rather than reducing coverage:**
+
+- **E37** (`test_player_profiles_structure.py`) is narrowed so that:
+  - quoted codes appear only in the two constants;
+  - the constants and the matrix are named only by `domain/access.py`, `domain/player_profiles.py` and, for the matrix, `queries/effective_access.py`;
+  - files under `database/` still carry no quoted code.
+- **E27** (`test_control_assignment_matrix.py`) keeps guarding the two operation codes, which are reserved for C20.
+- The A5a reader matrix's "controller" (`test_player_profile_api.py`) is a legacy `primary_controller` relationship row. It stays 404, unchanged, and becomes A4's legacy case evidence.
+- `test_no_controller_profile_capability_exists_yet` stays unchanged in T01.
+
+**Mutation probes** (§6), each restored byte for byte:
+
+- The controller branch requires `canon.edit`: the controller rows of A4 fail.
+- The whole-character deny check is dropped: the deny row fails.
+- Any assignment is accepted for any character: the other-character row fails.
+
+**Documentation:**
+
+- ACCESS_CONTROL §3x: the controller branch replaces "Reserved, not built", and the survival and disclosure note of §2.8 is added.
+- §3y: the profile codes now have a consumer.
+- This plan's records section.
+
+## 5. T02: write permitted fields
+
+**Files:**
+
+- **Migration `database/migrations/versions/152_controller_player_profiles.py`** (revision id of 30 characters):
+  - the two capability rows, inserted by explicit idempotent INSERT, because seeds are frozen;
+  - `security.reject_controller_profile_capability_row()` and its triggers on `role_capabilities`, `character_relationship_type_capabilities` and `resource_grants` for both effects (OD-C12-2(a));
+  - the grants of RC-10;
+  - comments;
+  - a lossless downgrade that revokes the grants, drops the triggers and the function, and deletes the rows. Profile data is kept.
+- **`src/dnd_ai/commands/_content.py`:** the prefix helper (RC-9).
+- **New `src/dnd_ai/commands/player_profiles.py`:** `lock_controller_profile_scope`, the final-check requirement, and `edit_character_player_profile`. Errors live in `domain/player_profiles.py`.
+- **`src/dnd_ai/api/player_profiles.py`:**
+  - the request model;
+  - a pre-check dependency, which runs before the idempotency lookup (RC-3);
+  - the POST endpoint, which writes the audit row and receipt.
+- **R01 registration** of RC-8: the finalized and deferred-reservation inventories, following their generation procedure; `tests/r01_manifest.py`; and any scope registry the structural tests require.
+- **Documentation:**
+  - ACCESS_CONTROL §3x: the edit route and its refusals, locks, receipts and audit;
+  - the `docs/api/identity-and-access.md` operation row, which the documentation checker requires;
+  - DATABASE_MODEL: grants, capability rows and the writer;
+  - one dated line in the [player-profile design](player-profile-design.md) §4.6 recording that P03-B's writer arrived in C12;
+  - this plan's records.
+
+**Acceptance cases:**
+
+- **B1 (T85).**
+  - The primary creates the profile (201) and a co-controller updates it (200).
+  - Each version is attributed to its editor, and the GET shows `edited_by`.
+  - Row snapshots before and after show these unchanged: `character.character_descriptions`, K's `core.entities` row and `row_version`, `npc_portrayal_profiles`, K's campaign mechanical state rows, and K's profile in B.
+- **B2.** Omitted fields are untouched. An explicit `null` or blank text clears. 4,000 characters are accepted and 4,001 refused (422). An unknown key, an extra key, or a body with no field is 422. All eleven fields are editable.
+- **B3.** The §2.4 token outcomes: `stale_write` in both directions and `player_profile_missing`. A no-op is 200 `changed: false` and writes no version and no audit row.
+- **B4.** The §2.2 edit column, including the 403 for a GM who is not a controller and acceptance of a controller who has a `canon.edit` deny.
+- **B5.** A revocation, a primary replacement or a membership end committed before the edit refuses it, with nothing written.
+- **B6.** Idempotency:
+  - a keyed replay returns the receipt and writes no second version;
+  - a replay after revocation is refused before the lookup and discloses nothing;
+  - the same key with a different body gets the idempotency 409;
+  - refusals store nothing.
+- **B7.** Audit rows hold field codes only. Receipts, error bodies and `caplog` at DEBUG over the edit flow hold no profile marker.
+- **B8 (migration 152).**
+  - Up, down, up, and `alembic check`.
+  - Grants per role, checked as the role: `app_read_write` can insert and update and cannot delete or truncate. A version update is refused by the trigger.
+  - The capability rows exist, with their display names in the effective-access explanation.
+  - The refusal trigger fires on each of its three tables.
+- **B9.** A commit-time failure, forced with P3's deferred-trigger technique, leaves no head, version, audit row or receipt, and answers 5xx.
+- **B10 (structural).**
+  - Only `commands/player_profiles.py` writes the profile tables.
+  - The route manifest and the R01 registries include the route.
+  - The scope's statement order matches §2.5, pinned as the copy command's order is pinned.
+
+**Races.** These run over real HTTP using `tests/http_race_support.py` (`StatementGate`, `wait_until_blocked`) and `pg_blocking_pids`, with the existing automatic pre-test settle. Each asserts status codes, rows, audit rows and receipts, and that no deadlock occurred:
+
+- **R1. Revocation of the editor's assignment against an edit, in both orders.**
+  - The edit holds its locks first: the revocation waits, the edit commits, then the revocation commits.
+  - The revocation holds first: the edit waits, then is refused, and nothing is written.
+- **R2. Two controllers with the same token.** The second waits on the head and gets `stale_write`. Exactly one new version exists.
+- **R3. A keyed GM copy against an edit.** The copy holds the head `FOR SHARE`, the edit waits, both commit, and the GM read shows `source_changed: true`. This replaces the fixture writer of A5c race C1 with the real route for this one order. C1's fixture-writer cases stay.
+- **R4. A role revocation against a keyed edit.** The revocation holds first. The edit is refused and stores no receipt, with no 40P01 (the O-2 serialization).
+
+**Test adaptations, each replacing a guard:**
+
+| Existing test | Change |
+|---|---|
+| `test_nothing_in_src_writes_the_profile_tables` | Only the new command writes them (B10) |
+| `test_only_the_read_query_the_metadata_and_the_registries_name_the_profile_tables` | Adds the command module |
+| `test_the_player_profile_routes_are_get_only_and_filtered_by_campaign_view` | Two GETs and one POST, all filtered by `campaign.view` |
+| The schema file's grant tests (`…select_only…`, `…every_write_is_refused…`) | The RC-10 grants: `DELETE`, `TRUNCATE` and version updates stay refused |
+| `test_no_controller_profile_capability_exists_yet` | Replaced by B8's vocabulary and refusal tests |
+| `tests/database/test_role_grants.py` exemption entries for the head and versions | Their stated grants and revision are updated (the schema file still asserts the grants) |
+| E37's `database/` clause | Admits migration 152 only |
+| Effective-access display tests | Show display names instead of raw codes |
+
+Ending D18's "no production writer" is the transition the owner already approved in D18: "P03-B must deliver the write privileges".
+
+**Mutation probes:**
+
+- Judge the edit from the early context (skip the re-read under lock): R1's revocation-first order fails.
+- Omit the final-check requirement: the R01 requirement or structure tests fail.
+- Skip the token comparison: B3 fails.
+
+## 6. Testing policy
+
+This applies [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) and the [rubric](test-grading.md).
+
+- **Implementation.** Run the affected files: everything named above, plus:
+  - `test_player_profile_*.py` and `test_character_player_profiles_*.py`;
+  - `test_player_profile_copy*.py` and `test_character_public_profile_*.py`;
+  - `test_control_assignment_*.py`;
+  - the R01 structure and route-shape unit tests, and `test_data_classification_schema.py`;
+  - for T02, the migration, role-grant and effective-access tests.
+
+  Run `ruff format --check`, `ruff check`, `mypy src`, `git diff --check` and the documentation checker. Mutation probes are only those listed. No local full suite is required.
+- **Each case protects a named rule** (rubric scores of 5 or more). The reader and edit matrices are table-driven unit or HTTP cases, not one database setup per input. The races are one per distinct handoff, not per order, wherever the order adds no new outcome.
+- **Harness.** Reuse the existing helpers. Do not add forced collection, freezing, longer deadlines, sleeps, or new arrival or deadline machinery. Report a race failure with its run and keep it on record. One recorded rerun is allowed under §11.3.
+- **Checkpoint.** Complete passing CI on the final PR head. CI omits four checks, and each must be run on that head and recorded:
+  - the documentation checker;
+  - `git diff --check`;
+  - `uv lock --check`;
+  - coverage measurement. For coverage, record the unit-suite coverage of the changed modules against the rubric's unit target.
+- **Separate events.** C12 changes no portal, so no browser, accessibility or zoom check is created. Human review, actor-b, Phase 16A and owner acceptance keep their own gates.
+
+## 7. Commits, review and checkpoint
+
+1. **T01:** one implementation commit, `feat(access): read the player profile through live control (P15-C12-S01-T01)`, then one records commit.
+2. **T02:** starts from T01's commit. One implementation commit, `feat(api): controllers edit the campaign player profile (P15-C12-S01-T02)`, then one records commit.
+3. **Luna's review:** T01, T02 and the combined S01. The review explicitly includes the four [profile-authority](work-register.md#profile-authority) checks:
+   - campaign-bound live assignment;
+   - only the eleven D13 fields are writable;
+   - a stale version is refused;
+   - an edit after revocation is refused.
+
+   The verdict and the profile-authority record go into the register.
+4. **The C12 PR**, with S01 only. It waits for the §1 merge conditions. Merged is not accepted. [actor-b](work-register.md#actor-b) additionally needs C20 merged and profile-authority enabled.
+
+## 8. Stop conditions
+
+Stop and report instead of proceeding if any of these occurs:
+
+- Any change is needed to:
+  - C11's resolver, matrix contents or assignment storage;
+  - the order of the C11 writers' locks;
+  - the GM branch;
+  - the copy or release rules beyond §2.9;
+  - `lock_authoring_scope`'s statements.
+- A deadlock (40P01), a lock cycle, or a race outcome outside §5 is observed.
+- An existing assertion would have to be removed or weakened beyond the adaptations listed in §4 and §5. That is a coverage reduction and needs owner approval.
+- Profile text would reach an audit row, receipt, log, error body or any non-read response.
+- The R01 checker requires a new reviewed reader class, or a write to an authority-reader table.
+- A portal, seed, or `security.resource_grants` behaviour change appears necessary, or OD-C12-2(b) is recorded after T02 has started.
+
+## 9. Implementation prompts
+
+### 9.1 T01 (Claude Code Sonnet)
+
+> **Implement P15-C12-S01-T01 only: controllers read the campaign player profile.** Plan: `docs/delivery/p15-c12-s01-controller-profile-plan.md` (§1–§4, §6–§8).
+>
+> **Gate (check first; stop if it fails).** The work register must record either [actor-a](work-register.md#actor-a) owner accepted, or the owner's decision OD-C12-1(b). If neither is recorded, stop and report. Do not treat an instruction to proceed as acceptance.
+>
+> **Branch.**
+> - Under OD-C12-1(b), create `p15-c12/controller-profile` from the current `origin/phase15/completion`, after confirming it contains the commit that added this plan, and work only there.
+> - If actor-a is accepted, work on `phase15/completion`.
+> - Fetch `origin` and record the branch, HEAD, upstream and a clean worktree.
+> - Preserve every untracked or unrelated file.
+>
+> **Read** the plan, ADR 0021 (§2.4, §2.5, §2.9, §7), the player-profile design (§8.2, §9.1), ACCESS_CONTROL (§3x, §3y), `docs/delivery/test-grading.md` and DEVELOPMENT §11.3.
+>
+> **Change, exactly as plan §4 says:**
+> - Add `CONTROLLER_PROFILE_READ` and `CONTROLLER_PROFILE_EDIT` in `domain/access.py`. The matrix names them, and its contents are unchanged.
+> - Add `may_read_player_profile_as_controller` and `may_edit_player_profile_as_controller` in `domain/player_profiles.py`. They read only `access.control_assignments`, `CONTROL_ASSIGNMENT_CAPABILITIES` and `whole_character_denied`. Never use `has_capability`, role capabilities, grant allows, kinds or relationship types.
+> - `may_read_player_profile` becomes GM branch **or** controller-read branch.
+> - Update the docstrings in the query, API and domain modules.
+> - Do not touch the GM branch, the copy or release rules, the matrix contents, the resolver, migrations, any write path or the portal.
+>
+> **Tests:**
+> - A1 to A8 as plan §4 specifies. Put the database and HTTP cases in `tests/database/test_player_profile_controller_access.py`. Create assignments with `tests/factories.py::make_control_assignment`, and use the real C11 routes for revocation and replacement.
+> - Keep the design 9.3 implication assertion that C23 folded into `test_the_gm_branch_is_exactly_effective_character_scoped_canon_edit`. The combined-rule assertion changes from equality to GM **or** controller.
+> - Make only the adaptations listed in §4 (E37, E27). If any other existing assertion would have to be removed or weakened, stop: that is a coverage reduction needing owner approval.
+>
+> **Verify:**
+> - Run the affected files named in plan §6 against the local PostgreSQL 18 from `.env`.
+> - Run the three §4 mutation probes. Restore each file byte for byte, and confirm it with a hash.
+> - Run `ruff format --check`, `ruff check`, `mypy src`, `uv run python scripts/check_documentation.py` and `git diff --check`.
+> - No local full suite is required (§11.3). Explain a specific risk before launching one.
+> - Reuse the existing race and support helpers. Add no forced collection, freezing, sleeps or deadline changes.
+> - Report every failure. One recorded rerun is allowed for an apparent intermittent failure.
+>
+> **Stop conditions:** plan §8.
+>
+> **Deliver:**
+> - One implementation commit: `feat(access): read the player profile through live control (P15-C12-S01-T01)`.
+> - Then one records commit. It adds a T01 entry to plan §10 (SHA, files, each run with its counts, probes, deviations and limits) and sets the register T01 row to "Ready for Luna".
+> - Update ACCESS_CONTROL §3x and §3y in the implementation commit.
+> - Do not push, open a PR or merge. Report both full SHAs and the parent.
+
+### 9.2 T02 (Claude Code Sonnet)
+
+> **Implement P15-C12-S01-T02 only: controllers edit the campaign player profile.** Plan: `docs/delivery/p15-c12-s01-controller-profile-plan.md` (§1–§3, §5–§8).
+>
+> **Start conditions.**
+> - Start on T01's implementation commit, on the same branch and under the same gate as T01. Verify the gate again.
+> - Record the branch, HEAD (which must contain T01's commit) and a clean worktree.
+> - If the register records OD-C12-2(b), stop and ask for an amended plan. Otherwise implement OD-C12-2(a).
+>
+> **Change, exactly as plan §5 says:**
+> - **Migration** `152_controller_player_profiles`:
+>   - the two capability rows, by idempotent INSERT;
+>   - `security.reject_controller_profile_capability_row()`, with triggers on `role_capabilities`, `character_relationship_type_capabilities` and `resource_grants` for both effects;
+>   - the RC-10 grants;
+>   - comments;
+>   - a lossless downgrade that keeps profile data.
+> - **Prefix helper** (RC-9) factored out of `lock_authoring_scope`. Its statements and their order must stay unchanged; if they cannot, stop.
+> - **New module `commands/player_profiles.py`:**
+>   - `lock_controller_profile_scope`, in the §2.5 order: prefix, then character entity `FOR SHARE`, then the caller's live assignment rows `FOR SHARE`, then a fresh `resolve_access_context` and the edit rule, then the head `FOR UPDATE` or the insert race;
+>   - the final-check requirement;
+>   - `edit_character_player_profile`, with the §2.4 semantics.
+> - **Errors** in `domain/player_profiles.py`, including 403 `player_profile_edit_denied`, whose message is fixed text.
+> - **API.** `POST …/player-profile`: a request model on `BaseAuthoringRequest` (the eleven fields, `expected_row_version`, at least one field), a pre-check before the idempotency lookup (RC-3), the fingerprint `{"character_id", **body}`, an audit row holding field codes only, and a receipt with no text.
+> - **R01 registration** as a finalized, deferred-reservation, keyed-optional post-write route (RC-8). Follow the inventory's generation procedure and update `tests/r01_manifest.py`.
+> - **Documentation** as plan §5 lists, including the operation row the documentation checker requires.
+>
+> **Tests:**
+> - B1 to B10 and the races R1 to R4. The races run over real HTTP with `tests/http_race_support.py` (`StatementGate`, `wait_until_blocked`) and `pg_blocking_pids`. Observe each wait before releasing it, and assert rows, audit rows, receipts and no 40P01.
+> - Make only the §5 adaptations. Any other weakened assertion is a stop.
+>
+> **Verify:**
+> - Run the affected files named in plan §6 and the migration tests, including up, down and up and `alembic check` against local PostgreSQL 18.
+> - Run the three §5 mutation probes, each restored byte for byte.
+> - Run `ruff format --check`, `ruff check`, `mypy src`, the documentation checker and `git diff --check`.
+> - No local full suite is required. Report every failure, and keep a race failure on record with its run.
+>
+> **Stop conditions:** plan §8.
+>
+> **Deliver:**
+> - One implementation commit: `feat(api): controllers edit the campaign player profile (P15-C12-S01-T02)`.
+> - Then one records commit. It adds a T02 entry to plan §10 and sets the register T02 and S01 rows to "Ready for Luna (T01, T02, combined S01 and the profile-authority checks)".
+> - Do not push, open a PR, merge or enable anything. Report the full SHAs and the parent.
+
+## 10. Records
+
+None yet.
