@@ -290,6 +290,56 @@ describe("AuditHistory", () => {
         expect(secondCallUrl).toContain("cursor=cursor-1")
     })
 
+    it("loads more for a click made in the very commit that shows the button, before any effect has run", async () => {
+        const secondItem = {
+            ...roleChangeItem,
+            change_log_id: 99,
+            action_label: "Member added",
+        }
+        const fetchMock = vi
+            .fn()
+            .mockResolvedValueOnce(
+                jsonResponse(pageWith([roleChangeItem], "cursor-1")),
+            )
+            .mockResolvedValueOnce(
+                jsonResponse(pageWith([secondItem])),
+            )
+        vi.stubGlobal("fetch", fetchMock)
+
+        render(<AuditHistory campaignId="campaign-a" />)
+
+        // Resolves in the MutationObserver microtask of the commit that adds the button: no scheduler task, and so no
+        // passive effect, has run yet. (findByRole resolves later, after React has flushed them.)
+        const loadMoreButton = await new Promise<HTMLElement>((resolve) => {
+            const observer = new MutationObserver(() => {
+                const found = screen.queryByRole("button", {
+                    name: /load more/i,
+                })
+                if (found !== null) {
+                    observer.disconnect()
+                    resolve(found)
+                }
+            })
+            observer.observe(document.body, {
+                childList: true,
+                subtree: true,
+            })
+        })
+        fireEvent.click(loadMoreButton)
+
+        expect(await screen.findByText("Member added")).toBeInTheDocument()
+        expect(screen.getByText("Role changed")).toBeInTheDocument()
+        await waitFor(() => {
+            expect(
+                screen.queryByRole("button", { name: /load more/i }),
+            ).not.toBeInTheDocument()
+        })
+        expect(fetchMock).toHaveBeenCalledTimes(2)
+        expect(fetchMock.mock.calls[1]?.[0] as string).toContain(
+            "cursor=cursor-1",
+        )
+    })
+
     it("re-requests with the selected category when filters are applied via the form", async () => {
         const fetchMock = vi
             .fn()

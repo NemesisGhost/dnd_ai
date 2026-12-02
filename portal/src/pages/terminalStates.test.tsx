@@ -146,6 +146,8 @@ describe("/worlds/:worldId/edit", () => {
             server.on("GET", "/worlds/w1", { status: 404, body })
             const view = open(server)
             await screen.findByRole("heading", { level: 1, name: "World not available" })
+            // The title is set by an effect after the heading is committed: capture only once it has been.
+            await waitFor(() => expect(document.title).toBe("Not available · portal"))
             outputs.push(`${document.title}|${view.container.innerHTML}`)
             view.unmount()
         }

@@ -13,6 +13,8 @@ not match the pattern.
 """
 
 import contextlib
+import gc
+import sys
 import threading
 import time
 import uuid
@@ -25,8 +27,184 @@ from tests import deadline_diagnostics as diagnostics
 
 WAIT_SECONDS = 15.0
 
-# Progress listeners (checkout/checkin, statements, commit/rollback) for the deadline report; idempotent.
-diagnostics.install()
+# The deadline report's progress listeners (checkout/checkin/detach, statements, collections) are installed once per
+# process at pytest session start (tests/conftest.py, `pytest_sessionstart`), never by importing this module, and never
+# removed; what they record is scoped to the pytest session that is current (`deadline_diagnostics.begin_session`).
+# Gates and requests refuse to register without them (`deadline_diagnostics.register`): this harness is supported only
+# under pytest.
+
+#: Per recording session: (node id, duration, monotonic end) of its last settle before a race test's setup.
+_LAST_SETTLE: dict[int | None, tuple[str, float, float]] = {}
+_USES: dict[str, bool] = {}
+
+
+def uses_race_harness(module: Any, _seen: frozenset[str] = frozenset()) -> bool:
+    """Whether a test module uses this harness, directly or through another test module: one of its globals comes from
+    this module, is a `StatementGate` subclass, or comes from (or is) a `tests` module that itself uses it."""
+    name = getattr(module, "__name__", "")
+    if name in _USES:
+        return _USES[name]
+    if name == __name__:
+        return True
+    if not name.startswith("tests") or name in _seen:
+        return False
+    found = False
+    for value in list(vars(module).values()):
+        if isinstance(value, type) and issubclass(value, StatementGate):
+            found = True
+        else:
+            origin = (
+                value.__name__
+                if isinstance(value, type(sys))
+                else getattr(value, "__module__", None)
+            )
+            other = sys.modules.get(origin) if isinstance(origin, str) and origin != name else None
+            found = other is not None and uses_race_harness(other, _seen | {name})
+        if found:
+            break
+    _USES[name] = found
+    return found
+
+
+def settle_before_race_test(item: Any) -> float | None:
+    """Called first in every test's setup (tests/conftest.py, `tryfirst`), before its fixtures and body. For a test whose
+    module uses this harness it runs one full collection (`gc.collect()`), so that garbage accumulated by earlier tests
+    is collected before anything the test times or sets up, and not inside a bounded race. In the C11 E4 investigation
+    (2026-11-30) long shard processes accumulated so much cyclic garbage (the race tests build an application per call)
+    that one collection lasted 17 s inside a 15 s gate wait. Settling here removes that accumulated debt; it does not
+    bound a collection the test itself triggers, and no deadline is credited with collection time. Settling inside the
+    test instead (on entering a gate) moved time-based setup, such as a role that expires two seconds after it is
+    created, relative to the race; this is why it happens before the test starts, and before its fixtures.
+
+    It changes nothing it does not own: the automatic-collection setting, the thresholds and the objects a caller froze
+    (`gc.freeze()`; a collection skips them) are left as they were, and nothing is frozen, so the deadline report's
+    object scan (asyncio loops and their tasks) still covers every object the collector tracks except those a caller
+    froze, which it counts instead (`deadline_diagnostics._tasks_section`). Cost: a full collection walks every tracked
+    object, and late in a shard process that is millions of long-lived ones, before each of about 2,500 race tests (S01
+    plan section 12.8 records the full-run times)."""
+    module = getattr(item, "module", None)
+    if module is None or not uses_race_harness(module):
+        return None
+    started = time.monotonic()
+    gc.collect()
+    ended = time.monotonic()
+    _LAST_SETTLE[diagnostics.current_session()] = (item.nodeid, ended - started, ended)
+    return ended - started
+
+
+def last_settle() -> tuple[str, float, float] | None:
+    """(node id, duration, monotonic end) of the current session's most recent settle before a race test, or None."""
+    return _LAST_SETTLE.get(diagnostics.current_session())
+
+
+def end_session(owner: object) -> None:
+    """A pytest session ends, passed, failed or interrupted (tests/conftest.py, `pytest_unconfigure`): only *its*
+    recording session ends, and its settle record is dropped. An enclosing session keeps its own, and no listener is
+    added or removed, so neither an outer session nor a worker still dispatching is affected."""
+    ended = diagnostics.end_session(owner)
+    if ended is not None:
+        _LAST_SETTLE.pop(ended, None)
+
+
+class Arrival:
+    """When a gate was first reached: one publication, one recorded time.
+
+    **Publication (the linearization point)** is the claim, `self._claim.acquire(blocking=False)`: an atomic
+    test-and-set that the first `mark()` wins and that never blocks. It is the first thing `mark()` does, so nothing is
+    signalled, stored or half-done before it, and an attempt interrupted before it leaves nothing at all (a later mark
+    starts over). Whether it has happened is observable without a lock (`committed()`).
+
+    **The recorded time** is a clock reading taken *after* the claim was seen, so it is never earlier than the
+    publication itself: an upper bound on it, never an earlier sample of an attempt. Whoever first finds the claim
+    without a recorded time takes that reading and stores it with one atomic single-assignment (`dict.setdefault`): the
+    marker right after claiming, a competing marker, or an observer (`record()`). The first stored reading is the
+    arrival time for good, so every observation of one deadline makes the same judgement, and a time stored at or
+    before a deadline proves the publication was too.
+
+    **Notification** follows the recorded time and is never needed for a verdict: a lock that the publisher releases
+    once (`_wake`, held from construction) wakes waiters, and then the public signal `event` is set
+    (`StatementGate.reached`). A waiter blocks only in `_wake.acquire(timeout=...)`, a C-level wait bounded by its own
+    timeout that no marker holds a lock across; a marker that stalls inside a notification, or is interrupted there,
+    delays nobody's verdict. Competing markers never wait for each other: a later mark completes what an interrupted one
+    left (the recorded time, the notification) and returns the one recorded time; it enters `event.set()` only if the
+    signal is not yet set, so it is not held by another marker stalled inside that notification.
+
+    `clock` is `time.monotonic` except in tests of the boundaries."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._claim = threading.Lock()  # acquired once, by the publication, and never released
+        self._recorded: dict[str, float] = {}  # "at": the single recorded time
+        self._notified = threading.Lock()  # acquired once, by whoever releases `_wake`
+        self._wake = threading.Lock()
+        self._wake.acquire()  # released once, after publication: what waiters wait on
+        self.event = threading.Event()  # the public signal (`StatementGate.reached`)
+
+    def mark(self) -> float:
+        """Publishes the arrival (the first mark only), then records its time and notifies, completing either if an
+        earlier mark was interrupted before it; returns the one recorded time."""
+        self._claim.acquire(blocking=False)  # the publication; a later mark finds it already made
+        at = self.record()
+        assert at is not None
+        if self._notified.acquire(blocking=False):
+            self._wake.release()
+        # `Event.set` takes the event's condition lock with no timeout. A marker that finds the signal already set (its
+        # flag is set before the notification) does not enter it, so it is never held by another marker's notification.
+        if not self.event.is_set():
+            self.event.set()
+        return at
+
+    def committed(self) -> bool:
+        """Whether the arrival is published (lock-free)."""
+        return self._claim.locked()
+
+    def record(self) -> float | None:
+        """The recorded arrival time, recording it now (a clock reading taken after seeing the publication) if the
+        publisher has not yet; None if nothing is published."""
+        at = self._recorded.get("at")
+        if at is not None:
+            return at
+        if not self._claim.locked():
+            return None
+        return self._recorded.setdefault("at", self._clock())
+
+    def at(self) -> float | None:
+        """The recorded arrival time, or None (a pure read: it records nothing)."""
+        return self._recorded.get("at")
+
+    def wait_published(self, timeout: float) -> bool:
+        """Waits up to `timeout` seconds to be woken by a publication; whether the arrival is published."""
+        if self._wake.acquire(timeout=max(0.0, timeout)):
+            self._wake.release()  # pass the wake on to any other waiter
+        return self.committed()
+
+
+def await_arrival(arrival: Arrival, deadline: float) -> tuple[bool, float | None, float]:
+    """Waits until `arrival` is published or the `deadline` (on the arrival's clock) passes, and judges it by its
+    recorded time. Returns (on_time, arrived_at, observed_at).
+
+    On time means: published, with a recorded time at or before `deadline`. The recorded time is read after the
+    publication (`Arrival`), so on time proves the publication happened by the deadline; a publication after the
+    deadline fails even if marking began before it, and a publication whose time was recorded by the deadline passes
+    however late it is observed. The guarantee is one-sided: a claim made before the deadline whose time is first
+    recorded after it (the marker stalled between claiming and storing its reading, and a later look recorded its own)
+    fails, and every look agrees. A pass is never wrong; a timely claim can still fail. Each look reads the clock **first** and only then checks for a publication: a look that finds nothing with
+    its clock already past the deadline proves the publication (if any) comes later, so a later look records a later
+    time and fails too. Every look at one deadline therefore makes the same judgement, including a waiter's final look
+    after its wait timed out. A signal (`event`) without a publication is never an arrival.
+
+    `observed_at` (`time.monotonic()`) is when this thread could look. It is reported, never used in the verdict, and
+    nothing here can bound it: a thread that cannot run (another holds the GIL, the process is descheduled) observes
+    late. A thread that can run is never held by a marker: it waits only on the wake lock, bounded by its own timeout."""
+    clock = arrival._clock
+    while True:
+        now = clock()
+        arrived_at = arrival.record()
+        # strictly past: a publication not found by this look is recorded later, so past the deadline too
+        if arrived_at is not None or now > deadline:
+            break
+        arrival.wait_published(deadline - now)
+    return (arrived_at is not None and arrived_at <= deadline), arrived_at, time.monotonic()
 
 
 def activity_report(engine: Engine) -> str:
@@ -68,7 +246,12 @@ class StatementGate:
     `hold_seconds` sets the budget, and `strict=True` makes an expired hold fail the parked request with `GateExpired`
     instead of letting it run on. A test whose gate must outlive a wait it is still establishing (for example, a second
     request that must be observed blocked behind the parked one) uses both: the hold is then longer than that wait by a
-    stated margin, and a hold that nevertheless runs out is an error, never a silent release."""
+    stated margin, and a hold that nevertheless runs out is an error, never a silent release.
+
+    Arrival. The gate must be reached by `armed_at + WAIT_SECONDS` (`wait_reached`). Reaching it is published by
+    `_signal_reached`, which a subclass's own hook must call instead of setting `reached` itself: an arrival exists only
+    once published, and is judged by the time recorded after its publication (`Arrival`). Accumulated garbage is
+    collected before the test starts (`settle_before_race_test`), never inside it."""
 
     def __init__(
         self,
@@ -83,12 +266,12 @@ class StatementGate:
 
         self.engine = engine
         self.pattern = re.compile(pattern)
-        self.reached = threading.Event()
+        self.arrival = Arrival()
+        self.reached = self.arrival.event
         self.resume = threading.Event()
         self.pid: int | None = None
         self.matched: str | None = None
         self.armed_at = time.monotonic()
-        self.reached_at: float | None = None
         self.hold_seconds = WAIT_SECONDS if hold_seconds is None else hold_seconds
         self.strict = strict
         self.expired = False
@@ -99,7 +282,16 @@ class StatementGate:
         self.listener_retained = False
         self.listener_removed = threading.Event()
         self._fired = False
-        diagnostics.LIVE_GATES.add(self)
+        diagnostics.register(diagnostics.LIVE_GATES, self)
+
+    @property
+    def reached_at(self) -> float | None:
+        """When the gated statement was first reached (monotonic), or None."""
+        return self.arrival.at()
+
+    def _signal_reached(self) -> None:
+        """Publishes that the gate is reached, with its time (`Arrival.mark`)."""
+        self.arrival.mark()
 
     def describe(self) -> str:
         reached = (
@@ -121,8 +313,7 @@ class StatementGate:
         self._fired = True
         self.pid = conn.connection.driver_connection.info.backend_pid
         self.matched = " ".join(str(statement).split())[:150]
-        self.reached_at = time.monotonic()
-        self.reached.set()
+        self._signal_reached()
         if self.resume.wait(self.hold_seconds):
             self.released_by = "test"
             return
@@ -187,10 +378,21 @@ class StatementGate:
 
     def wait_reached(self) -> None:
         # The deadline report is taken here, inside the `with`, before this assertion is raised: the parked requests,
-        # the listener and the pool are all still alive (no teardown has run). The deadline itself is unchanged.
-        assert self.reached.wait(WAIT_SECONDS), (
-            "the request never reached the gated statement; "
-            f"{self.describe()}\n{activity_report(self.engine)}"
+        # the listener and the pool are all still alive (no teardown has run). The gate must be REACHED by
+        # `armed_at + WAIT_SECONDS`; the verdict uses the published arrival's own time, not when this thread wakes
+        # (`await_arrival`).
+        deadline = self.armed_at + WAIT_SECONDS
+        on_time, arrived_at, observed_at = await_arrival(self.arrival, deadline)
+        arrival = (
+            f"reached LATE, +{arrived_at - self.armed_at:.2f}s after arming"
+            if arrived_at is not None
+            else "not reached"
+        )
+        assert on_time, (
+            "the request never reached the gated statement by its deadline; "
+            f"{arrival} (deadline +{WAIT_SECONDS:.2f}s, observed at +{observed_at - self.armed_at:.2f}s; "
+            f"last settle before a race test: {last_settle()}); {self.describe()}\n"
+            f"{activity_report(self.engine)}"
             f"{diagnostics.deadline_message('gate never reached: ' + self.describe(), engine=self.engine)}"
         )
 
@@ -277,7 +479,7 @@ class Request:
         self.done = threading.Event()
         self.thread = threading.Thread()
         self.thread_ident: int | None = None
-        diagnostics.LIVE_REQUESTS.add(self)
+        diagnostics.register(diagnostics.LIVE_REQUESTS, self)
 
     def wait(self, why: str) -> Any:
         assert self.done.wait(WAIT_SECONDS), (

@@ -434,11 +434,10 @@ The AI context service assembles prompts from the current portrayal profile and 
 ### 7.3 Player character extension
 
 - `character.player_characters`
-- **Design only** · `character.character_controllers`
-- `security.membership_character_relationships`
+- `security.membership_character_relationships` (also stores control assignments, §19.4)
 - `security.character_relationship_type_capabilities`
 
-A player character can participate in multiple campaigns and timelines. Ownership does not duplicate the character definition. The earlier `character_controllers` proposal would record operational control by a human, service account, external VTT actor, or AI agent, including temporary control handoffs; the table is absent. ADR 0021 governs the accepted campaign-control model.
+A player character can participate in multiple campaigns and timelines. Ownership does not duplicate the character definition. The earlier `character_controllers` proposal would record operational control by a human, service account, external VTT actor, or AI agent, including temporary control handoffs; the table is absent and is **retired** by [ADR 0021 §2.1](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md): campaign control assignments are stored as marked rows of `security.membership_character_relationships` (§19.4). ADR 0021 governs the accepted campaign-control model.
 
 Human relationships to characters are modeled separately by `security.membership_character_relationships` (§19). A campaign membership may own, primarily control, co-control, portray, or view many characters, and a character may have each relationship with many memberships. Relationship types provide default capabilities through `security.character_relationship_type_capabilities`; direct grants may add or explicitly restrict a capability for a particular membership. In-world character knowledge remains in the knowledge model (§15) and is not created merely because a user can administer or view the character.
 
@@ -1091,6 +1090,10 @@ A world is **stranded** when it has no Owner who can manage it: an Owner needs a
 
 Revision 141 (P03-A A1). A campaign owner's delegation of `character.reveal` to a member holding the built-in `gm` role. Columns: `character_reveal_delegation_id PK`, `campaign_id` (immutable), `grantee_campaign_membership_id` (immutable), `gm_membership_role_id` (immutable; the grantee's specific built-in `gm` assignment), `granted_by_membership_id` (provenance, `ON DELETE SET NULL`), `granted_at`, `reason`, `revoked_at`, `revoked_by_membership_id`, `revocation_reason`, `end_reason`, `created_at`, `updated_at`. One live row (`revoked_at IS NULL`) per grantee. A delegation authorizes only while its bound `gm` assignment is live; the membership and role commands close it with an `end_reason`. A trigger keeps the grantee, bound assignment and acting memberships in the delegation's campaign and requires the bound assignment to be the built-in `gm` template's. `character.reveal` itself is a `security.capabilities` row for vocabulary only: triggers refuse it on `role_capabilities`, `character_relationship_type_capabilities` and `resource_grants`.
 
+##### `security.character_assign_control_delegations`
+
+Revision 151 (P15-C11-S02-T02, ADR 0021 OD-4a; [ACCESS_CONTROL §3aa](../api/ACCESS_CONTROL.md#3aa-delegate-assign-control-to-an-assistant-gm-p15-c11-s02-t02)). A campaign owner's or GM's delegation of `character.assign_control` to a member holding the built-in `assistant_gm` role. Columns: `character_assign_control_delegation_id PK`, `campaign_id` (immutable), `grantee_campaign_membership_id` (immutable), `assistant_gm_membership_role_id` (immutable; the grantee's specific built-in `assistant_gm` assignment), `granted_by_membership_id` (provenance, `ON DELETE SET NULL`), `granted_at`, `reason`, `revoked_at`, `revoked_by_membership_id`, `revocation_reason`, `end_reason` (`revoked` or `assistant_gm_assignment_lapsed`), `created_at`, `updated_at`. One live row (`revoked_at IS NULL`) per grantee (`ux_character_assign_control_delegations_live`). A delegation authorizes only while its bound `assistant_gm` assignment is live; nothing closes it when the role ends (a later grant closes it as `assistant_gm_assignment_lapsed`). A scope trigger keeps the campaign, the grantee, the bound assignment (the built-in `assistant_gm` template's, the grantee's) and both actors in one campaign. A trigger on `role_capabilities`, `character_relationship_type_capabilities` and `resource_grants` refuses any row naming `character.assign_control`. The table is read by the single-statement authority reader and is not a reviewed post-write class. Downgrade is lossy and documented: it drops the table, the triggers and the capability row, and reveal delegations are untouched.
+
 ##### `security.revelation_audience_kinds`, `security.character_revelations`, `security.character_revelation_members`
 
 Revision 145 (P03-A A3a). A **character revelation** is a campaign owner's, or delegated GM's, deliberate act of making one character discoverable, and its latest public-profile release readable, to one audience in one campaign. Nothing reads the tables yet (A3b adds the readers), so A3a changes no audience response.
@@ -1147,8 +1150,24 @@ Key columns:
 - `expires_at TIMESTAMPTZ NULL`
 - `revoked_at TIMESTAMPTZ NULL`
 - `notes TEXT NULL`
+- `is_control_assignment BOOLEAN NOT NULL DEFAULT false` — true for a control assignment (below); false for every legacy row
+- `campaign_id UUID FK NOT NULL` — the membership's campaign, denormalized, filled by the scope trigger and immutable
+- `is_primary BOOLEAN NOT NULL DEFAULT false` — derived by the trigger from the type (`primary_controller`), never client-authoritative
+- `assignment_period_kind TEXT NULL` — `ongoing` or `dated`, present exactly when `is_control_assignment`; immutable
+- `revoked_by_membership_id UUID FK NULL` and `revocation_reason TEXT NULL` — the actor and the 1–1000 character reason of an explicit revocation
 
 The membership's campaign, the character's world, and an optional timeline must agree. Fictional-time bounds use the ADR 0010 shape when supplied; real-time `expires_at` separately supports temporary operational access. Active duplicate relationships of the same type are rejected. A transfer of ownership or control closes the prior relationship and creates a new row rather than overwriting history.
+
+**Control assignments (P15-C11-S01-T01, migration `150_control_assignments`; [ADR 0021 §2.2–§2.3](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)).** A row with `is_control_assignment` true is a campaign-scoped control assignment of a `primary_controller` or `co_controller` for an `ongoing` period (no world-time endpoints) or a `dated` period (a start world time and an optional end, half-open `[from, to)` in `effective_period`). The table enforces:
+
+- the type is one of the two controller types, and kind is present exactly when the row is an assignment;
+- an assignment has no `expires_at` and no `timeline_id`; `ongoing` has no endpoints and `dated` has a start;
+- `campaign_id` equals the membership's campaign and, with `is_control_assignment` and `assignment_period_kind`, never changes after insert; a revoker belongs to the same campaign, and a revocation reason or revoker exists only on a revoked row (a revoked assignment may have neither, as when membership end revokes it);
+- at most one live primary per campaign and character (`ux_membership_character_relationships_live_primary`) and one live assignment per membership and character (`ux_membership_character_relationships_live_assignment`).
+
+The legacy uniqueness index keeps its name, `ux_membership_character_relationships_active_type`, and now applies to non-assignment rows only, so legacy rows behave exactly as before and a membership may hold a legacy row and an assignment on one character. Migration 150 changes no resolver and no reader: until the resolver slice lands, an assignment row is not yet excluded from the legacy readers, and nothing but tests creates one. The two legacy relationship writers (grant and change) state `campaign_id` explicitly, and the R01 declarations for the relationship steps list both assignment indexes as never entered by a legacy write (the closing updates and membership end leave them). Downgrading 150 refuses while any assignment row exists.
+
+**Writers (P15-C11-S02-T01).** Control assignments are created and closed only by the three keyed routes of [ACCESS_CONTROL §3z](../api/ACCESS_CONTROL.md#3z-assign-replace-and-revoke-control-p15-c11-s02-t01): assign inserts one row, replace revokes the live primary and inserts the new one in one transaction, revoke sets `revoked_at`, `revoked_by_membership_id` and `revocation_reason`. A row is never edited otherwise, the reason of an assignment is kept in `notes` and audit rows hold no reason text. The INSERTs enter both assignment indexes (`live_primary` for a primary, `live_assignment`) and never the legacy `active_type` index; the closing UPDATEs leave all three. Their locks follow the approved class order, with the character's `core.entities` row as the anchor taken `FOR UPDATE` by every writer.
 
 ##### `security.character_relationship_type_capabilities`
 
@@ -1182,7 +1201,7 @@ The relationship records semantic meaning; this mapping supplies defaults. A dir
 
 `edit_narrative`, `edit_mechanical_state`, `control`, and `interact` are deliberately withheld from every type until Phase 16 (no route consumes them today). A character is listed as a perspective in the session bootstrap only when the user holds `character.view_knowledge` for it. The upgrade migration reconciles the seven built-in types to this matrix (adds missing pairs, removes unsupported pairs and records the removals in a NOTICE and one maintenance `audit.change_log` row); custom-type rows are left in place.
 
-The earlier `security.character_permissions` sketch is superseded by these semantic relationships plus typed resource grants. `character.character_controllers` remains the operational controller assignment described in §7.3 and may include AI, service, or external-system controllers; it is not interchangeable with a user's campaign authorization.
+The earlier `security.character_permissions` sketch is superseded by these semantic relationships plus typed resource grants. `character.character_controllers` was the earlier operational-controller proposal (§7.3), retired by ADR 0021 §2.1 in favour of the assignment rows above; it is not interchangeable with a user's campaign authorization.
 
 #### 19.5 Access groups
 
@@ -1247,6 +1266,8 @@ For every human request, application services resolve access in this order:
 7. Apply active direct and access-group resource grants, including explicit restrictions.
 8. Filter rows, sensitive fields, relationship edges, identifiers, counts, search results and AI context before returning or synthesizing an answer.
 9. Audit sensitive reads and all mutations.
+
+**Control assignments (P15-C11-S01-T02).** Step 5 also resolves control assignments (rows of `security.membership_character_relationships` with `is_control_assignment`, §19.4) through a dedicated, closed, code-only matrix, never through `character_relationship_type_capabilities`. The same statement resolves the effective campaign clock (the timeline's own clock, else the parent's bounded at the branch point) and keeps an assignment only while it is in effect: ongoing, or dated with a clock inside the half-open `[from, to)`. The legacy relationship rows keep their own resolution and exclude assignment rows. The resolution order inside step 5 is: legacy relationships, then in-effect assignments; both feed the character's capabilities, and the step 7 resource-grant denies apply to the union. See [ACCESS_CONTROL §3y](../api/ACCESS_CONTROL.md#3y-control-assignments-p03-b-delivered-by-p15-c11-s01). The writers (assign, replace and revoke, P15-C11-S02-T01) are described in [§3z](../api/ACCESS_CONTROL.md#3z-assign-replace-and-revoke-control-p15-c11-s02-t01).
 
 **Campaign lifecycle gate (Phase 14).** After step 2, a campaign whose lifecycle is `archived` or `deleted` resolves as not found for every campaign route, with exactly two exceptions that opt in explicitly (`allow_archived_campaign=True`): `GET /campaigns/{id}/settings` and `POST /campaigns/{id}/reactivate`. `pending` and `inactive` campaigns keep authorizing (only fixtures produce them). The set of opt-ins is pinned by a route-registry test. Invitation acceptance and onboarding refuse archived campaigns with the same non-disclosing error as any other unacceptable invitation.
 
@@ -1652,7 +1673,7 @@ The principal naming and ownership decisions are:
 - Global `security.user_roles` becomes campaign-scoped `security.membership_roles`.
 - `security.permissions` is clarified as reusable `security.capabilities`, assigned through `security.role_capabilities` and evaluated by application commands and queries.
 - `security.character_permissions` is superseded by semantic `security.membership_character_relationships`, relationship-type capability defaults and explicit typed resource grants.
-- **Design only** · `character.character_controllers` remains a distinct operational-control concept because it also supports AI, service and external-system control; it does not by itself authorize a human portal request.
+- **Design only** · `character.character_controllers` was the earlier operational-control proposal (AI, service and external-system control); it is retired by ADR 0021 §2.1 and does not by itself authorize a human portal request.
 - Facts remain canonical claims and in-world beliefs in `knowledge.*`; user visibility derives through an authorized perspective or explicit administrative access and never rewrites fictional knowledge.
 - Explicit resource access uses real typed foreign keys in `security.resource_grants`, not an unenforced text resource type plus opaque UUID.
 

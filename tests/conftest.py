@@ -45,6 +45,12 @@ from dotenv import load_dotenv
 from sqlalchemy import URL, Connection, Engine, create_engine, make_url, text
 from sqlalchemy.exc import DBAPIError
 
+# Registered by name as this conftest's `pytest_runtest_teardown` hook (trylast: after the test's fixture finalizers).
+from tests.fastapi_cache_support import check_at_session_start as _check_fastapi_caches
+from tests.fastapi_cache_support import (
+    pytest_runtest_teardown as pytest_runtest_teardown,  # noqa: F401, PLC0414
+)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ALEMBIC_INI = REPO_ROOT / "database" / "alembic.ini"
 
@@ -268,6 +274,42 @@ def _parse_test_shard(value: str) -> tuple[int, int]:
             f"got {value!r}"
         )
     return index, total
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    """Before any fixture of a test that uses the HTTP race harness, collect the garbage earlier tests left
+    (`tests.http_race_support.settle_before_race_test`; the P15-C11 E4 harness correction). The harness is consulted
+    only if a collected module has already imported it."""
+    harness = sys.modules.get("tests.http_race_support")
+    if harness is not None:
+        harness.settle_before_race_test(item)
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """The deadline report's process-level hooks are installed here, the one supported installation point: before
+    collection imports any test module and before any test runs a worker, so no thread can be iterating the class-level
+    listener collections being extended (`tests.deadline_diagnostics.install`; idempotent, never undone). Then this
+    session's recording session begins: what those hooks record from now on is this session's
+    (`tests.deadline_diagnostics.begin_session`; an in-process `pytest.main()` nests its own inside)."""
+    from tests import deadline_diagnostics
+
+    _check_fastapi_caches()
+    deadline_diagnostics.install()
+    deadline_diagnostics.begin_session(session.config)
+
+
+def pytest_unconfigure(config: pytest.Config) -> None:
+    """When the session ends, passed, failed or interrupted, only its own recording session ends
+    (`tests.http_race_support.end_session`): no listener is removed, so an enclosing session and a worker still
+    dispatching are unaffected."""
+    harness = sys.modules.get("tests.http_race_support")
+    if harness is not None:
+        harness.end_session(config)
+        return
+    diagnostics = sys.modules.get("tests.deadline_diagnostics")
+    if diagnostics is not None:
+        diagnostics.end_session(config)
 
 
 def _shard_files(files: Sequence[str], index: int, total: int) -> set[str]:

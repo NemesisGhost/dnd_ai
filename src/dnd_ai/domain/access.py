@@ -218,6 +218,29 @@ BUILTIN_RELATIONSHIP_CAPABILITIES: dict[str, frozenset[str]] = {
 
 ADMITTED_RELATIONSHIP_TYPES: frozenset[str] = frozenset(BUILTIN_RELATIONSHIP_CAPABILITIES)
 
+# P15-C11-S01-T02 (ADR 0021 sections 2.5 and 2.6): what an IN-EFFECT control assignment confers. Code-only: assignment
+# rows never read `security.character_relationship_type_capabilities`. The two roles confer the identical set (OD-2).
+# It never holds `canon.edit`, `access.manage`, a world capability, `character.view_private`, `view_knowledge`,
+# `edit_narrative`, `interact`, `reveal`, `view_public_profile` or `assign_control`. The two profile codes,
+# `character.control` and `character.edit_mechanical_state` have no consumer yet (C12 and C20 add them behind their
+# own gates; a structural test pins that).
+_CONTROL_ASSIGNMENT_SET: Final[frozenset[str]] = frozenset(
+    {
+        "character.discover",
+        "character.view_summary",
+        "character.view_full",
+        "character.view_inventory",
+        "character.control",
+        "character.edit_mechanical_state",
+        "character.view_player_profile",
+        "character.edit_player_profile",
+    }
+)
+CONTROL_ASSIGNMENT_CAPABILITIES: Final[dict[str, frozenset[str]]] = {
+    "primary_controller": _CONTROL_ASSIGNMENT_SET,
+    "co_controller": _CONTROL_ASSIGNMENT_SET,
+}
+
 
 def relationship_capability_permitted(type_code: str, capability_code: str) -> bool:
     """Whether the server policy lets relationship type `type_code` confer
@@ -257,6 +280,18 @@ _GrantKey = tuple[str, uuid.UUID]
 REVELATION_CONFERRED_CAPABILITIES: frozenset[str] = frozenset(
     {"character.discover", "character.view_public_profile"}
 )
+
+
+@dataclass(frozen=True)
+class ControlAssignmentSource:
+    """One in-effect control assignment of the caller for one character (P15-C11-S01-T02): the row's id, its role
+    (`primary_controller` or `co_controller`) and its period kind (`ongoing` or `dated`). Kept in
+    `AccessContext.control_assignments`, separate from `character_capabilities`, so the explanation and the party
+    roster can name the source."""
+
+    assignment_id: uuid.UUID
+    role: str
+    kind: str
 
 
 @dataclass(frozen=True)
@@ -374,6 +409,13 @@ class AccessContext:
     revelations: Mapping[uuid.UUID, frozenset[RevelationSource]] = field(
         default_factory=dict, repr=False
     )
+    # P15-C11-S01-T02: the in-effect control assignments of the caller, by character, and the one campaign clock value
+    # (`core.world_times.sort_key`, `None` when the campaign has no clock) the decision judged dated assignments
+    # against (ADR 0021 section 2.4 item 1). Their capabilities are already merged into `character_capabilities`.
+    control_assignments: Mapping[uuid.UUID, ControlAssignmentSource] = field(
+        default_factory=dict, repr=False
+    )
+    control_clock_key: int | None = None
 
     def has_capability(
         self,
@@ -984,6 +1026,7 @@ class UnauthorizedTimelineError(DomainAuthorizationError):
 
 BUILTIN_CAMPAIGN_OWNER_ROLE_CODE = "campaign_owner"
 BUILTIN_CAMPAIGN_GM_ROLE_CODE = "gm"
+BUILTIN_CAMPAIGN_ASSISTANT_GM_ROLE_CODE = "assistant_gm"
 
 
 class IsolationLevelError(RuntimeError):
@@ -1019,6 +1062,11 @@ FRESH_INSTANT: Final = _FreshInstant()
 Instant = datetime | _FreshInstant | None
 
 RevealAuthority = Literal["owner", "delegation", "none"]
+
+#: Who may assign character control in the route's campaign (P15-C11-S02-T01): a live built-in `campaign_owner`, a live
+#: built-in `gm`, or nobody. Read from the built-in role rows only, never from assignment- or clock-derived capabilities
+#: (S01 section 3.2 item 3a; F33).
+AssignControlAuthority = Literal["campaign_owner", "gm", "delegation", "none"]
 
 
 @dataclass(frozen=True)
@@ -1057,6 +1105,17 @@ class AuthoritySnapshot:
     #: R01 E3-D5: whether the caller's account is `active` at the snapshot, from the same statement and MVCC snapshot,
     #: with no row lock. `None` unless declared (`with_account`).
     account_active: bool | None = None
+    #: P15-C11-S02-T01: the caller's assign-control authority and the live built-in assignment row it comes from
+    #: (`None` when `none`; for a delegation, the bound `assistant_gm` row). Both `None` unless declared
+    #: (`with_assign_control`). T02: `assign_control_delegation` is the live delegation the `delegation` source comes from.
+    assign_control_authority: AssignControlAuthority | None = None
+    assign_control_row: uuid.UUID | None = None
+    assign_control_delegation: uuid.UUID | None = None
+    #: P15-C11-S02 correction S02-R2: the membership whose live built-in `assistant_gm` assignment was declared (the
+    #: recipient of an assign-control delegation), and that assignment's id (`None` when that membership holds no live
+    #: one at `t_auth`). Both `None` unless declared.
+    subject_assistant_membership_id: uuid.UUID | None = None
+    subject_assistant_gm_assignment: uuid.UUID | None = None
 
 
 _LIVE_REVELATIONS_IN_STATEMENT_SQL = LIVE_REVELATIONS_FOR_MEMBERSHIP_SQL.replace(
@@ -1071,6 +1130,75 @@ _INSTANT_SQL = {
 
 _T_AUTH = "(SELECT t_auth FROM clock)"
 _MEMBERSHIP = "(SELECT campaign_membership_id FROM m)"
+
+# The effective campaign clock of the campaign's own timeline, resolved in SQL exactly as
+# `queries.campaign_clock.resolve_effective_clock` does: the timeline's own clock row, else (with a parent) the
+# parent's effective clock bounded at the branch point, else none. It reads `(SELECT timeline_id FROM camp)` and takes
+# no row lock. Always part of the access statement (P15-C11-S01-T02): the in-effect test of a dated control assignment
+# and the perspective component read the same key. Named `campaign_clock`; `clock` is the instant CTE.
+CAMPAIGN_CLOCK_CTE = """
+    campaign_clock AS (
+        WITH RECURSIVE chain AS (
+            SELECT t.timeline_id AS tl, t.parent_timeline_id AS parent,
+                   (SELECT wt.sort_key FROM core.world_times wt
+                     WHERE wt.world_time_id = t.branch_world_time_id) AS branch_key,
+                   (SELECT wt.sort_key FROM campaign.timeline_clocks tc
+                      JOIN core.world_times wt ON wt.world_time_id = tc.current_world_time_id
+                     WHERE tc.timeline_id = t.timeline_id) AS own_key
+            FROM campaign.timelines t
+            WHERE t.timeline_id = (SELECT timeline_id FROM camp)
+          UNION ALL
+            SELECT t.timeline_id, t.parent_timeline_id,
+                   (SELECT wt.sort_key FROM core.world_times wt
+                     WHERE wt.world_time_id = t.branch_world_time_id),
+                   (SELECT wt.sort_key FROM campaign.timeline_clocks tc
+                      JOIN core.world_times wt ON wt.world_time_id = tc.current_world_time_id
+                     WHERE tc.timeline_id = t.timeline_id)
+            FROM chain c JOIN campaign.timelines t ON t.timeline_id = c.parent
+        ), eff AS (
+            SELECT c.tl, c.own_key AS key FROM chain c WHERE c.parent IS NULL
+          UNION ALL
+            SELECT c.tl,
+                   COALESCE(c.own_key,
+                            CASE WHEN e.key IS NULL OR e.key > c.branch_key THEN c.branch_key ELSE e.key END)
+            FROM chain c JOIN eff e ON e.tl = c.parent
+        )
+        SELECT CAST(key AS bigint) AS key FROM eff WHERE tl = (SELECT timeline_id FROM camp)
+    )
+"""
+
+
+def control_assignments_in_effect_from_sql(membership: str) -> str:
+    """The `FROM ... WHERE` of the in-effect control assignments of `membership` (a SQL expression) in
+    `:campaign_id`, over a statement that has the `campaign_clock` CTE. The one definition shared by the authority
+    statement and the effective-access explanation, so the panel can never show an assignment the resolver would not
+    honour. A row is in effect when it is a live assignment of the campaign, its type is active, its character is
+    active and canon, and its period kind is `ongoing`, or `dated` with a clock inside the half-open
+    `effective_period` (an upcoming dated row, and a dated row with no clock, are not in effect: undetermined)."""
+    return f"""
+        FROM security.membership_character_relationships mcr
+        JOIN security.character_relationship_types crt
+          ON crt.character_relationship_type_id = mcr.character_relationship_type_id
+        JOIN core.entities e ON e.entity_id = mcr.character_id
+        JOIN core.lifecycle_statuses cls ON cls.lifecycle_status_id = e.lifecycle_status_id
+        JOIN core.canon_statuses ccs ON ccs.canon_status_id = e.canon_status_id
+        WHERE mcr.campaign_membership_id = {membership}
+          AND mcr.campaign_id = :campaign_id
+          AND mcr.is_control_assignment
+          AND mcr.revoked_at IS NULL
+          AND crt.is_active
+          AND cls.code = 'active'
+          AND ccs.code = 'canon'
+          AND (
+                mcr.assignment_period_kind = 'ongoing'
+                OR (
+                    mcr.assignment_period_kind = 'dated'
+                    AND (SELECT key FROM campaign_clock) IS NOT NULL
+                    AND mcr.effective_period @> (SELECT key FROM campaign_clock)
+                )
+              )
+    """
+
 
 # Common table expressions of the access decision. `{t}` is the one instant, `{m}` the caller's
 # membership, `{tl}` the campaign's own timeline: every predicate reads the CTEs, never a parameter
@@ -1095,6 +1223,7 @@ _ACCESS_CTES = f"""
         JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = c.lifecycle_status_id
         WHERE c.campaign_id = :campaign_id
     ),
+    {CAMPAIGN_CLOCK_CTE.strip()},
     roles AS (
         SELECT COALESCE(jsonb_agg(DISTINCT cap.code), '[]'::jsonb) AS codes
         FROM security.membership_roles mr
@@ -1128,6 +1257,7 @@ _ACCESS_CTES = f"""
         JOIN core.lifecycle_statuses cls ON cls.lifecycle_status_id = e.lifecycle_status_id
         JOIN core.canon_statuses ccs ON ccs.canon_status_id = e.canon_status_id
         WHERE mcr.campaign_membership_id = {_MEMBERSHIP}
+          AND NOT mcr.is_control_assignment
           AND mcr.revoked_at IS NULL
           AND (mcr.expires_at IS NULL OR mcr.expires_at > {_T_AUTH})
           AND mcr.effective_to_world_time_id IS NULL
@@ -1137,6 +1267,20 @@ _ACCESS_CTES = f"""
           AND cls.code = 'active'
           -- A draft or unpublished character confers no perspective (Phase 15.2B-1).
           AND ccs.code = 'canon'
+    ),
+    asgn AS (
+        SELECT COALESCE(
+                   jsonb_agg(
+                       jsonb_build_object(
+                           'assignment_id', mcr.membership_character_relationship_id,
+                           'character_id', mcr.character_id,
+                           'role', crt.code,
+                           'kind', mcr.assignment_period_kind
+                       )
+                   ),
+                   '[]'::jsonb
+               ) AS found
+        {control_assignments_in_effect_from_sql(_MEMBERSHIP)}
     ),
     grants AS (
         SELECT COALESCE(
@@ -1205,6 +1349,8 @@ _ACCESS_COLUMNS = """
         (SELECT lifecycle_code FROM camp) AS campaign_lifecycle_code,
         (SELECT codes FROM roles) AS role_codes,
         (SELECT found FROM rels) AS relationships,
+        (SELECT found FROM asgn) AS assignments,
+        (SELECT key FROM campaign_clock) AS control_clock_key,
         (SELECT found FROM grants) AS grants,
         (SELECT found FROM revs) AS revelations
 """
@@ -1356,41 +1502,9 @@ _SUBJECT_GM_CTES = f"""
     )
 """
 
-# R01 E2 (correction C-1): party eligibility in the final statement. The effective campaign clock of the campaign's own
-# timeline is resolved in SQL exactly as `queries.campaign_clock.resolve_effective_clock` does: the timeline's own clock row,
-# else (with a parent) the parent's effective clock bounded at the branch point, else none. Membership is current when the
-# clock lies in the half-open `effective_period` (`queries.party_membership_period`); no clock means nobody is current.
-_PERSPECTIVE_CTES = """
-    perspective_clock AS (
-        WITH RECURSIVE chain AS (
-            SELECT t.timeline_id AS tl, t.parent_timeline_id AS parent,
-                   (SELECT wt.sort_key FROM core.world_times wt
-                     WHERE wt.world_time_id = t.branch_world_time_id) AS branch_key,
-                   (SELECT wt.sort_key FROM campaign.timeline_clocks tc
-                      JOIN core.world_times wt ON wt.world_time_id = tc.current_world_time_id
-                     WHERE tc.timeline_id = t.timeline_id) AS own_key
-            FROM campaign.timelines t
-            WHERE t.timeline_id = (SELECT timeline_id FROM camp)
-          UNION ALL
-            SELECT t.timeline_id, t.parent_timeline_id,
-                   (SELECT wt.sort_key FROM core.world_times wt
-                     WHERE wt.world_time_id = t.branch_world_time_id),
-                   (SELECT wt.sort_key FROM campaign.timeline_clocks tc
-                      JOIN core.world_times wt ON wt.world_time_id = tc.current_world_time_id
-                     WHERE tc.timeline_id = t.timeline_id)
-            FROM chain c JOIN campaign.timelines t ON t.timeline_id = c.parent
-        ), eff AS (
-            SELECT c.tl, c.own_key AS key FROM chain c WHERE c.parent IS NULL
-          UNION ALL
-            SELECT c.tl,
-                   COALESCE(c.own_key,
-                            CASE WHEN e.key IS NULL OR e.key > c.branch_key THEN c.branch_key ELSE e.key END)
-            FROM chain c JOIN eff e ON e.tl = c.parent
-        )
-        SELECT CAST(key AS bigint) AS key FROM eff WHERE tl = (SELECT timeline_id FROM camp)
-    )
-"""
-
+# R01 E2 (correction C-1): party eligibility in the final statement. Membership is current when the effective campaign
+# clock (`campaign_clock`, always part of the statement) lies in the half-open `effective_period`
+# (`queries.party_membership_period`); no clock means nobody is current.
 _PERSPECTIVE_COLUMNS = """
         EXISTS (SELECT 1 FROM campaign.campaign_parties cp
                  WHERE cp.campaign_id = :campaign_id
@@ -1399,8 +1513,8 @@ _PERSPECTIVE_COLUMNS = """
                  WHERE pm.timeline_id = (SELECT timeline_id FROM camp)
                    AND pm.party_id = :perspective_party_id
                    AND pm.member_entity_id = :perspective_character_id
-                   AND (SELECT key FROM perspective_clock) IS NOT NULL
-                   AND pm.effective_period @> (SELECT key FROM perspective_clock)) AS perspective_member_now
+                   AND (SELECT key FROM campaign_clock) IS NOT NULL
+                   AND pm.effective_period @> (SELECT key FROM campaign_clock)) AS perspective_member_now
 """
 
 # R01 E3-D5: the caller's account lifecycle, as an opt-in CTE of the same statement. The predicate is the one the world
@@ -1424,6 +1538,131 @@ _SUBJECT_GM_COLUMNS = """
         (SELECT membership_role_id FROM subject_gm) AS subject_gm_assignment
 """
 
+# P15-C11-S02 correction S02-R2: the live built-in `assistant_gm` assignment of a declared membership (the recipient
+# of an assign-control delegation), judged in the same statement at the same `t_auth` as the grantor: the template,
+# the assignment (unrevoked, unexpired at `t_auth`, the role active), the membership (this campaign, open, active) and
+# its account (active). The `subject_gm` predicate with the role code changed; it reads no other table.
+_SUBJECT_ASSISTANT_GM_CTES = f"""
+    subject_assistant_gm AS (
+        SELECT mr.membership_role_id
+        FROM security.membership_roles mr
+        JOIN security.roles r ON r.role_id = mr.role_id
+        JOIN security.campaign_memberships cm
+          ON cm.campaign_membership_id = mr.campaign_membership_id
+        JOIN security.membership_statuses ms
+          ON ms.membership_status_id = cm.membership_status_id
+        JOIN security.users u ON u.user_id = cm.user_id
+        JOIN core.lifecycle_statuses uls ON uls.lifecycle_status_id = u.lifecycle_status_id
+        WHERE mr.campaign_membership_id = :subject_assistant_membership_id
+          AND cm.campaign_id = :campaign_id
+          AND r.campaign_id IS NULL
+          AND r.code = '{BUILTIN_CAMPAIGN_ASSISTANT_GM_ROLE_CODE}'
+          AND r.is_active
+          AND mr.revoked_at IS NULL
+          AND (mr.expires_at IS NULL OR mr.expires_at > {_T_AUTH})
+          AND cm.ended_at IS NULL
+          AND ms.code = 'active'
+          AND ms.is_active
+          AND uls.code = 'active'
+        ORDER BY mr.membership_role_id
+        LIMIT 1
+    )
+"""
+
+_SUBJECT_ASSISTANT_GM_COLUMNS = """
+        (SELECT membership_role_id FROM subject_assistant_gm) AS subject_assistant_gm_assignment
+"""
+
+# Assign-control authority (P15-C11-S02-T01, lock `none`): a live built-in `campaign_owner` assignment; failing that, a
+# live built-in `gm` assignment; failing that (T02, OD-4a), a live unrevoked assign-control delegation bound to a live
+# built-in `assistant_gm` assignment of the caller in this campaign. Expiry is judged at `t_auth`. It reads the built-in
+# role rows, the delegation table and the caller's membership and account, **nothing else**: no assignment table, no
+# clock table, no capability table, so neither an assignment, a clock nor a stored capability can confer it (F33).
+# `assign_control_row` is the row the source comes from (the owner's by preference, else the `gm`'s, else the bound
+# `assistant_gm` row; the first by id), the row a pre-write plan locks; `assign_control_delegation` is the delegation
+# row of the `delegation` source (the delegation row a pre-write plan locks next).
+_ASSIGN_CONTROL_CTES = f"""
+    ac_live AS (
+        SELECT mr.membership_role_id, r.code AS role_code
+        FROM security.membership_roles mr
+        JOIN security.roles r ON r.role_id = mr.role_id
+        JOIN security.campaign_memberships cm
+          ON cm.campaign_membership_id = mr.campaign_membership_id
+        JOIN security.membership_statuses ms
+          ON ms.membership_status_id = cm.membership_status_id
+        JOIN security.users u ON u.user_id = cm.user_id
+        JOIN core.lifecycle_statuses uls ON uls.lifecycle_status_id = u.lifecycle_status_id
+        WHERE mr.campaign_membership_id = {_MEMBERSHIP}
+          AND cm.campaign_id = :campaign_id
+          AND r.campaign_id IS NULL
+          AND r.code IN ('{BUILTIN_CAMPAIGN_OWNER_ROLE_CODE}', '{BUILTIN_CAMPAIGN_GM_ROLE_CODE}')
+          AND r.is_active
+          AND mr.revoked_at IS NULL
+          AND (mr.expires_at IS NULL OR mr.expires_at > {_T_AUTH})
+          AND cm.ended_at IS NULL
+          AND ms.code = 'active'
+          AND ms.is_active
+          AND uls.code = 'active'
+    ),
+    ac_assistant AS (
+        SELECT mr.membership_role_id
+        FROM security.membership_roles mr
+        JOIN security.roles r ON r.role_id = mr.role_id
+        JOIN security.campaign_memberships cm
+          ON cm.campaign_membership_id = mr.campaign_membership_id
+        JOIN security.membership_statuses ms
+          ON ms.membership_status_id = cm.membership_status_id
+        JOIN security.users u ON u.user_id = cm.user_id
+        JOIN core.lifecycle_statuses uls ON uls.lifecycle_status_id = u.lifecycle_status_id
+        WHERE mr.campaign_membership_id = {_MEMBERSHIP}
+          AND cm.campaign_id = :campaign_id
+          AND r.campaign_id IS NULL
+          AND r.code = '{BUILTIN_CAMPAIGN_ASSISTANT_GM_ROLE_CODE}'
+          AND r.is_active
+          AND mr.revoked_at IS NULL
+          AND (mr.expires_at IS NULL OR mr.expires_at > {_T_AUTH})
+          AND cm.ended_at IS NULL
+          AND ms.code = 'active'
+          AND ms.is_active
+          AND uls.code = 'active'
+    ),
+    ac_delegation AS (
+        SELECT d.character_assign_control_delegation_id AS delegation_id,
+               d.assistant_gm_membership_role_id AS row_id
+        FROM security.character_assign_control_delegations d
+        WHERE d.campaign_id = :campaign_id
+          AND d.grantee_campaign_membership_id = {_MEMBERSHIP}
+          AND d.revoked_at IS NULL
+          AND d.assistant_gm_membership_role_id IN (SELECT membership_role_id FROM ac_assistant)
+        ORDER BY d.character_assign_control_delegation_id
+        LIMIT 1
+    ),
+    assign_control AS (
+        SELECT CASE
+                   WHEN EXISTS (SELECT 1 FROM ac_live WHERE role_code = '{BUILTIN_CAMPAIGN_OWNER_ROLE_CODE}')
+                       THEN 'campaign_owner'
+                   WHEN EXISTS (SELECT 1 FROM ac_live WHERE role_code = '{BUILTIN_CAMPAIGN_GM_ROLE_CODE}')
+                       THEN 'gm'
+                   WHEN EXISTS (SELECT 1 FROM ac_delegation) THEN 'delegation'
+                   ELSE 'none'
+               END AS source,
+               COALESCE(
+                   (SELECT membership_role_id FROM ac_live
+                    ORDER BY (role_code <> '{BUILTIN_CAMPAIGN_OWNER_ROLE_CODE}'), membership_role_id
+                    LIMIT 1),
+                   (SELECT row_id FROM ac_delegation)
+               ) AS row_id,
+               CASE WHEN NOT EXISTS (SELECT 1 FROM ac_live)
+                    THEN (SELECT delegation_id FROM ac_delegation) END AS delegation_id
+    )
+"""
+
+_ASSIGN_CONTROL_COLUMNS = """
+        (SELECT source FROM assign_control) AS assign_control_source,
+        (SELECT row_id FROM assign_control) AS assign_control_row,
+        (SELECT delegation_id FROM assign_control) AS assign_control_delegation
+"""
+
 
 #: Every table the single-statement authority reader reads (the access, world-authority and
 #: reveal-authority sources). A post-write plan is valid only for a request that writes none of them,
@@ -1432,14 +1671,22 @@ _SUBJECT_GM_COLUMNS = """
 #: route's write targets against it. Reviewed classes, each with a stated argument in the plan:
 #: `core.entities` and `campaign.sessions` (inputs only of targeted requirements on OTHER resources)
 #: and the two `character_revelation*` tables (S2 must show the revelation requirement does not read
-#: the rows its own command writes).
+#: the rows its own command writes), and the clock class below.
+#:
+#: The campaign clock (`campaign.timelines`, `campaign.timeline_clocks`, `core.world_times`) is read on every call,
+#: because control assignments are judged against it (P15-C11-S01-T02). Its reviewed class is
+#: `campaign.timeline_clocks` and `core.world_times` (not `campaign.timelines`, which no post-write route writes);
+#: see ACCESS_CONTROL "Authorization timing and the final check (R01 S6)".
 AUTHORITY_READER_TABLES: Final[frozenset[str]] = frozenset(
     {
         "campaign.campaigns",
         "campaign.sessions",
+        "campaign.timeline_clocks",
+        "campaign.timelines",
         "core.canon_statuses",
         "core.entities",
         "core.lifecycle_statuses",
+        "core.world_times",
         "core.worlds",
         "security.access_group_memberships",
         "security.access_groups",
@@ -1447,6 +1694,7 @@ AUTHORITY_READER_TABLES: Final[frozenset[str]] = frozenset(
         "security.capabilities",
         "security.character_relationship_type_capabilities",
         "security.character_relationship_types",
+        "security.character_assign_control_delegations",
         "security.character_reveal_delegations",
         "security.character_revelation_members",
         "security.character_revelations",
@@ -1466,13 +1714,18 @@ AUTHORITY_READER_TABLES: Final[frozenset[str]] = frozenset(
     }
 )
 
-#: The reader tables a post-write request MAY write (reviewed classes, plan section 6.3).
+#: The reader tables a post-write request MAY write (reviewed classes, plan section 6.3). The clock class
+#: (`campaign.timeline_clocks`, `core.world_times`) feeds only the clock key and, through it, the in-effect test of
+#: control assignments; it is reviewed for exactly the three clock routes (advance, correct, world-times), whose
+#: requirements read role capabilities only. Tests pin the set, the writers and the requirements.
 REVIEWED_POST_WRITE_TABLES: Final[frozenset[str]] = frozenset(
     {
         "core.entities",
         "campaign.sessions",
         "security.character_revelations",
         "security.character_revelation_members",
+        "campaign.timeline_clocks",
+        "core.world_times",
     }
 )
 
@@ -1485,6 +1738,8 @@ def _authority_snapshot_sql(
     with_subject_gm: bool = False,
     with_perspective: bool = False,
     with_account: bool = False,
+    with_assign_control: bool = False,
+    with_subject_assistant_gm: bool = False,
 ) -> str:
     ctes = [f"clock AS MATERIALIZED (SELECT {_INSTANT_SQL[instant]} AS t_auth)", _ACCESS_CTES]
     columns = [
@@ -1502,11 +1757,16 @@ def _authority_snapshot_sql(
         ctes.append(_SUBJECT_GM_CTES)
         columns.append(_SUBJECT_GM_COLUMNS)
     if with_perspective:
-        ctes.append(_PERSPECTIVE_CTES)
         columns.append(_PERSPECTIVE_COLUMNS)
     if with_account:
         ctes.append(_ACCOUNT_CTES)
         columns.append(_ACCOUNT_COLUMNS)
+    if with_assign_control:
+        ctes.append(_ASSIGN_CONTROL_CTES)
+        columns.append(_ASSIGN_CONTROL_COLUMNS)
+    if with_subject_assistant_gm:
+        ctes.append(_SUBJECT_ASSISTANT_GM_CTES)
+        columns.append(_SUBJECT_ASSISTANT_GM_COLUMNS)
     return "WITH " + ",\n".join(part.strip() for part in ctes) + "\nSELECT " + ",\n".join(columns)
 
 
@@ -1521,11 +1781,14 @@ def read_authority_snapshot(
     subject_gm_membership_id: uuid.UUID | None = None,
     perspective: tuple[uuid.UUID, uuid.UUID] | None = None,
     with_account: bool = False,
+    with_assign_control: bool = False,
+    subject_assistant_gm_membership_id: uuid.UUID | None = None,
     as_of: Instant = None,
 ) -> AuthoritySnapshot:
     """Read the declared authority sources in ONE statement and return them with the instant expiry
     was judged at (plan sections 3 and 6.1). Always declared: the caller's access to the campaign.
-    Optionally: the caller's authority over `world_id`, and the caller's reveal authority
+    Optionally: the caller's authority over `world_id`, the caller's assign-control authority
+    (`with_assign_control`), and the caller's reveal authority
     (`with_reveal`), and the live built-in `gm` assignment of `subject_gm_membership_id` (R01 S5-E6). No row locks
     are taken.
 
@@ -1533,6 +1796,63 @@ def read_authority_snapshot(
     `datetime`, or `FRESH_INSTANT`, the single in-statement `clock_timestamp()` that follows the
     statement's own relation-lock waits. Raises `IsolationLevelError` unless the transaction is
     `read committed` (section 3.1), checked from the same statement."""
+    statement = build_authority_statement(
+        user_id=user_id,
+        campaign_id=campaign_id,
+        timeline_id=timeline_id,
+        world_id=world_id,
+        with_reveal=with_reveal,
+        subject_gm_membership_id=subject_gm_membership_id,
+        perspective=perspective,
+        with_account=with_account,
+        with_assign_control=with_assign_control,
+        subject_assistant_gm_membership_id=subject_assistant_gm_membership_id,
+        as_of=as_of,
+    )
+    row = connection.execute(text(statement.sql), statement.parameters).mappings().one()
+    return statement.snapshot(row)
+
+
+@dataclass(frozen=True)
+class AuthorityStatement:
+    """The single authority statement `read_authority_snapshot` runs, built but not executed (P15-C11-S02 correction
+    S02-R1). A read that must judge authority and read its own data **in the same statement** embeds `sql` as a CTE
+    (one MVCC snapshot, one `t_auth`), binds `parameters` (and only names of its own that do not collide), and turns the
+    resulting row into the snapshot with `snapshot(row)`, exactly as `read_authority_snapshot` does. The row may carry
+    other columns; `snapshot` reads only the statement's own."""
+
+    sql: str
+    parameters: dict[str, object]
+    user_id: uuid.UUID
+    campaign_id: uuid.UUID
+    timeline_id: uuid.UUID | None
+    world_id: uuid.UUID | None
+    with_reveal: bool
+    subject_gm_membership_id: uuid.UUID | None
+    perspective: tuple[uuid.UUID, uuid.UUID] | None
+    with_account: bool
+    with_assign_control: bool
+    subject_assistant_gm_membership_id: uuid.UUID | None = None
+
+    def snapshot(self, row: RowMapping) -> AuthoritySnapshot:
+        return _snapshot_from_row(self, row)
+
+
+def build_authority_statement(
+    *,
+    user_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    timeline_id: uuid.UUID | None = None,
+    world_id: uuid.UUID | None = None,
+    with_reveal: bool = False,
+    subject_gm_membership_id: uuid.UUID | None = None,
+    perspective: tuple[uuid.UUID, uuid.UUID] | None = None,
+    with_account: bool = False,
+    with_assign_control: bool = False,
+    subject_assistant_gm_membership_id: uuid.UUID | None = None,
+    as_of: Instant = None,
+) -> AuthorityStatement:
+    """The statement `read_authority_snapshot` would run for the same arguments (same SQL, same parameters)."""
     if isinstance(as_of, _FreshInstant):
         instant = "fresh"
     elif as_of is None:
@@ -1546,6 +1866,8 @@ def read_authority_snapshot(
         with_subject_gm=subject_gm_membership_id is not None,
         with_perspective=perspective is not None,
         with_account=with_account,
+        with_assign_control=with_assign_control,
+        with_subject_assistant_gm=subject_assistant_gm_membership_id is not None,
     )
     parameters: dict[str, object] = {"campaign_id": campaign_id, "user_id": user_id}
     if instant == "explicit":
@@ -1556,7 +1878,34 @@ def read_authority_snapshot(
         parameters["subject_membership_id"] = subject_gm_membership_id
     if perspective is not None:
         parameters["perspective_party_id"], parameters["perspective_character_id"] = perspective
-    row = connection.execute(text(sql), parameters).mappings().one()
+    if subject_assistant_gm_membership_id is not None:
+        parameters["subject_assistant_membership_id"] = subject_assistant_gm_membership_id
+    return AuthorityStatement(
+        sql=sql,
+        parameters=parameters,
+        user_id=user_id,
+        campaign_id=campaign_id,
+        timeline_id=timeline_id,
+        world_id=world_id,
+        with_reveal=with_reveal,
+        subject_gm_membership_id=subject_gm_membership_id,
+        perspective=perspective,
+        with_account=with_account,
+        with_assign_control=with_assign_control,
+        subject_assistant_gm_membership_id=subject_assistant_gm_membership_id,
+    )
+
+
+def _snapshot_from_row(statement: AuthorityStatement, row: RowMapping) -> AuthoritySnapshot:
+    user_id = statement.user_id
+    campaign_id = statement.campaign_id
+    timeline_id = statement.timeline_id
+    world_id = statement.world_id
+    with_reveal = statement.with_reveal
+    subject_gm_membership_id = statement.subject_gm_membership_id
+    perspective = statement.perspective
+    with_account = statement.with_account
+    with_assign_control = statement.with_assign_control
 
     isolation = _as_str(row["isolation"])
     if isolation != "read committed":
@@ -1597,7 +1946,37 @@ def read_authority_snapshot(
         if perspective is not None
         else None,
         account_active=bool(row["account_active"]) if with_account else None,
+        assign_control_authority=_assign_control_authority(row) if with_assign_control else None,
+        assign_control_row=(
+            None
+            if not with_assign_control or row["assign_control_row"] is None
+            else _as_uuid(row["assign_control_row"])
+        ),
+        assign_control_delegation=(
+            None
+            if not with_assign_control or row["assign_control_delegation"] is None
+            else _as_uuid(row["assign_control_delegation"])
+        ),
+        subject_assistant_membership_id=statement.subject_assistant_gm_membership_id,
+        subject_assistant_gm_assignment=(
+            None
+            if statement.subject_assistant_gm_membership_id is None
+            or row["subject_assistant_gm_assignment"] is None
+            else _as_uuid(row["subject_assistant_gm_assignment"])
+        ),
     )
+
+
+def _assign_control_authority(row: RowMapping) -> AssignControlAuthority:
+    source = _as_str(row["assign_control_source"])
+    if source == "campaign_owner":
+        return "campaign_owner"
+    if source == "gm":
+        return "gm"
+    if source == "delegation":
+        return "delegation"
+    assert source == "none"
+    return "none"
 
 
 def _world_authority_from_row(
@@ -1658,6 +2037,19 @@ def _access_context_from_row(
         character_id = uuid.UUID(_as_str(relationship["character_id"]))
         character_capabilities.setdefault(character_id, set()).add(_as_str(relationship["code"]))
 
+    control_assignments: dict[uuid.UUID, ControlAssignmentSource] = {}
+    for assignment in row["assignments"]:
+        role = _as_str(assignment["role"])
+        assigned_character = uuid.UUID(_as_str(assignment["character_id"]))
+        control_assignments[assigned_character] = ControlAssignmentSource(
+            assignment_id=uuid.UUID(_as_str(assignment["assignment_id"])),
+            role=role,
+            kind=_as_str(assignment["kind"]),
+        )
+        character_capabilities.setdefault(assigned_character, set()).update(
+            CONTROL_ASSIGNMENT_CAPABILITIES[role]
+        )
+
     grant_effects: dict[_GrantKey, dict[str, str]] = {}
     for grant in row["grants"]:
         target_field = next(column for column in _TARGET_COLUMNS if grant[column] is not None)
@@ -1691,6 +2083,10 @@ def _access_context_from_row(
         revelations={
             character_id: frozenset(sources) for character_id, sources in revelations.items()
         },
+        control_assignments=control_assignments,
+        control_clock_key=None
+        if row["control_clock_key"] is None
+        else int(row["control_clock_key"]),
     )
 
 

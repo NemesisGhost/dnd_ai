@@ -442,7 +442,7 @@ PYTHONPATH=. python -m pytest -p default_config_plugin /path/to/dnd_ai/tests \
 
 `DATABASE_URL` still comes from the repository `.env` through conftest, so the database tests run unchanged. Report a run made this way as "defaults, `.env` override removed", and a run made from the repository root with your `.env` as it is separately.
 
-### 6.3 Running the CI shards locally (four by default; CI uses eight)
+### 6.3 Running the CI shards locally (eight by default, as in CI)
 
 ```bash
 uv run python scripts/run_sharded_tests.py
@@ -450,8 +450,10 @@ uv run python scripts/run_sharded_tests.py
 
 One command, Windows or POSIX. It reproduces CI's `postgres-tests` job: the same partition mechanism
 (`CI_TEST_SHARD=<index>/<total>`, whole files dealt round-robin by `tests/conftest.py`), the whole of
-`tests/` (unit, database and scenario), four shards at once by default (CI groups the same suite eight ways;
-`--shards 8` reproduces that grouping). The cause of the "don't run shards
+`tests/` (unit, database and scenario). By default the suite is split into CI's eight partitions and all eight run
+at once: eight simultaneous pytest workers, each with its own PostgreSQL cluster. `--shards N` changes both together,
+N partitions run as N simultaneous workers and N clusters (`--shards 4`: four of each); there is no separate
+concurrency setting. The cause of the "don't run shards
 concurrently" warning above is that the migrations and downgrade tests create and drop
 **cluster-global roles**, so two shards on one server collide. CI gives each shard its own server;
 so does this script, with a throwaway PostgreSQL 18 cluster per shard (`initdb` into the run
@@ -470,8 +472,10 @@ What it does, in order:
    prints the names it dropped, never the values.
 2. **Proves the partition.** It collects the whole suite and each shard's selection and fails (exit
    2) unless every test file is in exactly one shard with all of its tests, so a newly added test or
-   file is covered by exactly one shard. `--verify-partition-only` stops here (about 20 seconds).
-3. **Starts four servers and four pytest processes**, each with its own `DATABASE_URL`,
+   file is covered by exactly one shard. The collections run at once, one process for the whole suite and one per
+   shard (nine by default). `--verify-partition-only` stops here (about 20 seconds).
+3. **Starts one server and one pytest process per shard, all at once** (eight of each by default, four of each
+   with `--shards 4`), each with its own `DATABASE_URL`,
    `CI_TEST_SHARD`, `PGAPPNAME=dnd_ai_shard_<n>`, `TEMP`/`TMP`/`TMPDIR` and `--basetemp`. The
    configuration isolation of section 6.2 is built in, without pinning defaults: pytest runs from an
    empty directory, with the plugin that drops `DND_AI_LOCAL_SESSION_ALLOWED_ORIGINS`.
@@ -504,17 +508,73 @@ reached, a request that does not finish, sessions that never block), `tests/dead
 **before** the assertion is raised and before any teardown, and the assertion message names the file. The runner points
 each shard's `RUNNER_DEADLINE_DIAG_DIR` at `shard-<n>/deadline-diagnostics/`, which is kept with the logs (a run that
 produced reports prints their count and directory). A report holds the requests' completion and exception state, every
-thread's stack and asyncio task, the pool's checkout state, every live gate and its listener, and *all* backends of the
-test database (idle and idle-in-transaction included, with locks, blockers and the deadlock counter) read over a separate
-connection, plus machine context. It never extends the deadline, retries, skips or masks the assertion, and a failing
-collector is reported as failed while the others still run. `faulthandler_timeout = 600` additionally dumps all stacks
-of a test that makes no progress at all. A past stall whose cause was not found is **not** a flake: if one recurs, read
-its report; if it does not recur, its cause is still unresolved.
+thread's stack, the tasks of every open asyncio event loop the collector tracks (a loop that a caller froze with
+`gc.freeze()` is not scanned; the report gives the number of frozen objects it skipped), the pool's checkout state,
+every live gate and its listener, and *all* backends of the test database (idle and idle-in-transaction included, with
+locks, blockers and the deadlock counter) read over a separate connection, plus machine context, and, first, the
+process's long cyclic garbage collections. Requests, gates, checkouts, events and event loops are attributed to the
+pytest session in which they appeared: anything an earlier (or enclosing) session left running is listed apart, never
+as the current session's. Each section is read at its
+own instant, so a request that resumes after the deadline can appear in a later section (the gate section says when it
+was captured). The report never extends the deadline, retries, skips or masks the assertion, and a failing collector is
+reported as failed while the others still run. `faulthandler_timeout = 600` additionally dumps all stacks of a test that
+makes no progress at all. A past stall whose cause was not found is **not** a flake: if one recurs, read its report; if
+it does not recur, its cause is still unresolved.
 
-On Windows the four servers and the four pytest processes are put in a Job Object that kills
-them when the runner's handle closes. The coverage is partial, and this is what it is:
+**The gate's arrival deadline and accumulated garbage.** A gate must be *reached* within `WAIT_SECONDS` (15 s) of
+arming (`http_race_support.Arrival`). Reaching it is **published** by one atomic, non-blocking claim, the first thing
+the request thread does, and its time is a clock reading taken *after* the claim, by the request thread or, if that
+thread has not recorded one yet, by whoever next finds the claim. The first reading stored is the arrival time for good.
+A gate is on time exactly when its recorded time is at or before the deadline, which proves the publication was too:
+a publication after the deadline fails even if the request thread began marking before it, and one whose time was
+recorded by the deadline passes however late the test thread observes it. The guarantee is one-sided: a claim made
+before the deadline whose time is first recorded after it (the request thread stalled between claiming and storing its
+reading, and a look past the deadline recorded its own) **fails**, conservatively, and every look agrees; that interval
+has no wall-time bound. A pass is never wrong; a timely claim can still fail. Each look reads the clock before checking for a publication, so a
+look that finds none once the deadline has passed means any later publication is late as well, and every look at one
+deadline (a test thread whose wait timed out included) makes the same judgement. Nothing is signalled before the
+claim, so an interruption before it leaves nothing and a retry starts over; after it, the publication stands and a
+retry completes its notification. Waiters wake on a lock the publisher releases once and wait on it only up to their
+own deadline, so a request thread that stalls, even inside a notification, never holds a test thread; when the test
+thread can report is not bounded (a thread that cannot run reports late). Before the fixtures and body of
+every test whose module uses the race harness (directly or through another test module), `tests/conftest.py` runs one
+full garbage collection (`http_race_support.settle_before_race_test`). Long shard processes accumulate cyclic garbage
+(the race tests build an application per call), and a collection of that debt inside a gate wait reproduced the E4
+timeout (the P15-C11 investigation, sections 12.4 to 12.10 of the [C11 S01 plan](delivery/p15-c11-s01-assignment-storage-plan.md)).
+Settling removes the accumulated debt before anything the test times or sets up (settling inside the test, on entering
+a gate, moved a two-second role expiry relative to its race). It is a plain collection: it freezes nothing and keeps
+the automatic-collection setting and the objects a caller froze, so the deadline report's task scan still covers
+every event loop the collector tracks (only loops a caller froze are skipped, and counted). It costs time: a full
+collection walks every long-lived object before each of about 2,500 race tests (with four shards a full run took 78
+minutes instead of about 31; the eight-shard figures are in the plan's sections 12.8 and 12.10). The report's
+class-level SQLAlchemy listeners and its collection callback are installed once per process, at `pytest_sessionstart`
+(before collection and before any test runs a worker; importing the harness installs nothing, and a gate or request
+refuses to register without them, so the harness is supported only under pytest), and never removed: adding or
+removing a class-level listener mutates the collection a worker may be iterating mid-dispatch. Instead, each pytest
+session is a recording session (`tests/conftest.py`: begun at `pytest_sessionstart`, ended at `pytest_unconfigure`,
+whether the session passed, failed or was interrupted), an in-process `pytest.main()` nests its own inside, and ending
+one leaves an enclosing session's recording and every listener in place. Attribution is by the session current when a
+checkout or event happens; when a request an earlier session left running is still alive, the report says the
+attribution is approximate, since its resumed work would be counted as the current session's. A detached connection
+is dropped from the checkout list. Settling does not bound a collection the test itself
+triggers, and no deadline is credited with collection time (a collection's callback interval can include time in
+which other threads ran). The gate's hold, `Request.wait`, direct waits on `gate.reached` and the blocked-session
+waits use wall time.
 
-- **In the job:** those eight processes and everything they create *after* they were assigned to it.
+What a settle costs depends on the live heap. FastAPI 0.141.1 memoises each dependency callable's kind (generator,
+async generator, coroutine) in three `lru_cache` functions of `fastapi.dependencies.models` whose keys hold the callable,
+so a per-app override (a bound method or closure) kept its application, harness and test clients alive for the rest of the
+process: about 4.7 M tracked objects and a 2.7 to 3.3 s settle after 250 tests of shard 2, against 0.6 M and about 0.3 s.
+`tests/fastapi_cache_support.py` clears those caches after every test, in a `finally` around the last `pytest_runtest_teardown`
+implementation (after the fixture finalizers, also when one fails, and before the next test's settle). It uses FastAPI-private names, so
+`pytest_sessionstart` stops the run once, with the remedy, if an upgrade moves them. `tests/unit/test_fastapi_cache_support.py`
+shows the retention and its removal through a real pytest run.
+
+On Windows every shard's server and pytest process (eight of each by default, so sixteen processes; eight with
+`--shards 4`) are put in a Job Object that kills them when the runner's handle closes. The coverage is partial, and
+this is what it is:
+
+- **In the job:** those servers and pytest processes and everything they create *after* they were assigned to it.
 - **Outside the job:** the short-lived utilities the runner starts with `subprocess.run`:
   `postgres --version`, `initdb`, `pg_isready`, `createdb`, `pg_ctl stop`, `taskkill`, and the
   `pytest --collect-only` processes of the partition check. A hard kill of the runner while one is
@@ -528,7 +588,7 @@ them when the runner's handle closes. The coverage is partial, and this is what 
   the run stops. On a normal exit and on Ctrl+C the runner kills the pytest process trees and stops
   the servers itself, with or without a job.
 
-After a **hard kill** of the runner (Task Manager, `taskkill /F`) the job ends the eight processes
+After a **hard kill** of the runner (Task Manager, `taskkill /F`) the job ends the servers and pytest processes
 and whatever was created after their assignment, but nothing ran the runner's cleanup: that run's
 `shard-*/pgdata`, `tmp` and `basetemp` directories remain under `.tmp/shards/run-<stamp>-<pid>/`, and
 anything created inside the window or by an in-flight utility may still be running. Check for stray
@@ -536,7 +596,10 @@ anything created inside the window or by an in-flight utility may still be runni
 anywhere else, and your own server is untouched.
 
 Extra pytest arguments go after `--` (for example `-- -x`), subject to the allowlist above;
-`--shards N` changes the count. The local default is four (a resource choice); CI runs the same suite as eight shards, set in `ci.yml` (`CI_SHARDS` in the runner); `--shards 8` reproduces CI's grouping but needs about twice the CPU and RAM.
+`--shards N` changes the count. The local default is CI's eight (`DEFAULT_SHARDS = CI_SHARDS`, set in `ci.yml`), so a
+local run groups the suite exactly as CI does, and runs all eight partitions at once. On a smaller machine
+`--shards 4` covers the same whole suite as four partitions run as four simultaneous workers (and four clusters):
+both the grouping and the concurrency change, so a file can land in a different shard than in CI.
 
 A second cause of one run harming another was fixed alongside: every pytest session used to delete
 every other session's `.tmp/pytest-tmp-*` directory at startup, so a focused test run started while a
@@ -546,12 +609,13 @@ full run was in progress removed the full run's temporary files. A run now holds
 short mutex file (`.tmp/sweep.mutex`), so a sweep can never see a lock file that its owner has created
 but not yet locked; a two-process test holds a registrant in exactly that interval. The runner's own directories are outside that pattern.
 
-**Resource constraints.** Four servers and four test processes: about 16 CPU threads and 31 GB of RAM
-were comfortable; a smaller machine runs the same shards slower, and a few timing-sensitive tests
+**Resource constraints.** Eight servers and eight test processes (the default) have completed full runs on 16 logical
+CPUs and 31 GB of RAM; peak memory was not recorded, and four of each were comfortable on the same machine. A smaller
+machine runs the same shards slower, and a few timing-sensitive tests
 (the lock-wait observations and the worker start-up handshake timeouts) are the first to fail under
 CPU starvation. Judge such a failure by rerunning its file alone, and report both results.
 
-**Full backend verification** is this runner (all of `tests/`) plus the checks that are not pytest:
+**Local full backend verification**, when called for, is this runner (all of `tests/`) plus the checks that are not pytest:
 `uv run ruff format --check .`, `uv run ruff check .`, `uv run mypy src`, `uv lock --check`,
 `uv run alembic -c database/alembic.ini check` (the migrations job) and `git diff --check`. The
 portal and the Foundry module have their own npm commands (section 7). Focused runs are unchanged:
@@ -567,7 +631,7 @@ A write route is protected by a final authorization check as the last statement 
 - **Observe a lock claim before documenting it.** State a wait or an order in a doc only after a test shows it with `pg_blocking_pids` (the waiting backend, the holder, the statement), in both arrivals for races. A role revoke, role expiry or membership end cannot COMMIT while a request holds the campaign row `KEY SHARE`, so a lapse of that kind is committed **before** the request's first campaign-referencing write or the one-way wait is tested directly; changes that take no such lock (a role-capability removal, an account deactivation, a plain lifecycle `UPDATE`) can be committed at the final statement. `assert_clean` flags every driver exception, including an expected unique violation behind a 409; use a narrower assertion where that is the intended outcome, and always assert the deadlock counter did not move.
 - **Fail-before and mutations.** Run the new tests against `git archive <parent> src` placed first on `PYTHONPATH` and report which fail and which pass (the passing ones must be controls). Mutate the production source one change at a time (a removed final check, a dropped requirement, a weakened binding), require each to be killed, include a no-op control that must survive, and verify the source is restored byte-identical (compare `sha256` before and after).
 - **Isolation for verification runs.** Use a disposable PostgreSQL 18 cluster (`initdb` into a scratch directory, loopback only). Start it with an explicit port and address (`pg_ctl start -o "-p <port> -c listen_addresses=127.0.0.1"`): without them it tries the default port, which is a developer's own server. Override all three of `DATABASE_URL`, `MIGRATION_DATABASE_URL` and `API_DATABASE_URL`, set `DND_AI_TEST_DATABASE_URL` empty, run from an empty working directory with absolute paths (see §6.2), and never touch the developer's server or `.env`.
-- **Reporting.** A failed run stays recorded as failed; its rerun is reported separately and does not replace it. Say whether a failure was in a test, in the environment or in the source, and say what was **not** run (for example the four-shard runner of §6.3). Focused passes and a full four-shard run are different evidence.
+- **Reporting.** A failed run stays recorded as failed; its rerun is reported separately and does not replace it. Say whether a failure was in a test, in the environment or in the source, and say what was **not** run (for example the shard runner of §6.3). Focused passes and a full shard run are different evidence.
 
 ---
 
@@ -579,7 +643,7 @@ uv run ruff check . --fix
 uv run mypy src
 ```
 
-Run all three before committing. CI runs them without `--fix`.
+Run all three before committing, subject to the [Phase 15 verification policy](#113-phase-15-verification) for the affected change. CI runs them without `--fix`.
 
 Portal changes have their own checks because `portal/` is an independent npm
 project:
@@ -591,7 +655,7 @@ npm run lint
 npm run build
 ```
 
-Run all three before committing portal work. The build command includes the
+Run all three before committing portal work, subject to the [Phase 15 verification policy](#113-phase-15-verification) for local test scope. The build command includes the
 TypeScript project build (`tsc -b`) as well as the Vite production build.
 
 `scripts/verify.sh` wraps the read-only form of these checks, plus the
@@ -639,7 +703,7 @@ Run the same three commands locally before pushing portal changes.
 - seed idempotency — apply the complete seed set twice and require byte-identical lookup rows
 - schema comparison — autogenerate against head must produce an empty diff, proving migrations and metadata agree
 
-**`postgres-tests`** runs the full pytest suite (`tests/unit`, `tests/database`, `tests/scenario`) as eight parallel matrix shards (four took 28-31 minutes for the slowest, and one was cancelled at the 30-minute cap), each against its own fresh `postgres:18.4` service container — `tests/conftest.py` provisions its own ephemeral database off it exactly as it does against a local server. The suite outgrew a single 30-minute job (PR #66: ~26 minutes of pytest alone). `CI_TEST_SHARD=<index>/<total>` makes `tests/conftest.py` keep only that shard's test files (whole files, dealt round-robin in sorted order — disjoint and together covering every file, proven by `tests/unit/test_conftest_sharding.py`); unset, as locally, every test runs. To reproduce one CI shard locally, run `CI_TEST_SHARD=2/8 uv run pytest`. Don't run several shards concurrently against one local server: migrations and downgrade tests create and drop cluster-global roles (`migration_owner` and the application roles), and concurrent sessions collide on them (`tuple concurrently deleted`) — CI avoids this by giving every shard its own server. Locally, [`scripts/run_sharded_tests.py`](../scripts/run_sharded_tests.py) does the same ([section 6.3](#63-running-the-ci-shards-locally-four-by-default-ci-uses-eight)).
+**`postgres-tests`** runs the full pytest suite (`tests/unit`, `tests/database`, `tests/scenario`) as eight parallel matrix shards (four took 28-31 minutes for the slowest, and one was cancelled at the 30-minute cap), each against its own fresh `postgres:18.4` service container — `tests/conftest.py` provisions its own ephemeral database off it exactly as it does against a local server. The suite outgrew a single 30-minute job (PR #66: ~26 minutes of pytest alone). `CI_TEST_SHARD=<index>/<total>` makes `tests/conftest.py` keep only that shard's test files (whole files, dealt round-robin in sorted order — disjoint and together covering every file, proven by `tests/unit/test_conftest_sharding.py`); unset, as locally, every test runs. To reproduce one CI shard locally, run `CI_TEST_SHARD=2/8 uv run pytest`. Don't run several shards concurrently against one local server: migrations and downgrade tests create and drop cluster-global roles (`migration_owner` and the application roles), and concurrent sessions collide on them (`tuple concurrently deleted`) — CI avoids this by giving every shard its own server. Locally, [`scripts/run_sharded_tests.py`](../scripts/run_sharded_tests.py) does the same ([section 6.3](#63-running-the-ci-shards-locally-eight-by-default-as-in-ci)).
 
 **`docker-build`**: validates `compose.yaml`/`compose.ci.yaml`, builds the application image, brings up disposable PostgreSQL via compose, and runs the `migrate` service against it as an end-to-end smoke test of the self-hosted deployment topology itself.
 
@@ -751,6 +815,24 @@ For prose, links and comment-only reference updates, inspect the diff, validate 
 local links/anchors and run `git diff --check`. Do not create a database or run the full
 application suite solely for a documentation reorganization. If a tool/test reads a changed
 document or a comment edit changes behavior, run the affected check and report it separately.
+
+### 11.3 Phase 15 verification
+
+**Owner-approved amendment, 2026-12-01.** For the remainder of Phase 15, this section supersedes conflicting verification instructions, including C11 §12.2's former local full-suite gate. It changes the evidence required going forward. Every earlier run retains its recorded result and limitations.
+
+| Stage or change | Required evidence |
+|---|---|
+| Implementation | Run the affected tests and directly relevant security and compatibility checks. Use mutation probes where they materially demonstrate that a test detects a security or behavioral regression. Choose probes for the distinction they establish. |
+| Independent review | Inspect the change and run targeted checks. Broaden the review runs only for a concrete concern and identify it. |
+| Checkpoint PR | Obtain complete passing CI on the final PR head for full-suite verification. Record the head, run and results. Check the workflow against the checkpoint requirements, identify checks CI omits, and cover those separately. If the PR head changes, verify CI on the new head. |
+| Documentation only | Carry forward executable-code evidence at its original revision. Run the documentation checker, changed link/table checks and `git diff --check`, plus any automatically triggered CI. |
+| Test-only correction | Run the affected test files and checks for the helpers they exercise or change. Checkpoint CI supplies broad coverage. |
+
+A duplicate local full-suite run is optional. Launch one only after explaining the specific risk that warrants it. Small corrections and documentation edits do not automatically trigger local full suites.
+
+Allow one recorded rerun for an apparent intermittent failure. If it repeats, perform targeted triage. Record failures, incomplete runs, isolated passes and reruns separately, with their scope and revision. Preserve production assertions and report every failure. Quarantining a test requires an explicit disposition. Reducing coverage also requires owner approval unless the owner has already authorized that reduction.
+
+Track test-performance work separately unless it prevents usable required verification. Browser and accessibility checks, actual zoom, pilots, human verification and owner acceptance each retain their existing tier, timing and evidence requirements.
 
 ## 12. Contribution and assistance
 

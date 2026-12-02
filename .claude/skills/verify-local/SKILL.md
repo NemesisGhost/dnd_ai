@@ -5,6 +5,8 @@ description: Run the local quality/test verification battery (ruff, mypy, pytest
 
 # Verify local
 
+For remaining Phase 15 work, select checks under the [Phase 15 verification policy](../../../docs/DEVELOPMENT.md#113-phase-15-verification). A small correction or documentation edit does not call for automatic full mode.
+
 Use this instead of running `ruff`, `mypy`, `pytest`, or `alembic` commands
 one at a time when you need to confirm the working tree is clean before
 committing, opening a PR, or closing a phase review (see

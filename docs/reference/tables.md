@@ -1,6 +1,6 @@
 # PostgreSQL table inventory
 
-The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) at `881786c` declares 228 tables in 12 populated schemas. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `149_reservation_fk_deferrable`. This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
+The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) at `881786c` declares 229 tables in 12 populated schemas. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `151_assign_control_delegations`. This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
 
 ## Declared tables
 
@@ -48,7 +48,7 @@ Names below are qualified by the schema in each heading.
 
 ### security
 
-`access_group_memberships`, `access_groups`, `actor_idempotent_requests`, `browser_sessions`, `campaign_creation_reservations`, `campaign_invitations`, `campaign_memberships`, `capabilities`, `character_relationship_type_capabilities`, `character_relationship_types`, `character_reveal_delegations`, `character_revelation_members`, `character_revelations`, `external_identities`, `foundry_access_tokens`, `foundry_connections`, `foundry_devices`, `foundry_pairing_codes`, `idempotent_requests`, `invitation_onboarding_sessions`, `local_credentials`, `membership_character_relationships`, `membership_roles`, `membership_statuses`, `password_reset_tokens`, `resource_grants`, `revelation_audience_kinds`, `role_capabilities`, `roles`, `service_accounts`, `system_roles`, `timeline_bootstrap_grants`, `user_activation_tokens`, `user_portal_preferences`, `user_system_roles`, `users`, `world_memberships`, `world_roles`, `world_use_grants`.
+`access_group_memberships`, `access_groups`, `actor_idempotent_requests`, `browser_sessions`, `campaign_creation_reservations`, `campaign_invitations`, `campaign_memberships`, `capabilities`, `character_assign_control_delegations`, `character_relationship_type_capabilities`, `character_relationship_types`, `character_reveal_delegations`, `character_revelation_members`, `character_revelations`, `external_identities`, `foundry_access_tokens`, `foundry_connections`, `foundry_devices`, `foundry_pairing_codes`, `idempotent_requests`, `invitation_onboarding_sessions`, `local_credentials`, `membership_character_relationships`, `membership_roles`, `membership_statuses`, `password_reset_tokens`, `resource_grants`, `revelation_audience_kinds`, `role_capabilities`, `roles`, `service_accounts`, `system_roles`, `timeline_bootstrap_grants`, `user_activation_tokens`, `user_portal_preferences`, `user_system_roles`, `users`, `world_memberships`, `world_roles`, `world_use_grants`.
 
 ### world
 
@@ -60,7 +60,7 @@ Fable D4 named these families. Its stated 24 differs from the **25 distinct** ab
 
 | Schema | Absent design names | Current disposition |
 |---|---|---|
-| `character` | `character_controllers`, `npc_agent_assignments`, `npc_boundaries`, `npc_characteristics`, `npc_disclosure_rules`, `npc_goals`, `npc_preferences`, `npc_routine_steps`, `npc_routines` | Historical controller proposal and planned NPC detail. Human access uses scoped membership relationships. ADR 0021 governs the future control model. |
+| `character` | `character_controllers`, `npc_agent_assignments`, `npc_boundaries`, `npc_characteristics`, `npc_disclosure_rules`, `npc_goals`, `npc_preferences`, `npc_routine_steps`, `npc_routines` | Historical controller proposal and planned NPC detail. `character_controllers` is retired by ADR 0021 §2.1: control assignments are marked rows of `security.membership_character_relationships` ([DATABASE_MODEL §19.4](../architecture/DATABASE_MODEL.md#194-human-to-character-relationships)). Human access uses scoped membership relationships. |
 | `campaign` | `entity_overrides`, `npc_emotional_state`, `npc_goal_state` | Planned typed state and overrides. Existing typed state tables have narrower scope. |
 | `audit` | `state_transitions`, `approval_history`, `validation_failures`, `agent_activity` | Planned audit structures. Current changes use `audit.change_log` and `audit.change_actions`. |
 | `import` | `import_jobs`, `import_sources`, `staged_entities`, `staged_relationships`, `staged_events`, `staged_knowledge`, `entity_matches`, `validation_results`, `promotion_batches` | Planned campaign import staging. Authorized AI reference retrieval uses the built `ai` schema. |

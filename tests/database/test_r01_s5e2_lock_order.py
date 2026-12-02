@@ -127,8 +127,7 @@ class NthGate(StatementGate):
         self._fired = True
         self.pid = conn.connection.driver_connection.info.backend_pid
         self.matched = normalised[:150]
-        self.reached_at = time.monotonic()
-        self.reached.set()
+        self._signal_reached()
         self.resume.wait(PATIENCE)
 
 

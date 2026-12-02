@@ -20,6 +20,8 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    and_,
+    not_,
     text,
 )
 from sqlalchemy.dialects.postgresql import INT8RANGE, JSONB, TIMESTAMP, UUID
@@ -571,6 +573,66 @@ membership_character_relationships = Table(
     Column("expires_at", TIMESTAMP(timezone=True)),
     Column("revoked_at", TIMESTAMP(timezone=True)),
     Column("notes", Text()),
+    Column(
+        "is_control_assignment",
+        Boolean(),
+        nullable=False,
+        server_default=text("false"),
+        comment=(
+            "True for a control assignment (ADR 0021 section 2.2): a primary_controller or "
+            "co_controller held for an ongoing or dated period, resolved by the dedicated, "
+            "clock-aware rule and never by the legacy relationship rule. False for every legacy "
+            "row. Immutable after insert."
+        ),
+    ),
+    Column(
+        "campaign_id",
+        UUID(),
+        ForeignKey("campaign.campaigns.campaign_id", ondelete="CASCADE"),
+        nullable=False,
+        comment=(
+            "The campaign of campaign_membership_id, denormalized so uniqueness and resolution "
+            "can be scoped to one campaign without a join. Filled by the scope trigger (a "
+            "different supplied value is refused) and immutable."
+        ),
+    ),
+    Column(
+        "is_primary",
+        Boolean(),
+        nullable=False,
+        server_default=text("false"),
+        comment=(
+            "Derived, never client-authoritative: true when the relationship type is "
+            "primary_controller. Maintained by the scope trigger on every insert and update; "
+            "the live-primary unique index uses it for assignment rows."
+        ),
+    ),
+    Column(
+        "assignment_period_kind",
+        Text(),
+        comment=(
+            "ongoing (no world-time endpoints) or dated (a start world time and an optional "
+            "end), present exactly when is_control_assignment is true and NULL otherwise. "
+            "Immutable after insert."
+        ),
+    ),
+    Column(
+        "revoked_by_membership_id",
+        UUID(),
+        ForeignKey("security.campaign_memberships.campaign_membership_id", ondelete="SET NULL"),
+        comment=(
+            "The membership that revoked the assignment, in the same campaign. NULL when the "
+            "row is unrevoked, or revoked without an actor (for example by membership end)."
+        ),
+    ),
+    Column(
+        "revocation_reason",
+        Text(),
+        comment=(
+            "The recorded reason (1-1000 characters) for an explicit revocation; NULL when the "
+            "row is unrevoked or was revoked without one."
+        ),
+    ),
     schema="security",
     comment=(
         "Many-to-many, typed relationship between an active campaign membership "
@@ -625,7 +687,40 @@ Index(
     membership_character_relationships.c.character_id,
     membership_character_relationships.c.character_relationship_type_id,
     unique=True,
-    postgresql_where=membership_character_relationships.c.revoked_at.is_(None),
+    postgresql_where=and_(
+        membership_character_relationships.c.revoked_at.is_(None),
+        not_(membership_character_relationships.c.is_control_assignment),
+    ),
+)
+Index(
+    "ux_membership_character_relationships_live_primary",
+    membership_character_relationships.c.campaign_id,
+    membership_character_relationships.c.character_id,
+    unique=True,
+    postgresql_where=and_(
+        membership_character_relationships.c.is_control_assignment,
+        membership_character_relationships.c.is_primary,
+        membership_character_relationships.c.revoked_at.is_(None),
+    ),
+)
+Index(
+    "ux_membership_character_relationships_live_assignment",
+    membership_character_relationships.c.campaign_membership_id,
+    membership_character_relationships.c.character_id,
+    unique=True,
+    postgresql_where=and_(
+        membership_character_relationships.c.is_control_assignment,
+        membership_character_relationships.c.revoked_at.is_(None),
+    ),
+)
+Index(
+    "ix_membership_character_relationships_campaign_id",
+    membership_character_relationships.c.campaign_id,
+)
+Index(
+    "ix_membership_character_relationships_revoked_by",
+    membership_character_relationships.c.revoked_by_membership_id,
+    postgresql_where=membership_character_relationships.c.revoked_by_membership_id.isnot(None),
 )
 
 character_relationship_type_capabilities = Table(
@@ -1758,6 +1853,107 @@ Index(
     character_reveal_delegations.c.grantee_campaign_membership_id,
     unique=True,
     postgresql_where=character_reveal_delegations.c.revoked_at.is_(None),
+)
+
+# ---------------------------------------------------------------------------
+# Character assign-control delegations (revision 151)
+# ---------------------------------------------------------------------------
+
+character_assign_control_delegations = Table(
+    "character_assign_control_delegations",
+    metadata,
+    _uuid_pk("character_assign_control_delegation_id"),
+    Column(
+        "campaign_id",
+        UUID(),
+        ForeignKey("campaign.campaigns.campaign_id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column(
+        "grantee_campaign_membership_id",
+        UUID(),
+        ForeignKey("security.campaign_memberships.campaign_membership_id", ondelete="CASCADE"),
+        nullable=False,
+    ),
+    Column(
+        "assistant_gm_membership_role_id",
+        UUID(),
+        ForeignKey("security.membership_roles.membership_role_id", ondelete="CASCADE"),
+        nullable=False,
+        comment=(
+            "The grantee's built-in assistant_gm assignment this delegation is bound to. Immutable; "
+            "the delegation authorizes only while this exact row is live."
+        ),
+    ),
+    Column(
+        "granted_by_membership_id",
+        UUID(),
+        ForeignKey("security.campaign_memberships.campaign_membership_id", ondelete="SET NULL"),
+        comment=(
+            "The owner or GM membership that granted it. Provenance, not authority: the delegation "
+            "survives the grantor losing the role. NULL only if that membership row was "
+            "physically deleted."
+        ),
+    ),
+    Column("granted_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    Column("reason", Text(), nullable=False),
+    Column("revoked_at", TIMESTAMP(timezone=True)),
+    Column(
+        "revoked_by_membership_id",
+        UUID(),
+        ForeignKey("security.campaign_memberships.campaign_membership_id", ondelete="SET NULL"),
+    ),
+    Column("revocation_reason", Text()),
+    Column(
+        "end_reason",
+        Text(),
+        comment=(
+            "Why the row was closed; NULL while it is live. revoked is an explicit revocation "
+            "(revoked_by_membership_id and revocation_reason set); assistant_gm_assignment_lapsed is "
+            "a later grant that found the bound assistant_gm assignment no longer live and closed "
+            "the row."
+        ),
+    ),
+    *_timestamps(),
+    schema="security",
+    comment=(
+        "A campaign owner's or GM's delegation of character.assign_control to a member holding the "
+        "built-in assistant_gm role (P15-C11-S02 OD-4a). Bound to the grantee's specific "
+        "assistant_gm assignment (assistant_gm_membership_role_id): it authorizes only while that "
+        "assignment is live, and losing it, ending the membership or regaining assistant GM status "
+        "later leaves it not in force, which needs a fresh row. Closed rows are kept as history "
+        "(never deleted by commands). One live row per grantee. Not a reveal delegation "
+        "(security.character_reveal_delegations)."
+    ),
+)
+
+Index(
+    "ix_character_assign_control_delegations_campaign_id",
+    character_assign_control_delegations.c.campaign_id,
+)
+Index(
+    "ix_character_assign_control_delegations_grantee",
+    character_assign_control_delegations.c.grantee_campaign_membership_id,
+)
+Index(
+    "ix_character_assign_control_delegations_assistant_role",
+    character_assign_control_delegations.c.assistant_gm_membership_role_id,
+)
+Index(
+    "ix_character_assign_control_delegations_granted_by",
+    character_assign_control_delegations.c.granted_by_membership_id,
+    postgresql_where=character_assign_control_delegations.c.granted_by_membership_id.isnot(None),
+)
+Index(
+    "ix_character_assign_control_delegations_revoked_by",
+    character_assign_control_delegations.c.revoked_by_membership_id,
+    postgresql_where=character_assign_control_delegations.c.revoked_by_membership_id.isnot(None),
+)
+Index(
+    "ux_character_assign_control_delegations_live",
+    character_assign_control_delegations.c.grantee_campaign_membership_id,
+    unique=True,
+    postgresql_where=character_assign_control_delegations.c.revoked_at.is_(None),
 )
 
 # ---------------------------------------------------------------------------

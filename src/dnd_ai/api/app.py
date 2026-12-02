@@ -53,6 +53,7 @@ from .access_groups import router as access_groups_router
 from .access_overview import router as access_overview_router
 from .ai_npc import router as ai_npc_router
 from .ai_synthesis import router as ai_synthesis_router
+from .assign_control_delegations import router as assign_control_delegations_router
 from .audit_history import router as audit_history_router
 from .auth import dispose_jwks_client
 from .cache_control import NoStoreMiddleware
@@ -65,6 +66,7 @@ from .character_reveal import router as character_reveal_router
 from .character_revelations import router as character_revelations_router
 from .character_state import router as character_state_router
 from .characters import router as characters_router
+from .control_assignments import router as control_assignments_router
 from .correlation import CorrelationIdMiddleware
 from .deps import (
     commit_request_transaction,
@@ -216,6 +218,8 @@ def create_app() -> FastAPI:
     app.include_router(local_auth_router)
     app.include_router(location_authoring_router)
     app.include_router(character_reveal_router)
+    app.include_router(control_assignments_router)
+    app.include_router(assign_control_delegations_router)
     app.include_router(character_revelations_router)
     app.include_router(character_public_profile_router)
     app.include_router(player_profiles_router)

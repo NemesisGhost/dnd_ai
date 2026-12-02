@@ -24,6 +24,7 @@ def test_a_collector_that_raises_is_reported_and_every_other_section_is_still_ca
     assert path is not None and path.parent == tmp_path and path.read_text(encoding="utf-8") == text
     assert "collector failed: RuntimeError('the thread collector is broken')" in text
     for section in (
+        "garbage collections (start-to-stop intervals)",
         "request completion and exception state",
         "database activity",
         "gate and listener state",
