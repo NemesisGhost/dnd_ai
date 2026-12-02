@@ -68,17 +68,6 @@ def _make_resource_definition(connection: Connection, version: uuid.UUID, code: 
 # ---------------------------------------------------------------------------
 
 
-def test_a_character_can_have_state_on_a_timeline(db_connection: Connection, f: Fixture) -> None:
-    db_connection.execute(
-        text(
-            "INSERT INTO campaign.character_state "
-            "(timeline_id, character_id, current_hit_points, maximum_hit_points) "
-            "VALUES (:tl, :c, 10, 10)"
-        ),
-        {"tl": f.timeline_id, "c": f.character_id},
-    )
-
-
 def test_death_saves_cannot_exceed_three(db_connection: Connection, f: Fixture) -> None:
     with pytest.raises(IntegrityError) as exc:
         db_connection.execute(
@@ -273,7 +262,9 @@ def test_current_hit_points_cannot_exceed_maximum(db_connection: Connection, f: 
     assert "ck_character_state_current_within_max" in str(exc.value)
 
 
-def test_current_hit_points_at_maximum_succeeds(db_connection: Connection, f: Fixture) -> None:
+def test_a_character_can_have_state_on_a_timeline_with_current_hit_points_at_maximum(
+    db_connection: Connection, f: Fixture
+) -> None:
     db_connection.execute(
         text(
             "INSERT INTO campaign.character_state "

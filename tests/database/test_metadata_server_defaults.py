@@ -6,7 +6,8 @@ off in env.py — see tables/_shared.py's _provenance_columns() docstring),
 so a metadata default that PostgreSQL would reject outright (like a bare
 subquery) is otherwise invisible to CI. This walks every column in the
 metadata with a text() server_default and asserts it matches what
-PostgreSQL actually stores for that column.
+PostgreSQL actually stores for that column, reading the live defaults once and
+reporting every mismatch together.
 """
 
 import pytest
@@ -35,20 +36,52 @@ def _text_server_defaults() -> list[tuple[str, str, str, str]]:
     return out
 
 
-@pytest.mark.parametrize("schema, table, column, declared", _text_server_defaults())
-def test_metadata_server_default_matches_live_schema(
-    db_connection: Connection, schema: str, table: str, column: str, declared: str
-) -> None:
-    actual = db_connection.execute(
+def _live_column_defaults(
+    connection: Connection, schemas: set[str]
+) -> dict[tuple[str, str, str], str | None]:
+    """(schema, table, column) -> `information_schema.columns.column_default` for every column of the schemas,
+    fetched once. A column that is absent from the result is absent from the live schema; a column present
+    with `None` has no default there. The two are different findings."""
+    rows = connection.execute(
         text(
-            "SELECT column_default FROM information_schema.columns "
-            "WHERE table_schema = :s AND table_name = :t AND column_name = :c"
+            "SELECT table_schema, table_name, column_name, column_default "
+            "FROM information_schema.columns WHERE table_schema = ANY(:schemas)"
         ),
-        {"s": schema, "t": table, "c": column},
-    ).scalar()
-    assert actual == declared, (
-        f"{schema}.{table}.{column}: tables.py declares default {declared!r}, "
-        f"but the live schema has {actual!r} — PostgreSQL may have silently "
-        f"rejected the declared form (e.g. a bare subquery is not a valid "
-        f"column DEFAULT)."
+        {"schemas": sorted(schemas)},
+    )
+    return {(r[0], r[1], r[2]): r[3] for r in rows}
+
+
+def default_mismatches(
+    declared: list[tuple[str, str, str, str]], live: dict[tuple[str, str, str], str | None]
+) -> list[str]:
+    """One line per declared default the live schema does not match, in (schema, table, column) order. The
+    comparison is the original's: the declared text against the stored `column_default`, exactly, with no
+    normalization."""
+    found = []
+    for schema, table, column, default in sorted(declared):
+        if (schema, table, column) not in live:
+            found.append(
+                f"{schema}.{table}.{column}: the column is missing from the live schema "
+                f"(tables.py declares default {default!r})"
+            )
+            continue
+        actual = live[(schema, table, column)]
+        if actual != default:
+            found.append(
+                f"{schema}.{table}.{column}: tables.py declares default {default!r}, "
+                f"but the live schema has {actual!r}" + (" (no default)" if actual is None else "")
+            )
+    return found
+
+
+def test_every_metadata_server_default_matches_the_live_schema(db_connection: Connection) -> None:
+    declared = _text_server_defaults()
+    assert declared, "the metadata declares no text() server defaults, so nothing was compared"
+    live = _live_column_defaults(db_connection, {schema for schema, _t, _c, _d in declared})
+    mismatches = default_mismatches(declared, live)
+    assert not mismatches, (
+        f"{len(mismatches)} of {len(declared)} server defaults differ from the live schema — "
+        "PostgreSQL may have silently rejected the declared form (e.g. a bare subquery is not "
+        "a valid column DEFAULT):\n" + "\n".join(f"  - {m}" for m in mismatches)
     )

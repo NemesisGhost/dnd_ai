@@ -176,7 +176,9 @@ def test_only_one_current_belief_per_timeline_item_and_knower(
 # ---------------------------------------------------------------------------
 
 
-def test_a_party_can_discover_a_hidden_connection(db_connection: Connection, f: Fixture) -> None:
+def test_a_party_can_discover_a_hidden_connection_and_record_the_interaction_it_came_from(
+    db_connection: Connection, f: Fixture
+) -> None:
     item_id = make_knowledge_item(
         db_connection, f.world_id, subject_area_connection_id=f.hidden_connection_id
     )
@@ -333,24 +335,6 @@ def test_a_beliefs_source_interaction_must_belong_to_the_same_timeline(
             {"tl": f.timeline_id, "k": item_id, "n": npc_id, "i": other_interaction},
         )
     assert "belongs to timeline" in str(exc.value)
-
-
-def test_a_discovery_can_record_the_interaction_it_came_from(
-    db_connection: Connection, f: Fixture
-) -> None:
-    item_id = make_knowledge_item(
-        db_connection, f.world_id, subject_area_connection_id=f.hidden_connection_id
-    )
-    interaction_id = make_interaction(db_connection, f.timeline_id, f.world_time_id)
-
-    db_connection.execute(
-        text(
-            "INSERT INTO knowledge.party_discoveries "
-            "(timeline_id, knowledge_item_id, party_id, discovered_via_interaction_id) "
-            "VALUES (:tl, :k, :p, :i)"
-        ),
-        {"tl": f.timeline_id, "k": item_id, "p": f.party_id, "i": interaction_id},
-    )
 
 
 def test_a_discovery_cannot_name_both_an_interaction_and_an_event_source(
