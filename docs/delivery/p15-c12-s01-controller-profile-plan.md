@@ -1,6 +1,6 @@
 # P15-C12-S01 plan: controllers read and edit the campaign player profile
 
-**Status:** Opus plan, 2026-12-02, amended the same day for the owner's decision OD-C12-1 (§1). This is a planning document only. It changes no code, grants no acceptance, and starts no consumer, browser check or accessibility check.
+**Status:** Opus plan, 2026-12-02, amended the same day for the owner's decisions OD-C12-1, OD-C12-2(a) and OD-C12-3(a) (§1, §3.1). This is a planning document only. It changes no code, grants no acceptance, and starts no consumer, browser check or accessibility check.
 
 **Register rows:** [P15-C12](work-register.md#p15-c12), [S01](work-register.md#p15-c12-s01), [T01](work-register.md#p15-c12-s01-t01), [T02](work-register.md#p15-c12-s01-t02). Attached gate: [profile-authority](work-register.md#profile-authority).
 
@@ -22,7 +22,7 @@ An instruction to proceed with C12 is not actor-a acceptance, and this plan does
 - Sonnet implementation of T01 and T02 on `phase15/completion`. T01's baseline is the commit that records this decision.
 - Luna's independent review of T01, T02 and the combined S01.
 
-**Pending:** OD-C12-2 and OD-C12-3 (§3.1).
+**Owner decisions OD-C12-2(a) and OD-C12-3(a) (2026-12-02):** (a) is approved for both (§3.1). OD-C12-2(a): no profile-specific deny; both codes are refused in role, relationship-type and resource-grant rows for both effects. OD-C12-3(a): the profile-authority record is made on the reviewed C12 head before the merge, merging ships the writer, and deployment stays operational with no runtime setting. These decisions grant no actor-a acceptance.
 
 **Blocked:**
 
@@ -30,10 +30,9 @@ An instruction to proceed with C12 is not actor-a acceptance, and this plan does
 - **The C12 PR merge.** It needs all of the following:
   - S01 independently reviewed;
   - the [profile-authority](work-register.md#profile-authority) record;
-  - OD-C12-2 recorded;
   - actor-a owner accepted;
   - complete passing CI on the final head.
-- **Production use of the writer.** It follows the merge, by OD-C12-3 (pending), and requires actor-a owner accepted. Deployment to the owner's host is a separate operational event.
+- **Production use of the writer.** It follows the merge, by OD-C12-3(a), and requires actor-a owner accepted. Deployment to the owner's host is a separate operational event.
 
 ## 2. Contract
 
@@ -178,8 +177,8 @@ Pairwise against C11's writers, which take membership, then campaign `FOR UPDATE
 | ID | Question | Options | Recommendation |
 |---|---|---|---|
 | OD-C12-1 | May implementation start before actor-a is accepted? | (a) No: wait for actor-a. (b) Yes, on a dedicated branch. (c) Yes, on `phase15/completion`. | **Decided by the owner, 2026-12-02: implementation and independent review proceed on `phase15/completion` before actor-a acceptance.** C12 is the only work proceeding, and no separate branch is created. actor-a acceptance is still required before the C12 merge and before the writer is enabled. The decision grants no actor-a acceptance. (Opus had recommended (b).) |
-| OD-C12-2 | Can a GM deny a controller the profile without revoking control? | (a) No profile-specific deny: both codes are refused in role, relationship-type and resource-grant rows, for both effects, and only the whole-character deny or a revocation removes access. (b) Admit a `deny` resource grant of either code on the character, and refuse `allow`. | **(a).** It is the strictest choice and the simplest third authority. (b) can be added later. T02 implements (a) unless the owner records (b) before T02 starts. Either way, the decision must be recorded before the C12 merge. |
-| OD-C12-3 | When does the writer become usable? | (a) The profile-authority record (§7) is made on the reviewed C12 head before the merge; merging ships the writer, and deployment stays operational. (b) Additionally ship it behind a runtime setting that defaults to off. | **(a).** (b) adds an untested configuration path, and the register already keeps deployment separate. |
+| OD-C12-2 | Can a GM deny a controller the profile without revoking control? | (a) No profile-specific deny: both codes are refused in role, relationship-type and resource-grant rows, for both effects, and only the whole-character deny or a revocation removes access. (b) Admit a `deny` resource grant of either code on the character, and refuse `allow`. | **Decided by the owner, 2026-12-02: (a).** It is the strictest choice and the simplest third authority. (b) can be added later. T02 implements (a). |
+| OD-C12-3 | When does the writer become usable? | (a) The profile-authority record (§7) is made on the reviewed C12 head before the merge; merging ships the writer, and deployment stays operational. (b) Additionally ship it behind a runtime setting that defaults to off. | **Decided by the owner, 2026-12-02: (a).** No runtime setting is added. (b) would add an untested configuration path, and the register already keeps deployment separate. |
 
 ### 3.2 Routine resolutions
 
@@ -392,7 +391,7 @@ Stop and report instead of proceeding if any of these occurs:
 - An existing assertion would have to be removed or weakened beyond the adaptations listed in §4 and §5. That is a coverage reduction and needs owner approval.
 - Profile text would reach an audit row, receipt, log, error body or any non-read response.
 - The R01 checker requires a new reviewed reader class, or a write to an authority-reader table.
-- A portal, seed, or `security.resource_grants` behaviour change appears necessary, or OD-C12-2(b) is recorded after T02 has started.
+- A portal, seed, or `security.resource_grants` behaviour change appears necessary, or the owner reverses OD-C12-2(a) or OD-C12-3(a).
 
 ## 9. Implementation prompts
 
@@ -444,8 +443,8 @@ Stop and report instead of proceeding if any of these occurs:
 > **Start conditions.**
 > - Work on `phase15/completion`, starting on T01's records commit, under the same OD-C12-1 decision. Verify it again in the register.
 > - Record the branch, HEAD (which must contain T01's implementation and records commits) and a clean worktree.
-> - OD-C12-2 is pending. If the register records (b), stop and ask for an amended plan. Otherwise implement (a), the recommendation. The owner's decision must still be recorded before the C12 merge. Your report must say that (a) was implemented while the decision was pending.
-> - OD-C12-3 is pending and does not affect implementation. Nothing in this task enables the writer.
+> - OD-C12-2(a) is the owner's decision (2026-12-02): implement (a). Verify it in the register. If the register records anything else, stop and ask for an amended plan.
+> - OD-C12-3(a) is the owner's decision (2026-12-02) and adds no runtime setting. Nothing in this task enables the writer.
 >
 > **Change, exactly as plan §5 says:**
 > - **Migration** `152_controller_player_profiles`:
