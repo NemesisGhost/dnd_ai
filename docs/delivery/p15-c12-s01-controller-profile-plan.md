@@ -671,3 +671,22 @@ Stop and report instead of proceeding if any of these occurs:
 - **Proposed bounded owner exception (not decided or recorded as acceptance):** “For actor-a functional evidence only, accept the scripted Playwright production-build run served from `f262d5c2c3d319756f2144b42e14b02c095ebcec` as the corrected Sella/T82/D6.8 persona run for the journeys and surfaces actually exercised, subject to the retained O-1–O-9 dispositions, canonical-summary fixture correction, roleless-X sweep limit, omitted reference surfaces, and untested archived-revoke path recorded in this review. This exception accepts scripted browser evidence in place of human execution only for functional actor-a checks. It does not mark human usability, keyboard/AT, zoom or responsive checks passed; those remain pending under their own gates. It does not grant final Phase 15 acceptance or authorize C12 merge by itself.”** The owner should either approve this exact bounded exception or require the one supplemental check above before recording scoped actor-a acceptance.
 - **Recommendation.** Do not record actor-a acceptance from the present evidence alone. Recommend owner approval of the bounded scripted-evidence exception after the archived-revoke discriminator is checked (or the owner explicitly accepts it as a retained limitation); retain implementation-level reference tests as supporting, not persona, evidence. Human usability/AX/zoom checks remain pending regardless. No product defect is demonstrated by O-1–O-9; O-2 is the one fixture/data-classification correction, not a product correction.
 - **Decision remains open.** This review proposes the wording and scope only. It does not grant acceptance, merge/enable C12, change the API, run browser checks, or discharge the separate final Phase 15 integration/owner gates.
+
+### 10.11 Supplemental archived-revoke discriminator (2026-12-02)
+
+- **What ran:** only the §10.10 archived-revoke discriminator, as scripted Playwright evidence (Chrome 158 headless, production portal build). The served worktree was HEAD `716a9de4`, whose executable code is identical to `f262d5c2`. The run used schema `152_controller_player_profiles`, disposable DB `dnd_ai_actor_a_ar_20261202` (dropped) and namespace `AR-20261202`. Private markers were only in withheld fields (GM notes, portrayal briefing), not in the canonical summary. Record: [Sella evidence §8](p15-actor-a-sella-browser-evidence.md#8-supplemental-check-archived-revelation-revoke-through-the-portal-2026-12-02).
+- **Result (scripted):** all five steps pass:
+  - P1 saw the released `public_profile` tier through a live member revelation;
+  - archiving removed P1's access;
+  - the portal's own **Revoke** control on the archived character sent one revoke (200, `revoked: true`) and moved the row to Ended: Revoked;
+  - P1 stayed denied;
+  - after restore, P1 still had no discovery or detail access and no independent authority source.
+
+  Step 1's printed FAIL was a harness criterion error (it expected the editor read `…/public-profile` to answer the audience); it was re-judged from the retained detail body. Archive, restore and fixture creation were API setup, not UI coverage. No production code changed.
+- **Effect on §10.10:** the "untested archived-revoke path" limit is now covered by scripted browser evidence. The evidence record's §6 description of it as a "known C02 limitation" was an error: that was the rejected Option B. These remain unchanged:
+  - the omitted reference surfaces (quest, Knowledge, encounter, additional backlinks);
+  - the roleless-X sweep;
+  - the O-2 fixture classification;
+  - the human, AT/keyboard, zoom and responsive gaps;
+  - the main run's unretained credential-scan log.
+- **Decision remains open.** The owner still decides on the §10.10 bounded exception. Nothing here accepts actor-a, merges or enables C12, opens a PR or starts consumers.

@@ -132,3 +132,48 @@ The owner decides:
 This evidence does not establish that every indirect-reference surface is covered, that X was an authorized campaign reader during the disclosure sweep, or that an archived revelation can be revoked through the portal. See the independent review and proposed bounded exception in C12 plan §10.10 before treating the scripted run as actor-a functional evidence.
 
 Nothing here accepts actor-a, merges or enables C12, opens a PR or grants broader acceptance.
+
+## 8. Supplemental check: archived-revelation revoke through the portal (2026-12-02)
+
+Appended after the [§10.10 review](p15-c12-s01-controller-profile-plan.md#1010-independent-review-of-scripted-actor-a-sella-evidence-and-proposed-owner-decision-2026-12-02). It runs only the review's archived-revoke discriminator. Sections 1 to 7 are unchanged and remain the record of the main run. This is also **scripted** evidence (same harness design), not a human run, not AT/zoom/responsive evidence and not acceptance.
+
+| Field | Value |
+|---|---|
+| Served code | worktree HEAD `716a9de4` on `phase15/completion`; executable code identical to the reviewed `f262d5c2c3d319756f2144b42e14b02c095ebcec` (no change outside `docs/` between them). API `uvicorn dnd_ai.api.app:app`; portal a production `vite build`, served as in §1. |
+| Schema revision | `152_controller_player_profiles` |
+| Database | disposable `dnd_ai_actor_a_ar_20261202`, **dropped afterwards** |
+| Ports / browser | API `127.0.0.1:8003`, portal `127.0.0.1:5176` (stopped afterwards); Chrome 158.0.8127.89 headless, Playwright-core 1.49.1, viewport 1280×900 |
+| Namespace | records `AR-20261202 …`; accounts `ar.owner` (world creator, campaign owner) and `ar.p1` (player) |
+| Fixture markers | Private markers only in contractually withheld fields: `AR-PRIVATE-NOTE` in the NPC GM notes and `AR-PRIVATE-BRIEFING` in the portrayal briefing. The canonical summary carries no marker (the O-2 correction). Released profile marker `AR-RELEASED-APPEARANCE`. |
+| Artifacts (outside the repository) | `C:\Users\nemes\dnd_ai_evidence_20261202\actor-a-archived-revoke\`: `run.mjs`, `lib.mjs`, `obs.mjs`, `tools\`, `RUNLOG.md`, `result.json`, attempt logs, `responses\` (11 redacted files), `shots\` (22 screenshots), `api-access.log` (165 requests, no 5xx), `credential-scan.log` (counts only: no secret, password, token, cookie or credentialed URL in retained text; no secret bytes in screenshots). The run secret, session states and build were deleted. |
+
+**How each action was taken.**
+- **Setup (in-page API, not UI coverage):** world and campaign creation, P1 membership, NPC creation, portrayal save, canon publication, and the archive and restore lifecycle actions.
+- **Portal UI:** the public-profile draft save and release v1, the member reveal to P1, and the **revoke while archived**.
+
+| Step | Result (scripted) | Evidence |
+|---|---|---|
+| 1. A live member revelation to P1; P1 sees the released profile | **Pass** (re-judged, see below) | P1's character detail returned 200 with `view_tier: public_profile`, the released summary and `AR-RELEASED-APPEARANCE`. It contained no `AR-PRIVATE-NOTE`, no `AR-PRIVATE-BRIEFING` and no canonical-summary text. |
+| 2. Archive; P1 loses access | **Pass** | Archive returned 200. P1 got 404 on the detail and the page reads, and Sella did not appear in search or the list. The revelation row stayed live. |
+| 3. Revoke through the portal while archived | **Pass** | The owner's public-profile page on the archived character offered **Revoke** on the live row (screenshot `3a`). The dialog took a reason (`3b`); the UI sent one `POST …/revelations/{id}/revoke`, which returned 200 `{"revoked":true}`. The page announced "Revocation saved." and moved the row to **Ended: Revoked** (`3c`). |
+| 4. Revoke recorded; P1 still denied | **Pass** | The owner's list shows `ended_at` set with `end_reason: revoked` and no live row. P1 still got 404 and Sella was still not discoverable. |
+| 5. Restore; P1 still lacks discovery and detail, with no independent source | **Pass** | Restore returned 200 and the owner reads Sella again (200). P1 got 404 and Sella was not discoverable. Independence: no live revelation; the control-assignment list does not name P1. In the access overview P1 holds only `player`, with no character relationships, grants or revelations, and no group, grant or other entry outside P1's own row names P1's membership. |
+
+**Run defects (all recorded in the run log).**
+- **Attempt 1:** aborted before any write. The disposable API did not list the portal origin in `DND_AI_LOCAL_SESSION_ALLOWED_ORIGINS`, so sign-in was refused 403. This was stack configuration only; the origin was set in the child environment and `.env` was left untouched.
+- **Attempt 2, step 1:** printed FAIL because of a harness criterion error. The criterion required P1's direct `GET …/public-profile` to return 200, but that route is the editor read and answers 404 to audience members (§3's revealed P1 rows show the same 404). The audience receives the released tier through the character detail read. Step 1 was re-judged from the retained detail body; the printed line is kept as is.
+
+No production code changed.
+
+**Observation.** After the revoke, the archived character's page still offers **Reveal**. §3 step 4.4a showed that a create there is refused with 409 `public_profile_character_not_active`. That was not exercised again here.
+
+**Correction to §6.** §6 calls archived revoke a "known C02 limitation". That was wrong. The limitation described the rejected Option B of the [C02-S02 offer-rule decision](p15-c02-s02-revelations-plan.md); the implemented rule uses server `can_reveal`, and its page test expects an archived character to offer revoke. This check confirms that behaviour in the browser.
+
+**Limits still in force.** This check closes only the archived-revoke discriminator. These limits from §6, §7 and the §10.10 review are unchanged:
+- quest, Knowledge, encounter and additional backlink references were not exercised in a persona run;
+- X's step-5 sweep is vacuous because X had no role;
+- O-2 is the canonical-summary fixture classification issue in the main run;
+- no human, AT/keyboard, zoom or responsive run was done;
+- the main run's credential-scan claim has no retained scan log. This check retains `credential-scan.log` for its own folder only.
+
+Nothing here accepts actor-a, merges or enables C12, opens a PR or grants broader acceptance.
