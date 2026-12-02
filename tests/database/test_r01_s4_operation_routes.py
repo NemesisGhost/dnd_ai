@@ -544,71 +544,94 @@ def test_a_replay_after_the_authority_is_gone_is_refused_exactly_as_a_fresh_key_
     assert idle_in_transaction(w.engine) == 0
 
 
-@pytest.mark.parametrize("name", ("session_schedule", "event_void"))
-def test_a_still_authorized_replay_returns_the_receipt_unchanged_after_one_final_statement(
-    name: str, w: World, pooled: Engine, pooled_factory: Factory
-) -> None:
-    case = build_case(name, w, pooled_factory)
-    key = new_key()
-    first = case.call(pooled_factory, key)
-    assert code(first) == case.ok
-    with Recorder(pooled) as recorded:
-        replay = case.call(pooled_factory, key)
-    assert (code(replay), replay.json()) == (code(first), replay_body(first.json()))
-    finals = [s for s in recorded.events if FINAL_RE.search(s)]
-    assert len(finals) == 1 and recorded.events[-2:] == [finals[0], "COMMIT"]
-    # A replay runs no command: no scope lock, no write beyond the key's own no-op insert.
-    assert not any(ROW_LOCK_RE.search(s) for s in recorded.events), recorded.events
-    writes = [s for s in recorded.events if s.startswith(("INSERT", "UPDATE", "DELETE"))]
-    assert all("security.idempotent_requests" in s and "ON CONFLICT" in s for s in writes), writes
+# --- ordering and replay: a write and its replay, observed separately per route ----------------------------------------
+
+
+#: The two routes whose replay is also observed statement by statement (the receipt and its no-write rule).
+RECEIPT_ROUTES = ("session_schedule", "event_void")
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_a_replay_judges_the_same_requirements_as_the_fresh_request(
+def test_a_write_and_its_replay_are_observed_separately_per_route(
     name: str, w: World, pooled: Engine, pooled_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """What a replay judges is what the fresh request's first decision judged: the route's `canon.edit`
-    requirement, registered by the dependency before the handler (so before any replay can answer). The
-    command adds `campaign.canon.edit` under its locks; both read `canon.edit` from the same snapshot
-    and the route's is registered first, so the command's can never be the first to refuse. No S4 route
-    registers a world, Foundry or targeted requirement."""
-    seen: list[list[str]] = []
+    """One setup per route, then two phases whose recorders and finalization spy are separate, so nothing the
+    fresh write did can satisfy a replay assertion.
+
+    Fresh write: the final authority statement is the last statement before COMMIT, takes no row lock and
+    follows every write (the command, the audit row and the receipt), and the plan finalizes once with
+    the route's `canon.edit` requirement registered by the dependency, then the command's
+    `campaign.canon.edit` under its locks (both read the same snapshot and the route's is first, so the
+    command's can never be the first to refuse; no S4 route registers a world, Foundry or targeted
+    requirement).
+
+    Replay (the same key): the plan finalizes once, judging only what the fresh request's first decision
+    judged (the route's requirement, registered before any replay can answer). On `session_schedule` and
+    `event_void` the replay is also the stored receipt unchanged after one final statement, with no scope
+    lock and no write beyond the key's own no-op insert."""
+    case = build_case(
+        name, w, pooled_factory
+    )  # the single setup: its seeding is not observed below
+    finalized: list[list[str]] = []
     original = AuthorizationPlan.finalize
 
     def spy(self: AuthorizationPlan, connection: Any) -> Any:
-        seen.append([r.name for r in self.requirements])
+        finalized.append([r.name for r in self.requirements])
         return original(self, connection)
 
     monkeypatch.setattr(AuthorizationPlan, "finalize", spy)
-    case = build_case(name, w, pooled_factory)
-    seen.clear()  # the seeding requests are not under test
     key = new_key()
-    assert code(case.call(pooled_factory, key)) == case.ok
-    assert code(case.call(pooled_factory, key)) == case.ok
-    fresh, replayed = seen
-    assert fresh == ["route.canon.edit", "campaign.canon.edit"], (name, fresh)
-    assert replayed == fresh[:1], (name, fresh, replayed)
-    assert len(set(fresh)) == len(fresh)
 
-
-# --- ordering: the final statement is the last statement before COMMIT, and takes no row lock -------------------------
-
-
-@pytest.mark.parametrize("name", CASES)
-def test_the_final_statement_is_the_last_before_commit_and_takes_no_row_lock(
-    name: str, w: World, pooled: Engine, pooled_factory: Factory
-) -> None:
-    case = build_case(name, w, pooled_factory)
-    with Recorder(pooled) as recorded:
-        response = case.call(pooled_factory, new_key())
-    assert code(response) == case.ok, (name, response.text)
-    finals = [s for s in recorded.events if FINAL_RE.search(s)]
-    assert len(finals) == 1, (name, len(finals))
-    assert recorded.events[-2:] == [finals[0], "COMMIT"], (name, recorded.events[-4:])
-    assert ROW_LOCK_RE.search(finals[0]) is None
+    # --- fresh write
+    fresh_at = f"{name} [fresh write]"
+    with Recorder(pooled) as fresh_sql:
+        first = case.call(pooled_factory, key)
+    fresh_requirements = [list(names) for names in finalized]
+    finalized.clear()  # the replay is judged against its own finalizations only
+    assert code(first) == case.ok, (fresh_at, first.text)
+    finals = [s for s in fresh_sql.events if FINAL_RE.search(s)]
+    assert len(finals) == 1, (fresh_at, len(finals))
+    assert fresh_sql.events[-2:] == [finals[0], "COMMIT"], (fresh_at, fresh_sql.events[-4:])
+    assert ROW_LOCK_RE.search(finals[0]) is None, (fresh_at, finals[0])
     # It followed the command, the audit row and the receipt: those writes all precede it.
-    writes = [i for i, s in enumerate(recorded.events) if s.startswith(("INSERT", "UPDATE"))]
-    assert writes and max(writes) < recorded.events.index(finals[0]), name
+    writes = [i for i, s in enumerate(fresh_sql.events) if s.startswith(("INSERT", "UPDATE"))]
+    assert writes and max(writes) < fresh_sql.events.index(finals[0]), fresh_at
+    assert len(fresh_requirements) == 1, (fresh_at, "finalizations", fresh_requirements)
+    fresh = fresh_requirements[0]
+    assert fresh == ["route.canon.edit", "campaign.canon.edit"], (fresh_at, fresh)
+    assert len(set(fresh)) == len(fresh), (fresh_at, fresh)
+
+    # --- replay (R-D4)
+    replay_at = f"{name} [replay]"
+    replay_sql = Recorder(pooled)
+    if name in RECEIPT_ROUTES:
+        with replay_sql:
+            replay = case.call(pooled_factory, key)
+    else:
+        replay = case.call(pooled_factory, key)
+    replay_requirements = [list(names) for names in finalized]
+    assert code(replay) == case.ok, (replay_at, replay.text)
+    assert len(replay_requirements) == 1, (replay_at, "finalizations", replay_requirements)
+    assert replay_requirements[0] == fresh[:1], (replay_at, fresh, replay_requirements[0])
+    if name in RECEIPT_ROUTES:
+        assert (code(replay), replay.json()) == (code(first), replay_body(first.json())), replay_at
+        replay_finals = [s for s in replay_sql.events if FINAL_RE.search(s)]
+        assert len(replay_finals) == 1, (replay_at, len(replay_finals))
+        assert replay_sql.events[-2:] == [replay_finals[0], "COMMIT"], (
+            replay_at,
+            replay_sql.events[-4:],
+        )
+        # A replay runs no command: no scope lock, no write beyond the key's own no-op insert.
+        assert not any(ROW_LOCK_RE.search(s) for s in replay_sql.events), (
+            replay_at,
+            replay_sql.events,
+        )
+        replay_writes = [
+            s for s in replay_sql.events if s.startswith(("INSERT", "UPDATE", "DELETE"))
+        ]
+        assert all(
+            "security.idempotent_requests" in s and "ON CONFLICT" in s for s in replay_writes
+        ), (replay_at, replay_writes)
 
 
 @pytest.mark.parametrize("name", ("session_schedule", "event_void"))

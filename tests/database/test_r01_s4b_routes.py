@@ -641,72 +641,83 @@ def test_a_replay_after_the_authority_is_gone_is_refused_exactly_as_a_fresh_key_
     assert idle_in_transaction(ctx.w.engine) == 0
 
 
-@pytest.mark.parametrize("name", IDEMPOTENT)
-def test_a_still_authorized_replay_returns_the_receipt_after_one_final_statement(
-    name: str, ctx: Ctx, pooled: Engine, clients: Clients
-) -> None:
-    case = build_case(name, ctx, clients)
-    key = new_key()
-    first = case.call(key)
-    assert code(first) == case.ok
-    with Recorder(pooled) as recorded:
-        replay = case.call(key)
-    assert code(replay) == code(first)
-    finals = [s for s in recorded.events if FINAL_RE.search(s)]
-    assert len(finals) == 1 and recorded.events[-2:] == [finals[0], "COMMIT"]
-    # a replay runs no command: no row lock, and no write beyond the key's own no-op insert
-    assert not any(ROW_LOCK_RE.search(s) for s in recorded.events), recorded.events
-    writes = [s for s in recorded.events if s.startswith(("INSERT", "UPDATE", "DELETE"))]
-    assert all("security.idempotent_requests" in s and "ON CONFLICT" in s for s in writes), writes
+# --- ordering and replay: a write and its replay, observed separately per route --------------------------------------
 
 
 @pytest.mark.parametrize("name", CASES)
-def test_the_requirements_a_request_and_its_replay_judge(
+def test_a_write_and_its_replay_are_observed_separately_per_route(
     name: str, ctx: Ctx, pooled: Engine, clients: Clients, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The fresh request judges the route's one requirement, registered by the dependency, and nothing else:
-    no command registers one (the 21 commands call no scope helper). A replay judges that same requirement."""
-    seen: list[list[str]] = []
+    """One setup per route, then two phases whose recorders and finalization spy are separate, so nothing the
+    fresh write did can satisfy a replay assertion.
+
+    Fresh write: the final authority statement is the last statement before COMMIT, takes no row lock and
+    follows every write (the command, the audit row and the receipt), and none of the statements before
+    it takes the scope helper's locks (S4b adds none). The plan finalizes once, judging the route's one
+    requirement, registered by the dependency, and nothing else: no command registers one (the 21
+    commands call no scope helper).
+
+    Replay: only the four routes that take an idempotency key replay (the other five are unkeyed and get no
+    key). The replay judges that same requirement once, and is the stored receipt after one final
+    statement: no row lock, and no write beyond the key's own no-op insert."""
+    case = build_case(name, ctx, clients)  # the single setup: its seeding is not observed below
+    finalized: list[list[str]] = []
     original = AuthorizationPlan.finalize
 
     def spy(self: AuthorizationPlan, connection: Any) -> Any:
-        seen.append([r.name for r in self.requirements])
+        finalized.append([r.name for r in self.requirements])
         return original(self, connection)
 
     monkeypatch.setattr(AuthorizationPlan, "finalize", spy)
-    case = build_case(name, ctx, clients)
-    seen.clear()  # the seeding requests are not under test
-    key = new_key()
-    assert code(case.call(key)) == case.ok
-    assert seen == [[case.requirement]], (name, seen)
-    if case.idempotent:
-        seen.clear()
-        assert code(case.call(key)) == case.ok
-        assert seen == [[case.requirement]], (name, seen)
+    key = new_key() if case.idempotent else None
 
-
-# --- ordering: the final statement is the last statement before COMMIT, and takes no row lock ------------------------
-
-
-@pytest.mark.parametrize("name", CASES)
-def test_the_final_statement_is_the_last_before_commit_and_takes_no_row_lock(
-    name: str, ctx: Ctx, pooled: Engine, clients: Clients
-) -> None:
-    case = build_case(name, ctx, clients)
-    with Recorder(pooled) as recorded:
-        response = case.call(new_key() if case.idempotent else None)
-    assert code(response) == case.ok, (name, response.text)
-    finals = [s for s in recorded.events if FINAL_RE.search(s)]
-    assert len(finals) == 1, (name, len(finals))
-    assert recorded.events[-2:] == [finals[0], "COMMIT"], (name, recorded.events[-4:])
-    assert ROW_LOCK_RE.search(finals[0]) is None
+    # --- fresh write
+    fresh_at = f"{name} [fresh write]"
+    with Recorder(pooled) as fresh_sql:
+        first = case.call(key)
+    fresh_requirements = [list(names) for names in finalized]
+    finalized.clear()  # the replay is judged against its own finalizations only
+    assert code(first) == case.ok, (fresh_at, first.text)
+    finals = [s for s in fresh_sql.events if FINAL_RE.search(s)]
+    assert len(finals) == 1, (fresh_at, len(finals))
+    assert fresh_sql.events[-2:] == [finals[0], "COMMIT"], (fresh_at, fresh_sql.events[-4:])
+    assert ROW_LOCK_RE.search(finals[0]) is None, (fresh_at, finals[0])
     # it followed the command, the audit row and the receipt: those writes all precede it
     writes = [
-        i for i, s in enumerate(recorded.events) if s.startswith(("INSERT", "UPDATE", "DELETE"))
+        i for i, s in enumerate(fresh_sql.events) if s.startswith(("INSERT", "UPDATE", "DELETE"))
     ]
-    assert writes and max(writes) < recorded.events.index(finals[0]), name
+    assert writes and max(writes) < fresh_sql.events.index(finals[0]), fresh_at
     # S4b adds no lock: the statements before the final one take none of the scope helper's locks
-    assert not any("FOR SHARE OF mr" in s or "FOR SHARE OF cm" in s for s in recorded.events), name
+    assert not any("FOR SHARE OF mr" in s or "FOR SHARE OF cm" in s for s in fresh_sql.events), (
+        fresh_at
+    )
+    assert fresh_requirements == [[case.requirement]], (fresh_at, fresh_requirements)
+
+    # --- replay (only a keyed route)
+    if not case.idempotent:
+        return
+    replay_at = f"{name} [replay]"
+    with Recorder(pooled) as replay_sql:
+        replay = case.call(key)
+    assert code(replay) == case.ok, (replay_at, replay.text)
+    assert code(replay) == code(first), replay_at
+    assert finalized == [[case.requirement]], (replay_at, finalized)
+    replay_finals = [s for s in replay_sql.events if FINAL_RE.search(s)]
+    assert len(replay_finals) == 1, (replay_at, len(replay_finals))
+    assert replay_sql.events[-2:] == [replay_finals[0], "COMMIT"], (
+        replay_at,
+        replay_sql.events[-4:],
+    )
+    # a replay runs no command: no row lock, and no write beyond the key's own no-op insert
+    assert not any(ROW_LOCK_RE.search(s) for s in replay_sql.events), (
+        replay_at,
+        replay_sql.events,
+    )
+    replay_writes = [s for s in replay_sql.events if s.startswith(("INSERT", "UPDATE", "DELETE"))]
+    assert all("security.idempotent_requests" in s and "ON CONFLICT" in s for s in replay_writes), (
+        replay_at,
+        replay_writes,
+    )
 
 
 @pytest.mark.parametrize("name", CASES)

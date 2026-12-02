@@ -304,7 +304,7 @@ def test_correlation_id_is_generated_when_absent() -> None:
     assert correlation_id
 
 
-def test_correlation_id_is_echoed_when_supplied() -> None:
+def test_correlation_id_with_uuid_format_is_preserved_and_echoed_when_supplied() -> None:
     """Finding 5: only a canonical UUID is trusted and echoed verbatim."""
     valid_id = str(uuid.uuid4())
     with TestClient(create_app()) as client:
@@ -1089,13 +1089,6 @@ def test_correlation_id_token_like_but_character_valid_text_is_replaced(
     assert response.headers["X-Correlation-Id"] != token_like_value
     assert token_like_value not in response.text
     assert token_like_value not in "\n".join(r.getMessage() for r in caplog.records)
-
-
-def test_correlation_id_with_uuid_format_is_preserved() -> None:
-    valid_id = str(uuid.uuid4())
-    with TestClient(create_app()) as client:
-        response = client.get("/healthz", headers={"X-Correlation-Id": valid_id})
-    assert response.headers["X-Correlation-Id"] == valid_id
 
 
 # ---------------------------------------------------------------------------
