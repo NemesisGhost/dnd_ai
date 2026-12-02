@@ -19,7 +19,7 @@ An instruction to proceed with C12 is not actor-a acceptance, and this plan does
 
 **Eligible now:**
 
-- Sonnet implementation of T01 and T02 on `phase15/completion`. T01's baseline is the commit that records this decision.
+- Sonnet implementation of T01 and T02 on `phase15/completion`. T01's baseline is the commit that records OD-C12-2(a) and OD-C12-3(a), `1f63e8d68e4887d29d4ad3e885fb61d2cf2639a1`.
 - Luna's independent review of T01, T02 and the combined S01.
 
 **Owner decisions OD-C12-2(a) and OD-C12-3(a) (2026-12-02):** (a) is approved for both (§3.1). OD-C12-2(a): no profile-specific deny; both codes are refused in role, relationship-type and resource-grant rows for both effects. OD-C12-3(a): the profile-authority record is made on the reviewed C12 head before the merge, merging ships the writer, and deployment stays operational with no runtime setting. These decisions grant no actor-a acceptance.
@@ -403,7 +403,7 @@ Stop and report instead of proceeding if any of these occurs:
 >
 > **Branch and baseline.**
 > - Work on `phase15/completion`. Do not create another branch.
-> - Fetch `origin`. The baseline is the commit `docs: record OD-C12-1 and amend the C12 plan and prompts`. Confirm that local HEAD and `origin/phase15/completion` both equal it and the worktree is clean, and record its full SHA. If HEAD differs, stop and report.
+> - Fetch `origin`. The baseline is the commit `docs: record OD-C12-2(a) and OD-C12-3(a) for the C12 plan and register` (`1f63e8d68e4887d29d4ad3e885fb61d2cf2639a1`), which follows `docs: record OD-C12-1 and amend the C12 plan and prompts`. Confirm that local HEAD and `origin/phase15/completion` both equal it and the worktree is clean, and record its full SHA. If HEAD differs, stop and report.
 > - Preserve every untracked or unrelated file.
 >
 > **Read** the plan, ADR 0021 (§2.4, §2.5, §2.9, §7), the player-profile design (§8.2, §9.1), ACCESS_CONTROL (§3x, §3y), `docs/delivery/test-grading.md` and DEVELOPMENT §11.3.
@@ -482,4 +482,29 @@ Stop and report instead of proceeding if any of these occurs:
 
 ## 10. Records
 
-None yet.
+### 10.1 T01: controller read branch (2026-12-02)
+
+- **Baseline:** `1f63e8d68e4887d29d4ad3e885fb61d2cf2639a1` (`docs: record OD-C12-2(a) and OD-C12-3(a) for the C12 plan and register`), equal to `origin/phase15/completion`, clean worktree. Parent of the implementation commit.
+- **Implementation commit:** `9bd9b003769977411e1590cc7d541b09342d3d02`, `feat(access): read the player profile through live control (P15-C12-S01-T01)`. Unpushed at the time of writing; pushed with this records commit.
+- **Gate:** OD-C12-1, OD-C12-2(a) and OD-C12-3(a) are recorded in the register. actor-a is not accepted, and nothing here grants acceptance. No PR was opened.
+- **Files (10, no migration, no write path, no portal):**
+  - `domain/access.py`: `CONTROLLER_PROFILE_READ` and `CONTROLLER_PROFILE_EDIT`, named by `_CONTROL_ASSIGNMENT_SET`. The matrix contents are unchanged.
+  - `domain/player_profiles.py`: `may_read_player_profile_as_controller`, `may_edit_player_profile_as_controller` and their one helper `_controller_holds`. `may_read_player_profile` is the GM branch **or** the controller branch.
+  - Docstrings only: `queries/player_profiles.py`, `api/player_profiles.py`. ACCESS_CONTROL §3x and §3y.
+  - Tests: `tests/unit/test_player_profile_controller_branch.py` (A1, A2, and no role, relationship or allow grant confers either code), `tests/database/test_player_profile_controller_access.py` (A4 to A6, A8), `tests/database/test_player_profile_controller_copy_source.py` (A7).
+  - Adaptations: `test_player_profiles_structure.py` (E37 narrowed to the two constants; the read-rule identifier test now names each branch's sources; the GM-branch test keeps the design 9.3 implication and asserts combined = GM or controller), `test_control_assignment_matrix.py` (a comment only: E27 still guards all four codes against a literal under `api` and `commands`, which is a superset of the plan's "two operation codes").
+- **Verification (PostgreSQL 18 from `.env`, targeted only, no local full suite):**
+  - Unit: `test_player_profiles_structure`, `test_player_profile_controller_branch`, `test_control_assignment_*`, `test_data_classification`, `test_r01_*`, `test_api_app`: 722 passed.
+  - Database, final tree: `test_player_profile_*`, `test_character_player_profiles_*`, `test_character_public_profile_*`, `test_control_assignment_*`, `test_data_classification_schema`, `test_r01_s2_profile_routes`: 537 passed in 519 s.
+  - `ruff format --check` (1,023 files), `ruff check`, `mypy src` (307 files), `scripts/check_documentation.py` and `git diff --check`: clean.
+- **A failure, kept on record.** The first two database runs on the pre-fix tree each failed one case, `test_character_player_profiles_schema.py::test_the_runtime_roles_can_read_the_profile_and_every_write_is_refused_by_the_database` (`assert 8 == 1` on `count(*) FROM campaign.character_player_profile_versions`), with 536 others passing. The first run's message was cut off by a `tail`; the second run reproduced it. Cause: my new `test_player_profile_controller_access.py` seeded committed profiles on the `w` fixture stack, which does not remove them, and that schema test counts the whole table. It passed alone (6 s) and with its sibling migration file (29 passed), and failed whenever the new access file ran first in the same database. Fix: an autouse `_tidy_profiles` fixture in the new file deletes its profiles. The final run above is the first run on the fixed tree. This was an isolation defect of the new test, not an intermittent failure, so no §11.3 rerun was spent.
+- **Mutation probes (each restored byte for byte; the file hash was identical before and after):**
+  - The controller branch also requires `canon.edit`: 9 of the 10 new cases fail (every controller row of A4, A5, A6, A7, A8 and both unit matrices).
+  - The whole-character deny check is dropped: the deny row of A4 and the unit matrix fail.
+  - Any assignment is accepted for any character: the other-character row of A4 and the unit matrix fail.
+- **Deviations and limits:**
+  - `whole_character_denied` is also true for a caller without `campaign.view`. The route's `campaign.view` dependency already refuses such a caller, and the unit matrix pins the combined behaviour.
+  - A4's dated rows use a clock set with `make_timeline_clock` and three dated windows (live, ended, upcoming) plus the no-clock phase. The half-open boundary itself is C11's tested behaviour and is not repeated here.
+  - A7 lives in its own file because its fixtures (the Gate's `m`) collide with the C11 scene's `m`.
+  - No reduction of an existing assertion. Nothing enables the writer (OD-C12-3(a)).
+- **Luna's review range:** `1f63e8d68e4887d29d4ad3e885fb61d2cf2639a1..9bd9b003769977411e1590cc7d541b09342d3d02` (T01 implementation), plus the records commit that follows it.
