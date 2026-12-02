@@ -1,6 +1,6 @@
 # P15-C12-S01 plan: controllers read and edit the campaign player profile
 
-**Status:** Opus plan, 2026-12-02. This is a planning document only. It changes no code, grants no acceptance, and starts no consumer, browser check or accessibility check.
+**Status:** Opus plan, 2026-12-02, amended the same day for the owner's decision OD-C12-1 (§1). This is a planning document only. It changes no code, grants no acceptance, and starts no consumer, browser check or accessibility check.
 
 **Register rows:** [P15-C12](work-register.md#p15-c12), [S01](work-register.md#p15-c12-s01), [T01](work-register.md#p15-c12-s01-t01), [T02](work-register.md#p15-c12-s01-t02). Attached gate: [profile-authority](work-register.md#profile-authority).
 
@@ -15,22 +15,25 @@
 
 An instruction to proceed with C12 is not actor-a acceptance, and this plan does not treat it as one.
 
-**Eligible now:** this plan, the owner decisions in §3.1, and an optional independent review of the plan.
+**Owner decision OD-C12-1 (2026-12-02):** C12 implementation and independent review may proceed on `phase15/completion` before actor-a is accepted. C12 is the only work proceeding there, and no separate branch is created. This decision does not grant actor-a acceptance. actor-a acceptance remains required before the C12 checkpoint merges and before its writer is enabled.
+
+**Eligible now:**
+
+- Sonnet implementation of T01 and T02 on `phase15/completion`. T01's baseline is the commit that records this decision.
+- Luna's independent review of T01, T02 and the combined S01.
+
+**Pending:** OD-C12-2 and OD-C12-3 (§3.1).
 
 **Blocked:**
 
-- **Sonnet implementation of T01 and T02.** It may start only when one of these is recorded in the register:
-  - (a) actor-a owner accepted;
-  - (b) the owner's decision OD-C12-1(b) (§3.1).
-
-  Under (b), the work is done on the dedicated branch `p15-c12/controller-profile`, created from a `phase15/completion` that contains this plan, not on `phase15/completion` itself. Any later checkpoint PR cut from `phase15/completion` would otherwise carry an ungated profile writer to `main`.
+- **Any other work on `phase15/completion`** while C12 is in progress. A checkpoint PR cut from the branch would carry the ungated writer, so nothing else is committed there until C12 merges or the owner decides otherwise.
 - **The C12 PR merge.** It needs all of the following:
   - S01 independently reviewed;
   - the [profile-authority](work-register.md#profile-authority) record;
   - OD-C12-2 recorded;
   - actor-a owner accepted;
   - complete passing CI on the final head.
-- **Production use of the writer.** It follows the merge, by OD-C12-3. Deployment to the owner's host is a separate operational event.
+- **Production use of the writer.** It follows the merge, by OD-C12-3 (pending), and requires actor-a owner accepted. Deployment to the owner's host is a separate operational event.
 
 ## 2. Contract
 
@@ -174,7 +177,7 @@ Pairwise against C11's writers, which take membership, then campaign `FOR UPDATE
 
 | ID | Question | Options | Recommendation |
 |---|---|---|---|
-| OD-C12-1 | May implementation start before actor-a is accepted? | (a) No: wait for actor-a. (b) Yes: implementation and independent review may proceed on `p15-c12/controller-profile`; the PR merge, the merge into `phase15/completion` and the profile writer's enablement still require actor-a. | **(b).** actor-a cannot be accepted until the preview and copy-ui dispositions are recorded. C12 only adds an independent branch beside the reviewed A read. The rework risk is limited to whatever the actor-a persona run changes in that read. |
+| OD-C12-1 | May implementation start before actor-a is accepted? | (a) No: wait for actor-a. (b) Yes, on a dedicated branch. (c) Yes, on `phase15/completion`. | **Decided by the owner, 2026-12-02: implementation and independent review proceed on `phase15/completion` before actor-a acceptance.** C12 is the only work proceeding, and no separate branch is created. actor-a acceptance is still required before the C12 merge and before the writer is enabled. The decision grants no actor-a acceptance. (Opus had recommended (b).) |
 | OD-C12-2 | Can a GM deny a controller the profile without revoking control? | (a) No profile-specific deny: both codes are refused in role, relationship-type and resource-grant rows, for both effects, and only the whole-character deny or a revocation removes access. (b) Admit a `deny` resource grant of either code on the character, and refuse `allow`. | **(a).** It is the strictest choice and the simplest third authority. (b) can be added later. T02 implements (a) unless the owner records (b) before T02 starts. Either way, the decision must be recorded before the C12 merge. |
 | OD-C12-3 | When does the writer become usable? | (a) The profile-authority record (§7) is made on the reviewed C12 head before the merge; merging ships the writer, and deployment stays operational. (b) Additionally ship it behind a runtime setting that defaults to off. | **(a).** (b) adds an untested configuration path, and the register already keeps deployment separate. |
 
@@ -397,12 +400,11 @@ Stop and report instead of proceeding if any of these occurs:
 
 > **Implement P15-C12-S01-T01 only: controllers read the campaign player profile.** Plan: `docs/delivery/p15-c12-s01-controller-profile-plan.md` (§1–§4, §6–§8).
 >
-> **Gate (check first; stop if it fails).** The work register must record either [actor-a](work-register.md#actor-a) owner accepted, or the owner's decision OD-C12-1(b). If neither is recorded, stop and report. Do not treat an instruction to proceed as acceptance.
+> **Gate (check first; stop if it fails).** The work register's C12 row must record the owner's decision OD-C12-1 (2026-12-02): implementation on `phase15/completion` before actor-a acceptance. That decision is not actor-a acceptance. Nothing in this task merges, opens a PR or enables the writer.
 >
-> **Branch.**
-> - Under OD-C12-1(b), create `p15-c12/controller-profile` from the current `origin/phase15/completion`, after confirming it contains the commit that added this plan, and work only there.
-> - If actor-a is accepted, work on `phase15/completion`.
-> - Fetch `origin` and record the branch, HEAD, upstream and a clean worktree.
+> **Branch and baseline.**
+> - Work on `phase15/completion`. Do not create another branch.
+> - Fetch `origin`. The baseline is the commit `docs: record OD-C12-1 and amend the C12 plan and prompts`. Confirm that local HEAD and `origin/phase15/completion` both equal it and the worktree is clean, and record its full SHA. If HEAD differs, stop and report.
 > - Preserve every untracked or unrelated file.
 >
 > **Read** the plan, ADR 0021 (§2.4, §2.5, §2.9, §7), the player-profile design (§8.2, §9.1), ACCESS_CONTROL (§3x, §3y), `docs/delivery/test-grading.md` and DEVELOPMENT §11.3.
@@ -440,9 +442,10 @@ Stop and report instead of proceeding if any of these occurs:
 > **Implement P15-C12-S01-T02 only: controllers edit the campaign player profile.** Plan: `docs/delivery/p15-c12-s01-controller-profile-plan.md` (§1–§3, §5–§8).
 >
 > **Start conditions.**
-> - Start on T01's implementation commit, on the same branch and under the same gate as T01. Verify the gate again.
-> - Record the branch, HEAD (which must contain T01's commit) and a clean worktree.
-> - If the register records OD-C12-2(b), stop and ask for an amended plan. Otherwise implement OD-C12-2(a).
+> - Work on `phase15/completion`, starting on T01's records commit, under the same OD-C12-1 decision. Verify it again in the register.
+> - Record the branch, HEAD (which must contain T01's implementation and records commits) and a clean worktree.
+> - OD-C12-2 is pending. If the register records (b), stop and ask for an amended plan. Otherwise implement (a), the recommendation. The owner's decision must still be recorded before the C12 merge. Your report must say that (a) was implemented while the decision was pending.
+> - OD-C12-3 is pending and does not affect implementation. Nothing in this task enables the writer.
 >
 > **Change, exactly as plan §5 says:**
 > - **Migration** `152_controller_player_profiles`:
