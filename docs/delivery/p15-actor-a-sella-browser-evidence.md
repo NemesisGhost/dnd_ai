@@ -118,7 +118,7 @@ The same fixture supplied the [C02 §7.3](p15-c02-s03-reveal-delegations-plan.md
 | Publication versus revelation | **Pass** (scripted) |
 | T82 audience matrix, all four kinds, with late-join, leave/rejoin and group changes | **Pass** (scripted) |
 | Revocation, independent authority and deny boundaries | **Pass** (scripted), with O-2 and O-8 |
-| Protected-data non-disclosure | **Pass** for player, observer, late-joiner and campaign-B personas (scripted), with O-1 and O-2, and the reference gaps in §6 |
+| Protected-data non-disclosure | **Bounded pass** for the enumerated step-5 P1/P2/O/L/R surfaces: no Sella name, ID or marker was returned there under those personas' then-current authority state. O-1 is permitted management metadata; O-2 separately exposes the seeded canonical summary marker to a co-controller under D5-c, so the run does not establish a blanket no-marker result for every authorized non-revelation source. Quest, Knowledge, encounter and additional backlink references were not exercised; X's step-5 checks are vacuous because X had no campaign role. |
 | Owner-to-GM reveal delegation and revocation | **Pass** (scripted), with O-4, O-5 and O-7 |
 | Human browser run | **Not done** |
 | AT / zoom / responsive | **Not done** |
@@ -128,5 +128,7 @@ The owner decides:
 1. whether this scripted run satisfies actor-a's "scoped browser evidence", or a human run is still required;
 2. whether O-1 to O-9 are acceptable as documented behavior;
 3. the scoped actor-a decision itself.
+
+This evidence does not establish that every indirect-reference surface is covered, that X was an authorized campaign reader during the disclosure sweep, or that an archived revelation can be revoked through the portal. See the independent review and proposed bounded exception in C12 plan §10.10 before treating the scripted run as actor-a functional evidence.
 
 Nothing here accepts actor-a, merges or enables C12, opens a PR or grants broader acceptance.
