@@ -108,6 +108,8 @@ R01_FINALIZED_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("POST", "/campaigns/{campaign_id}/authoring/religions/{religion_id}/update"),
         ("POST", "/campaigns/{campaign_id}/character-relationships/{membership_character_relationship_id}/change"),
         ("POST", "/campaigns/{campaign_id}/character-relationships/{membership_character_relationship_id}/revoke"),
+        ("POST", "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations"),
+        ("POST", "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/conditions"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/conditions/{condition_id}/remove"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/control-assignments"),

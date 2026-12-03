@@ -90,7 +90,10 @@ from .campaign import (
     timelines,
 )
 from .characters import (
+    authoring_operations,
     character_ability_scores,
+    character_authoring_delegations,
+    character_authoring_origins,
     character_builds,
     character_class_levels,
     character_descriptions,
@@ -313,6 +316,7 @@ __all__ = [
     "area_features",
     "area_hazards",
     "area_interactables",
+    "authoring_operations",
     "browser_sessions",
     "buildings",
     "businesses",
@@ -329,6 +333,8 @@ __all__ = [
     "change_log",
     "change_reviews",
     "character_ability_scores",
+    "character_authoring_delegations",
+    "character_authoring_origins",
     "character_builds",
     "character_class_levels",
     "character_conditions",

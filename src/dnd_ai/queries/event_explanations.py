@@ -62,7 +62,11 @@ from dnd_ai.domain.party_authoring import (
 from .campaign_clock import clock_display
 from .session import SessionEventView
 from .session_travel import TRAVEL_EVENT_TYPE, SessionTravelEntry, list_session_travel
-from .world_explorer import WorldEntityVisibility, discoverable_entity_ids
+from .world_explorer import (
+    WorldEntityVisibility,
+    discoverable_entity_ids,
+    discoverable_entity_names,
+)
 
 NAMED = "named"
 UNRECORDED = "unrecorded"
@@ -402,24 +406,15 @@ class _Resolver:
     def _characters_prefetch(self) -> None:
         if not self._characters:
             return
-        visible = discoverable_entity_ids(
+        # P15-C13-S02-T03 correction F-3/C-3: the names come from the statement that decides discoverability (with the
+        # player-character gate), never from a later read keyed by an earlier decision.
+        self._character_names = discoverable_entity_names(
             self._c,
             sorted(self._characters),
             world_id=self._a.world_id,
             timeline_id=self._a.timeline_id,
             visibility=self._a.visibility,
         )
-        if visible:
-            self._character_names = {
-                r.entity_id: str(r.canonical_name)
-                for r in self._c.execute(
-                    text(
-                        "SELECT entity_id, canonical_name FROM core.entities "
-                        "WHERE entity_id = ANY(CAST(:ids AS uuid[])) AND world_id = :w"
-                    ),
-                    {"ids": sorted(visible), "w": self._a.world_id},
-                )
-            }
 
     # -- references -----------------------------------------------------------------------
     def character(self, character_id: uuid.UUID | None) -> ExplanationRef:

@@ -634,7 +634,8 @@ describe("unified knowledge claim page", () => {
       fireEvent.click(screen.getByRole("button", { name: "Save claim" }))
       expect(await screen.findByText(/Claim saved\. The latest claim could not be loaded/)).toBeInTheDocument()
       const live = screen.getByTestId("authoring-announcer")
-      expect(live).toHaveTextContent("Saved, but the latest data could not be loaded.")
+      // The notice is rendered from the save's state; the live region is set by the effect that follows that render.
+      await waitFor(() => expect(live).toHaveTextContent("Saved, but the latest data could not be loaded."))
       expect(live).not.toHaveTextContent("Knowledge claim saved")
       // The confirmed edit is cleared from the form and the page stays mounted on what it had.
       expect(screen.getByRole("combobox", { name: /Truth/ })).toHaveValue("false")

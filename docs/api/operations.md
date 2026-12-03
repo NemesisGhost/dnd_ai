@@ -4,7 +4,7 @@ At `881786c` the registered FastAPI handlers and OpenAPI described 348 distinct 
 
 | Contract family | Catalog | Additional policy |
 |---|---|---|
-| Identity, invitations, membership, sharing, audit and profiles | [82 operations](identity-and-access.md) | [Access and account contracts](ACCESS_CONTROL.md) · [Audit history](../reference/audit-history.md) |
+| Identity, invitations, membership, sharing, audit and profiles | [86 operations](identity-and-access.md) | [Access and account contracts](ACCESS_CONTROL.md) · [Audit history](../reference/audit-history.md) |
 | World setup, lifecycle and typed content | [157 operations](world-and-authoring.md) | [Lifecycle and command rules](../ENTITY_LIFECYCLE.md) |
 | Session operation, state, reads, AI, reference corpus and Foundry | [117 operations](play-and-integrations.md) | [Audience-filtered reads](READ_API.md) · [Character sheets](CHARACTER_SHEET.md) · [Runtime integrations](../reference/runtime.md) |
 

@@ -535,6 +535,9 @@ class Requirement:
     #: snapshot must carry (the recipient of an assign-control delegation), read in the same statement at the same
     #: instant (`AuthoritySnapshot.subject_assistant_gm_assignment`).
     assistant_gm_subject: uuid.UUID | None = None
+    #: P15-C13-S02-T03: a player character whose live authoring delegations to this campaign and canon status the
+    #: snapshot must carry (`AuthoritySnapshot.authoring_operations`, `authoring_subject_canon_status`).
+    authoring_subject: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -1040,6 +1043,13 @@ class AuthorizationPlan:
             requirement.perspective
         }:
             raise ValueError("a plan's requirements name one party perspective")
+        authoring_subjects = {
+            r.authoring_subject for r in self._requirements if r.authoring_subject is not None
+        }
+        if requirement.authoring_subject is not None and authoring_subjects - {
+            requirement.authoring_subject
+        }:
+            raise ValueError("a plan's requirements name one authoring subject")
         self._requirements.append(requirement)
 
     def _verify_session(self, connection: Connection) -> None:
@@ -1121,6 +1131,9 @@ class AuthorizationPlan:
             r.assistant_gm_subject for r in self._requirements if r.assistant_gm_subject is not None
         }
         perspectives = {r.perspective for r in self._requirements if r.perspective is not None}
+        authoring_subjects = {
+            r.authoring_subject for r in self._requirements if r.authoring_subject is not None
+        }
         self._reading = True
         try:
             snapshot = read_authority_snapshot(
@@ -1135,6 +1148,9 @@ class AuthorizationPlan:
                 with_assign_control=any(r.assign_control for r in self._requirements),
                 subject_assistant_gm_membership_id=(
                     next(iter(assistant_subjects)) if assistant_subjects else None
+                ),
+                authoring_subject_id=(
+                    next(iter(authoring_subjects)) if authoring_subjects else None
                 ),
                 as_of=FRESH_INSTANT,
             )

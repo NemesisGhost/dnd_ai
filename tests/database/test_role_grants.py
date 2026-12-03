@@ -319,6 +319,22 @@ EXCLUDED_TABLES: dict[tuple[str, str], str] = {
         "and UPDATE of the removal columns only, never DELETE or TRUNCATE, and the reporting "
         "role holds nothing — asserted in test_character_revelations_schema.py"
     ),
+    ("character", "authoring_operations"): (
+        "P15-C13-S01-T01 authoring responsibility (revision 153), stored and not consulted: "
+        "app_read_write holds SELECT only and the other roles hold nothing until the S02 "
+        "writers - asserted in test_character_authoring_responsibility_schema.py"
+    ),
+    ("character", "character_authoring_delegations"): (
+        "P15-C13 authoring responsibility (revisions 153-154), stored and not consulted: "
+        "app_read_write holds SELECT, INSERT and UPDATE of the revocation pair only, never DELETE "
+        "or TRUNCATE, and the other roles hold nothing - asserted in "
+        "test_character_authoring_responsibility_schema.py"
+    ),
+    ("character", "character_authoring_origins"): (
+        "P15-C13 authoring responsibility (revisions 153-154), stored and not consulted: "
+        "app_read_write holds SELECT and INSERT only (an origin is immutable) and the other roles "
+        "hold nothing - asserted in test_character_authoring_responsibility_schema.py"
+    ),
     ("core", "alembic_version"): (
         "Alembic's own migration-bookkeeping table, not project data — owned and used "
         "by migration_runner/migration_owner only, never by an application role"

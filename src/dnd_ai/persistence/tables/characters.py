@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import TIMESTAMP, UUID
 from ._shared import (
     NONNEGATIVE_INTEGER,
     PERCENTAGE_0_100,
+    _lookup_table,
     _timestamps,
     _uuid_pk,
     metadata,
@@ -598,4 +599,142 @@ npc_portrayal_profiles = Table(
 Index(
     "ix_npc_portrayal_profiles_created_by_user_id",
     npc_portrayal_profiles.c.created_by_user_id,
+)
+
+# ---------------------------------------------------------------------------
+# character — authoring responsibility (revision 153, P15-C13-S01-T01; ADR 0021
+# §4.2/§4.4; legacy-exception objects dropped and writer grants staged by revision
+# 154, P15-C13-S02-T01). Stored, not consulted until the P15-C13-S02 cutover: no
+# command, query or API reads or writes these tables beyond the lifecycle
+# classification and its audit snapshot.
+# ---------------------------------------------------------------------------
+
+authoring_operations = _lookup_table(
+    "character",
+    "authoring_operations",
+    "authoring_operation_id",
+    "The closed set of character authoring operations a campaign delegation may carry (ADR 0021 "
+    "section 4.2). Vocabulary only: nothing consults it before the P15-C13-S02 cutover.",
+)
+
+character_authoring_delegations = Table(
+    "character_authoring_delegations",
+    metadata,
+    _uuid_pk("character_authoring_delegation_id"),
+    Column(
+        "character_id",
+        UUID(),
+        ForeignKey("character.characters.character_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "campaign_id",
+        UUID(),
+        ForeignKey("campaign.campaigns.campaign_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "authoring_operation_id",
+        UUID(),
+        ForeignKey("character.authoring_operations.authoring_operation_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "granted_by_user_id",
+        UUID(),
+        ForeignKey("security.users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("granted_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    Column(
+        "revoked_by_user_id",
+        UUID(),
+        ForeignKey("security.users.user_id", ondelete="RESTRICT"),
+    ),
+    Column(
+        "revoked_at",
+        TIMESTAMP(timezone=True),
+        comment=(
+            "When the delegation was revoked; NULL while live. Set at most once, together with "
+            "revoked_by_user_id, never before granted_at."
+        ),
+    ),
+    Column("reason", Text(), nullable=False),
+    schema="character",
+    comment=(
+        "A campaign delegation of one authoring operation on one character (ADR 0021 section "
+        "4.2, OD-5): the campaign's canon.edit holders may perform that operation without the "
+        "world capability. One row per (character, campaign, operation) grant; one live row per "
+        "triple. History-preserving: only the revocation pair changes, once. Stored, not "
+        "consulted until the P15-C13-S02 cutover."
+    ),
+)
+
+Index(
+    "ix_character_authoring_delegations_character_id",
+    character_authoring_delegations.c.character_id,
+)
+Index(
+    "ix_character_authoring_delegations_campaign_id",
+    character_authoring_delegations.c.campaign_id,
+)
+Index(
+    "ix_character_authoring_delegations_operation_id",
+    character_authoring_delegations.c.authoring_operation_id,
+)
+Index(
+    "ix_character_authoring_delegations_granted_by",
+    character_authoring_delegations.c.granted_by_user_id,
+)
+Index(
+    "ix_character_authoring_delegations_revoked_by",
+    character_authoring_delegations.c.revoked_by_user_id,
+    postgresql_where=character_authoring_delegations.c.revoked_by_user_id.isnot(None),
+)
+Index(
+    "ux_character_authoring_delegations_live",
+    character_authoring_delegations.c.character_id,
+    character_authoring_delegations.c.campaign_id,
+    character_authoring_delegations.c.authoring_operation_id,
+    unique=True,
+    postgresql_where=character_authoring_delegations.c.revoked_at.is_(None),
+)
+
+character_authoring_origins = Table(
+    "character_authoring_origins",
+    metadata,
+    Column(
+        "character_id",
+        UUID(),
+        ForeignKey("character.characters.character_id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column(
+        "origin_campaign_id",
+        UUID(),
+        ForeignKey("campaign.campaigns.campaign_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "created_by_user_id",
+        UUID(),
+        ForeignKey("security.users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("created_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    schema="character",
+    comment=(
+        "The immutable origin campaign of a player character created through a campaign route by "
+        "a caller without the world capability (ADR 0021 section 4.4). Never inferred for an "
+        "existing character. Stored, not consulted until the P15-C13-S02 cutover."
+    ),
+)
+
+Index(
+    "ix_character_authoring_origins_origin_campaign_id",
+    character_authoring_origins.c.origin_campaign_id,
+)
+Index(
+    "ix_character_authoring_origins_created_by_user_id",
+    character_authoring_origins.c.created_by_user_id,
 )

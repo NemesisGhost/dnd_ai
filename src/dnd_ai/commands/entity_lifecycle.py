@@ -70,7 +70,12 @@ from dnd_ai.domain.entity_lifecycle import (
 )
 from dnd_ai.domain.record_authoring import (
     LIFECYCLE_ACTION_CAPABILITIES,
+    PER_CHARACTER_TYPES,
     lifecycle_world_capability,
+)
+from dnd_ai.queries.character_authoring import (
+    deleted_player_character_facts,
+    player_character_facts,
 )
 from dnd_ai.queries.content_preconditions import (
     DUNGEON_HAS_ACTIVE_AREAS,
@@ -82,6 +87,7 @@ from dnd_ai.queries.content_preconditions import (
 
 from ._content import EntityNotFoundError as EntityNotFoundError
 from ._content import LockedContent, lock_authoring_scope, lock_entities
+from .character_authoring import register_route_character_requirement, require_character_action
 
 _IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -237,6 +243,12 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("character", "character_religious_affiliations", "character_id"): BLOCKING,
     # A player character's marker row is part of its identity (Phase 15.2B-1).
     ("character", "player_characters", "player_character_id"): OWNED_CASCADE,
+    # Authoring responsibility (revisions 153-154, P15-C13-S02-T01, OD-C13-6). A delegation, live or
+    # revoked, is history that is never physically lost: any row blocks `delete_draft` (the
+    # character is archived instead) and its foreign key is RESTRICT. An origin is owned and goes
+    # with the draft; `delete_draft_entity` snapshots it into the audit row first.
+    ("character", "character_authoring_delegations", "character_id"): BLOCKING,
+    ("character", "character_authoring_origins", "character_id"): OWNED_CASCADE,
     ("knowledge", "character_expertise", "character_id"): BLOCKING,
     ("security", "membership_character_relationships", "character_id"): BLOCKING,
     ("security", "resource_grants", "character_id"): BLOCKING,
@@ -334,10 +346,70 @@ def lifecycle_world_capability_of(
             """),
             {"e": entity_id, "a": actor_user_id, "c": campaign_id},
         ).scalar()
+    if type_code is not None and str(type_code) in PER_CHARACTER_TYPES:
+        # P15-C13-S02-T03: a player character is decided per character after its lock (`_require_character`).
+        return None
     return (
         lifecycle_world_capability(str(type_code), action)
         if type_code is not None
         else (LIFECYCLE_ACTION_CAPABILITIES[action])
+    )
+
+
+def register_character_lifecycle_requirement(
+    connection: Connection,
+    *,
+    plan: AuthorizationPlan,
+    entity_id: uuid.UUID,
+    action: str,
+    campaign_id: uuid.UUID,
+    world_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+) -> None:
+    """A lifecycle route's per-character requirement for a player character (P15-C13-S02-T03), registered before the
+    idempotency lookup with the route's other decisions (R01 plan 6.6, R-D4) and judged at the final instant. A no-op
+    for every other type. Unlocked reads; no row lock. A deleted player character's delete-draft replay uses the origin
+    its audit row recorded (OD-C13-6)."""
+    facts = player_character_facts(connection, world_id=world_id, character_id=entity_id)
+    if facts is None and action == DELETE_DRAFT:
+        facts = deleted_player_character_facts(
+            connection, world_id=world_id, character_id=entity_id, actor_user_id=actor_user_id
+        )
+    if facts is not None:
+        register_route_character_requirement(
+            connection,
+            plan=plan,
+            action=action,
+            campaign_id=campaign_id,
+            world_id=world_id,
+            facts=facts,
+        )
+
+
+def _require_character(
+    connection: Connection,
+    plan: AuthorizationPlan,
+    *,
+    entity: LockedContent,
+    action: str,
+    campaign_id: uuid.UUID,
+    world_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+) -> None:
+    """The per-character decision for a player character the caller holds `FOR UPDATE` (ADR 0021 §4.2-§4.4); a no-op
+    for every other type, whose world capability the scope already checked."""
+    if entity.entity_type_code not in PER_CHARACTER_TYPES:
+        return
+    facts = player_character_facts(connection, world_id=world_id, character_id=entity.entity_id)
+    assert facts is not None  # locked, of this world and type
+    require_character_action(
+        connection,
+        plan,
+        action=action,
+        campaign_id=campaign_id,
+        world_id=world_id,
+        actor_user_id=actor_user_id,
+        facts=facts,
     )
 
 
@@ -379,6 +451,15 @@ def _prepare(
     entity = locked.get(entity_id)
     if entity is None:
         raise EntityNotFoundError(f"entity {entity_id} is not in campaign {campaign_id}'s world")
+    _require_character(
+        connection,
+        plan,
+        entity=entity,
+        action=action,
+        campaign_id=campaign_id,
+        world_id=world_id,
+        actor_user_id=actor_user_id,
+    )
     require_lifecycle_eligible(entity.entity_type_code)
     if entity.row_version != expected_row_version:
         raise StaleWriteError(f"entity {entity_id} is at {entity.row_version}")
@@ -685,6 +766,15 @@ def supersede_entity(
     entity = locked.get(entity_id)
     if entity is None:
         raise EntityNotFoundError(f"entity {entity_id} is not in campaign {campaign_id}'s world")
+    _require_character(
+        connection,
+        plan,
+        entity=entity,
+        action=SUPERSEDE,
+        campaign_id=campaign_id,
+        world_id=scope.world_id,
+        actor_user_id=actor_user_id,
+    )
     require_lifecycle_eligible(entity.entity_type_code)
     if entity.row_version != expected_row_version:
         raise StaleWriteError(f"entity {entity_id} is at {entity.row_version}")
@@ -876,6 +966,25 @@ def delete_draft_entity(
     require_transition(DELETE_DRAFT, entity.canon_status, entity.lifecycle_status)
     if _has_blocking_references(connection, entity_id=entity_id):
         raise EntityReferencedError(f"entity {entity_id} is referenced")
+    changed_fields: dict[str, object] = {
+        "canonical_name": entity.canonical_name,
+        "entity_type_code": entity.entity_type_code,
+    }
+    origin = connection.execute(
+        text("""
+            SELECT origin_campaign_id, created_by_user_id, created_at
+            FROM character.character_authoring_origins
+            WHERE character_id = :e
+        """),
+        {"e": entity_id},
+    ).one_or_none()
+    if origin is not None:
+        # The origin cascades with the draft; keep who created it and where, as bounded ids and a time.
+        changed_fields["authoring_origin"] = {
+            "origin_campaign_id": str(origin.origin_campaign_id),
+            "created_by_user_id": str(origin.created_by_user_id),
+            "created_at": origin.created_at.isoformat(),
+        }
     connection.execute(text("DELETE FROM core.entities WHERE entity_id = :e"), {"e": entity_id})
     return _result(
         entity,
@@ -883,8 +992,5 @@ def delete_draft_entity(
         lifecycle_status=entity.lifecycle_status,
         row_version=entity.row_version,
         deleted=True,
-        changed_fields={
-            "canonical_name": entity.canonical_name,
-            "entity_type_code": entity.entity_type_code,
-        },
+        changed_fields=changed_fields,
     )

@@ -52,7 +52,8 @@ from dnd_ai.queries.party_membership_period import (
     membership_clock_params,
     resolve_membership_clock,
 )
-from dnd_ai.queries.world_explorer import discoverable_entity_ids
+from dnd_ai.queries.pc_visibility import build_pc_gate, gated_entity_names
+from dnd_ai.queries.world_explorer import discoverable_entity_names
 
 from ._authoring import (
     BaseAuthoringRequest,
@@ -276,30 +277,44 @@ def get_party_roster_endpoint(
             world_id=world_id,
             mode="reference",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=editor,
         )
         discover_denied, _ = access.resource_grant_targets("character.discover", "character_id")
-        members = [
-            m
+        candidates = [
+            m.character_id
             for m in current
             if m.character_id not in hidden
             and m.character_id not in discover_denied
             and access.has_capability("campaign.view", entity_id=m.character_id)
         ]
+        # P15-C13-S02-T03 correction F-3/C-3: a player character is judged again, with its name, inside one statement
+        names = gated_entity_names(
+            connection,
+            candidates,
+            gate=build_pc_gate(
+                user_id=access.user_id,
+                campaign_id=access.campaign_id,
+                world_id=world_id,
+                capability="canon.edit",
+                mode="reference",
+                reader_only=not editor,
+            ),
+        )
     else:
-        visible = discoverable_entity_ids(
+        names = discoverable_entity_names(
             connection,
             [m.character_id for m in current],
             world_id=world_id,
             timeline_id=access.timeline_id,
             visibility=resolve_world_entity_visibility(access, connection),
         )
-        members = [m for m in current if m.character_id in visible]
+    members = [m for m in current if m.character_id in names]
     return {
         "party": _json(party, editor=editor),
         "member_count": len(members),
         "members": [
-            {"character_id": str(m.character_id), "character_name": m.character_name}
+            {"character_id": str(m.character_id), "character_name": names[m.character_id]}
             for m in members
         ],
         "as_of": clock.display,

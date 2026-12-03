@@ -20,6 +20,60 @@ The original scoped-role SR-6 campaign-role eligibility bullet was superseded by
 the later P03-A D3 campaign-owner gate is the current owner-specific amendment below.
 
 ADRs 0021–0023 were accepted on 2026-11-06. Their implementation gates still apply.
+
+**Character authoring responsibility is in force (P15-C13-S02-T03 cutover; ADR 0021 §4.2–§4.4, §4.6).**
+Player-character identity left `CAMPAIGN_ORIGINATED_TYPES`: a campaign `canon.edit` holder on the
+world no longer authors every player character. A caller with the route campaign's `canon.edit` may
+act on player character P when (`dnd_ai.domain.authoring_responsibility`):
+
+- **stewardship:** they hold the action's world capability (as for any world definition);
+- **delegation:** a live delegation of P to the route campaign covers the action (OD-C13-2:
+  `identity_edit` → update; `lifecycle_submit` → submit, return to draft; `lifecycle_publish` →
+  approve, reject, publish; `lifecycle_archive_restore` → archive, restore;
+  `build_create_campaign_scoped` → nothing until P15-C14). Any live delegation to the campaign also
+  allows the private read. `supersede` and `delete_draft` stay stewardship only;
+- **origin:** before P's first publication, its origin campaign (recorded when a caller without
+  `world.canon.edit` created it there) reads it, edits it while `draft`, submits it, withdraws it and
+  deletes the never-published draft (OD-C13-7). Through any other campaign it is hidden (the not-found
+  404, or 403 `world_authority_required` for a caller without the capability, exactly as for an
+  unknown id) until it is submitted; then a world private reader sees it and a world reviewer
+  approves, rejects or publishes it. A delegation is inert while the origin rule governs. Origin
+  rights end at the first transition to `canon` and nothing (withdrawal, archive, restore,
+  supersede, a later delegation) recreates them.
+
+**The private read of a player character** (review corrections F-2 and F-3) covers its lifecycle
+panel, its authoring view, its revisions and their comparison, and its provenance. Each is read and
+authorized by **one statement** (`dnd_ai.queries.character_private_read`): the R01 authority
+statement (the caller's access to the route campaign, world authority, the live delegations to the
+campaign and the canon status) is embedded with the character's origin and the protected content, and
+the content is disclosed only if that statement's own authority allows the private read. A
+revocation, a lapse of campaign authority or the first publication committed before that statement
+refuses the read; one committed after it does not retract it. A refused read answers as an unknown id
+would for that caller (404, or 403 `world_authority_required` on the revisions and provenance routes
+for a caller without `world.canon.read_private`). The world-wide sources index, the review queue and
+a player character's replacement candidates (other records) stay world-scoped
+(`world.canon.read_private`).
+
+**Linked records and visibility** (review corrections C-1 and C-3 of F-3). A record linked from a
+player character's private side (its origin location) obeys **its own** visibility rule, judged in
+the same statement: a reader who may read the character but not the location gets no id, name or
+status of it, and nothing derived from it (the publish preview, whose block reason reports the
+reference's state, is omitted). A player character's **visibility** in search, counts, detail,
+participant projections and rosters is decided inside the statement that returns the card, count,
+identity or name (`dnd_ai.queries.pc_visibility`): the caller's campaign capability and world private
+read come from the embedded authority statement, and the character's origin, status and live
+delegations are read by that statement. A precomputed hidden-ID set can only add hiding; it never
+authorizes a player character on its own. Every expiry the gate depends on (the caller's campaign role
+assignments) is judged at the disclosing statement's own start (`statement_timestamp()`, the
+snapshot's `STATEMENT_INSTANT`), one instant for every embedded copy of the authority statement, so a
+role that expires after the request began but before that statement refuses (correction D-5). Per-route sub-resources (the character's parties,
+relationships, inventory and sheet) are re-decided by one gated statement immediately before the
+response leaves.
+
+A player character with neither an origin nor a delegation (every pre-release row, ADR 0021 §4.9
+A-1) is stewardship-only. NPCs and item instances are unchanged. The tables
+([DATABASE_MODEL §7.5](../architecture/DATABASE_MODEL.md#75-authoring-responsibility-p15-c13-s01-t01-revision-153-revised-by-p15-c13-s02-t01-revision-154))
+are read by the per-character rule, by read visibility and by the R01 final check (below).
 The active [P03-A plan](../delivery/shared-characters.md) and
 [A1 authority design](../delivery/ownership-design.md)
 own pending implementation and review, not this reference's historical checkpoint labels.
@@ -1390,9 +1444,21 @@ A5a is storage and reads; since P15-C12-S01-T01 a live controller reads too, and
 - **Distinct from reveal delegation.** `character.reveal` delegation (owner to a `gm`, `/reveal-delegations`) and this one (owner or GM to an `assistant_gm`) share no table, function or route; neither confers the other, `access.manage`, `canon.edit` beyond the role's own, a controller operation or a character read. The delegation table joins the authority reader set (`AUTHORITY_READER_TABLES`) and has **no** reviewed post-write exemption: no post-write route may write it.
 - **Tests:** `tests/database/test_assign_control_delegation.py` (H1-H16, H20, H21), `test_assign_control_delegation_concurrency.py` (H17-H19 and the live-index waits), `test_assign_control_delegation_migration.py` (H22), `tests/unit/test_r01_c11_route_shape.py` (route shape); S02 corrections: `test_assign_control_delegation_recipient_final.py` and `tests/unit/test_s02_r2_recipient_requirement.py` (R2), `test_control_assignment_read_snapshot.py` (R1), `test_control_unique_wait_evidence.py` (R3, the discriminating evidence for the three live-index waits of §3z and §3aa).
 
+## 3ab. Player-character authoring delegations (P15-C13-S02-T02)
+
+[ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §4.2–§4.3 (OD-5) and OD-C13-8. A world steward delegates one or more authoring operations on one player character to the route campaign, whose `canon.edit` holders may then perform them without the world capability. **In force since the P15-C13-S02-T03 cutover** (the rule is at the top of this document). Routes: `GET` and `POST /campaigns/{campaign_id}/characters/{character_id}/authoring-delegations`, and `POST …/authoring-delegations/{character_authoring_delegation_id}/revoke` ([catalog](identity-and-access.md#character-authoring-delegations)).
+
+- **Who may grant and revoke.** Campaign `canon.edit` on the route campaign **and** `world.canon.review` on its world. A grant also needs, per operation, the matching world capability, so nobody delegates more than they hold: `world.canon.edit` for `identity_edit`, `lifecycle_submit` and `build_create_campaign_scoped`; `world.canon.review` for `lifecycle_publish` and `lifecycle_archive_restore`. A campaign GM without a world role is refused for every campaign, their own included (403 `world_authority_required`). Campaign GM status, ownership, control, character creation and audit never create a delegation.
+- **Order of refusals.** The route dependency's campaign checks (404 for a campaign the caller cannot use, 403 without `canon.edit`), then the world capabilities (403), judged **before** the character is resolved; then a character not on the campaign's world or unknown (404, indistinguishable); then a character that is not a player character (409 `authoring_delegation_requires_player_character`; NPCs stay stewardship-only). An operation outside the closed set, or a missing or over-long reason, is a 422 validation error.
+- **Grant.** One row per newly delegated operation (`character_id`, the route campaign, the operation, the granter, the reason). A live row for the same (character, campaign, operation) is a no-op. 201 when any row is created, else 200 with `granted: false`; nothing is written or audited for a no-op.
+- **Revoke.** Sets the revocation pair on one delegation of the character **to the route campaign**; the row is kept as history and a later grant adds a new row. A delegation of another campaign, or of another character, is the same 404 as an unknown id. Revoking a revoked row is a 200 no-op (`revoked: false`). The reason is the audit row's.
+- **List.** Any route `canon.edit` holder reads the character's delegations to the route campaign; a `world.canon.review` holder reads them for every campaign (`scope: world`). Live and revoked rows, newest first; no lock.
+- **Locks and R01.** **Keyed-optional pre-write** plans since T03 (`R01_KEYED_PRE_WRITE_ROUTES`, `dnd_ai.commands.authoring_delegation_plans`; review correction F-1): the final-check snapshot reads delegations, and a post-write route may not write a table its own final check reads. The R01 authoring prefix (world `FOR SHARE`, the caller's role rows, membership, account, campaign) with `canon.edit` and `world.canon.review`, then `world.canon.edit` when needed under the same world lock, then the character's entity row `FOR UPDATE` (the anchor that serializes grants, revokes, identity edits and lifecycle transitions of the character), its `character.characters` row `FOR KEY SHARE`, then the delegation class (the live rows to the route campaign, and one operation-lookup row per operation owed; or the named delegation), then the campaign `FOR KEY SHARE`. `finalize` judges every requirement at one fresh instant **before any write**: a granter whose role lapses during the request is refused and nothing is written. Neither route's requirements read delegations or origins, so a grant never authorizes its own request and a revocation never removes the authority its own final check needs. **Keyed requests keep T02's receipt contract:** every requirement is registered before the key is reserved; a replay is judged against the caller's current authority at a fresh instant and then returns the stored minimal receipt (ids, flags and the validated operation codes) **without running any effect**, so a grant retried after another steward revoked it does not re-grant; the same key with another body is the idempotency conflict; a reserved request completes its receipt as a declared step. An unkeyed repeat is idempotent by state. One audit row per written row (`created` for a delegation, `updated` with `revoked: true` for a revocation), with the reason.
+- **History.** A delegation, live or revoked, blocks `delete_draft` of its character (OD-C13-6; revision 154 made its key `RESTRICT`).
+
 ## Locking of keyed authoring, operation and reveal routes (R01 O-2)
 
-A keyed request to one of the 129 opted-in authoring, operation and reveal routes (`R01_DEFERRED_RESERVATION_ROUTES`) no longer takes the campaign row `FOR KEY SHARE` through its idempotency reservation before its role and membership rows. The reservation's campaign foreign-key check is deferred to COMMIT, the plan's evidence statement takes the campaign `FOR KEY SHARE` immediately before the scope's own campaign lock, which is after the author's role rows, membership and account `KEY SHARE`, and the access-management writers (role change, revoke, transfer, membership end, grants, groups, recovery) therefore serialize with such a request instead of deadlocking with it (SQLSTATE 40P01 with a 500 for the loser, before). What this changes for clients:
+A keyed request to one of the opted-in authoring, operation and reveal routes (`R01_DEFERRED_RESERVATION_ROUTES`: 129 at O-2, 130 since P15-C12; P15-C13-S02-T02's two delegation routes joined and left again at T03 as pre-write routes) no longer takes the campaign row `FOR KEY SHARE` through its idempotency reservation before its role and membership rows. The reservation's campaign foreign-key check is deferred to COMMIT, the plan's evidence statement takes the campaign `FOR KEY SHARE` immediately before the scope's own campaign lock, which is after the author's role rows, membership and account `KEY SHARE`, and the access-management writers (role change, revoke, transfer, membership end, grants, groups, recovery) therefore serialize with such a request instead of deadlocking with it (SQLSTATE 40P01 with a 500 for the loser, before). What this changes for clients:
 
 - **Authorization is unchanged in timing.** The early checks, the scope's re-authorization, the one final `finalize` decision after the writes and the refusals (403, 404) are as before. No new error code.
 - **Scheduling.** A writer no longer queues behind an opted-in request between its reservation and its scope. A request and an access change that used to deadlock now run one after the other, and the winner is decided by arrival. The request may then answer its existing early-check refusal (for example 403 or 404 after its own role was revoked) where it used to be a deadlock victim. That is intended (design decision D-4).
@@ -1406,6 +1472,8 @@ A keyed request to one of the 129 opted-in authoring, operation and reveal route
 This section (R01 slices E1 to E4 and the S6 closeout) records, for clients and reviewers, how authority is judged around a write and what is deliberately **not** judged again. The owner accepted this bounded backend scope. The [work register](../delivery/work-register.md#r01--runtime-authorization-and-transaction-defects) records verification and the remaining follow-ups.
 
 **The authorization instant (R-D1).** A protected write is authorized by its **final check**: one SQL statement that reads every declared authority source in a single MVCC snapshot and judges every expiry at one `clock_timestamp()` read inside that statement. The statement runs after the request's own row-lock, advisory-lock and unique-index waits and is the last statement before COMMIT; the commit guard refuses a commit that follows an unfinalized plan or any later statement. A role, relationship, allow grant or reveal assignment that expires while the request waited therefore counts as lapsed, and a lapse that commits before that snapshot refuses the request (403 for a missing capability, 404 for no access, an archived campaign or, where declared, an inactive account) and rolls every write back. The instant is not the moment the client sees the response: response serialization, the finalizer queue, deferred constraint triggers at COMMIT and COMMIT itself follow it. That residual is accepted and stated, not eliminated. Requests run at `read committed`; the statement refuses otherwise.
+
+**Player-character authoring (P15-C13-S02-T03).** A write on a player character registers its per-character requirement in two forms. The route registers one before the idempotency lookup, judged at the final instant, so a keyed replay of a delegated edit is refused once the delegation is revoked. The command registers one after locking the character, judged at both the status it locked and the final instant's. The snapshot's authoring-subject component reads the character's live delegations to the route campaign and its canon status in the same statement as the caller's access and world authority. The status only narrows: an action is allowed only if it is allowed at every status judged, so a request's own write (a submission's `proposed`, a deletion's missing row) never authorizes it. Delegation writers are pre-write (section 3ab); origins are immutable facts read under the character lock, not snapshot sources.
 
 **Error precedence (R-D2).** A domain refusal raised before the final check (a stale token, a changed source, a unique violation, an unknown resource) wins over an authority lapse that arrived during a wait. No second pre-write authority check is added.
 

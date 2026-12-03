@@ -20,15 +20,22 @@ from pydantic import Field
 from sqlalchemy import Connection
 
 from dnd_ai.commands._content import ContentWriteResult
+from dnd_ai.commands.character_authoring import register_route_character_requirement
 from dnd_ai.commands.player_characters import create_player_character, update_player_character
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authoring import DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH, REASON_MAX_LENGTH
 from dnd_ai.domain.authorization import AuthorizationPlan
+from dnd_ai.domain.content_authoring import UPDATE
 from dnd_ai.domain.npc_authoring import NPC_TEXT_MAX_LENGTH, SIZE_CATEGORIES
+from dnd_ai.queries.character_authoring import player_character_facts
+from dnd_ai.queries.character_private_read import gated_private_read_result
 from dnd_ai.queries.npc_authoring import (
+    PC_AUTHORING_PARTS,
     CharacterAuthoringView,
+    build_character_authoring,
     get_character_authoring,
     list_species_options,
+    pc_authoring_params,
 )
 
 from ._authoring import (
@@ -202,8 +209,33 @@ def get_player_character_authoring_endpoint(
     player_character_id: uuid.UUID, access: _Access, connection: _Conn
 ) -> dict[str, Any]:
     world_id = timeline_world_id(connection, access.timeline_id)
-    view = get_character_authoring(
-        connection, world_id=world_id, character_id=player_character_id, kind="player_character"
+    # P15-C13-S02-T03 (correction F-3): the private authoring view follows the character's own rule, authorized and
+    # read by one statement; a hidden one is the 404.
+    gated = gated_private_read_result(
+        connection,
+        access=access,
+        world_id=world_id,
+        character_id=player_character_id,
+        parts=PC_AUTHORING_PARTS,
+        params=pc_authoring_params(world_id, player_character_id),
+    )
+    # correction C-1: the linked origin location obeys its own rule, judged on the same statement (its lifecycle
+    # visibility in SQL, its `campaign.view` deny on the statement's snapshot)
+    denied: frozenset[uuid.UUID] = frozenset()
+    if gated.snapshot is not None and gated.snapshot.access is not None:
+        denied, _allowed = gated.snapshot.access.resource_grant_targets(
+            "campaign.view", "entity_id"
+        )
+    view = (
+        None
+        if gated.parts is None
+        else build_character_authoring(
+            connection,
+            character_id=player_character_id,
+            kind="player_character",
+            parts=gated.parts,
+            denied_entity_ids=frozenset(denied),
+        )
     )
     if view is None:
         raise NotFoundError()
@@ -222,6 +254,18 @@ def update_player_character_endpoint(
 ) -> Any:
     command_name = "update_player_character"
     require_authoring_decisions(connection, plan, access, world_capability=None)
+    # P15-C13-S02-T03: the character's own requirement, before the key is looked up (a replay is judged by it).
+    world_id = timeline_world_id(connection, access.timeline_id)
+    facts = player_character_facts(connection, world_id=world_id, character_id=player_character_id)
+    if facts is not None:
+        register_route_character_requirement(
+            connection,
+            plan=plan,
+            action=UPDATE,
+            campaign_id=access.campaign_id,
+            world_id=world_id,
+            facts=facts,
+        )
     idem = start_campaign_idempotency(
         connection,
         actor_user_id=access.user_id,

@@ -1059,10 +1059,29 @@ class _FreshInstant:
 #: after the statement's relation-lock waits, once, and shared by every expiry predicate in it.
 FRESH_INSTANT: Final = _FreshInstant()
 
+
+class _StatementInstant:
+    """The marker for "judge expiry at the start of the statement that discloses"."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "STATEMENT_INSTANT"
+
+
+#: Judge every expiry at `statement_timestamp()`: the instant the disclosing statement starts, after
+#: anything the request did or waited for before it, and **one value for every evaluation inside that
+#: statement**, however many times the authority statement is embedded in it (P15-C13-S02-T03
+#: correction F-3, D-5: the player-character visibility gate embeds it once per viewer fact, so a
+#: per-embedding `clock_timestamp()` would mix instants within one decision). A read takes no row
+#: lock, so the instant precedes only the statement's own relation-lock acquisition.
+STATEMENT_INSTANT: Final = _StatementInstant()
+
 #: The instant a read judges expiry at: `None` is the transaction's start (`now()`), the default and
 #: what every existing caller gets; a `datetime` is an explicit, deterministic instant;
-#: `FRESH_INSTANT` is the single in-statement `clock_timestamp()`.
-Instant = datetime | _FreshInstant | None
+#: `FRESH_INSTANT` is the single in-statement `clock_timestamp()`; `STATEMENT_INSTANT` is the
+#: disclosing statement's start (`statement_timestamp()`).
+Instant = datetime | _FreshInstant | _StatementInstant | None
 
 RevealAuthority = Literal["owner", "delegation", "none"]
 
@@ -1119,6 +1138,12 @@ class AuthoritySnapshot:
     #: one at `t_auth`). Both `None` unless declared.
     subject_assistant_membership_id: uuid.UUID | None = None
     subject_assistant_gm_assignment: uuid.UUID | None = None
+    #: P15-C13-S02-T03: the declared player character (the authoring subject), the operation codes of its live
+    #: authoring delegations to this campaign, and its canon status (`None` when the row no longer exists). All `None`
+    #: unless declared (`authoring_subject_id`).
+    authoring_subject_id: uuid.UUID | None = None
+    authoring_operations: frozenset[str] | None = None
+    authoring_subject_canon_status: str | None = None
 
 
 _LIVE_REVELATIONS_IN_STATEMENT_SQL = LIVE_REVELATIONS_FOR_MEMBERSHIP_SQL.replace(
@@ -1129,6 +1154,7 @@ _INSTANT_SQL = {
     "now": "now()",
     "explicit": "CAST(:as_of AS timestamptz)",
     "fresh": "clock_timestamp()",
+    "statement": "statement_timestamp()",
 }
 
 _T_AUTH = "(SELECT t_auth FROM clock)"
@@ -1576,6 +1602,28 @@ _SUBJECT_ASSISTANT_GM_COLUMNS = """
         (SELECT membership_role_id FROM subject_assistant_gm) AS subject_assistant_gm_assignment
 """
 
+# P15-C13-S02-T03 (ADR 0021 §4.2-§4.4): the authoring subject, one player character. The operation codes of its live
+# (unrevoked) authoring delegations to **this** campaign, and its canon status. The caller's own campaign authority is
+# the access component of the same statement. The canon status is read only to *narrow* a decision already taken at the
+# status captured under the character's lock (`dnd_ai.domain.authoring_responsibility.decide_across`), so a request's
+# own write of the row can never authorize it (ACCESS_CONTROL, "Authorization timing and the final check").
+_AUTHORING_SUBJECT_COLUMNS = """
+        (SELECT cs.code
+           FROM core.entities ae
+           JOIN core.canon_statuses cs ON cs.canon_status_id = ae.canon_status_id
+          WHERE ae.entity_id = :authoring_subject_id) AS authoring_subject_canon_status,
+        COALESCE(
+            (SELECT array_agg(ao.code ORDER BY ao.code)
+               FROM character.character_authoring_delegations ad
+               JOIN character.authoring_operations ao
+                 ON ao.authoring_operation_id = ad.authoring_operation_id
+              WHERE ad.character_id = :authoring_subject_id
+                AND ad.campaign_id = :campaign_id
+                AND ad.revoked_at IS NULL),
+            CAST(ARRAY[] AS text[])
+        ) AS authoring_operations
+"""
+
 # Assign-control authority (P15-C11-S02-T01, lock `none`): a live built-in `campaign_owner` assignment; failing that, a
 # live built-in `gm` assignment; failing that (T02, OD-4a), a live unrevoked assign-control delegation bound to a live
 # built-in `assistant_gm` assignment of the caller in this campaign. Expiry is judged at `t_auth`. It reads the built-in
@@ -1676,6 +1724,12 @@ _ASSIGN_CONTROL_COLUMNS = """
 #: and the two `character_revelation*` tables (S2 must show the revelation requirement does not read
 #: the rows its own command writes), and the clock class below.
 #:
+#: P15-C13-S02-T03 adds the authoring-subject component: `character.character_authoring_delegations` and its operations
+#: lookup (no post-write exemption: the two routes that write delegations are unkeyed pre-write), and the subject's own
+#: `core.entities` canon status. That status is read only to narrow a decision the command already took at the status it
+#: locked (`decide_across`): the request's own write of the row can never authorize it, so the `core.entities` class
+#: argument above still holds for every widening input.
+#:
 #: The campaign clock (`campaign.timelines`, `campaign.timeline_clocks`, `core.world_times`) is read on every call,
 #: because control assignments are judged against it (P15-C11-S01-T02). Its reviewed class is
 #: `campaign.timeline_clocks` and `core.world_times` (not `campaign.timelines`, which no post-write route writes);
@@ -1686,6 +1740,8 @@ AUTHORITY_READER_TABLES: Final[frozenset[str]] = frozenset(
         "campaign.sessions",
         "campaign.timeline_clocks",
         "campaign.timelines",
+        "character.authoring_operations",
+        "character.character_authoring_delegations",
         "core.canon_statuses",
         "core.entities",
         "core.lifecycle_statuses",
@@ -1743,6 +1799,7 @@ def _authority_snapshot_sql(
     with_account: bool = False,
     with_assign_control: bool = False,
     with_subject_assistant_gm: bool = False,
+    with_authoring_subject: bool = False,
 ) -> str:
     ctes = [f"clock AS MATERIALIZED (SELECT {_INSTANT_SQL[instant]} AS t_auth)", _ACCESS_CTES]
     columns = [
@@ -1770,6 +1827,8 @@ def _authority_snapshot_sql(
     if with_subject_assistant_gm:
         ctes.append(_SUBJECT_ASSISTANT_GM_CTES)
         columns.append(_SUBJECT_ASSISTANT_GM_COLUMNS)
+    if with_authoring_subject:
+        columns.append(_AUTHORING_SUBJECT_COLUMNS)
     return "WITH " + ",\n".join(part.strip() for part in ctes) + "\nSELECT " + ",\n".join(columns)
 
 
@@ -1786,6 +1845,7 @@ def read_authority_snapshot(
     with_account: bool = False,
     with_assign_control: bool = False,
     subject_assistant_gm_membership_id: uuid.UUID | None = None,
+    authoring_subject_id: uuid.UUID | None = None,
     as_of: Instant = None,
 ) -> AuthoritySnapshot:
     """Read the declared authority sources in ONE statement and return them with the instant expiry
@@ -1810,6 +1870,7 @@ def read_authority_snapshot(
         with_account=with_account,
         with_assign_control=with_assign_control,
         subject_assistant_gm_membership_id=subject_assistant_gm_membership_id,
+        authoring_subject_id=authoring_subject_id,
         as_of=as_of,
     )
     row = connection.execute(text(statement.sql), statement.parameters).mappings().one()
@@ -1836,6 +1897,7 @@ class AuthorityStatement:
     with_account: bool
     with_assign_control: bool
     subject_assistant_gm_membership_id: uuid.UUID | None = None
+    authoring_subject_id: uuid.UUID | None = None
 
     def snapshot(self, row: RowMapping) -> AuthoritySnapshot:
         return _snapshot_from_row(self, row)
@@ -1853,11 +1915,14 @@ def build_authority_statement(
     with_account: bool = False,
     with_assign_control: bool = False,
     subject_assistant_gm_membership_id: uuid.UUID | None = None,
+    authoring_subject_id: uuid.UUID | None = None,
     as_of: Instant = None,
 ) -> AuthorityStatement:
     """The statement `read_authority_snapshot` would run for the same arguments (same SQL, same parameters)."""
     if isinstance(as_of, _FreshInstant):
         instant = "fresh"
+    elif isinstance(as_of, _StatementInstant):
+        instant = "statement"
     elif as_of is None:
         instant = "now"
     else:
@@ -1871,6 +1936,7 @@ def build_authority_statement(
         with_account=with_account,
         with_assign_control=with_assign_control,
         with_subject_assistant_gm=subject_assistant_gm_membership_id is not None,
+        with_authoring_subject=authoring_subject_id is not None,
     )
     parameters: dict[str, object] = {"campaign_id": campaign_id, "user_id": user_id}
     if instant == "explicit":
@@ -1883,6 +1949,8 @@ def build_authority_statement(
         parameters["perspective_party_id"], parameters["perspective_character_id"] = perspective
     if subject_assistant_gm_membership_id is not None:
         parameters["subject_assistant_membership_id"] = subject_assistant_gm_membership_id
+    if authoring_subject_id is not None:
+        parameters["authoring_subject_id"] = authoring_subject_id
     return AuthorityStatement(
         sql=sql,
         parameters=parameters,
@@ -1896,6 +1964,7 @@ def build_authority_statement(
         with_account=with_account,
         with_assign_control=with_assign_control,
         subject_assistant_gm_membership_id=subject_assistant_gm_membership_id,
+        authoring_subject_id=authoring_subject_id,
     )
 
 
@@ -1966,6 +2035,18 @@ def _snapshot_from_row(statement: AuthorityStatement, row: RowMapping) -> Author
             if statement.subject_assistant_gm_membership_id is None
             or row["subject_assistant_gm_assignment"] is None
             else _as_uuid(row["subject_assistant_gm_assignment"])
+        ),
+        authoring_subject_id=statement.authoring_subject_id,
+        authoring_operations=(
+            None
+            if statement.authoring_subject_id is None
+            else frozenset(_as_str(code) for code in row["authoring_operations"])
+        ),
+        authoring_subject_canon_status=(
+            None
+            if statement.authoring_subject_id is None
+            or row["authoring_subject_canon_status"] is None
+            else _as_str(row["authoring_subject_canon_status"])
         ),
     )
 

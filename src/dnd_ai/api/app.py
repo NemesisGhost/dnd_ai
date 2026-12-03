@@ -56,6 +56,7 @@ from .ai_synthesis import router as ai_synthesis_router
 from .assign_control_delegations import router as assign_control_delegations_router
 from .audit_history import router as audit_history_router
 from .auth import dispose_jwks_client
+from .authoring_delegations import router as authoring_delegations_router
 from .cache_control import NoStoreMiddleware
 from .campaign_clock import router as campaign_clock_router
 from .campaign_invitations import router as campaign_invitations_router
@@ -220,6 +221,7 @@ def create_app() -> FastAPI:
     app.include_router(character_reveal_router)
     app.include_router(control_assignments_router)
     app.include_router(assign_control_delegations_router)
+    app.include_router(authoring_delegations_router)
     app.include_router(character_revelations_router)
     app.include_router(character_public_profile_router)
     app.include_router(player_profiles_router)

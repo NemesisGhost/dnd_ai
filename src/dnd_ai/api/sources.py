@@ -23,6 +23,7 @@ from sqlalchemy import Connection
 
 from dnd_ai.commands.sources import SourceResult, attach_source, create_source, detach_source
 from dnd_ai.domain.access import AccessContext
+from dnd_ai.domain.authoring import WorldAuthorityRequiredError
 from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.source_authoring import (
     REFERENCE_MAX_LENGTH,
@@ -30,12 +31,17 @@ from dnd_ai.domain.source_authoring import (
     TITLE_MAX_LENGTH,
 )
 from dnd_ai.domain.world_authority import WORLD_CANON_EDIT, WORLD_CANON_READ_PRIVATE
+from dnd_ai.queries.character_private_read import gated_private_read_result, is_player_character
 from dnd_ai.queries.provenance import (
+    PROVENANCE_PARTS,
     EntityRef,
     LinkRow,
+    ProvenanceView,
     SourceRow,
+    build_provenance,
     get_provenance,
     list_world_sources,
+    provenance_params,
 )
 
 from ._authoring import (
@@ -45,7 +51,11 @@ from ._authoring import (
     start_campaign_idempotency,
 )
 from ._shared import timeline_world_id
-from .access import require_campaign_capability, resolve_record_authoring
+from .access import (
+    require_campaign_capability,
+    require_world_capability_for_campaign,
+    resolve_record_authoring,
+)
 from .audit import record_change_log
 from .correlation import get_request_correlation_id
 from .deps import get_connection, get_idempotency_key
@@ -108,10 +118,20 @@ def _link_json(link: LinkRow) -> dict[str, Any]:
     }
 
 
-def _provenance_json(connection: Connection, access: AccessContext, entity_id: uuid.UUID) -> Any:
-    view = get_provenance(
-        connection, world_id=timeline_world_id(connection, access.timeline_id), entity_id=entity_id
-    )
+def _provenance_json(
+    connection: Connection,
+    access: AccessContext,
+    entity_id: uuid.UUID,
+    view: ProvenanceView | None = None,
+    *,
+    loaded: bool = False,
+) -> Any:
+    if not loaded:
+        view = get_provenance(
+            connection,
+            world_id=timeline_world_id(connection, access.timeline_id),
+            entity_id=entity_id,
+        )
     if view is None:
         raise NotFoundError()
     return {
@@ -160,7 +180,28 @@ def list_sources_endpoint(access: _PrivateRead, connection: _Conn) -> dict[str, 
 
 
 @router.get("/campaigns/{campaign_id}/entities/{entity_id}/provenance")
-def provenance_endpoint(entity_id: uuid.UUID, access: _PrivateRead, connection: _Conn) -> Any:
+def provenance_endpoint(entity_id: uuid.UUID, access: _Access, connection: _Conn) -> Any:
+    """P15-C13-S02-T03 corrections F-2/F-3: a player character's provenance follows its own private-read rule,
+    authorized and read by one statement (a hidden one is the 404). Any other record keeps the world rule
+    (`world.canon.read_private`, 403 without it)."""
+    world_id = timeline_world_id(connection, access.timeline_id)
+    if is_player_character(connection, world_id=world_id, entity_id=entity_id):
+        gated = gated_private_read_result(
+            connection,
+            access=access,
+            world_id=world_id,
+            character_id=entity_id,
+            parts=PROVENANCE_PARTS,
+            params=provenance_params(world_id, entity_id),
+        )
+        if gated.parts is None and not gated.world_private_reader:
+            # what an unknown id answers this caller (the world rule's 403), so existence is not disclosed
+            raise WorldAuthorityRequiredError("world.canon.read_private is required")
+        view = None if gated.parts is None else build_provenance(entity_id, gated.parts)
+        return _provenance_json(connection, access, entity_id, view, loaded=True)
+    require_world_capability_for_campaign(
+        connection, access=access, world_capability=WORLD_CANON_READ_PRIVATE
+    )
     return _provenance_json(connection, access, entity_id)
 
 

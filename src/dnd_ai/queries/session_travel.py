@@ -9,7 +9,7 @@ Audience, applied here and nowhere else:
 
 - The caller passes the events `get_session_view` already returned, so the draft/voided and
   per-session filtering is inherited, not repeated.
-- Names pass through `discoverable_entity_ids` with the caller's `WorldEntityVisibility`, the same
+- Names pass through `discoverable_entity_names` with the caller's `WorldEntityVisibility`, the same
   projection the relationship list uses. A leg whose traveler is not discoverable is omitted
   (no placeholder, no count). A place that is not discoverable becomes `unavailable` for that side.
   A raw id is never returned in a name field.
@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import Connection, text
 
 from .session import SessionEventView
-from .world_explorer import WorldEntityVisibility, discoverable_entity_ids
+from .world_explorer import WorldEntityVisibility, discoverable_entity_names
 
 TRAVEL_EVENT_TYPE = "characters_traveled"
 
@@ -109,24 +109,14 @@ def list_session_travel(
 
     names: dict[uuid.UUID, str] = {}
     if candidates:
-        visible = discoverable_entity_ids(
+        # P15-C13-S02-T03 correction F-3/C-3: the names come from the statement that decides discoverability
+        names = discoverable_entity_names(
             connection,
             sorted(candidates),
             world_id=world_id,
             timeline_id=timeline_id,
             visibility=visibility,
         )
-        if visible:
-            names = {
-                r.entity_id: str(r.canonical_name)
-                for r in connection.execute(
-                    text(
-                        "SELECT entity_id, canonical_name FROM core.entities "
-                        "WHERE entity_id = ANY(CAST(:ids AS uuid[])) AND world_id = :w"
-                    ),
-                    {"ids": sorted(visible), "w": world_id},
-                )
-            }
 
     def place(entity_id: uuid.UUID | None, *, unrecorded: bool = False) -> TravelPlace:
         if unrecorded:

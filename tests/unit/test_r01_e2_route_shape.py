@@ -77,11 +77,12 @@ def test_the_routes_are_finalized_two_phase_and_in_no_other_registry() -> None:
 def test_o2s_registries_and_the_inventory_are_as_designed() -> None:
     assert (
         len(R01_DEFERRED_RESERVATION_ROUTES) == 130
-    )  # 129 + P15-C12-S01-T02 controller profile edit
+    )  # 129 + P15-C12-S01-T02 controller profile edit (P15-C13-S02-T02's grant and revoke joined, then left at T03 as
+    # unkeyed pre-write routes)
     assert len(R01_LATE_RESERVATION_ROUTES) == 2
     assert (
-        len(R01_FINALIZED_ROUTES) == 193 and len(R01_PENDING_ROUTES) == 0
-    )  # 192 before P15-C12-S01-T02 (the controller profile edit), 190 before P15-C11-S02-T02 (its two unkeyed routes), 187 before T01 (its three keyed routes), 183 / 4 before R01 E4, 182 / 5 before R01 E3
+        len(R01_FINALIZED_ROUTES) == 195 and len(R01_PENDING_ROUTES) == 0
+    )  # 193 before the 2 P15-C13-S02-T02 authoring-delegation grant and revoke; 192 before P15-C12-S01-T02 (the controller profile edit), 190 before P15-C11-S02-T02 (its two unkeyed routes), 187 before T01 (its three keyed routes), 183 / 4 before R01 E4, 182 / 5 before R01 E3
 
 
 def test_the_committed_manifest_classifies_both_engine_two_phase() -> None:

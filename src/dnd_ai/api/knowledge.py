@@ -298,6 +298,7 @@ def _subject_summaries(
             world_id=world_id,
             mode="reference",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=is_gm,
         )
         candidates = [
@@ -351,7 +352,7 @@ def resolve_subject_summaries(
         timeline_id=access.timeline_id,
         visibility=resolve_world_entity_visibility(access, connection),
     )
-    return _subject_summaries(
+    summaries = _subject_summaries(
         connection,
         subject_ids,
         discoverable_world_ids=discoverable,
@@ -359,6 +360,23 @@ def resolve_subject_summaries(
         world_id=world_id,
         quest_party_id=quest_party_id,
     )
+    # P15-C13-S02-T03 correction F-3/C-3: the world subjects about to be disclosed are judged again by one statement
+    # (the player-character gate embedded) after their summaries were read; a subject no longer discoverable is dropped.
+    world_subjects = [subject for subject in summaries if subject in discoverable]
+    if world_subjects:
+        still = discoverable_entity_ids(
+            connection,
+            world_subjects,
+            world_id=world_id,
+            timeline_id=access.timeline_id,
+            visibility=resolve_world_entity_visibility(access, connection),
+        )
+        summaries = {
+            subject: summary
+            for subject, summary in summaries.items()
+            if subject not in discoverable or subject in still
+        }
+    return summaries
 
 
 @dataclass(frozen=True)
@@ -726,6 +744,7 @@ def resolve_knowledge_list(
             world_id=world_id,
             mode="browse",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=include_ground_truth,
             include_noncanon=include_ground_truth,
             include_archived=False,
@@ -883,6 +902,7 @@ def _resolve_knowledge_response_inner(
         world_id=timeline_world_id(connection, access.timeline_id),
         mode="reference",
         viewer_user_id=access.user_id,
+        campaign_id=access.campaign_id,
         can_edit_canon=include_ground_truth,
     ):
         return None

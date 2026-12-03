@@ -1,6 +1,6 @@
 # P15-C12-S01 plan: controllers read and edit the campaign player profile
 
-**Status:** Opus plan, 2026-12-02, amended the same day for the owner's decisions OD-C12-1, OD-C12-2(a) and OD-C12-3(a) (§1, §3.1). This is a planning document only. It changes no code, grants no acceptance, and starts no consumer, browser check or accessibility check.
+**Status:** **Merged** in PR #82 at `29f76512a5b08dd0561890052c8da7826924ef6e` (2026-12-03), after exact-head CI run `47003332812` ([§10.14](#1014-exact-head-ci-and-merge-bookkeeping-2026-12-03)). Merged is not accepted, and production writer enablement is pending. The plan below is the Opus plan of 2026-12-02, amended the same day for the owner's decisions OD-C12-1, OD-C12-2(a) and OD-C12-3(a) (§1, §3.1); §10 holds the records.
 
 **Register rows:** [P15-C12](work-register.md#p15-c12), [S01](work-register.md#p15-c12-s01), [T01](work-register.md#p15-c12-s01-t01), [T02](work-register.md#p15-c12-s01-t02). Attached gate: [profile-authority](work-register.md#profile-authority).
 
@@ -26,7 +26,7 @@ An instruction to proceed with C12 is not actor-a acceptance, and this plan does
 
 **Blocked:**
 
-- **Any other work on `phase15/completion`** while C12 is in progress. A checkpoint PR cut from the branch would carry the ungated writer, so nothing else is committed there until C12 merges or the owner decides otherwise.
+- **Any other work on `phase15/completion`** while C12 is in progress (ended by the merge, §10.14). A checkpoint PR cut from the branch would carry the ungated writer, so nothing else is committed there until C12 merges or the owner decides otherwise.
 - **The C12 PR merge.** It needs all of the following:
   - S01 independently reviewed;
   - the [profile-authority](work-register.md#profile-authority) record;
@@ -777,3 +777,21 @@ Counts were derived from the OpenAPI inventory (358 routes, all classified, no r
 - Tooling was a transient `uv run --with coverage` overlay; no lockfile or environment change.
 
 **Status.** The new PR head needs complete CI before the owner's merge decision. Production writer enablement, consumers and broader acceptance stay pending.
+
+### 10.14 Exact-head CI and merge (bookkeeping, 2026-12-03)
+
+**Exact-head CI run `47003332812`** (`pull_request`) tested reviewed head `d7b3fb475d788d1063dee50a37820c58bfa6408c` through synthetic merge `5ba304923c9f034188a2977da074a4e0cd52bfd6` (parents `339ec5cb` and the head). That head carries the §10.13 test-only scenario correction (`6f358515`) and its records.
+
+- **Attempt 1:** 13 of 14 jobs passed, including all eight backend shards; the slowest shard took 20.3 minutes. Shard 4, which failed deterministically in run `46994772070`, passed.
+- **Portal tests, lint and build failed on attempt 1** (job `143901651615`): 1 of 6,054 tests, `src/pages/WorldsPage.filter.test.tsx` › "F8: counts the deduplicated worlds actually displayed, campaign-visible ones included, and says 1 world", `AssertionError: expected "vi.fn()" to be called 1 times, but got 0 times` (466 files: 1 failed, 465 passed). The PR changes no portal file. This is a different test from the `ItemDefinitionPages.save` focus failure in run `46994772070`; it is recorded as an intermittent portal failure, not diagnosed here.
+- **One recorded rerun** (attempt 2, portal job only) passed. The run concluded `success`. The other 13 jobs were carried over from attempt 1, not re-executed.
+
+**Merge.** The owner merged [PR #82](https://github.com/NemesisGhost/dnd_ai/pull/82) as `29f76512a5b08dd0561890052c8da7826924ef6e` at 2026-12-03T02:09:03Z. Parents: `339ec5cb0014cc033e0d18f782799ee57bcf383a` (the C23 merge on `main`) and the reviewed head. The merge tree and the reviewed head's tree are both `219167ed2329ed2fdeb9e1889effdb1fe9114fef`, so `main` contains exactly what CI and review covered. `phase15/completion` was fast-forwarded to the merge with no history rewritten. The `main` push run `47017384646` was still in progress when this was recorded; its result is not claimed here.
+
+**History kept.** The first PR run `46994772070` (shard 4 deterministic failure; portal `ItemDefinitionPages.save` failure and its rerun), the §10.13 coverage measurements (unit-only 48%, combined targeted 91%, changed statements 165/171), the review limitations in §10.2–§10.6, and the scoped actor-a acceptance with its limitations (§10.12) stand unchanged.
+
+**What the merge does not do.**
+
+- **Writer enablement.** Under OD-C12-3(a) the merge ships the writer with no runtime setting, but [profile-authority](work-register.md#profile-authority) production enablement, meaning deployment to the owner's host as an operational event, is still pending.
+- **Acceptance.** Merged is not accepted. [actor-b](work-register.md#actor-b) waits for C20 and profile-authority enablement. Human usability, keyboard/AT, zoom and responsive checks stay under [browser](work-register.md#browser) and [ax](work-register.md#ax). [p15-owner](work-register.md#p15-owner) is not granted.
+- **Branch rule.** The §1 rule that nothing else is committed to `phase15/completion` while C12 is in progress ends with this merge.

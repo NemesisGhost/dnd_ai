@@ -16,6 +16,7 @@ previous and new canon codes, `archived`/`restored` the lifecycle codes, and
 gone).
 """
 
+import dataclasses
 import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
@@ -33,6 +34,7 @@ from dnd_ai.commands.entity_lifecycle import (
     delete_draft_entity,
     lifecycle_world_capability_of,
     publish_entity_as_canon,
+    register_character_lifecycle_requirement,
     reject_entity,
     restore_entity,
     return_entity_to_draft,
@@ -54,7 +56,20 @@ from dnd_ai.domain.entity_lifecycle import (
 )
 from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES, authorized_record_actions
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
-from dnd_ai.queries.entity_lifecycle import get_entity_lifecycle, list_replacement_candidates
+from dnd_ai.queries.character_private_read import gated_private_read_result, is_player_character
+from dnd_ai.queries.entity_lifecycle import (
+    LIFECYCLE_PARTS,
+    build_entity_lifecycle,
+    get_entity_lifecycle,
+    lifecycle_params,
+    list_replacement_candidates,
+)
+from dnd_ai.queries.npc_authoring import (
+    linked_location_params,
+    linked_origin_hidden,
+    origin_location_part,
+    without_publish_preview,
+)
 
 from ._authoring import begin_planned_idempotent_request, require_authoring_decisions
 from ._shared import timeline_world_id
@@ -107,8 +122,10 @@ def _require_private_read(
 ) -> None:
     """The lifecycle view of shared world canon needs `world.canon.read_private`
     (docs/adr/0020-scoped-system-world-and-campaign-roles.md, D6). The
-    campaign-originated records (player characters, item instances; D8/E3, E2)
-    stay readable with campaign authority alone, as their authoring is."""
+    campaign-originated records (item instances, E2) stay readable with campaign
+    authority alone, as their authoring is. A player character's lifecycle panel is
+    read and authorized by one statement instead (`_player_character_view`); its
+    replacement candidates list other records and stays world-scoped here."""
     if entity_type_code in CAMPAIGN_ORIGINATED_TYPES:
         return
     require_world_capability_for_campaign(
@@ -123,12 +140,42 @@ def get_entity_lifecycle_endpoint(
     connection: Annotated[Connection, Depends(get_connection)],
 ) -> dict[str, Any]:
     world_id = timeline_world_id(connection, access.timeline_id)
-    view = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
-    if view is None:
-        raise NotFoundError()
-    _require_private_read(connection, access, view.entity_type_code)
+    if is_player_character(connection, world_id=world_id, entity_id=entity_id):
+        # P15-C13-S02-T03 correction F-3: the panel is authorized and read by one statement.
+        gated = gated_private_read_result(
+            connection,
+            access=access,
+            world_id=world_id,
+            character_id=entity_id,
+            parts=(*LIFECYCLE_PARTS, origin_location_part("e")),
+            params={**lifecycle_params(world_id, entity_id), **linked_location_params()},
+        )
+        parts = gated.parts
+        view = (
+            None
+            if parts is None
+            else build_entity_lifecycle(connection, entity_id=entity_id, parts=parts)
+        )
+        if view is None or parts is None:
+            raise NotFoundError()
+        # correction C-1: nothing derived from a linked location the reader may not see (the publish preview)
+        denied: frozenset[uuid.UUID] = frozenset()
+        if gated.snapshot is not None and gated.snapshot.access is not None:
+            denied = frozenset(
+                gated.snapshot.access.resource_grant_targets("campaign.view", "entity_id")[0]
+            )
+        if linked_origin_hidden(parts, denied):
+            available, blocked = without_publish_preview(
+                list(view.available_actions), list(view.blocked_actions)
+            )
+            view = dataclasses.replace(view, available_actions=available, blocked_actions=blocked)
+    else:
+        view = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
+        if view is None:
+            raise NotFoundError()
+        _require_private_read(connection, access, view.entity_type_code)
     authoring = resolve_record_authoring(
-        connection, access=access, entity_type_code=view.entity_type_code
+        connection, access=access, entity_type_code=view.entity_type_code, entity_id=entity_id
     )
     # Only the actions this caller holds on the world are offered, from both lists: the same
     # mapping the lifecycle commands enforce (`dnd_ai.domain.record_authoring`).
@@ -305,6 +352,16 @@ def _run(
             campaign_id=access.campaign_id,
             actor_user_id=access.user_id,
         ),
+    )
+    # P15-C13-S02-T03: a player character's own requirement joins them (it is decided per character, not by type).
+    register_character_lifecycle_requirement(
+        connection,
+        plan=plan,
+        entity_id=entity_id,
+        action=action,
+        campaign_id=access.campaign_id,
+        world_id=timeline_world_id(connection, access.timeline_id),
+        actor_user_id=access.user_id,
     )
     reservation_id: uuid.UUID | None = None
     if idempotency_key is not None:

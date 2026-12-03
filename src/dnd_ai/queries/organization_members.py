@@ -23,7 +23,7 @@ from dnd_ai.domain.relationship_authoring import relationship_period_status
 from .campaign_clock import resolve_effective_clock, world_time_point
 from .world_explorer import (
     WorldEntityVisibility,
-    discoverable_entity_ids,
+    discoverable_entity_names,
     world_category_for_type_code,
 )
 
@@ -93,10 +93,12 @@ def list_organization_members(
         """),
         {"o": organization_id},
     ).all()
-    discoverable = (
-        frozenset(r.member_entity_id for r in rows)
+    # P15-C13-S02-T03 correction F-3/C-3: a reader's member names come from the statement that decides discoverability
+    # (the player-character gate embedded), not from the earlier member read.
+    discoverable: dict[uuid.UUID, str] | None = (
+        None
         if include_private
-        else discoverable_entity_ids(
+        else discoverable_entity_names(
             connection,
             [r.member_entity_id for r in rows],
             world_id=world_id,
@@ -111,14 +113,18 @@ def list_organization_members(
         if not include_private and (
             str(r.lifecycle) != "active"
             or not r.is_public
-            or r.member_entity_id not in discoverable
+            or r.member_entity_id not in (discoverable or {})
         ):
             continue
         members.append(
             MemberRow(
                 relationship_id=r.relationship_id,
                 member_entity_id=r.member_entity_id,
-                member_name=str(r.canonical_name),
+                member_name=(
+                    str(r.canonical_name)
+                    if discoverable is None
+                    else discoverable[r.member_entity_id]
+                ),
                 member_type_code=str(r.member_type),
                 role=r.role,
                 rank=r.rank,

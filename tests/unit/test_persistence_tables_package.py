@@ -107,7 +107,10 @@ EXPECTED_TABLES = {
         "campaign.timelines",
     ],
     "characters": [
+        "character.authoring_operations",
         "character.character_ability_scores",
+        "character.character_authoring_delegations",
+        "character.character_authoring_origins",
         "character.character_builds",
         "character.character_class_levels",
         "character.character_descriptions",

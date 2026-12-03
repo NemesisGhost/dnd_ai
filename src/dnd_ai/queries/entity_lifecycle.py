@@ -28,22 +28,25 @@ Two jobs:
 
 import uuid
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import Connection, text
 
+from dnd_ai.domain.authoring_responsibility import NEVER_PUBLISHED_STATUSES
 from dnd_ai.domain.entity_lifecycle import (
     ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES,
     BlockedAction,
     evaluate_actions,
     is_lifecycle_eligible,
 )
-from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES
+from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES, PER_CHARACTER_TYPES
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
+from dnd_ai.queries.character_private_read import Part, run_parts
 from dnd_ai.queries.content_preconditions import (
     replacement_publish_blocked_reason,
     type_specific_blocks,
 )
+from dnd_ai.queries.pc_visibility import character_ok_sql, hidden_sql
 from dnd_ai.queries.world_authority import resolve_world_authority
 
 REFERENCE_VISIBLE_CANON_STATUSES = ("canon", "superseded", "deprecated")
@@ -55,6 +58,7 @@ def lifecycle_hidden_entity_ids(
     world_id: uuid.UUID,
     mode: Literal["reference", "browse"],
     viewer_user_id: uuid.UUID,
+    campaign_id: uuid.UUID | None,
     can_edit_canon: bool,
     include_noncanon: bool = False,
     include_archived: bool = False,
@@ -69,20 +73,40 @@ def lifecycle_hidden_entity_ids(
     campaign-roles.md, D6). Drafts belong to the world, so a GM of another campaign
     on the same world never sees them; every caller passes its own user, so no
     call site can skip the world check. The campaign-originated records
-    (`dnd_ai.domain.record_authoring.CAMPAIGN_ORIGINATED_TYPES`: player-character
-    identity and item instances, decisions E2/E3) are the exception: the campaign
-    capability alone shows their unpublished versions, as it alone authors them."""
+    (`dnd_ai.domain.record_authoring.CAMPAIGN_ORIGINATED_TYPES`: item instances,
+    decision E2) are the exception: the campaign capability alone shows their
+    unpublished versions, as it alone authors them.
+
+    A player character follows its own rule through the route campaign `campaign_id`
+    (P15-C13-S02-T03, ADR 0021 §4.4, `dnd_ai.domain.authoring_responsibility`): with the
+    campaign capability, its unpublished versions show to its origin campaign before
+    first publication, to a world private reader once it is submitted, and otherwise to
+    a world private reader or a campaign holding a live delegation of it. Other
+    campaigns neither see nor reference a pending draft. With `None` (no campaign) no
+    unpublished player character shows."""
     campaign_can_edit = can_edit_canon
     if can_edit_canon:
         authority = resolve_world_authority(connection, user_id=viewer_user_id, world_id=world_id)
         can_edit_canon = authority is not None and authority.has_capability(
             WORLD_CANON_READ_PRIVATE
         )
-    # Per row: the campaign-originated types follow the campaign capability, everything else the
-    # world-checked one.
+    # Per row: the campaign-originated types follow the campaign capability, a player character its own rule
+    # (`decide_player_character_action`'s private read), everything else the world-checked one.
+    # The player-character rule is one SQL text, shared with the in-statement gate (`dnd_ai.queries.pc_visibility`).
+    character_ok = character_ok_sql(
+        e="e",
+        cs_code="cs.code",
+        origin="o.origin_campaign_id",
+        campaign_can_edit="CAST(:campaign_can_edit AS boolean)",
+        can_edit="CAST(:can_edit AS boolean)",
+        campaign_id="CAST(:campaign_id AS uuid)",
+        never_published="CAST(:never_published AS text[])",
+    )
     edit_ok = (
         "(CASE WHEN et.code = ANY(CAST(:originated AS text[])) "
-        "THEN CAST(:campaign_can_edit AS boolean) ELSE CAST(:can_edit AS boolean) END)"
+        "THEN CAST(:campaign_can_edit AS boolean) "
+        f"WHEN et.code = ANY(CAST(:per_character AS text[])) THEN {character_ok} "
+        "ELSE CAST(:can_edit AS boolean) END)"
     )
     rows = connection.execute(
         text(f"""
@@ -91,30 +115,28 @@ def lifecycle_hidden_entity_ids(
             JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
             JOIN core.canon_statuses cs ON cs.canon_status_id = e.canon_status_id
             JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = e.lifecycle_status_id
+            LEFT JOIN character.character_authoring_origins o ON o.character_id = e.entity_id
             WHERE e.world_id = :world_id
               AND et.code = ANY(CAST(:eligible AS text[]))
-              AND (
-                    ls.code = 'deleted'
-                    OR (
-                        :mode = 'reference'
-                        AND NOT {edit_ok}
-                        AND NOT (cs.code = ANY(CAST(:reference_visible AS text[])))
-                    )
-                    OR (
-                        :mode = 'browse'
-                        AND NOT (
-                            (cs.code = 'canon'
-                             OR ({edit_ok} AND CAST(:inc_noncanon AS boolean)))
-                            AND (ls.code = 'active'
-                                 OR ({edit_ok} AND CAST(:inc_archived AS boolean)))
-                        )
-                    )
-                  )
+              AND {
+            hidden_sql(
+                edit_ok=edit_ok,
+                cs_code="cs.code",
+                ls_code="ls.code",
+                mode="CAST(:mode AS text)",
+                inc_noncanon="CAST(:inc_noncanon AS boolean)",
+                inc_archived="CAST(:inc_archived AS boolean)",
+                reference_visible="CAST(:reference_visible AS text[])",
+            )
+        }
         """),
         {
             "world_id": world_id,
             "eligible": sorted(ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES),
             "originated": sorted(CAMPAIGN_ORIGINATED_TYPES),
+            "per_character": sorted(PER_CHARACTER_TYPES),
+            "never_published": sorted(NEVER_PUBLISHED_STATUSES),
+            "campaign_id": campaign_id,
             "mode": mode,
             "can_edit": can_edit_canon,
             "campaign_can_edit": campaign_can_edit,
@@ -206,15 +228,7 @@ class EntityLifecycleView:
     blocked_actions: list[BlockedAction]
 
 
-def get_entity_lifecycle(
-    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
-) -> EntityLifecycleView | None:
-    """The lifecycle panel's read model, only for an entity *in `world_id`*
-    (target binding); `None` otherwise. `superseded_by` is included only when
-    the replacement is itself in the same world (it always is, by trigger) and
-    not deleted."""
-    row = connection.execute(
-        text("""
+_LIFECYCLE_HEAD_SQL = """
             SELECT e.entity_id, et.code AS entity_type_code, e.canonical_name,
                    cs.code AS canon_status, ls.code AS lifecycle_status, e.row_version,
                    e.superseded_by_entity_id, r.canonical_name AS replacement_name
@@ -224,9 +238,25 @@ def get_entity_lifecycle(
             JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = e.lifecycle_status_id
             LEFT JOIN core.entities r ON r.entity_id = e.superseded_by_entity_id
             WHERE e.entity_id = :e AND e.world_id = :w
-        """),
-        {"e": entity_id, "w": world_id},
-    ).one_or_none()
+        """
+
+#: The protected part of the lifecycle panel (binds `e`, `w`). A player character's is read and authorized by one
+#: statement (`dnd_ai.queries.character_private_read`, P15-C13-S02-T03 correction F-3).
+LIFECYCLE_PARTS: tuple[Part, ...] = (
+    Part("head", _LIFECYCLE_HEAD_SQL, uuids=frozenset({"entity_id", "superseded_by_entity_id"})),
+)
+
+
+def lifecycle_params(world_id: uuid.UUID, entity_id: uuid.UUID) -> dict[str, Any]:
+    return {"e": entity_id, "w": world_id}
+
+
+def build_entity_lifecycle(
+    connection: Connection, *, entity_id: uuid.UUID, parts: dict[str, Any]
+) -> EntityLifecycleView | None:
+    """The panel from its protected part; the statements this runs read only the action previews' precondition
+    reasons."""
+    row = parts["head"]
     if row is None:
         return None
     extra_blocked = type_specific_blocks(
@@ -250,6 +280,20 @@ def get_entity_lifecycle(
         superseded_by_name=row.replacement_name,
         available_actions=available,
         blocked_actions=blocked,
+    )
+
+
+def get_entity_lifecycle(
+    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
+) -> EntityLifecycleView | None:
+    """The lifecycle panel's read model, only for an entity *in `world_id`*
+    (target binding); `None` otherwise. `superseded_by` is included only when
+    the replacement is itself in the same world (it always is, by trigger) and
+    not deleted."""
+    return build_entity_lifecycle(
+        connection,
+        entity_id=entity_id,
+        parts=run_parts(connection, LIFECYCLE_PARTS, lifecycle_params(world_id, entity_id)),
     )
 
 

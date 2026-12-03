@@ -28,7 +28,7 @@ are kept as dated history in the design's A5c implementation record, not here.
 import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -532,10 +532,16 @@ def test_c6_a_keyed_copy_first_the_release_of_the_earlier_version_is_stale_and_w
 # --- C7: archive --------------------------------------------------------------------------------------------------
 
 
-def _pc(engine: Engine, g: Gate) -> uuid.UUID:
+@pytest.fixture
+def archivable_pc(postgres_engine: Engine, g: Gate) -> Iterator[uuid.UUID]:
+    """A published player character the race archives. The archive is `g.o1_user_id`'s: the campaign owner, no world
+    role. P15-C13-S02-T03 adaptation (ADR 0021 §4.2, OD-C13-2): C13 lets a campaign archive a published player character
+    without the world capability only through a live `lifecycle_archive_restore` delegation to that campaign (archive is
+    not an origin right), so the fixture grants exactly that. The copy's own authority (the controller profile) is
+    unchanged. The delegation is removed afterwards (its key is RESTRICT and `drop_gate` does not know it)."""
     from tests.player_profile_support import markers, seed_player_profile
 
-    with engine.begin() as connection:
+    with postgres_engine.begin() as connection:
         pc = make_character(
             connection, g.world_id, name="Archived Hero", entity_type_code="player_character"
         )
@@ -543,11 +549,29 @@ def _pc(engine: Engine, g: Gate) -> uuid.UUID:
             text("INSERT INTO character.player_characters (player_character_id) VALUES (:c)"),
             {"c": pc},
         )
+        connection.execute(
+            text("""
+                INSERT INTO character.character_authoring_delegations
+                    (character_id, campaign_id, authoring_operation_id, granted_by_user_id, reason)
+                VALUES (:c, :a, (SELECT authoring_operation_id FROM character.authoring_operations
+                                 WHERE code = 'lifecycle_archive_restore'), :u, 'race fixture')
+            """),
+            {"c": pc, "a": g.campaign_id, "u": g.o1_user_id},
+        )
     seed_player_profile(
-        engine, campaign_id=g.campaign_id, character_id=pc, editor_membership_id=g.o1,
+        postgres_engine, campaign_id=g.campaign_id, character_id=pc, editor_membership_id=g.o1,
         fields=markers("ARC"),
     )  # fmt: skip
-    return pc
+    try:
+        yield pc
+    finally:
+        with postgres_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "DELETE FROM character.character_authoring_delegations WHERE character_id = :c"
+                ),
+                {"c": pc},
+            )
 
 
 def _entity_version(engine: Engine, entity: uuid.UUID) -> int:
@@ -560,9 +584,9 @@ def _entity_version(engine: Engine, entity: uuid.UUID) -> int:
 
 
 def test_c7_archive_first_the_copy_is_refused_as_not_active_and_writes_nothing(
-    client_factory: Factory, postgres_engine: Engine, g: Gate
+    client_factory: Factory, postgres_engine: Engine, g: Gate, archivable_pc: uuid.UUID
 ) -> None:
-    pc = _pc(postgres_engine, g)
+    pc = archivable_pc
     archived, copied, baseline = run_gated(
         postgres_engine, ENTITY_UPDATE,
         archive(client_factory, g, pc, _entity_version(postgres_engine, pc)),
@@ -575,9 +599,9 @@ def test_c7_archive_first_the_copy_is_refused_as_not_active_and_writes_nothing(
 
 
 def test_c7_copy_first_the_archive_waits_on_the_entity_and_both_commit(
-    client_factory: Factory, postgres_engine: Engine, g: Gate
+    client_factory: Factory, postgres_engine: Engine, g: Gate, archivable_pc: uuid.UUID
 ) -> None:
-    pc = _pc(postgres_engine, g)
+    pc = archivable_pc
     version = _entity_version(postgres_engine, pc)
     copied, archived, baseline = run_gated(
         postgres_engine, COPY_HEAD,

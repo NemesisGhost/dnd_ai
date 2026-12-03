@@ -61,14 +61,27 @@ def test_the_recipient_requirement_holds_only_for_the_locked_live_row() -> None:
 
 
 def test_the_subject_assistant_source_reads_no_new_table_and_is_the_gm_predicate() -> None:
+    # P15-C13-S02-T03 adaptation: the reader contract (`AUTHORITY_READER_TABLES`) now includes the authoring-subject
+    # component's tables (the live authoring delegations and their operations lookup), so the full statement the pin is
+    # compared with declares that component too, as `test_r01_authorization_structure.py` does. The subject-assistant
+    # source still adds no table: the statement without it names the same set.
     sql = _authority_snapshot_sql(
         instant="fresh",
         with_world=True,
         with_reveal=True,
         with_assign_control=True,
         with_subject_assistant_gm=True,
+        with_authoring_subject=True,
     )
     assert set(TABLES.findall(sql)) == AUTHORITY_READER_TABLES
+    without = _authority_snapshot_sql(
+        instant="fresh",
+        with_world=True,
+        with_reveal=True,
+        with_assign_control=True,
+        with_authoring_subject=True,
+    )
+    assert set(TABLES.findall(without)) == AUTHORITY_READER_TABLES
     assert "subject_assistant_gm AS" in sql
     gm = access._SUBJECT_GM_CTES.replace("subject_gm AS", "subject_assistant_gm AS")
     gm = gm.replace(":subject_membership_id", ":subject_assistant_membership_id")

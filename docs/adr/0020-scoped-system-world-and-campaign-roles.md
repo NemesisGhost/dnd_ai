@@ -42,7 +42,7 @@ Two further gaps follow: a campaign `canon.edit` holder can write the shared can
 | Q12 Invited registration | Kept, with system `player`. |
 | Q13 Archive/restore/supersede of canon | `world.canon.review` (Reviewer or Owner). |
 | `world_viewer` (ADR 0019) versus Reader | Both exist. Viewer carries `world.view` only; Reader adds published canon. No automatic conversion; the owner may later retire Viewer. |
-| Lifecycle of the campaign-originated records (player characters, item instances) | Follows the same campaign-only authorization as their authoring (the D8 exceptions apply to the record, lifecycle included), so a campaign GM can finish them without a world role. |
+| Lifecycle of the campaign-originated records (player characters, item instances) | Follows the same campaign-only authorization as their authoring (the D8 exceptions apply to the record, lifecycle included), so a campaign GM can finish them without a world role. *[Amended by ADR 0021 §4.6 at the P15-C13-S02-T03 cutover: player characters follow the per-character rule; item instances are unchanged.]* |
 
 ## Consequences
 
@@ -59,7 +59,7 @@ Two further gaps follow: a campaign `canon.edit` holder can write the shared can
 
 **What the integration settled** (the current-side surfaces the roles branch never saw):
 
-- *Campaign-originated records are readable by the campaign.* A player-character identity or an item instance, unpublished, is shown by campaign `canon.edit` alone (the D8 exceptions apply to reading as they do to writing and to the lifecycle). Before this, a campaign GM could create one and then not read it.
+- *Campaign-originated records are readable by the campaign.* A player-character identity or an item instance, unpublished, is shown by campaign `canon.edit` alone (the D8 exceptions apply to reading as they do to writing and to the lifecycle). Before this, a campaign GM could create one and then not read it. *[Amended by ADR 0021 §4.6 at the P15-C13-S02-T03 cutover: a player character's unpublished version shows per character (origin campaign, delegation, or stewardship).]*
 - *Item `origin_notes` do not cross campaigns.* Item instances are world rows with no campaign column, so the GM-only notes are read only in the context that holds the item (a recorded state, inventory entry or owner on the caller's timeline, or created by the caller and not yet awarded) or by `world.canon.read_private`; an edit that could not read them leaves them unchanged. Authorship is used only to keep an author's own not-yet-awarded notes readable; it grants nothing.
 - *Runtime stays runtime.* The NPC runtime option catalog (conditions and resources to pick from while running an NPC) is campaign state and needs campaign `canon.edit` only; it had been gated like private canon.
 - *Organization members and offices split.* Stint changes are shared definitions (campaign editor and world Editor, `can_edit`); the operational status is campaign state (`can_set_status`). Private and archived stints stay visible to a campaign editor: they are GM-only fields of published definitions.

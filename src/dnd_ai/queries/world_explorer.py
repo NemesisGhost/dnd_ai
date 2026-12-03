@@ -100,6 +100,7 @@ from sqlalchemy import Connection, text
 from dnd_ai.domain.errors import DomainAuthorizationError
 
 from .campaign_clock import world_time_point
+from .pc_visibility import PcGate, pc_gate_params, pc_gate_sql
 
 # ---------------------------------------------------------------------------
 # Category vocabulary
@@ -292,6 +293,7 @@ WHERE e.world_id = :world_id
         OR ({_PROJECTED_SUMMARY_SQL}) ILIKE CAST(:like_pattern AS text) ESCAPE '\\'
       )
   AND NOT (e.entity_id = ANY(CAST(:cv_denied AS uuid[])))
+  AND NOT {pc_gate_sql(e="e", et="et")}
   AND (CAST(:canon_statuses AS text[]) IS NULL
        OR cs.code = ANY(CAST(:canon_statuses AS text[])))
   AND (
@@ -332,8 +334,10 @@ def _search_params(
     draft_event_allowed_ids: frozenset[uuid.UUID],
     draft_event_denied_ids: frozenset[uuid.UUID],
     canon_status_codes: Sequence[str] | None,
+    pc_gate: PcGate | None = None,
 ) -> dict[str, object]:
     return {
+        **pc_gate_params(pc_gate),
         "world_id": world_id,
         "timeline_id": timeline_id,
         "type_codes": list(category_type_codes),
@@ -365,6 +369,7 @@ def count_world_entities(
     draft_event_allowed_ids: frozenset[uuid.UUID],
     draft_event_denied_ids: frozenset[uuid.UUID],
     canon_status_codes: Sequence[str] | None = None,
+    pc_gate: PcGate | None = None,
 ) -> dict[str, int]:
     """The complete number of entities `search_world_entities` would list over
     every page, per World category (a category with none is `0`). It applies
@@ -381,6 +386,7 @@ def count_world_entities(
         draft_event_allowed_ids=draft_event_allowed_ids,
         draft_event_denied_ids=draft_event_denied_ids,
         canon_status_codes=canon_status_codes,
+        pc_gate=pc_gate,
     )
     rows = connection.execute(
         text(f"""
@@ -412,6 +418,7 @@ def search_world_entities(
     after_name: str | None,
     after_entity_id: uuid.UUID | None,
     canon_status_codes: Sequence[str] | None = None,
+    pc_gate: PcGate | None = None,
 ) -> tuple[WorldEntityCard, ...]:
     """Up to `limit + 1` visible world entities of the requested categories,
     ordered `(lower(left(canonical_name, N)), entity_id)` — a bounded name
@@ -437,6 +444,7 @@ def search_world_entities(
         draft_event_allowed_ids=draft_event_allowed_ids,
         draft_event_denied_ids=draft_event_denied_ids,
         canon_status_codes=canon_status_codes,
+        pc_gate=pc_gate,
     )
     params.update(
         {
@@ -508,6 +516,9 @@ class WorldEntityVisibility:
     include_draft_events: bool
     draft_event_allowed_ids: frozenset[uuid.UUID]
     draft_event_denied_ids: frozenset[uuid.UUID]
+    #: P15-C13-S02-T03 correction F-3/C-3: the caller's player-character visibility, decided inside each statement
+    #: that embeds `_entity_discoverable_expr` (`dnd_ai.queries.pc_visibility`). `None` only without a campaign.
+    pc_gate: PcGate | None = None
 
 
 # A SQL boolean that is TRUE exactly when the entity joined as `{e}` (with
@@ -522,6 +533,7 @@ def _entity_discoverable_expr(*, e: str, et: str, ev: str, es: str) -> str:
         {e}.world_id = :disc_world_id
         AND {et}.code = ANY(CAST(:disc_browsable_codes AS text[]))
         AND NOT ({e}.entity_id = ANY(CAST(:disc_cv_denied AS uuid[])))
+        AND NOT {pc_gate_sql(e=e, et=et)}
         AND (
           CASE
             WHEN {et}.code = ANY(CAST(:disc_character_codes AS text[])) THEN
@@ -552,6 +564,7 @@ def _entity_visibility_params(
     *, world_id: uuid.UUID, timeline_id: uuid.UUID, visibility: WorldEntityVisibility
 ) -> dict[str, object]:
     return {
+        **pc_gate_params(visibility.pc_gate),
         "disc_world_id": world_id,
         "disc_timeline_id": timeline_id,
         "disc_browsable_codes": list(_BROWSABLE_TYPE_CODES),
@@ -564,6 +577,38 @@ def _entity_visibility_params(
         "disc_draft_allowed": list(visibility.draft_event_allowed_ids),
         "disc_draft_denied": list(visibility.draft_event_denied_ids),
     }
+
+
+def discoverable_entity_names(
+    connection: Connection,
+    candidate_ids: Sequence[uuid.UUID],
+    *,
+    world_id: uuid.UUID,
+    timeline_id: uuid.UUID,
+    visibility: WorldEntityVisibility,
+) -> dict[uuid.UUID, str]:
+    """`discoverable_entity_ids` with each discoverable entity's canonical name **from the same statement** (P15-C13-S02-T03
+    correction F-3, C-3): a projection that names what it may disclose takes the name from here, so the identity it
+    returns was authorized by the statement that read it (the player-character gate is embedded)."""
+    if not candidate_ids:
+        return {}
+    params = _entity_visibility_params(
+        world_id=world_id, timeline_id=timeline_id, visibility=visibility
+    )
+    params["candidate_ids"] = list(candidate_ids)
+    rows = connection.execute(
+        text(f"""
+            SELECT e.entity_id, e.canonical_name
+            FROM core.entities e
+            JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
+            LEFT JOIN narrative.events ev ON ev.event_id = e.entity_id
+            LEFT JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
+            WHERE e.entity_id = ANY(CAST(:candidate_ids AS uuid[]))
+              AND {_entity_discoverable_expr(e="e", et="et", ev="ev", es="es")}
+        """),
+        params,
+    ).all()
+    return {row.entity_id: str(row.canonical_name) for row in rows}
 
 
 def discoverable_entity_ids(
@@ -1388,6 +1433,7 @@ def get_event_view(
     draft_allowed: bool,
     draft_denied: bool,
     character_visibility: CharacterVisibility,
+    pc_gate: PcGate | None = None,
 ) -> EventDetailView:
     """One `narrative.events` row visible to the caller: same timeline, not
     `voided`, and — for a `draft` — only with `include_draft`/`draft_allowed`
@@ -1429,7 +1475,7 @@ def get_event_view(
     participants = tuple(
         EventParticipantView(entity_id=p["participant_entity_id"], role_code=p["role_code"])
         for p in connection.execute(
-            text("""
+            text(f"""
                 SELECT ep.participant_entity_id, pr.code AS role_code
                 FROM narrative.event_participants ep
                 JOIN core.entities pe ON pe.entity_id = ep.participant_entity_id
@@ -1438,6 +1484,7 @@ def get_event_view(
                        ON pr.event_participant_role_id = ep.participant_role_id
                 WHERE ep.event_id = :event
                   AND NOT (ep.participant_entity_id = ANY(CAST(:denied AS uuid[])))
+                  AND NOT {pc_gate_sql(e="pe", et="pet")}
                   AND (
                     NOT (pet.code = ANY(:character_codes))
                     OR (:discover_all AND NOT (pe.entity_id = ANY(CAST(:char_hidden AS uuid[]))))
@@ -1446,6 +1493,7 @@ def get_event_view(
                 ORDER BY ep.event_participant_id
             """),
             {
+                **pc_gate_params(pc_gate),
                 "event": event_id,
                 "denied": list(denied_entity_ids),
                 "character_codes": list(_CHARACTER_TYPE_CODES),

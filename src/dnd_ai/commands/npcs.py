@@ -21,16 +21,20 @@ from sqlalchemy import Connection, text
 from dnd_ai.domain.authoring import (
     OriginLocationInvalidError,
     SpeciesNotAvailableError,
+    WorldAuthorityRequiredError,
     normalize_reason,
 )
 from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.content_authoring import (
     AUTHORABLE_LOCATION_CATEGORIES,
+    UPDATE,
     diff_fields,
     initial_fields,
 )
 from dnd_ai.domain.npc_authoring import normalize_npc_fields
 from dnd_ai.domain.world_authority import WORLD_CANON_EDIT
+from dnd_ai.queries.character_authoring import player_character_facts
+from dnd_ai.queries.world_authority import resolve_world_authority
 
 from ._content import (
     ContentWriteResult,
@@ -42,6 +46,7 @@ from ._content import (
     touch_entity,
     usable_reference,
 )
+from .character_authoring import require_character_action
 
 CharacterKind = Literal["npc", "player_character"]
 
@@ -77,10 +82,67 @@ def _text_id(value: uuid.UUID | None) -> str | None:
 
 
 def _identity_world_capability(kind: CharacterKind) -> str | None:
-    """NPC identity is shared world canon (`world.canon.edit`). Player-character
-    identity is the explicit D8/E3 exception: it stays campaign-authorized until
-    Phase 16 defines player authoring."""
+    """NPC identity is shared world canon (`world.canon.edit`), checked with the scope. Player-character identity is
+    governed per character (P15-C13-S02-T03, ADR 0021 §4.2-§4.4): the scope checks campaign `canon.edit` only, and the
+    command decides the character's own rule after locking it (`dnd_ai.commands.character_authoring`)."""
     return None if kind == "player_character" else WORLD_CANON_EDIT
+
+
+def _record_origin(
+    connection: Connection,
+    *,
+    character_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    world_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+) -> bool:
+    """ADR 0021 §4.4: a player character created through a campaign route by a caller without `world.canon.edit` on
+    the world records its immutable origin (the route campaign, the caller) in the same transaction. A caller who holds
+    it creates under stewardship and records nothing. Resolved under the world `FOR SHARE` the scope holds, so a
+    concurrent world-role change serializes against it. Returns whether an origin was written."""
+    authority = resolve_world_authority(connection, user_id=actor_user_id, world_id=world_id)
+    if authority is not None and authority.has_capability(WORLD_CANON_EDIT):
+        return False
+    connection.execute(
+        text("""
+            INSERT INTO character.character_authoring_origins
+                (character_id, origin_campaign_id, created_by_user_id)
+            VALUES (:c, :campaign, :u)
+        """),
+        {"c": character_id, "campaign": campaign_id, "u": actor_user_id},
+    )
+    return True
+
+
+def _require_player_character_update(
+    connection: Connection,
+    plan: AuthorizationPlan,
+    *,
+    campaign_id: uuid.UUID,
+    world_id: uuid.UUID,
+    character_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+) -> None:
+    """The per-character `update` decision, under the character's `FOR UPDATE` lock. An id that is not a player
+    character of this world gets what an unknown id gets: 403 without `world.canon.edit`, else the 404 of
+    `editable_target`."""
+    facts = player_character_facts(connection, world_id=world_id, character_id=character_id)
+    if facts is None:
+        authority = resolve_world_authority(connection, user_id=actor_user_id, world_id=world_id)
+        if authority is None or not authority.has_capability(WORLD_CANON_EDIT):
+            raise WorldAuthorityRequiredError(
+                f"user {actor_user_id} lacks {WORLD_CANON_EDIT} on world {world_id}"
+            )
+        return
+    require_character_action(
+        connection,
+        plan,
+        action=UPDATE,
+        campaign_id=campaign_id,
+        world_id=world_id,
+        actor_user_id=actor_user_id,
+        facts=facts,
+    )
 
 
 def create_character_identity(
@@ -168,6 +230,14 @@ def create_character_identity(
             "notes": fields.notes,
         },
     )
+    if kind == "player_character":
+        _record_origin(
+            connection,
+            character_id=entity_id,
+            campaign_id=campaign_id,
+            world_id=scope.world_id,
+            actor_user_id=actor_user_id,
+        )
     return ContentWriteResult(
         entity_id=entity_id,
         world_id=scope.world_id,
@@ -230,6 +300,15 @@ def update_character_identity(
     locked = lock_entities(
         connection, world_id=scope.world_id, update_ids=[character_id], share_ids=share_ids
     )
+    if kind == "player_character":
+        _require_player_character_update(
+            connection,
+            plan,
+            campaign_id=campaign_id,
+            world_id=scope.world_id,
+            character_id=character_id,
+            actor_user_id=actor_user_id,
+        )
     target = editable_target(
         locked,
         entity_id=character_id,

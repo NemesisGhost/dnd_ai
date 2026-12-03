@@ -360,7 +360,9 @@ def classify(record: dict[str, Any]) -> str:
         return ENGINE_TWO_PHASE
     if (str(record.get("method")), str(record.get("path"))) in E3_ROUTES:
         return ENGINE_CLAIM_WORK
-    if (str(record.get("method")), str(record.get("path"))) in _C11S02_ROUTES | _C11S02T02_ROUTES:
+    if (str(record.get("method")), str(record.get("path"))) in (
+        _C11S02_ROUTES | _C11S02T02_ROUTES | _C13S02T02_ROUTES
+    ):
         return "access_management"
     if record["early_commit"]:
         return "engine_early_commit"
@@ -696,6 +698,23 @@ _C12_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {("POST", _CAMPAIGN + "/characters/{character_id}/player-profile")}
 )
 
+#: P15-C13-S02-T02 added the player-character authoring-delegation grant and revoke as keyed-optional post-write
+#: authoring-scope plans. P15-C13-S02-T03 reclassified them: the authority statement now reads
+#: `character.character_authoring_delegations`, which they write, so they are **unkeyed pre-write** plans
+#: (`R01_UNKEYED_PRE_WRITE_ROUTES`, `dnd_ai.commands.authoring_delegation_plans`) in the pre-write access-management
+#: family (`classify()` returns `access_management`), with no reviewed post-write exemption, like the assign-control
+#: delegation routes. Their route requirement is `canon.edit`.
+_C13S02T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", _CAMPAIGN + "/characters/{character_id}/authoring-delegations"),
+        (
+            "POST",
+            _CAMPAIGN
+            + "/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke",
+        ),
+    }
+)
+
 #: R01 E1 migrates the proposal-review route: an **unkeyed post-write** plan on the request-owned transaction
 #: (`dnd_ai.commands.ai_proposals.review_proposed_change`, `lock_operation_scope` first). It calls the operation
 #: scope helper but is **not** an operation-scope route for the reservation opt-in: it has no reservation, so it
@@ -775,6 +794,7 @@ MIGRATED_ROUTES: frozenset[tuple[str, str]] = (
     | _C11S02_ROUTES
     | _C11S02T02_ROUTES
     | _C12_ROUTES
+    | _C13S02T02_ROUTES
     | E1_ROUTES
     | E2_ROUTES
     | E3_ROUTES

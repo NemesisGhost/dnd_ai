@@ -28,6 +28,7 @@ from dnd_ai.domain.record_authoring import (
     ALL_ACTIONS,
     CAMPAIGN_ORIGINATED_TYPES,
     LIFECYCLE_ACTION_CAPABILITIES,
+    PER_CHARACTER_TYPES,
 )
 
 pytestmark = pytest.mark.unit
@@ -67,9 +68,9 @@ EXPECTED_PRIVATE_READS: frozenset[str] = frozenset(
         "/authoring/religions/options",
         "/authoring/religions/reference-options",
         "/authoring/religions/{religion_id}",
-        "/entities/{entity_id}/provenance",
-        "/entities/{entity_id}/revisions",
-        "/entities/{entity_id}/revisions/compare",
+        # P15-C13-S02-T03 correction F-2: provenance, revisions and their comparison left the dependency gate: a
+        # player character's follow its own private-read rule in one gated statement, any other record still needs
+        # `world.canon.read_private` (403), now checked in the handler (`tests/database/test_character_private_reads.py`)
         "/review-queue",
         "/sources",
     }
@@ -152,10 +153,13 @@ def test_every_authoring_scope_names_its_world_capability_and_only_the_exception
     assert campaign_only == EXPECTED_CAMPAIGN_ONLY_SCOPES
 
 
-def test_the_campaign_originated_types_are_exactly_player_character_identity_and_item_instances() -> (
+def test_the_campaign_originated_types_are_exactly_item_instances_and_player_characters_are_per_character() -> (
     None
 ):
-    assert {"player_character", "item_instance"} == CAMPAIGN_ORIGINATED_TYPES
+    # P15-C13-S02-T03 adaptation (ADR 0021 §4.6): player-character identity left the campaign-originated exception and
+    # is governed per character (stewardship, delegations, origin).
+    assert {"item_instance"} == CAMPAIGN_ORIGINATED_TYPES
+    assert {"player_character"} == PER_CHARACTER_TYPES
 
 
 def test_every_lifecycle_action_has_a_world_capability() -> None:

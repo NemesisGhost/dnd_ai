@@ -109,17 +109,22 @@ from dnd_ai.domain.access import (
     resolve_access_context,
 )
 from dnd_ai.domain.authoring import WorldAuthorityRequiredError
+from dnd_ai.domain.authoring_responsibility import READ_PRIVATE, never_published
 from dnd_ai.domain.authorization import Requirement
 from dnd_ai.domain.authorization_requirements import judged_requirement
+from dnd_ai.domain.entity_lifecycle import APPROVE, ARCHIVE, PUBLISH, REJECT, RESTORE, SUPERSEDE
 from dnd_ai.domain.errors import DomainAuthorizationError
 from dnd_ai.domain.foundry_pairing import FOUNDRY_SCOPES
 from dnd_ai.domain.public_profiles import may_read_released_profile
 from dnd_ai.domain.record_authoring import (
     NO_AUTHORING,
+    PER_CHARACTER_TYPES,
     RecordAuthoring,
+    per_character_authoring,
     record_authoring,
     restrict_view_actions,
 )
+from dnd_ai.queries.character_authoring import character_allowed_actions, player_character_facts
 from dnd_ai.queries.party_membership_period import (
     CURRENT_PARTY_MEMBERSHIP_SQL,
     MembershipClock,
@@ -230,6 +235,10 @@ def active_account_requirement() -> Requirement:
     return judged_requirement("account.active", decide, account=True)
 
 
+#: The review side of a record (`RecordAuthoring.can_review`): the actions that need `world.canon.review` by stewardship.
+REVIEW_ACTIONS = frozenset({APPROVE, REJECT, PUBLISH, SUPERSEDE, ARCHIVE, RESTORE})
+
+
 class RecordAuthoringResponse(BaseModel):
     """The per-record eligibility fields every record read model carries
     (`dnd_ai.domain.record_authoring.RecordAuthoring`)."""
@@ -241,25 +250,69 @@ class RecordAuthoringResponse(BaseModel):
 
 
 def record_authoring_response(
-    connection: Connection, *, access: AccessContext, entity_type_code: str
+    connection: Connection,
+    *,
+    access: AccessContext,
+    entity_type_code: str,
+    entity_id: uuid.UUID | None = None,
 ) -> RecordAuthoringResponse:
     return RecordAuthoringResponse(
         **resolve_record_authoring(
-            connection, access=access, entity_type_code=entity_type_code
+            connection, access=access, entity_type_code=entity_type_code, entity_id=entity_id
         ).as_json()
     )
 
 
+def _character_actions(
+    connection: Connection, *, access: AccessContext, character_id: uuid.UUID
+) -> frozenset[str] | None:
+    """The actions the caller holds on a player character through this campaign (P15-C13-S02-T03), or `None` when the
+    id is not a player character of the campaign's world. The caller holds campaign `canon.edit`."""
+    world_id = timeline_world_id(connection, access.timeline_id)
+    facts = player_character_facts(connection, world_id=world_id, character_id=character_id)
+    if facts is None:
+        return None
+    return character_allowed_actions(
+        connection,
+        user_id=access.user_id,
+        campaign_id=access.campaign_id,
+        world_id=world_id,
+        facts=facts,
+    )
+
+
 def resolve_record_authoring(
-    connection: Connection, *, access: AccessContext, entity_type_code: str
+    connection: Connection,
+    *,
+    access: AccessContext,
+    entity_type_code: str,
+    entity_id: uuid.UUID | None = None,
 ) -> RecordAuthoring:
     """What the caller may do to a record of `entity_type_code` in the campaign's world: the
     per-record eligibility fields of the read models (`dnd_ai.domain.record_authoring`). It uses
     the same resolver the commands use (`resolve_world_authority`), so a flag and its command
     cannot disagree about a role. A caller without campaign `canon.edit` holds nothing and costs
-    no query; the command or endpoint still re-checks under its own lock."""
+    no query; the command or endpoint still re-checks under its own lock.
+
+    A player character is resolved per character (P15-C13-S02-T03) when `entity_id` is given: its
+    flags differ between characters of the same type. Without an id it is judged as stewardship
+    only, the narrowest result."""
     if not access.has_capability("canon.edit"):
         return NO_AUTHORING
+    if entity_type_code in PER_CHARACTER_TYPES and entity_id is not None:
+        actions = _character_actions(connection, access=access, character_id=entity_id)
+        if actions is None:
+            return NO_AUTHORING
+        world_id = timeline_world_id(connection, access.timeline_id)
+        facts = player_character_facts(connection, world_id=world_id, character_id=entity_id)
+        return per_character_authoring(
+            campaign_originated=facts is not None
+            and facts.origin_campaign_id == access.campaign_id
+            and never_published(facts.canon_status),
+            actions=actions,
+            read_private=READ_PRIVATE,
+            review_actions=REVIEW_ACTIONS,
+        )
     return record_authoring(
         entity_type_code=entity_type_code,
         has_campaign_canon_edit=True,

@@ -81,6 +81,7 @@ def browse_world_canon_endpoint(
             world_id=authority.world_id,
             mode="browse",
             viewer_user_id=authority.user_id,
+            campaign_id=None,
             can_edit_canon=False,
         ),
         character_visibility=CharacterVisibility(discover_all=False),

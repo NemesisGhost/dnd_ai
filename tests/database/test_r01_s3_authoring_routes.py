@@ -925,13 +925,13 @@ def _receipt_ids(response: Any) -> set[str]:
     return {v for v in response.json().values() if isinstance(v, str) and len(v) >= 32}
 
 
-@pytest.mark.parametrize("kind", ("player_character", "item_instance"))
+@pytest.mark.parametrize("kind", ("item_instance",))
 def test_a_deleted_campaign_originated_entitys_replay_needs_no_world_role(
     kind: str, w: World, pooled: Engine, pooled_factory: Factory
 ) -> None:
-    """D8: player-character identity and item instances need campaign `canon.edit` alone. After the
-    delete the row is gone; the classification survives in the delete's audit row, so the replay is
-    still judged on campaign authority only: ending the world assignment does not refuse it."""
+    """D8: item instances need campaign `canon.edit` alone. After the delete the row is gone; the classification
+    survives in the delete's audit row, so the replay is still judged on campaign authority only: ending the world
+    assignment does not refuse it. (P15-C13-S02-T03 adaptation: `player_character` left this case; see the next test.)"""
     case = _delete_case(kind, w)
     key = new_key()
     first = case.call(pooled_factory, key)
@@ -942,6 +942,25 @@ def test_a_deleted_campaign_originated_entitys_replay_needs_no_world_role(
     assert (code(replay), replay.json()) == (code(first), replay_body(first.json())), kind
     assert state(w, key) == stored, "a replay wrote a business, audit or receipt row"
     assert idle_in_transaction(w.engine) == 0
+
+
+def test_a_deleted_steward_created_player_characters_replay_follows_the_world_role(
+    w: World, pooled: Engine, pooled_factory: Factory
+) -> None:
+    """P15-C13-S02-T03 adaptation (ADR 0021 §4.2, §4.4, §4.9 A-1): this world's GM holds `world.canon.edit`, so the
+    player character is created under stewardship with no origin, and its delete-draft is stewardship only (OD-C13-2).
+    Once the world assignment ends, the replay is refused like a world-managed record's, and no receipt leaks. (Before
+    T03 this was the `player_character` case of the test above.)"""
+    case = _delete_case("player_character", w)
+    key = new_key()
+    first = case.call(pooled_factory, key)
+    assert code(first) == 200, first.text
+    stored = state(w, key)
+    _end_world_assignment(w, w.gm_world_membership)
+    refused = case.call(pooled_factory, key)
+    assert (code(refused), error_of(refused)) == (403, "world_authority_required"), refused.text
+    assert not any(v in refused.text for v in _receipt_ids(first)), "a stored receipt leaked"
+    assert state(w, key) == stored
 
 
 @pytest.mark.parametrize("kind", ("player_character", "item_instance", "location"))
