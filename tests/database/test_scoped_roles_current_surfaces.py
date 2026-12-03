@@ -179,7 +179,7 @@ def test_every_explorer_detail_carries_the_flags(x: Roles) -> None:
         assert _flags(x.editor.get(path)) == (False, True, True, False), path
 
 
-def test_player_character_identity_is_campaign_originated(x: Roles) -> None:
+def test_a_campaign_only_gms_player_character_records_its_origin_campaign(x: Roles) -> None:
     species = next(
         o["species_id"]
         for o in x.b.get(f"{x.base_b}/authoring/player-characters/options").json()["species"]
@@ -192,10 +192,13 @@ def test_player_character_identity_is_campaign_originated(x: Roles) -> None:
     )
     assert pc.status_code == 201, pc.text
     entity = pc.json()["player_character_id"]
-    # The campaign-only GM holds every flag for the exception, with no world role.
+    # P15-C13-S02-T03 adaptation (ADR 0021 §4.4, OD-C13-7): the campaign-only GM's new player character records this
+    # campaign as its origin. Before first publication the origin campaign reads, edits and submits it without a world
+    # role, but publication is stewardship, so `can_review` is no longer held (formerly every flag, under the retired
+    # `CAMPAIGN_ORIGINATED_TYPES` exception).
     detail = x.b.get(f"{x.base_b}/characters/{entity}")
-    assert _flags(detail) == (True, True, True, True)
-    # The exception covers the whole lifecycle, and the lifecycle read model offers it.
+    assert _flags(detail) == (True, True, True, False)
+    # The origin rights cover submitting, and the lifecycle read model offers it.
     lifecycle = x.b.get(x.lifecycle_b(entity))
     assert lifecycle.status_code == 200, lifecycle.text
     body = lifecycle.json()

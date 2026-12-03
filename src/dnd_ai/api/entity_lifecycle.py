@@ -33,6 +33,7 @@ from dnd_ai.commands.entity_lifecycle import (
     delete_draft_entity,
     lifecycle_world_capability_of,
     publish_entity_as_canon,
+    register_character_lifecycle_requirement,
     reject_entity,
     restore_entity,
     return_entity_to_draft,
@@ -52,7 +53,11 @@ from dnd_ai.domain.entity_lifecycle import (
     SUBMIT_FOR_REVIEW,
     SUPERSEDE,
 )
-from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES, authorized_record_actions
+from dnd_ai.domain.record_authoring import (
+    CAMPAIGN_ORIGINATED_TYPES,
+    PER_CHARACTER_TYPES,
+    authorized_record_actions,
+)
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
 from dnd_ai.queries.entity_lifecycle import get_entity_lifecycle, list_replacement_candidates
 
@@ -60,6 +65,7 @@ from ._authoring import begin_planned_idempotent_request, require_authoring_deci
 from ._shared import timeline_world_id
 from .access import (
     require_campaign_capability,
+    require_character_private_read,
     require_world_capability_for_campaign,
     resolve_record_authoring,
 )
@@ -103,13 +109,18 @@ class SupersedeRequest(_Strict):
 
 
 def _require_private_read(
-    connection: Connection, access: AccessContext, entity_type_code: str
+    connection: Connection, access: AccessContext, entity_type_code: str, entity_id: uuid.UUID
 ) -> None:
     """The lifecycle view of shared world canon needs `world.canon.read_private`
     (docs/adr/0020-scoped-system-world-and-campaign-roles.md, D6). The
-    campaign-originated records (player characters, item instances; D8/E3, E2)
-    stay readable with campaign authority alone, as their authoring is."""
+    campaign-originated records (item instances, E2) stay readable with campaign
+    authority alone, as their authoring is. A player character follows its own rule
+    (P15-C13-S02-T03): stewardship, a live delegation to this campaign, or its origin
+    campaign before first publication; a hidden one is the not-found 404."""
     if entity_type_code in CAMPAIGN_ORIGINATED_TYPES:
+        return
+    if entity_type_code in PER_CHARACTER_TYPES:
+        require_character_private_read(connection, access=access, character_id=entity_id)
         return
     require_world_capability_for_campaign(
         connection, access=access, world_capability=WORLD_CANON_READ_PRIVATE
@@ -126,9 +137,9 @@ def get_entity_lifecycle_endpoint(
     view = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
     if view is None:
         raise NotFoundError()
-    _require_private_read(connection, access, view.entity_type_code)
+    _require_private_read(connection, access, view.entity_type_code, entity_id)
     authoring = resolve_record_authoring(
-        connection, access=access, entity_type_code=view.entity_type_code
+        connection, access=access, entity_type_code=view.entity_type_code, entity_id=entity_id
     )
     # Only the actions this caller holds on the world are offered, from both lists: the same
     # mapping the lifecycle commands enforce (`dnd_ai.domain.record_authoring`).
@@ -170,7 +181,7 @@ def list_replacement_candidates_endpoint(
     current = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
     if current is None:
         raise NotFoundError()
-    _require_private_read(connection, access, current.entity_type_code)
+    _require_private_read(connection, access, current.entity_type_code, entity_id)
     decoded = decode_typed_cursor(cursor, keyset=_CANDIDATE_KEYSET, fields=["str", "uuid"])
     after: tuple[str, uuid.UUID] | None = None
     if decoded is not None:
@@ -305,6 +316,16 @@ def _run(
             campaign_id=access.campaign_id,
             actor_user_id=access.user_id,
         ),
+    )
+    # P15-C13-S02-T03: a player character's own requirement joins them (it is decided per character, not by type).
+    register_character_lifecycle_requirement(
+        connection,
+        plan=plan,
+        entity_id=entity_id,
+        action=action,
+        campaign_id=access.campaign_id,
+        world_id=timeline_world_id(connection, access.timeline_id),
+        actor_user_id=access.user_id,
     )
     reservation_id: uuid.UUID | None = None
     if idempotency_key is not None:

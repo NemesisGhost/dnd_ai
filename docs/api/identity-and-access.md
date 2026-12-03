@@ -30,8 +30,8 @@
 | Method and API path | Request → success | Entry checks / receipt |
 |---|---|---|
 | `GET /campaigns/{campaign_id}/characters/{character_id}/authoring-delegations` | — → 200 AuthoringDelegationsResponse (`scope` `world` for a `world.canon.review` holder, else `campaign`) | canon.edit · player characters only · no lock |
-| `POST /campaigns/{campaign_id}/characters/{character_id}/authoring-delegations` | GrantRequest (`operations`, closed codes; `reason`) → 201 (created) or 200 (all already live, `granted: false`) | canon.edit · world.canon.review, plus world.canon.edit for `identity_edit`, `lifecycle_submit`, `build_create_campaign_scoped`, judged before the character lookup · campaign receipt |
-| `POST /campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke` | RevokeRequest (`reason`) → 200 (`revoked: false` is a no-op) | canon.edit · world.canon.review · campaign receipt |
+| `POST /campaigns/{campaign_id}/characters/{character_id}/authoring-delegations` | GrantRequest (`operations`, closed codes; `reason`) → 201 (created) or 200 (all already live, `granted: false`) | canon.edit · world.canon.review, plus world.canon.edit for `identity_edit`, `lifecycle_submit`, `build_create_campaign_scoped`, judged before the character lookup · unkeyed pre-write (key ignored, no receipt) |
+| `POST /campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke` | RevokeRequest (`reason`) → 200 (`revoked: false` is a no-op) | canon.edit · world.canon.review · unkeyed pre-write (key ignored, no receipt) |
 
 ## Access grants
 

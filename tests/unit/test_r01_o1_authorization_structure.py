@@ -330,8 +330,9 @@ PARENT_PINS: dict[str, str] = {
     "lock": "4617045beaab9180",
     # R01 E2 correction C-1: one declared party perspective per plan (was 92302c364e2191b5); P15-C11-S02 correction
     # S02-R2: one declared assistant_gm subject per plan, the same guard for the new final-statement source
-    # (was 742c5127e08b421e)
-    "require": "4be22a5b90b82899",
+    # (was 742c5127e08b421e); P15-C13-S02-T03: one declared authoring subject per plan, the same guard for the
+    # player-character authoring source (was 4be22a5b90b82899)
+    "require": "cf3ca45cbb2fbd5b",
 }
 
 

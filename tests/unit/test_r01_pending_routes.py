@@ -245,8 +245,8 @@ def test_the_pending_counts_by_family_are_pinned() -> None:
     )  # R01 E4: nothing is pending in production
     records = Counter(str(r["family"]) for r in _inside())
     # 32 at S5-E5 (which removed the duplicated members decorator, B-4) + the three P15-C11-S02-T01 control routes
-    # + the two P15-C11-S02-T02 delegation routes
-    assert records["access_management"] == 37
+    # + the two P15-C11-S02-T02 delegation routes + the two P15-C13-S02-T03 authoring-delegation routes (pre-write)
+    assert records["access_management"] == 39
     duplicated = [
         key
         for key, count in Counter((str(r["method"]), str(r["path"])) for r in _inside()).items()

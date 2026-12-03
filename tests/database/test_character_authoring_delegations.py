@@ -16,7 +16,6 @@ from sqlalchemy import Connection, text
 
 from dnd_ai.api.authoring_delegations import Operation
 from dnd_ai.domain.authoring_responsibility import AUTHORING_OPERATIONS
-from dnd_ai.domain.data_classification import replay_body
 from tests.authoring_support import Actor, AuthoringHarness, harness_fixture_factory
 from tests.builders import dnd5e_ids
 from tests.database.test_api_entity_lifecycle import Setup
@@ -383,25 +382,34 @@ def test_d4_each_written_row_has_one_audit_row_with_actor_and_reason(s: Scene) -
 # ---------------------------------------------------------------------------
 
 
-def test_a_keyed_grant_replays_its_minimal_receipt_and_writes_nothing_more(s: Scene) -> None:
+def test_an_idempotency_key_is_ignored_and_a_repeat_is_idempotent_by_state(s: Scene) -> None:
+    """P15-C13-S02-T03 adaptation: the routes became **unkeyed pre-write** plans when delegations became an authority
+    input (they write a table the final-check snapshot reads). A key is ignored and no receipt is stored; repeating a
+    grant or a revoke is idempotent by state, never by replay. (T02 stored keyed receipts here.)"""
     key = s.gm.fresh_key()
     first = s.grant(s.gm, ["identity_edit", "lifecycle_publish"], key=key)
     assert first.status_code == 201
-    replay = s.grant(s.gm, ["identity_edit", "lifecycle_publish"], key=key)
-    assert replay.status_code == 201
-    assert replay.json() == {
-        **replay_body(first.json()),
-        "operations": ["identity_edit", "lifecycle_publish"],
-    }
-    assert "reason" not in replay.text and "Campaign A runs" not in replay.text
+    again = s.grant(s.gm, ["identity_edit", "lifecycle_publish"], key=key)
+    assert again.status_code == 200 and again.json()["granted"] is False
+    assert (
+        again.json()["character_authoring_delegation_ids"]
+        == (first.json()["character_authoring_delegation_ids"])
+    )
+    assert "reason" not in again.text and "Campaign A runs" not in again.text
     assert len(s.rows()) == 2 and len(s.delegation_audit()) == 2
-    conflict = s.grant(s.gm, ["lifecycle_submit"], key=key)
-    assert conflict.status_code == 409
-    revoke_key = s.gm.fresh_key()
+    other = s.grant(
+        s.gm, ["lifecycle_submit"], key=key
+    )  # the same key, another body: not a conflict
+    assert other.status_code == 201
     target = first.json()["created_delegation_ids"][0]
-    assert s.revoke(s.gm, target, key=revoke_key).json()["revoked"] is True
-    assert s.revoke(s.gm, target, key=revoke_key).json()["revoked"] is True  # the stored receipt
-    assert len(s.delegation_audit()) == 3
+    assert s.revoke(s.gm, target, key=key).json()["revoked"] is True
+    assert s.revoke(s.gm, target, key=key).json()["revoked"] is False
+    assert len(s.delegation_audit()) == 4
+    stored = s.connection.execute(
+        text("SELECT count(*) FROM security.idempotent_requests WHERE idempotency_key = :k"),
+        {"k": key},
+    ).scalar_one()
+    assert stored == 0
 
 
 def test_the_list_shows_the_route_campaign_or_every_campaign_to_a_steward(s: Scene) -> None:

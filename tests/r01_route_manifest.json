@@ -2878,6 +2878,7 @@
    ],
    "dnd_ai.commands._revisions.snapshot_from_view": [],
    "dnd_ai.commands.npcs.create_npc": [
+    "character.character_authoring_origins",
     "character.character_descriptions",
     "character.characters",
     "core.entities",
@@ -3240,6 +3241,7 @@
    ],
    "dnd_ai.commands._revisions.snapshot_from_view": [],
    "dnd_ai.commands.player_characters.create_player_character": [
+    "character.character_authoring_origins",
     "character.character_descriptions",
     "character.characters",
     "core.entities",
@@ -3285,6 +3287,7 @@
    "dnd_ai.commands._content.register_authoring_requirements": [],
    "dnd_ai.commands._revisions.capture_revision": [],
    "dnd_ai.commands._revisions.snapshot_from_view": [],
+   "dnd_ai.commands.character_authoring.register_route_character_requirement": [],
    "dnd_ai.commands.player_characters.update_player_character": [
     "reader:access_context",
     "reader:world_authority",
@@ -3302,6 +3305,7 @@
     "core.entity_revisions"
    ],
    "dnd_ai.commands._revisions.snapshot_from_view": [],
+   "dnd_ai.commands.character_authoring.register_route_character_requirement": [],
    "dnd_ai.commands.player_characters.update_player_character": [
     "character.character_descriptions",
     "character.characters",
@@ -3312,6 +3316,7 @@
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands._revisions.snapshot_from_view",
+   "dnd_ai.commands.character_authoring.register_route_character_requirement",
    "dnd_ai.commands.player_characters.update_player_character"
   ],
   "dependencies": [
@@ -5108,14 +5113,14 @@
   "unresolved": []
  },
  {
-  "audit": true,
+  "audit": false,
   "command_markers": {
-   "dnd_ai.commands._content.register_authoring_requirements": [],
-   "dnd_ai.commands.authoring_delegations.grant_character_authoring_delegation": [
+   "dnd_ai.commands.authoring_delegation_plans.prepare_grant": [
     "reader:access_context",
     "reader:world_authority",
     "scope:authoring"
-   ]
+   ],
+   "dnd_ai.commands.authoring_delegation_plans.write_grant": []
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -5123,14 +5128,12 @@
    "scope:authoring"
   ],
   "command_writes": {
-   "dnd_ai.commands._content.register_authoring_requirements": [],
-   "dnd_ai.commands.authoring_delegations.grant_character_authoring_delegation": [
-    "character.character_authoring_delegations"
-   ]
+   "dnd_ai.commands.authoring_delegation_plans.prepare_grant": [],
+   "dnd_ai.commands.authoring_delegation_plans.write_grant": []
   },
   "commands": [
-   "dnd_ai.commands._content.register_authoring_requirements",
-   "dnd_ai.commands.authoring_delegations.grant_character_authoring_delegation"
+   "dnd_ai.commands.authoring_delegation_plans.prepare_grant",
+   "dnd_ai.commands.authoring_delegation_plans.write_grant"
   ],
   "dependencies": [
    {
@@ -5143,29 +5146,24 @@
    }
   ],
   "early_commit": false,
-  "family": "authoring_scope",
+  "family": "access_management",
   "handler": "dnd_ai.api.authoring_delegations.grant_authoring_delegation_endpoint",
-  "idempotency": [
-   "idempotency:campaign"
-  ],
+  "idempotency": [],
   "method": "POST",
   "path": "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations",
   "precheck_markers": [],
-  "route_markers": [
-   "audit:change_log",
-   "idempotency:campaign"
-  ],
+  "route_markers": [],
   "unresolved": []
  },
  {
-  "audit": true,
+  "audit": false,
   "command_markers": {
-   "dnd_ai.commands._content.register_authoring_requirements": [],
-   "dnd_ai.commands.authoring_delegations.revoke_character_authoring_delegation": [
+   "dnd_ai.commands.authoring_delegation_plans.prepare_revoke": [
     "reader:access_context",
     "reader:world_authority",
     "scope:authoring"
-   ]
+   ],
+   "dnd_ai.commands.authoring_delegation_plans.write_revoke": []
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -5173,14 +5171,12 @@
    "scope:authoring"
   ],
   "command_writes": {
-   "dnd_ai.commands._content.register_authoring_requirements": [],
-   "dnd_ai.commands.authoring_delegations.revoke_character_authoring_delegation": [
-    "character.character_authoring_delegations"
-   ]
+   "dnd_ai.commands.authoring_delegation_plans.prepare_revoke": [],
+   "dnd_ai.commands.authoring_delegation_plans.write_revoke": []
   },
   "commands": [
-   "dnd_ai.commands._content.register_authoring_requirements",
-   "dnd_ai.commands.authoring_delegations.revoke_character_authoring_delegation"
+   "dnd_ai.commands.authoring_delegation_plans.prepare_revoke",
+   "dnd_ai.commands.authoring_delegation_plans.write_revoke"
   ],
   "dependencies": [
    {
@@ -5193,18 +5189,13 @@
    }
   ],
   "early_commit": false,
-  "family": "authoring_scope",
+  "family": "access_management",
   "handler": "dnd_ai.api.authoring_delegations.revoke_authoring_delegation_endpoint",
-  "idempotency": [
-   "idempotency:campaign"
-  ],
+  "idempotency": [],
   "method": "POST",
   "path": "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke",
   "precheck_markers": [],
-  "route_markers": [
-   "audit:change_log",
-   "idempotency:campaign"
-  ],
+  "route_markers": [],
   "unresolved": []
  },
  {
@@ -6753,7 +6744,8 @@
     "reader:world_authority",
     "scope:authoring"
    ],
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": []
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -6768,13 +6760,15 @@
    "dnd_ai.commands.entity_lifecycle.approve_entity": [
     "core.entities"
    ],
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": []
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "commands": [
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.approve_entity",
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of"
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement"
   ],
   "dependencies": [
    {
@@ -6813,7 +6807,8 @@
     "reader:world_authority",
     "scope:authoring"
    ],
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": []
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -6828,13 +6823,15 @@
    "dnd_ai.commands.entity_lifecycle.archive_entity": [
     "core.entities"
    ],
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": []
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "commands": [
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.archive_entity",
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of"
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement"
   ],
   "dependencies": [
    {
@@ -6873,7 +6870,8 @@
     "reader:world_authority",
     "scope:authoring"
    ],
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": []
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -6888,13 +6886,15 @@
    "dnd_ai.commands.entity_lifecycle.delete_draft_entity": [
     "core.entities"
    ],
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": []
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "commands": [
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.delete_draft_entity",
-   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of"
+   "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement"
   ],
   "dependencies": [
    {
@@ -6933,7 +6933,8 @@
     "reader:access_context",
     "reader:world_authority",
     "scope:authoring"
-   ]
+   ],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -6948,13 +6949,15 @@
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
    "dnd_ai.commands.entity_lifecycle.publish_entity_as_canon": [
     "core.entities"
-   ]
+   ],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": []
   },
   "commands": [
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
-   "dnd_ai.commands.entity_lifecycle.publish_entity_as_canon"
+   "dnd_ai.commands.entity_lifecycle.publish_entity_as_canon",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement"
   ],
   "dependencies": [
    {
@@ -6989,6 +6992,7 @@
    "dnd_ai.commands._content.register_authoring_requirements": [],
    "dnd_ai.commands._revisions.capture_revision": [],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.reject_entity": [
     "reader:access_context",
     "reader:world_authority",
@@ -7006,6 +7010,7 @@
     "core.entity_revisions"
    ],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.reject_entity": [
     "core.entities"
    ]
@@ -7014,6 +7019,7 @@
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement",
    "dnd_ai.commands.entity_lifecycle.reject_entity"
   ],
   "dependencies": [
@@ -7049,6 +7055,7 @@
    "dnd_ai.commands._content.register_authoring_requirements": [],
    "dnd_ai.commands._revisions.capture_revision": [],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.restore_entity": [
     "reader:access_context",
     "reader:world_authority",
@@ -7066,6 +7073,7 @@
     "core.entity_revisions"
    ],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.restore_entity": [
     "core.entities"
    ]
@@ -7074,6 +7082,7 @@
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement",
    "dnd_ai.commands.entity_lifecycle.restore_entity"
   ],
   "dependencies": [
@@ -7109,6 +7118,7 @@
    "dnd_ai.commands._content.register_authoring_requirements": [],
    "dnd_ai.commands._revisions.capture_revision": [],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.return_entity_to_draft": [
     "reader:access_context",
     "reader:world_authority",
@@ -7126,6 +7136,7 @@
     "core.entity_revisions"
    ],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.return_entity_to_draft": [
     "core.entities"
    ]
@@ -7134,6 +7145,7 @@
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement",
    "dnd_ai.commands.entity_lifecycle.return_entity_to_draft"
   ],
   "dependencies": [
@@ -7169,6 +7181,7 @@
    "dnd_ai.commands._content.register_authoring_requirements": [],
    "dnd_ai.commands._revisions.capture_revision": [],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.submit_entity_for_review": [
     "reader:access_context",
     "reader:world_authority",
@@ -7186,6 +7199,7 @@
     "core.entity_revisions"
    ],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.submit_entity_for_review": [
     "core.entities"
    ]
@@ -7194,6 +7208,7 @@
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement",
    "dnd_ai.commands.entity_lifecycle.submit_entity_for_review"
   ],
   "dependencies": [
@@ -7229,6 +7244,7 @@
    "dnd_ai.commands._content.register_authoring_requirements": [],
    "dnd_ai.commands._revisions.capture_revision": [],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.supersede_entity": [
     "reader:access_context",
     "reader:world_authority",
@@ -7246,6 +7262,7 @@
     "core.entity_revisions"
    ],
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of": [],
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement": [],
    "dnd_ai.commands.entity_lifecycle.supersede_entity": [
     "core.entities"
    ]
@@ -7254,6 +7271,7 @@
    "dnd_ai.commands._content.register_authoring_requirements",
    "dnd_ai.commands._revisions.capture_revision",
    "dnd_ai.commands.entity_lifecycle.lifecycle_world_capability_of",
+   "dnd_ai.commands.entity_lifecycle.register_character_lifecycle_requirement",
    "dnd_ai.commands.entity_lifecycle.supersede_entity"
   ],
   "dependencies": [

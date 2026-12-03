@@ -43,10 +43,14 @@ from .world_authority import (
     WorldAuthority,
 )
 
-# The campaign-originated records that live in world tables (D8: E2 item instances, E3
-# player-character identity). A campaign GM who creates one must be able to finish it, so
-# neither their authoring nor their lifecycle needs a world role.
-CAMPAIGN_ORIGINATED_TYPES: frozenset[str] = frozenset({"player_character", "item_instance"})
+# The campaign-originated records that live in world tables (D8: E2 item instances). A campaign GM
+# who creates one must be able to finish it, so neither their authoring nor their lifecycle needs a
+# world role. Player-character identity left this set at the P15-C13-S02-T03 cutover (ADR 0021 §4.6):
+# it follows the per-character rule (`dnd_ai.domain.authoring_responsibility`).
+CAMPAIGN_ORIGINATED_TYPES: frozenset[str] = frozenset({"item_instance"})
+
+# The type governed per character instead of by its type (ADR 0021 §4.2-§4.4).
+PER_CHARACTER_TYPES: frozenset[str] = frozenset({"player_character"})
 
 # What each lifecycle action needs on the world (Q13): preparing and withdrawing a draft is
 # editing; approving, rejecting, publishing, superseding, archiving and restoring change what
@@ -106,6 +110,9 @@ class RecordAuthoring:
     can_read_private: bool
     can_edit: bool
     can_review: bool
+    #: The exact actions held, for a record governed per character (a player character, whose delegations allow
+    #: single actions); `None` for every other record, whose actions follow the capability mapping above.
+    actions: frozenset[str] | None = None
 
     def as_json(self) -> dict[str, bool]:
         return {
@@ -119,10 +126,14 @@ class RecordAuthoring:
         """Whether an action offered by an authoring read of a *definition* is this caller's. The
         lifecycle actions follow the mapping above; every other action (update, add a stage,
         remove a connection, ...) edits the definition and needs the edit capability."""
+        if self.actions is not None:
+            return (action if action in LIFECYCLE_ACTION_CAPABILITIES else UPDATE) in self.actions
         needed = RECORD_ACTION_CAPABILITIES.get(action, WORLD_CANON_EDIT)
         return self.can_edit if needed == WORLD_CANON_EDIT else self.can_review
 
     def holds(self, action: str) -> bool:
+        if self.actions is not None:
+            return action in self.actions and action in RECORD_ACTION_CAPABILITIES
         needed = RECORD_ACTION_CAPABILITIES.get(action)
         if needed is None:
             return False
@@ -205,3 +216,22 @@ def restrict_view_actions(body: object, authoring: RecordAuthoring) -> object:
     if isinstance(body, list):
         return [restrict_view_actions(item, authoring) for item in body]
     return body
+
+
+def per_character_authoring(
+    *,
+    campaign_originated: bool,
+    actions: frozenset[str],
+    read_private: str,
+    review_actions: frozenset[str],
+) -> RecordAuthoring:
+    """The eligibility of one player character, from the actions the per-character rule allows
+    (`dnd_ai.domain.authoring_responsibility.allowed_actions`). `read_private` names the private-read pseudo-action
+    in that set; `can_review` is any review action held."""
+    return RecordAuthoring(
+        campaign_originated=campaign_originated,
+        can_read_private=read_private in actions,
+        can_edit=UPDATE in actions,
+        can_review=bool(actions & review_actions),
+        actions=frozenset(actions - {read_private}),
+    )

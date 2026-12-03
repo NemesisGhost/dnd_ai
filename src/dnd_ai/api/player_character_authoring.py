@@ -20,11 +20,14 @@ from pydantic import Field
 from sqlalchemy import Connection
 
 from dnd_ai.commands._content import ContentWriteResult
+from dnd_ai.commands.character_authoring import register_route_character_requirement
 from dnd_ai.commands.player_characters import create_player_character, update_player_character
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authoring import DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH, REASON_MAX_LENGTH
 from dnd_ai.domain.authorization import AuthorizationPlan
+from dnd_ai.domain.content_authoring import UPDATE
 from dnd_ai.domain.npc_authoring import NPC_TEXT_MAX_LENGTH, SIZE_CATEGORIES
+from dnd_ai.queries.character_authoring import player_character_facts
 from dnd_ai.queries.npc_authoring import (
     CharacterAuthoringView,
     get_character_authoring,
@@ -39,7 +42,7 @@ from ._authoring import (
 )
 from ._content_support import audit_content_write, clean_note, write_receipt
 from ._shared import timeline_world_id
-from .access import require_campaign_capability
+from .access import require_campaign_capability, require_character_private_read
 from .correlation import get_request_correlation_id
 from .deps import get_connection, get_idempotency_key
 from .errors import NotFoundError
@@ -202,6 +205,8 @@ def get_player_character_authoring_endpoint(
     player_character_id: uuid.UUID, access: _Access, connection: _Conn
 ) -> dict[str, Any]:
     world_id = timeline_world_id(connection, access.timeline_id)
+    # P15-C13-S02-T03: the private authoring view follows the character's own rule; a hidden one is the 404.
+    require_character_private_read(connection, access=access, character_id=player_character_id)
     view = get_character_authoring(
         connection, world_id=world_id, character_id=player_character_id, kind="player_character"
     )
@@ -222,6 +227,18 @@ def update_player_character_endpoint(
 ) -> Any:
     command_name = "update_player_character"
     require_authoring_decisions(connection, plan, access, world_capability=None)
+    # P15-C13-S02-T03: the character's own requirement, before the key is looked up (a replay is judged by it).
+    world_id = timeline_world_id(connection, access.timeline_id)
+    facts = player_character_facts(connection, world_id=world_id, character_id=player_character_id)
+    if facts is not None:
+        register_route_character_requirement(
+            connection,
+            plan=plan,
+            action=UPDATE,
+            campaign_id=access.campaign_id,
+            world_id=world_id,
+            facts=facts,
+        )
     idem = start_campaign_idempotency(
         connection,
         actor_user_id=access.user_id,

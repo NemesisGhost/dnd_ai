@@ -76,8 +76,9 @@ def test_the_routes_are_finalized_two_phase_and_in_no_other_registry() -> None:
 
 def test_o2s_registries_and_the_inventory_are_as_designed() -> None:
     assert (
-        len(R01_DEFERRED_RESERVATION_ROUTES) == 132
-    )  # 129 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
+        len(R01_DEFERRED_RESERVATION_ROUTES) == 130
+    )  # 129 + P15-C12-S01-T02 controller profile edit (P15-C13-S02-T02's grant and revoke joined, then left at T03 as
+    # unkeyed pre-write routes)
     assert len(R01_LATE_RESERVATION_ROUTES) == 2
     assert (
         len(R01_FINALIZED_ROUTES) == 195 and len(R01_PENDING_ROUTES) == 0

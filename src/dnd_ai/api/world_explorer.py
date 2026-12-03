@@ -206,6 +206,7 @@ def _campaign_view_denied_entity_ids(
         world_id=timeline_world_id(connection, access.timeline_id),
         mode="reference",
         viewer_user_id=access.user_id,
+        campaign_id=access.campaign_id,
         can_edit_canon=access.has_capability(_GM_CAPABILITY) and not reader_only,
     )
 
@@ -506,6 +507,7 @@ def search_world_entities_endpoint(
             world_id=timeline_world_id(connection, access.timeline_id),
             mode="browse",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=access.has_capability(_GM_CAPABILITY),
             include_noncanon=include_noncanon,
             include_archived=include_archived,
@@ -581,6 +583,7 @@ def count_world_entities_endpoint(
             world_id=world_id,
             mode="browse",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=access.has_capability(_GM_CAPABILITY),
             include_noncanon=include_noncanon,
             include_archived=include_archived,
@@ -738,6 +741,7 @@ def list_location_children_endpoint(
             world_id=world_id,
             mode="browse",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=access.has_capability(_GM_CAPABILITY),
             include_noncanon=include_noncanon,
             include_archived=include_archived,

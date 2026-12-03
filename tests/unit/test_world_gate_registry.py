@@ -28,6 +28,7 @@ from dnd_ai.domain.record_authoring import (
     ALL_ACTIONS,
     CAMPAIGN_ORIGINATED_TYPES,
     LIFECYCLE_ACTION_CAPABILITIES,
+    PER_CHARACTER_TYPES,
 )
 
 pytestmark = pytest.mark.unit
@@ -152,10 +153,13 @@ def test_every_authoring_scope_names_its_world_capability_and_only_the_exception
     assert campaign_only == EXPECTED_CAMPAIGN_ONLY_SCOPES
 
 
-def test_the_campaign_originated_types_are_exactly_player_character_identity_and_item_instances() -> (
+def test_the_campaign_originated_types_are_exactly_item_instances_and_player_characters_are_per_character() -> (
     None
 ):
-    assert {"player_character", "item_instance"} == CAMPAIGN_ORIGINATED_TYPES
+    # P15-C13-S02-T03 adaptation (ADR 0021 §4.6): player-character identity left the campaign-originated exception and
+    # is governed per character (stewardship, delegations, origin).
+    assert {"item_instance"} == CAMPAIGN_ORIGINATED_TYPES
+    assert {"player_character"} == PER_CHARACTER_TYPES
 
 
 def test_every_lifecycle_action_has_a_world_capability() -> None:

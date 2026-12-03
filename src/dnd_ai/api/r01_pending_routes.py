@@ -310,8 +310,6 @@ R01_DEFERRED_RESERVATION_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("POST", "/campaigns/{campaign_id}/authoring/relationships/{relationship_id}/update"),
         ("POST", "/campaigns/{campaign_id}/authoring/religions"),
         ("POST", "/campaigns/{campaign_id}/authoring/religions/{religion_id}/update"),
-        ("POST", "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations"),
-        ("POST", "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/player-profile"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/public-profile/draft"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/public-profile/draft/copy-legacy"),

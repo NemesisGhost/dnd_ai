@@ -98,8 +98,13 @@ def test_the_guards_refusal_rolls_back_the_dbapi_connection_but_never_commits_it
 
 def test_the_reader_constant_names_exactly_the_tables_the_statement_reads() -> None:
     # P15-C11-S02-T02: the assign-control component is the one that names the delegation table
+    # P15-C13-S02-T03: the authoring-subject component names the delegation table and the operations lookup
     sql = _authority_snapshot_sql(
-        instant="fresh", with_world=True, with_reveal=True, with_assign_control=True
+        instant="fresh",
+        with_world=True,
+        with_reveal=True,
+        with_assign_control=True,
+        with_authoring_subject=True,
     )
     named = set(re.findall(r"(?:FROM|JOIN)\s+([a-z_]+\.[a-z_]+)", sql))
     assert named == AUTHORITY_READER_TABLES
@@ -110,6 +115,7 @@ def test_the_reader_constant_names_exactly_the_tables_the_statement_reads() -> N
         with_reveal=True,
         with_subject_gm=True,
         with_assign_control=True,
+        with_authoring_subject=True,
     )
     assert (
         set(re.findall(r"(?:FROM|JOIN)\s+([a-z_]+\.[a-z_]+)", with_subject))
@@ -140,7 +146,9 @@ def test_post_write_routes_write_none_of_the_readers_tables_except_the_reviewed_
         bad = (written & AUTHORITY_READER_TABLES) - REVIEWED_POST_WRITE_TABLES
         if bad:
             offenders.append(f"{record['method']} {record['path']}: {sorted(bad)}")
-    assert routes == 159, (  # +2 P15-C13-S02-T02 authoring-delegation grant and revoke
+    assert (
+        routes == 157
+    ), (  # P15-C13-S02-T02's grant and revoke left for the pre-write family at T03
         "the post-write families changed size; review this test"
     )  # 156 + P15-C12-S01-T02 controller profile edit
     assert offenders == []

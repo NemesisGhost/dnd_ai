@@ -488,6 +488,7 @@ def _require_published_character(
         world_id=timeline_world_id(connection, access.timeline_id),
         mode="reference",
         viewer_user_id=access.user_id,
+        campaign_id=access.campaign_id,
         can_edit_canon=access.has_capability("canon.edit"),
     )
     if character_id in hidden:
@@ -646,7 +647,10 @@ def get_character_endpoint(
         view_tier=tier,
         public_profile=None if released is None else _public_profile_response(released),
         authoring=record_authoring_response(
-            connection, access=access, entity_type_code=view.character_kind
+            connection,
+            access=access,
+            entity_type_code=view.character_kind,
+            entity_id=character_id,
         ),
         sections=character_sections(
             access, character_id=character_id, tier=tier, has_section=released is not None

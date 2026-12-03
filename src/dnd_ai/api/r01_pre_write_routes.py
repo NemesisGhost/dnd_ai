@@ -49,6 +49,12 @@ from dnd_ai.commands.assign_control_delegation_plans import (
 from dnd_ai.commands.assign_control_delegation_plans import (
     REVOKE_DECLARATION as REVOKE_ASSIGN_CONTROL_DELEGATION_DECLARATION,
 )
+from dnd_ai.commands.authoring_delegation_plans import (
+    GRANT_DECLARATION as GRANT_AUTHORING_DELEGATION_DECLARATION,
+)
+from dnd_ai.commands.authoring_delegation_plans import (
+    REVOKE_DECLARATION as REVOKE_AUTHORING_DELEGATION_DECLARATION,
+)
 from dnd_ai.commands.campaign_invitation_plans import CREATE_DECLARATIONS, REVOKE_DECLARATIONS
 from dnd_ai.commands.campaign_lifecycle_plans import (
     ARCHIVE_DECLARATIONS,
@@ -168,6 +174,15 @@ R01_KEYED_PRE_WRITE_ROUTES: Final[Mapping[tuple[str, str], ReservationDeclaratio
 R01_UNKEYED_PRE_WRITE_ROUTES: Final[Mapping[tuple[str, str], PreWriteDeclaration]] = (
     MappingProxyType(
         {
+            (
+                "POST",
+                "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations",
+            ): GRANT_AUTHORING_DELEGATION_DECLARATION,
+            (
+                "POST",
+                "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/"
+                "{character_authoring_delegation_id}/revoke",
+            ): REVOKE_AUTHORING_DELEGATION_DECLARATION,
             ("POST", "/campaigns/{campaign_id}/ownership-transfer"): TRANSFER_DECLARATION,
             (
                 "POST",

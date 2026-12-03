@@ -298,6 +298,7 @@ def _subject_summaries(
             world_id=world_id,
             mode="reference",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=is_gm,
         )
         candidates = [
@@ -726,6 +727,7 @@ def resolve_knowledge_list(
             world_id=world_id,
             mode="browse",
             viewer_user_id=access.user_id,
+            campaign_id=access.campaign_id,
             can_edit_canon=include_ground_truth,
             include_noncanon=include_ground_truth,
             include_archived=False,
@@ -883,6 +885,7 @@ def _resolve_knowledge_response_inner(
         world_id=timeline_world_id(connection, access.timeline_id),
         mode="reference",
         viewer_user_id=access.user_id,
+        campaign_id=access.campaign_id,
         can_edit_canon=include_ground_truth,
     ):
         return None

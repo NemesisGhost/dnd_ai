@@ -32,13 +32,14 @@ from typing import Literal
 
 from sqlalchemy import Connection, text
 
+from dnd_ai.domain.authoring_responsibility import NEVER_PUBLISHED_STATUSES
 from dnd_ai.domain.entity_lifecycle import (
     ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES,
     BlockedAction,
     evaluate_actions,
     is_lifecycle_eligible,
 )
-from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES
+from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES, PER_CHARACTER_TYPES
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
 from dnd_ai.queries.content_preconditions import (
     replacement_publish_blocked_reason,
@@ -55,6 +56,7 @@ def lifecycle_hidden_entity_ids(
     world_id: uuid.UUID,
     mode: Literal["reference", "browse"],
     viewer_user_id: uuid.UUID,
+    campaign_id: uuid.UUID | None,
     can_edit_canon: bool,
     include_noncanon: bool = False,
     include_archived: bool = False,
@@ -69,20 +71,47 @@ def lifecycle_hidden_entity_ids(
     campaign-roles.md, D6). Drafts belong to the world, so a GM of another campaign
     on the same world never sees them; every caller passes its own user, so no
     call site can skip the world check. The campaign-originated records
-    (`dnd_ai.domain.record_authoring.CAMPAIGN_ORIGINATED_TYPES`: player-character
-    identity and item instances, decisions E2/E3) are the exception: the campaign
-    capability alone shows their unpublished versions, as it alone authors them."""
+    (`dnd_ai.domain.record_authoring.CAMPAIGN_ORIGINATED_TYPES`: item instances,
+    decision E2) are the exception: the campaign capability alone shows their
+    unpublished versions, as it alone authors them.
+
+    A player character follows its own rule through the route campaign `campaign_id`
+    (P15-C13-S02-T03, ADR 0021 §4.4, `dnd_ai.domain.authoring_responsibility`): with the
+    campaign capability, its unpublished versions show to its origin campaign before
+    first publication, to a world private reader once it is submitted, and otherwise to
+    a world private reader or a campaign holding a live delegation of it. Other
+    campaigns neither see nor reference a pending draft. With `None` (no campaign) no
+    unpublished player character shows."""
     campaign_can_edit = can_edit_canon
     if can_edit_canon:
         authority = resolve_world_authority(connection, user_id=viewer_user_id, world_id=world_id)
         can_edit_canon = authority is not None and authority.has_capability(
             WORLD_CANON_READ_PRIVATE
         )
-    # Per row: the campaign-originated types follow the campaign capability, everything else the
-    # world-checked one.
+    # Per row: the campaign-originated types follow the campaign capability, a player character its own rule
+    # (`decide_player_character_action`'s private read), everything else the world-checked one.
+    pending = (
+        "(o.origin_campaign_id IS NOT NULL AND cs.code = ANY(CAST(:never_published AS text[])))"
+    )
+    character_ok = f"""COALESCE(CAST(:campaign_can_edit AS boolean) AND (
+            ({pending} AND o.origin_campaign_id = CAST(:campaign_id AS uuid))
+            OR ({pending} AND o.origin_campaign_id <> CAST(:campaign_id AS uuid)
+                AND cs.code <> 'draft' AND CAST(:can_edit AS boolean))
+            OR (NOT {pending} AND (
+                CAST(:can_edit AS boolean)
+                OR EXISTS (
+                    SELECT 1 FROM character.character_authoring_delegations d
+                    WHERE d.character_id = e.entity_id
+                      AND d.campaign_id = CAST(:campaign_id AS uuid)
+                      AND d.revoked_at IS NULL
+                )
+            ))
+        ), FALSE)"""
     edit_ok = (
         "(CASE WHEN et.code = ANY(CAST(:originated AS text[])) "
-        "THEN CAST(:campaign_can_edit AS boolean) ELSE CAST(:can_edit AS boolean) END)"
+        "THEN CAST(:campaign_can_edit AS boolean) "
+        f"WHEN et.code = ANY(CAST(:per_character AS text[])) THEN {character_ok} "
+        "ELSE CAST(:can_edit AS boolean) END)"
     )
     rows = connection.execute(
         text(f"""
@@ -91,6 +120,7 @@ def lifecycle_hidden_entity_ids(
             JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
             JOIN core.canon_statuses cs ON cs.canon_status_id = e.canon_status_id
             JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = e.lifecycle_status_id
+            LEFT JOIN character.character_authoring_origins o ON o.character_id = e.entity_id
             WHERE e.world_id = :world_id
               AND et.code = ANY(CAST(:eligible AS text[]))
               AND (
@@ -115,6 +145,9 @@ def lifecycle_hidden_entity_ids(
             "world_id": world_id,
             "eligible": sorted(ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES),
             "originated": sorted(CAMPAIGN_ORIGINATED_TYPES),
+            "per_character": sorted(PER_CHARACTER_TYPES),
+            "never_published": sorted(NEVER_PUBLISHED_STATUSES),
+            "campaign_id": campaign_id,
             "mode": mode,
             "can_edit": can_edit_canon,
             "campaign_can_edit": campaign_can_edit,

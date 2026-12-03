@@ -55,8 +55,8 @@ def _callee(call: ast.Call) -> str:
 
 def test_the_deferred_and_late_sets_are_the_reviewed_129_and_2() -> None:
     assert (
-        len(DEFERRED) == 132
-    )  # 129 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
+        len(DEFERRED) == 130
+    )  # 129 + P15-C12-S01-T02 controller profile edit (P15-C13-S02-T02's grant and revoke left at T03: pre-write)
     assert len(LATE) == 2
     assert {
         ("POST", _REVELATIONS),
@@ -85,13 +85,13 @@ def test_the_131_reviewed_routes_are_exactly_the_three_families_and_nothing_else
     }
     assert finalized_in_families == DEFERRED | LATE
     assert (
-        len(finalized_in_families) == 134
-    )  # 131 + P15-C12-S01-T02 + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
+        len(finalized_in_families) == 132
+    )  # 131 + P15-C12-S01-T02 (the 2 P15-C13-S02-T02 delegation routes left at T03 for the pre-write family)
     counts = dict.fromkeys(_FAMILIES, 0)
     for key in finalized_in_families:
         counts[records[key]["family"]] += 1
-    # authoring_scope: 75 + the 2 P15-C13-S02-T02 authoring-delegation routes
-    assert counts == {"authoring_scope": 77, "operation_scope": 54, "reveal_authority": 3}
+    # authoring_scope: 75 (P15-C13-S02-T02 added 2, T03 moved them to the pre-write access-management family)
+    assert counts == {"authoring_scope": 75, "operation_scope": 54, "reveal_authority": 3}
     # the S4b (route-capability-only) and access-management routes are never adopted (design 3.5, D-7)
     others = {
         key
