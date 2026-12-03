@@ -14,6 +14,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 
 from tests.factories import (
+    WORLD_SHARED_BUILD_INSERT,
     make_bare_ruleset,
     make_campaign,
     make_character,
@@ -523,11 +524,8 @@ class ImmutableBuildFixture:
         self.character_id = make_character(connection, self.world_id)
         self.other_character_id = make_character(connection, self.world_id)
         self.build_id = connection.execute(
-            text(
-                "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-                "VALUES (:c, :v) RETURNING character_build_id"
-            ),
-            {"c": self.character_id, "v": self.version},
+            text(WORLD_SHARED_BUILD_INSERT + " RETURNING character_build_id"),
+            {"label": None, "c": self.character_id, "v": self.version},
         ).scalar()
 
 
@@ -575,11 +573,8 @@ def test_spellcasting_profiles_character_build_id_is_immutable(
         {"v": ibf.version},
     ).scalar()
     other_build_id = db_connection.execute(
-        text(
-            "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-            "VALUES (:c, :v) RETURNING character_build_id"
-        ),
-        {"c": ibf.other_character_id, "v": ibf.version},
+        text(WORLD_SHARED_BUILD_INSERT + " RETURNING character_build_id"),
+        {"label": None, "c": ibf.other_character_id, "v": ibf.version},
     ).scalar()
     profile_id = db_connection.execute(
         text(

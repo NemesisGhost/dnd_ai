@@ -20,7 +20,7 @@ Names below are qualified by the schema in each heading.
 
 ### character
 
-`authoring_operations`, `character_ability_scores`, `character_authoring_delegations`, `character_authoring_origins`, `character_builds`, `character_class_levels`, `character_descriptions`, `character_features`, `character_known_spells`, `character_languages`, `character_movements`, `character_prepared_spells`, `character_proficiencies`, `character_religious_affiliations`, `character_senses`, `character_spellcasting_profiles`, `characters`, `npc_portrayal_profiles`, `npcs`, `player_characters`.
+`authoring_operations`, `build_scopes`, `character_ability_scores`, `character_authoring_delegations`, `character_authoring_origins`, `character_builds`, `character_class_levels`, `character_descriptions`, `character_features`, `character_known_spells`, `character_languages`, `character_movements`, `character_prepared_spells`, `character_proficiencies`, `character_religious_affiliations`, `character_senses`, `character_spellcasting_profiles`, `characters`, `npc_portrayal_profiles`, `npcs`, `player_characters`.
 
 ### core
 

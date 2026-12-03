@@ -15,6 +15,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 
 from tests.factories import (
+    WORLD_SHARED_BUILD_INSERT,
     make_character,
     make_ruleset_version_for_world,
     make_world,
@@ -171,11 +172,8 @@ class BuildFixture:
         )
         self.character_id = make_character(connection, self.world_id)
         self.build_id = connection.execute(
-            text(
-                "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-                "VALUES (:c, :v) RETURNING character_build_id"
-            ),
-            {"c": self.character_id, "v": self.version},
+            text(WORLD_SHARED_BUILD_INSERT + " RETURNING character_build_id"),
+            {"label": None, "c": self.character_id, "v": self.version},
         ).scalar()
 
 
@@ -463,11 +461,8 @@ def test_a_build_cannot_pin_a_disallowed_ruleset_version(db_connection: Connecti
 
     with pytest.raises(CONSTRAINT_ERRORS) as exc:
         db_connection.execute(
-            text(
-                "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-                "VALUES (:c, :v)"
-            ),
-            {"c": character_id, "v": foreign_version},
+            text(WORLD_SHARED_BUILD_INSERT),
+            {"label": None, "c": character_id, "v": foreign_version},
         )
     assert "not allowed for world" in str(exc.value)
 
@@ -481,11 +476,8 @@ class ProficiencyBuildFixture:
         )
         self.character_id = make_character(connection, self.world_id)
         self.build_id = connection.execute(
-            text(
-                "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-                "VALUES (:c, :v) RETURNING character_build_id"
-            ),
-            {"c": self.character_id, "v": self.version},
+            text(WORLD_SHARED_BUILD_INSERT + " RETURNING character_build_id"),
+            {"label": None, "c": self.character_id, "v": self.version},
         ).scalar()
 
 

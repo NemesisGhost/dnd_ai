@@ -4,7 +4,8 @@ Plan: docs/delivery/p15-c13-s02-fresh-authoring-plan.md §3 and §4.1 (C1-C3). R
 revision 153 is seeded (player characters, an NPC, builds, controller rows, one delegation, one origin); the upgrade must
 leave every existing row byte-identical, drop the exception table, its function and the disposition lookup, restrict a
 delegated character's delete and grant the writers. It refuses while an exception row exists (C3). The downgrade
-recreates the dropped objects empty and reverses the grants; a re-upgrade and `alembic check` follow (C2).
+recreates the dropped objects empty and reverses the grants; a re-upgrade follows (C2). The drift check at head moved to
+`test_build_scope_migration.py` with P15-C14-S01-T02: revision 155 refuses this seeded database, which holds builds.
 """
 
 import pytest
@@ -194,13 +195,14 @@ def test_c1_c2_c3_upgrade_preserves_rows_refuses_exceptions_and_downgrade_round_
             assert _delegation_character_fk_action(connection) == "c"
             assert _writer_grants(connection) == (False, False, False)
 
-        # ... and upgrading again reaches head with no drift from the metadata.
-        _alembic_upgrade(test_url, "head")
+        # ... and upgrading to 154 again succeeds. (P15-C14-S01-T02: revision 155 refuses a database holding builds,
+        # as this seeded one does, so head and its drift check are asserted on an empty build table by
+        # test_build_scope_migration.py; the seeded rows are not deleted to get past the refusal.)
+        _alembic_upgrade(test_url, _REVISION)
         with engine.begin() as connection:
+            assert _current(connection) == _REVISION
             assert _exception_objects(connection) == ([], 0)
             assert _snapshot(connection, tables) == before
-        checked = _alembic(test_url, "check")
-        assert checked.returncode == 0, checked.stdout + checked.stderr
         engine.dispose()
     finally:
         _drop_database(admin_url, test_url)

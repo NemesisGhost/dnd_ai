@@ -108,6 +108,7 @@ EXPECTED_TABLES = {
     ],
     "characters": [
         "character.authoring_operations",
+        "character.build_scopes",
         "character.character_ability_scores",
         "character.character_authoring_delegations",
         "character.character_authoring_origins",
