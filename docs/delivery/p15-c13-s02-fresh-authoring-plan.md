@@ -330,4 +330,75 @@ The verdict scale is as in earlier slices.
 
 ### 8.3 Task records
 
-None yet.
+#### P15-C13-S02-T01 (Sonnet implementation, 2026-12-03): ready for Luna
+
+**Baseline.** `5d10d622200e3739cb20a8b9c944e7d91b3ffb6f`, equal to `origin/phase15/completion` after `git fetch`, clean worktree (`git status --short` empty), no other revision 154.
+
+**Implementation commits (pushed to `origin/phase15/completion`).**
+- `65c28dfd44200aef1ee57e2233c96730cc22c002`: `feat(db): drop legacy authoring exceptions and stage writer grants (revision 154)`.
+- `af5ba77ef7811b076457d4bf77524901cc312674`: `chore(tooling): remove the legacy authoring manifest`.
+- This record is the third commit.
+
+**What was done.**
+- Revision `154_fresh_character_authoring` (down-revision `153_authoring_responsibility`):
+  - Upgrade refuses (`DO` block, SQLSTATE `23000`, "Refusing to drop ...") while `character.character_authoring_legacy_exceptions` holds a row.
+  - Upgrade drops that table (with its triggers), `character.enforce_authoring_legacy_exception_rules()` and the `character.authoring_exception_dispositions` lookup. Shared functions are untouched.
+  - Replaces `character_authoring_delegations_character_id_fkey` with `ON DELETE RESTRICT`.
+  - Grants `app_read_write` INSERT on origins, INSERT plus `UPDATE (revoked_by_user_id, revoked_at)` on delegations. Nothing for `app_read_only` or `integration_worker`.
+  - Reads, writes and converts no existing row.
+  - The downgrade recreates the lookup with its three seeds, the empty exception table, its function and triggers exactly as 153 defined them, restores the CASCADE key, and revokes the grants.
+- Persistence metadata (exception table and lookup removed, delegations key `RESTRICT`), `COLUMN_CLASSES` entries removed, `tests/unit/test_persistence_tables_package.py` inventory updated. `alembic check`: "No new upgrade operations detected."
+- `ENTITY_REFERENCE_CLASSIFICATION`: delegations `BLOCKING`, exception entry removed, origins `OWNED_CASCADE`. `delete_draft_entity` reads the origin row (one `SELECT`, before the delete) and records `authoring_origin` (`origin_campaign_id`, `created_by_user_id`, `created_at`) in the audit `changed_fields`.
+- Removed: `queries/authoring_manifest.py`, `scripts/character_authoring_manifest.py`, `docs/operations/character-authoring-manifest.md` (hub row and ACCESS_CONTROL pointer rewritten), `tests/database/test_character_authoring_manifest.py`, `tests/database/test_character_authoring_diff.py`, `tests/authoring_manifest_support.py`, the T02-D3 allow-list entries in the three structure tests.
+- `domain/authoring_responsibility.py` now holds only the five operation codes and `AUTHORING_OPERATIONS` (no disposition codes, basis, mapping, principals, diff or digest).
+- Docs: DATABASE_MODEL §7.5, tables reference (232 tables, head 154), ACCESS_CONTROL note.
+- No authorization change; no production reader of delegations or origins beyond the classification and the audit snapshot; no data conversion, backfill, manifest or restored copy.
+
+**Acceptance cases.**
+- C1 (upgrade preserves rows, exception objects gone, FK `RESTRICT`, grants) and C2 (downgrade round trip, re-upgrade, `alembic check` clean) and C3 (refusal with a directly inserted exception row; nothing changed, version stays 153): `tests/database/test_fresh_character_authoring_migration.py`.
+- C4 (live or revoked delegation refused with `entity_referenced` and nothing removed; origin-only draft deleted with the snapshot; no snapshot without an origin): `tests/database/test_character_authoring_draft_deletion.py`, plus the pinned classification in `test_entity_reference_classification.py` and `test_authoring_responsibility_not_consulted.py`.
+- C5 (grant matrix by `has_table_privilege` / `has_column_privilege`, and as `SET LOCAL ROLE app_read_write`: the writers' own INSERT/UPDATE succeed, every other delegation column, any origin UPDATE, DELETE and TRUNCATE are refused with SQLSTATE 42501 before the trigger): `tests/database/test_character_authoring_responsibility_schema.py`.
+- C6 (no module under `src`, `scripts`, `tests` or `database` names the manifest loader, the CLI or the dropped tables, except the named history files): `test_authoring_responsibility_not_consulted.py`.
+- C7: the S01 §2.3 compatibility files, unchanged.
+
+**Commands and results (first runs).** `DATABASE_URL` from the gitignored `.env` (ephemeral per-session and throwaway databases only).
+
+| Command | Result |
+|---|---|
+| `pytest` the five unit structure files (not-consulted, three structure tests, persistence package) | 186 passed (before the final format) |
+| `pytest` schema, fresh migration, 153 migration, entity-reference classification | 21 passed |
+| `pytest tests/database/test_character_authoring_draft_deletion.py` | 4 passed |
+| `pytest` role grants, schema documentation, data classification, classification, schema, draft deletion | 39 passed |
+| `pytest` S01 §2.3 compatibility set (11 database files, 3 unit files) | 340 passed in 243.82 s |
+| `ruff format` (applied once, 4 files reformatted), then `ruff format --check src tests scripts database` | 1031 files already formatted |
+| `ruff check src tests scripts database` | All checks passed |
+| `mypy src` | Success, 309 source files |
+| `uv lock --check` | Resolved 54 packages |
+| `alembic` on a throwaway `dnd_ai_t01_check_*` database: `upgrade head`, `check`, `downgrade 153`, `upgrade head`, `check` | all exit 0, "No new upgrade operations detected." twice; database dropped |
+| `scripts/check_documentation.py` | links, operation coverage and table names agree |
+| `git diff --check` | clean (only LF/CRLF notices) |
+
+**Final run after all edits (single run, no failures).** The 13 files above plus the 152 migration (`test_controller_player_profiles_migration.py`) and `test_character_player_profiles_schema.py`: 229 passed, then 29 passed.
+
+**Failures and reruns.** None. No first-run failure occurred apart from one within-development correction made before the recorded runs: the C6 test's first version flagged `tests/database/test_entity_reference_classification.py` (a legitimate absence assertion), which was added to its allow-list. The two known unrelated failures (`test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production`, the nested-session probe in `test_gate_arrival_deadline.py`) were not run and did not appear.
+
+**Probes (each file restored byte-identical).**
+1. `commands/entity_lifecycle.py` classified delegations `OWNED_CASCADE`: C4 fails (`test_c4_a_delegation_row_blocks_the_delete_and_nothing_is_removed[live]` and `[revoked]`: the `RESTRICT` key refuses the delete, so the route answers 400 `validation_failed` instead of 409 `entity_referenced`), plus the pinned classification tests (`test_delegations_block_and_origins_cascade`, `test_only_the_reviewed_owned_rows_are_cascade_deleted`, `test_a8_delegations_block_and_origins_cascade_in_the_lifecycle_registry`): 5 failed, 9 passed. SHA-256 before and after: `6b90d1489fdc06f96f8aea8aafc926a792ed1e4aeb68125d313ffb931b99dd84` (identical).
+2. Revision 154 granted table-level `UPDATE` on delegations instead of the column pair: C5 fails (`test_c5_grant_matrix`, `test_c5_the_application_role_updates_only_the_revocation_pair_by_privilege`) and the migration round trip (`test_c1_c2_c3_...`): 3 failed, 12 passed. SHA-256 before and after: `43f3772f5fbb1b741d5bd61e45d93aa9ada6ea4b9fc3d7fa1308c7ffc5e73cd0` (identical).
+
+**Adapted or removed assertions (rule replacing each).**
+- `test_character_authoring_responsibility_schema.py`: the exception lookup and exception cases (A2 disposition seeds, A6 three tests, helpers) are removed with their tables (S02 plan §1.2); A2 now pins the five operations only. The delete test is split: an origin goes with its character and both tables block a campaign or user delete (unchanged rule), while a delegation, live or revoked, now restricts the character delete (OD-C13-6). The "application reads and nobody writes" test becomes the C5 grant matrix (OD-C13-6, plan §3). New: exception objects are gone.
+- `test_character_authoring_responsibility_migration.py`: the final upgrade targets 153, not head, and the `alembic check` moved to the 154 migration test (at head the exception tables no longer exist; the 153 revision itself is unchanged).
+- `test_entity_reference_classification.py`: the owned set drops delegations and exceptions (origins stay); new pinned test for delegations `BLOCKING`, origins `OWNED_CASCADE`, no exception entry.
+- `test_authoring_responsibility_not_consulted.py`: three tables, not five; registry mention counts 2 and 3 (the third is the one reviewed origin read in `delete_draft_entity`); the pure-module pin now requires only `typing`, no definitions and no importers; the vocabulary pin drops dispositions and basis; new C6 test.
+- `test_role_grants.py`: two exclusion entries removed, two reworded for the new grants.
+- `test_persistence_tables_package.py`, `test_character_public_profile_structure.py`, `test_player_profiles_structure.py`, `test_revelation_discovery_structure.py`: the dropped tables and the T02-D3 `queries/authoring_manifest.py` allow-list entries are removed.
+- No NPC or `item_instance` assertion changed.
+
+**Deviations.**
+- Commit boundary: the manifest and diff files were staged with `git rm` before commit 1, so the deletions of the loader, CLI, operations guide and the two manifest test files and their support module landed in commit 1 (`65c28dfd`) rather than commit 2. Commit 2 (`af5ba77e`) holds the vocabulary-module trimming, the not-consulted test, the three structure-test entries, the hub row and ACCESS_CONTROL pointer, and one link repoint. History was not rewritten. At commit 1 the (old) `test_authoring_responsibility_not_consulted.py` and the three structure tests are not yet adapted, so they fail at that commit; at commit 2 and at HEAD they pass.
+- `scripts/check_documentation.py` repointed one dead link in the S01 plan (§7.5, now a permalink to the baseline commit's copy of the removed guide) because the guide was removed. No record text was rewritten.
+- A C1 test also seeds one delegation and one origin at 153 so that their rows are shown unchanged by 154 (extends C1 slightly).
+- Revision 154's refusal is a SQL `DO` block rather than a Python check (the revision runs the same way offline).
+
+**Open items.** None blocking. The delegation and origin table comments still say "Stored, not consulted until the P15-C13-S02 cutover", which is accurate until T03 (revision 154 does not alter comments). No database other than per-session ephemeral and uniquely named throwaway test databases (`dnd_ai_t01_check_*` and the migration tests' `dnd_ai_phase8_upgrade_*`, all dropped) was touched. The development database, the owner's servers and ports 8000/5173 were not used. T02 and T03 were not started.
