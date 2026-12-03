@@ -17,18 +17,29 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import Connection
 
 from dnd_ai.domain.access import AccessContext
+from dnd_ai.domain.authoring import WorldAuthorityRequiredError
 from dnd_ai.domain.entity_lifecycle import ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
+from dnd_ai.queries.character_private_read import (
+    Part,
+    gated_private_read_result,
+    is_player_character,
+    run_parts,
+)
 from dnd_ai.queries.review_queue import (
+    COMPARE_PARTS,
+    HISTORY_PARTS,
     STATUS_FILTERS,
-    compare_revisions,
-    get_revision_history,
+    build_comparison,
+    build_revision_history,
+    compare_params,
+    history_params,
     list_review_queue,
     review_status_counts,
 )
 
 from ._shared import timeline_world_id
-from .access import require_campaign_capability
+from .access import require_campaign_capability, require_world_capability_for_campaign
 from .deps import get_connection
 from .errors import InvalidCursorError, NotFoundError
 from .pagination import build_page, decode_typed_cursor
@@ -117,13 +128,44 @@ def review_queue_endpoint(
     }
 
 
-@router.get("/campaigns/{campaign_id}/entities/{entity_id}/revisions")
-def revisions_endpoint(
-    entity_id: uuid.UUID, access: _PrivateRead, connection: _Conn
-) -> dict[str, Any]:
-    history = get_revision_history(
-        connection, world_id=timeline_world_id(connection, access.timeline_id), entity_id=entity_id
+def _per_character_parts(
+    connection: Connection,
+    access: AccessContext,
+    entity_id: uuid.UUID,
+    parts: tuple[Part, ...],
+    params: dict[str, Any],
+) -> dict[str, Any] | None:
+    """The protected parts of a per-character history read (P15-C13-S02-T03 corrections F-2, F-3). A player character's
+    are authorized and read by one statement (stewardship, a live delegation to this campaign, or the origin campaign
+    before first publication; `None`, a 404, otherwise). Any other record keeps the world rule: campaign `canon.edit`
+    (the route's dependency) and `world.canon.read_private` (403 without it), then the parts."""
+    world_id = timeline_world_id(connection, access.timeline_id)
+    if is_player_character(connection, world_id=world_id, entity_id=entity_id):
+        gated = gated_private_read_result(
+            connection,
+            access=access,
+            world_id=world_id,
+            character_id=entity_id,
+            parts=parts,
+            params=params,
+        )
+        if gated.parts is None and not gated.world_private_reader:
+            # what an unknown id answers this caller (the world rule's 403), so existence is not disclosed
+            raise WorldAuthorityRequiredError("world.canon.read_private is required")
+        return gated.parts
+    require_world_capability_for_campaign(
+        connection, access=access, world_capability=WORLD_CANON_READ_PRIVATE
     )
+    return run_parts(connection, parts, params)
+
+
+@router.get("/campaigns/{campaign_id}/entities/{entity_id}/revisions")
+def revisions_endpoint(entity_id: uuid.UUID, access: _Access, connection: _Conn) -> dict[str, Any]:
+    world_id = timeline_world_id(connection, access.timeline_id)
+    parts = _per_character_parts(
+        connection, access, entity_id, HISTORY_PARTS, history_params(world_id, entity_id)
+    )
+    history = None if parts is None else build_revision_history(entity_id, parts)
     if history is None:
         raise NotFoundError()
     return {
@@ -150,17 +192,21 @@ def revisions_endpoint(
 @router.get("/campaigns/{campaign_id}/entities/{entity_id}/revisions/compare")
 def compare_endpoint(
     entity_id: uuid.UUID,
-    access: _PrivateRead,
+    access: _Access,
     connection: _Conn,
     from_version: Annotated[int, Query(alias="from", ge=1)],
     to_version: Annotated[int, Query(alias="to", ge=1)],
 ) -> dict[str, Any]:
-    comparison = compare_revisions(
+    world_id = timeline_world_id(connection, access.timeline_id)
+    parts = _per_character_parts(
         connection,
-        world_id=timeline_world_id(connection, access.timeline_id),
-        entity_id=entity_id,
-        from_version=from_version,
-        to_version=to_version,
+        access,
+        entity_id,
+        COMPARE_PARTS,
+        compare_params(world_id, entity_id, from_version, to_version),
+    )
+    comparison = (
+        None if parts is None else build_comparison(entity_id, from_version, to_version, parts)
     )
     if comparison is None:
         raise NotFoundError()

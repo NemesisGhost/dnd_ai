@@ -19,6 +19,7 @@ from sqlalchemy import Connection, text
 from dnd_ai.domain.entity_lifecycle import ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES
 from dnd_ai.domain.revision_compare import Change, diff_snapshots
 
+from .character_private_read import Part, run_parts
 from .world_explorer import WORLD_CATEGORY_TYPE_CODES
 
 STATUS_FILTERS = ("pending", "draft", "in_review", "approved", "rejected", "archived")
@@ -170,35 +171,64 @@ def list_review_queue(
     ]
 
 
-def get_revision_history(
-    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
-) -> RevisionHistory | None:
-    head = connection.execute(
-        text("""
-            SELECT e.canonical_name, et.code AS type_code, cs.code AS canon, ls.code AS lifecycle,
-                   e.row_version
-            FROM core.entities e
-            JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
-            JOIN core.canon_statuses cs ON cs.canon_status_id = e.canon_status_id
-            JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = e.lifecycle_status_id
-            WHERE e.entity_id = :e AND e.world_id = :w
-        """),
-        {"e": entity_id, "w": world_id},
-    ).one_or_none()
+_HISTORY_HEAD_SQL = """
+    SELECT e.canonical_name, et.code AS type_code, cs.code AS canon, ls.code AS lifecycle,
+           e.row_version
+    FROM core.entities e
+    JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
+    JOIN core.canon_statuses cs ON cs.canon_status_id = e.canon_status_id
+    JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = e.lifecycle_status_id
+    WHERE e.entity_id = :e AND e.world_id = :w
+"""
+_HISTORY_ROWS_SQL = """
+    SELECT r.row_version, r.revision_kind, r.created_at, u.display_name,
+           r.snapshot ->> 'canon_status' AS canon,
+           r.snapshot ->> 'lifecycle_status' AS lifecycle
+    FROM core.entity_revisions r
+    LEFT JOIN security.users u ON u.user_id = r.created_by_user_id
+    WHERE r.entity_id = :e AND r.world_id = :w
+    ORDER BY r.row_version DESC
+"""
+
+
+def _authored_snapshot_sql(bind: str) -> str:
+    """The latest created or updated snapshot at or before `:<bind>`, with its own version."""
+    return f"""
+        SELECT row_version, snapshot FROM core.entity_revisions
+        WHERE entity_id = :e AND world_id = :w AND row_version <= :{bind}
+          AND revision_kind IN ('created', 'updated')
+        ORDER BY row_version DESC LIMIT 1
+    """
+
+
+#: The protected parts of the revision history (P15-C13-S02-T03 correction F-2/F-3: a player character's are read and
+#: authorized by one statement, `dnd_ai.queries.character_private_read`).
+HISTORY_PARTS: tuple[Part, ...] = (
+    Part("head", _HISTORY_HEAD_SQL),
+    Part("rows", _HISTORY_ROWS_SQL, many=True, datetimes=frozenset({"created_at"})),
+)
+#: The comparison adds the two authored snapshots (binds `v_from`, `v_to`).
+COMPARE_PARTS: tuple[Part, ...] = (
+    *HISTORY_PARTS,
+    Part("before", _authored_snapshot_sql("v_from")),
+    Part("after", _authored_snapshot_sql("v_to")),
+)
+
+
+def history_params(world_id: uuid.UUID, entity_id: uuid.UUID) -> dict[str, Any]:
+    return {"e": entity_id, "w": world_id}
+
+
+def compare_params(
+    world_id: uuid.UUID, entity_id: uuid.UUID, from_version: int, to_version: int
+) -> dict[str, Any]:
+    return {"e": entity_id, "w": world_id, "v_from": from_version, "v_to": to_version}
+
+
+def build_revision_history(entity_id: uuid.UUID, parts: dict[str, Any]) -> RevisionHistory | None:
+    head = parts["head"]
     if head is None:
         return None
-    rows = connection.execute(
-        text("""
-            SELECT r.row_version, r.revision_kind, r.created_at, u.display_name,
-                   r.snapshot ->> 'canon_status' AS canon,
-                   r.snapshot ->> 'lifecycle_status' AS lifecycle
-            FROM core.entity_revisions r
-            LEFT JOIN security.users u ON u.user_id = r.created_by_user_id
-            WHERE r.entity_id = :e AND r.world_id = :w
-            ORDER BY r.row_version DESC
-        """),
-        {"e": entity_id, "w": world_id},
-    ).all()
     return RevisionHistory(
         entity_id=entity_id,
         name=str(head.canonical_name),
@@ -215,51 +245,30 @@ def get_revision_history(
                 canon_status=r.canon if r.revision_kind == "lifecycle" else None,
                 lifecycle_status=r.lifecycle if r.revision_kind == "lifecycle" else None,
             )
-            for r in rows
+            for r in parts["rows"]
         ],
     )
 
 
-def _authored_snapshot(
-    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID, version: int
-) -> tuple[int, dict[str, Any]] | None:
-    """The latest created or updated snapshot at or before `version`, with its own version."""
-    row = connection.execute(
-        text("""
-            SELECT row_version, snapshot FROM core.entity_revisions
-            WHERE entity_id = :e AND world_id = :w AND row_version <= :v
-              AND revision_kind IN ('created', 'updated')
-            ORDER BY row_version DESC LIMIT 1
-        """),
-        {"e": entity_id, "w": world_id, "v": version},
-    ).one_or_none()
+def _snapshot_of(row: Any) -> tuple[int, dict[str, Any]] | None:
     if row is None:
         return None
     snapshot = row.snapshot
     return int(row.row_version), dict(snapshot) if isinstance(snapshot, dict) else {}
 
 
-def compare_revisions(
-    connection: Connection,
-    *,
-    world_id: uuid.UUID,
-    entity_id: uuid.UUID,
-    from_version: int,
-    to_version: int,
+def build_comparison(
+    entity_id: uuid.UUID, from_version: int, to_version: int, parts: dict[str, Any]
 ) -> Comparison | None:
     """`None` when the entity is not in the world or either version has no revision at all."""
-    head = get_revision_history(connection, world_id=world_id, entity_id=entity_id)
+    head = build_revision_history(entity_id, parts)
     if head is None:
         return None
     existing = {r.row_version for r in head.revisions}
     if from_version not in existing or to_version not in existing:
         return None
-    before = _authored_snapshot(
-        connection, world_id=world_id, entity_id=entity_id, version=from_version
-    )
-    after = _authored_snapshot(
-        connection, world_id=world_id, entity_id=entity_id, version=to_version
-    )
+    before = _snapshot_of(parts["before"])
+    after = _snapshot_of(parts["after"])
     changes = diff_snapshots(
         {} if before is None else before[1],
         {} if after is None else after[1],
@@ -272,4 +281,33 @@ def compare_revisions(
         from_authored_version=None if before is None else before[0],
         to_authored_version=None if after is None else after[0],
         changes=changes,
+    )
+
+
+def get_revision_history(
+    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
+) -> RevisionHistory | None:
+    return build_revision_history(
+        entity_id, run_parts(connection, HISTORY_PARTS, history_params(world_id, entity_id))
+    )
+
+
+def compare_revisions(
+    connection: Connection,
+    *,
+    world_id: uuid.UUID,
+    entity_id: uuid.UUID,
+    from_version: int,
+    to_version: int,
+) -> Comparison | None:
+    """`None` when the entity is not in the world or either version has no revision at all."""
+    return build_comparison(
+        entity_id,
+        from_version,
+        to_version,
+        run_parts(
+            connection,
+            COMPARE_PARTS,
+            compare_params(world_id, entity_id, from_version, to_version),
+        ),
     )

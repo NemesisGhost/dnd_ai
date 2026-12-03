@@ -7,11 +7,13 @@ character reads never select it.
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import Connection, text
 
 from dnd_ai.domain.content_authoring import evaluate_content_actions
 from dnd_ai.domain.entity_lifecycle import BlockedAction
+from dnd_ai.queries.character_private_read import Part, run_parts
 from dnd_ai.queries.content_preconditions import type_specific_blocks
 from dnd_ai.queries.organization_authoring import ReferenceSummary, _reference
 
@@ -82,14 +84,7 @@ def get_npc_authoring(
     return get_character_authoring(connection, world_id=world_id, character_id=npc_id, kind="npc")
 
 
-def get_character_authoring(
-    connection: Connection, *, world_id: uuid.UUID, character_id: uuid.UUID, kind: str
-) -> CharacterAuthoringView | None:
-    """The identity authoring view of a character of `kind` (`npc` or
-    `player_character`), or `None` when it does not exist in `world_id` or is a
-    different kind -- so each kind's route reaches only its own records."""
-    row = connection.execute(
-        text("""
+_AUTHORING_HEAD_SQL = """
             SELECT e.canonical_name, e.summary, e.row_version,
                    cs.code AS canon_status, ls.code AS lifecycle_status,
                    c.species_id, sp.display_name AS species_name, c.size_category,
@@ -102,9 +97,25 @@ def get_character_authoring(
             JOIN rules.species sp ON sp.species_id = c.species_id
             LEFT JOIN character.character_descriptions d ON d.character_id = e.entity_id
             WHERE e.entity_id = :n AND e.world_id = :w AND et.code = :kind
-        """),
-        {"n": character_id, "w": world_id, "kind": kind},
-    ).one_or_none()
+        """
+
+#: The protected part of a character's identity authoring view (binds `n`, `w`, `kind`). A player character's is read and
+#: authorized by one statement (`dnd_ai.queries.character_private_read`, P15-C13-S02-T03 correction F-3).
+AUTHORING_PARTS: tuple[Part, ...] = (
+    Part("head", _AUTHORING_HEAD_SQL, uuids=frozenset({"species_id", "origin_location_id"})),
+)
+
+
+def authoring_params(world_id: uuid.UUID, character_id: uuid.UUID, kind: str) -> dict[str, Any]:
+    return {"n": character_id, "w": world_id, "kind": kind}
+
+
+def build_character_authoring(
+    connection: Connection, *, character_id: uuid.UUID, kind: str, parts: dict[str, Any]
+) -> CharacterAuthoringView | None:
+    """The view from its protected part. The statements this runs read only the action previews' precondition
+    reasons and the origin location's reference, never the character's private fields."""
+    row = parts["head"]
     if row is None:
         return None
     extra_blocked = type_specific_blocks(connection, entity_id=character_id, entity_type_code=kind)
@@ -130,4 +141,20 @@ def get_character_authoring(
         row_version=int(row.row_version),
         available_actions=available,
         blocked_actions=blocked,
+    )
+
+
+def get_character_authoring(
+    connection: Connection, *, world_id: uuid.UUID, character_id: uuid.UUID, kind: str
+) -> CharacterAuthoringView | None:
+    """The identity authoring view of a character of `kind` (`npc` or
+    `player_character`), or `None` when it does not exist in `world_id` or is a
+    different kind -- so each kind's route reaches only its own records."""
+    return build_character_authoring(
+        connection,
+        character_id=character_id,
+        kind=kind,
+        parts=run_parts(
+            connection, AUTHORING_PARTS, authoring_params(world_id, character_id, kind)
+        ),
     )

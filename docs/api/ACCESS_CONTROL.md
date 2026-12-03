@@ -41,6 +41,19 @@ act on player character P when (`dnd_ai.domain.authoring_responsibility`):
   rights end at the first transition to `canon` and nothing (withdrawal, archive, restore,
   supersede, a later delegation) recreates them.
 
+**The private read of a player character** (review corrections F-2 and F-3) covers its lifecycle
+panel, its authoring view, its revisions and their comparison, and its provenance. Each is read and
+authorized by **one statement** (`dnd_ai.queries.character_private_read`): the R01 authority
+statement (the caller's access to the route campaign, world authority, the live delegations to the
+campaign and the canon status) is embedded with the character's origin and the protected content, and
+the content is disclosed only if that statement's own authority allows the private read. A
+revocation, a lapse of campaign authority or the first publication committed before that statement
+refuses the read; one committed after it does not retract it. A refused read answers as an unknown id
+would for that caller (404, or 403 `world_authority_required` on the revisions and provenance routes
+for a caller without `world.canon.read_private`). The world-wide sources index, the review queue and
+a player character's replacement candidates (other records) stay world-scoped
+(`world.canon.read_private`).
+
 A player character with neither an origin nor a delegation (every pre-release row, ADR 0021 §4.9
 A-1) is stewardship-only. NPCs and item instances are unchanged. The tables
 ([DATABASE_MODEL §7.5](../architecture/DATABASE_MODEL.md#75-authoring-responsibility-p15-c13-s01-t01-revision-153-revised-by-p15-c13-s02-t01-revision-154))

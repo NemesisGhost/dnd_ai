@@ -63,6 +63,7 @@ CUTOVER_MODULES = {
     "commands/npcs.py": "writes the origin of a new player character (ADR 0021 §4.4)",
     "queries/character_authoring.py": "reads a character's origin and live delegations (the rule's facts)",
     "queries/entity_lifecycle.py": "per-character read visibility (origin, live delegation)",
+    "queries/character_private_read.py": "the one-statement private read reads the origin (correction F-3)",
     "domain/access.py": "the R01 final-check snapshot reads the live delegations and the operations lookup",
     "domain/authorization.py": "names the snapshot's `authoring_operations` source in a docstring",
     "commands/character_authoring.py": "names the snapshot's `authoring_operations` source",
@@ -142,6 +143,7 @@ def test_the_responsibility_module_is_a_pure_rule() -> None:
         "domain/authoring_delegations.py",
         "domain/record_authoring.py",  # names it in a comment only
         "queries/character_authoring.py",
+        "queries/character_private_read.py",  # the private-read decision (correction F-3)
         "queries/entity_lifecycle.py",
     ]
 

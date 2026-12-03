@@ -28,7 +28,7 @@ Two jobs:
 
 import uuid
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from sqlalchemy import Connection, text
 
@@ -41,6 +41,7 @@ from dnd_ai.domain.entity_lifecycle import (
 )
 from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES, PER_CHARACTER_TYPES
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
+from dnd_ai.queries.character_private_read import Part, run_parts
 from dnd_ai.queries.content_preconditions import (
     replacement_publish_blocked_reason,
     type_specific_blocks,
@@ -239,15 +240,7 @@ class EntityLifecycleView:
     blocked_actions: list[BlockedAction]
 
 
-def get_entity_lifecycle(
-    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
-) -> EntityLifecycleView | None:
-    """The lifecycle panel's read model, only for an entity *in `world_id`*
-    (target binding); `None` otherwise. `superseded_by` is included only when
-    the replacement is itself in the same world (it always is, by trigger) and
-    not deleted."""
-    row = connection.execute(
-        text("""
+_LIFECYCLE_HEAD_SQL = """
             SELECT e.entity_id, et.code AS entity_type_code, e.canonical_name,
                    cs.code AS canon_status, ls.code AS lifecycle_status, e.row_version,
                    e.superseded_by_entity_id, r.canonical_name AS replacement_name
@@ -257,9 +250,25 @@ def get_entity_lifecycle(
             JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = e.lifecycle_status_id
             LEFT JOIN core.entities r ON r.entity_id = e.superseded_by_entity_id
             WHERE e.entity_id = :e AND e.world_id = :w
-        """),
-        {"e": entity_id, "w": world_id},
-    ).one_or_none()
+        """
+
+#: The protected part of the lifecycle panel (binds `e`, `w`). A player character's is read and authorized by one
+#: statement (`dnd_ai.queries.character_private_read`, P15-C13-S02-T03 correction F-3).
+LIFECYCLE_PARTS: tuple[Part, ...] = (
+    Part("head", _LIFECYCLE_HEAD_SQL, uuids=frozenset({"entity_id", "superseded_by_entity_id"})),
+)
+
+
+def lifecycle_params(world_id: uuid.UUID, entity_id: uuid.UUID) -> dict[str, Any]:
+    return {"e": entity_id, "w": world_id}
+
+
+def build_entity_lifecycle(
+    connection: Connection, *, entity_id: uuid.UUID, parts: dict[str, Any]
+) -> EntityLifecycleView | None:
+    """The panel from its protected part; the statements this runs read only the action previews' precondition
+    reasons."""
+    row = parts["head"]
     if row is None:
         return None
     extra_blocked = type_specific_blocks(
@@ -283,6 +292,20 @@ def get_entity_lifecycle(
         superseded_by_name=row.replacement_name,
         available_actions=available,
         blocked_actions=blocked,
+    )
+
+
+def get_entity_lifecycle(
+    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
+) -> EntityLifecycleView | None:
+    """The lifecycle panel's read model, only for an entity *in `world_id`*
+    (target binding); `None` otherwise. `superseded_by` is included only when
+    the replacement is itself in the same world (it always is, by trigger) and
+    not deleted."""
+    return build_entity_lifecycle(
+        connection,
+        entity_id=entity_id,
+        parts=run_parts(connection, LIFECYCLE_PARTS, lifecycle_params(world_id, entity_id)),
     )
 
 

@@ -53,19 +53,21 @@ from dnd_ai.domain.entity_lifecycle import (
     SUBMIT_FOR_REVIEW,
     SUPERSEDE,
 )
-from dnd_ai.domain.record_authoring import (
-    CAMPAIGN_ORIGINATED_TYPES,
-    PER_CHARACTER_TYPES,
-    authorized_record_actions,
-)
+from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES, authorized_record_actions
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
-from dnd_ai.queries.entity_lifecycle import get_entity_lifecycle, list_replacement_candidates
+from dnd_ai.queries.character_private_read import gated_private_read, is_player_character
+from dnd_ai.queries.entity_lifecycle import (
+    LIFECYCLE_PARTS,
+    build_entity_lifecycle,
+    get_entity_lifecycle,
+    lifecycle_params,
+    list_replacement_candidates,
+)
 
 from ._authoring import begin_planned_idempotent_request, require_authoring_decisions
 from ._shared import timeline_world_id
 from .access import (
     require_campaign_capability,
-    require_character_private_read,
     require_world_capability_for_campaign,
     resolve_record_authoring,
 )
@@ -109,18 +111,15 @@ class SupersedeRequest(_Strict):
 
 
 def _require_private_read(
-    connection: Connection, access: AccessContext, entity_type_code: str, entity_id: uuid.UUID
+    connection: Connection, access: AccessContext, entity_type_code: str
 ) -> None:
     """The lifecycle view of shared world canon needs `world.canon.read_private`
     (docs/adr/0020-scoped-system-world-and-campaign-roles.md, D6). The
     campaign-originated records (item instances, E2) stay readable with campaign
-    authority alone, as their authoring is. A player character follows its own rule
-    (P15-C13-S02-T03): stewardship, a live delegation to this campaign, or its origin
-    campaign before first publication; a hidden one is the not-found 404."""
+    authority alone, as their authoring is. A player character's lifecycle panel is
+    read and authorized by one statement instead (`_player_character_view`); its
+    replacement candidates list other records and stays world-scoped here."""
     if entity_type_code in CAMPAIGN_ORIGINATED_TYPES:
-        return
-    if entity_type_code in PER_CHARACTER_TYPES:
-        require_character_private_read(connection, access=access, character_id=entity_id)
         return
     require_world_capability_for_campaign(
         connection, access=access, world_capability=WORLD_CANON_READ_PRIVATE
@@ -134,10 +133,28 @@ def get_entity_lifecycle_endpoint(
     connection: Annotated[Connection, Depends(get_connection)],
 ) -> dict[str, Any]:
     world_id = timeline_world_id(connection, access.timeline_id)
-    view = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
-    if view is None:
-        raise NotFoundError()
-    _require_private_read(connection, access, view.entity_type_code, entity_id)
+    if is_player_character(connection, world_id=world_id, entity_id=entity_id):
+        # P15-C13-S02-T03 correction F-3: the panel is authorized and read by one statement.
+        parts = gated_private_read(
+            connection,
+            access=access,
+            world_id=world_id,
+            character_id=entity_id,
+            parts=LIFECYCLE_PARTS,
+            params=lifecycle_params(world_id, entity_id),
+        )
+        view = (
+            None
+            if parts is None
+            else build_entity_lifecycle(connection, entity_id=entity_id, parts=parts)
+        )
+        if view is None:
+            raise NotFoundError()
+    else:
+        view = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
+        if view is None:
+            raise NotFoundError()
+        _require_private_read(connection, access, view.entity_type_code)
     authoring = resolve_record_authoring(
         connection, access=access, entity_type_code=view.entity_type_code, entity_id=entity_id
     )
@@ -181,7 +198,7 @@ def list_replacement_candidates_endpoint(
     current = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
     if current is None:
         raise NotFoundError()
-    _require_private_read(connection, access, current.entity_type_code, entity_id)
+    _require_private_read(connection, access, current.entity_type_code)
     decoded = decode_typed_cursor(cursor, keyset=_CANDIDATE_KEYSET, fields=["str", "uuid"])
     after: tuple[str, uuid.UUID] | None = None
     if decoded is not None:

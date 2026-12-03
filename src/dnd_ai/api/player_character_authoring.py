@@ -28,8 +28,12 @@ from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.content_authoring import UPDATE
 from dnd_ai.domain.npc_authoring import NPC_TEXT_MAX_LENGTH, SIZE_CATEGORIES
 from dnd_ai.queries.character_authoring import player_character_facts
+from dnd_ai.queries.character_private_read import gated_private_read
 from dnd_ai.queries.npc_authoring import (
+    AUTHORING_PARTS,
     CharacterAuthoringView,
+    authoring_params,
+    build_character_authoring,
     get_character_authoring,
     list_species_options,
 )
@@ -42,7 +46,7 @@ from ._authoring import (
 )
 from ._content_support import audit_content_write, clean_note, write_receipt
 from ._shared import timeline_world_id
-from .access import require_campaign_capability, require_character_private_read
+from .access import require_campaign_capability
 from .correlation import get_request_correlation_id
 from .deps import get_connection, get_idempotency_key
 from .errors import NotFoundError
@@ -205,10 +209,22 @@ def get_player_character_authoring_endpoint(
     player_character_id: uuid.UUID, access: _Access, connection: _Conn
 ) -> dict[str, Any]:
     world_id = timeline_world_id(connection, access.timeline_id)
-    # P15-C13-S02-T03: the private authoring view follows the character's own rule; a hidden one is the 404.
-    require_character_private_read(connection, access=access, character_id=player_character_id)
-    view = get_character_authoring(
-        connection, world_id=world_id, character_id=player_character_id, kind="player_character"
+    # P15-C13-S02-T03 (correction F-3): the private authoring view follows the character's own rule, authorized and
+    # read by one statement; a hidden one is the 404.
+    parts = gated_private_read(
+        connection,
+        access=access,
+        world_id=world_id,
+        character_id=player_character_id,
+        parts=AUTHORING_PARTS,
+        params=authoring_params(world_id, player_character_id, "player_character"),
+    )
+    view = (
+        None
+        if parts is None
+        else build_character_authoring(
+            connection, character_id=player_character_id, kind="player_character", parts=parts
+        )
     )
     if view is None:
         raise NotFoundError()

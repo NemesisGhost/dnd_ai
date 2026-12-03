@@ -281,22 +281,6 @@ def _character_actions(
     )
 
 
-def require_character_private_read(
-    connection: Connection, *, access: AccessContext, character_id: uuid.UUID
-) -> None:
-    """The private side of a player character (its lifecycle panel, its authoring view): stewardship, a live delegation
-    to this campaign, or its origin campaign before first publication (ADR 0021 §4.4, OD-C13-2, owner clarification 1).
-    Everything else is the not-found 404, as for an unknown id, so a pending draft of another campaign is not
-    disclosed."""
-    actions = (
-        _character_actions(connection, access=access, character_id=character_id)
-        if access.has_capability("canon.edit")
-        else None
-    )
-    if actions is None or READ_PRIVATE not in actions:
-        raise NotFoundError()
-
-
 def resolve_record_authoring(
     connection: Connection,
     *,

@@ -11,10 +11,13 @@ and time only; never the free-text reason or the changed fields).
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Connection, text
 
 from dnd_ai.domain.source_authoring import LIFECYCLE_COMMANDS
+
+from .character_private_read import Part, run_parts
 
 
 @dataclass(frozen=True)
@@ -104,11 +107,7 @@ def _source(r: object) -> SourceRow:
     )
 
 
-def get_provenance(
-    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
-) -> ProvenanceView | None:
-    row = connection.execute(
-        text("""
+_HEAD_SQL = """
             SELECT e.canonical_name, e.created_at, et.code AS type_code,
                    cs.code AS canon, ls.code AS lifecycle, cu.display_name AS created_by,
                    e.superseded_by_entity_id, rep.canonical_name AS replacement_name,
@@ -126,9 +125,68 @@ def get_provenance(
             LEFT JOIN core.source_types st ON st.source_type_id = s.source_type_id
             LEFT JOIN security.users su ON su.user_id = s.created_by_user_id
             WHERE e.entity_id = :e AND e.world_id = :w
-        """),
-        {"e": entity_id, "w": world_id},
-    ).one_or_none()
+        """
+_LINKS_SQL = """
+            SELECT l.source_id, st.display_name AS type_label, s.title, s.reference,
+                   l.attached_at, au.display_name AS attached_by,
+                   l.detached_at, du.display_name AS detached_by
+            FROM core.entity_source_links l
+            JOIN core.sources s ON s.source_id = l.source_id
+            JOIN core.source_types st ON st.source_type_id = s.source_type_id
+            LEFT JOIN security.users au ON au.user_id = l.attached_by_user_id
+            LEFT JOIN security.users du ON du.user_id = l.detached_by_user_id
+            WHERE l.entity_id = :e
+            ORDER BY (l.detached_at IS NULL) DESC, l.attached_at DESC, l.entity_source_link_id
+        """
+_TRANSITIONS_SQL = """
+            SELECT cl.command_name, cl.previous_status, cl.new_status, cl.recorded_at,
+                   u.display_name AS actor
+            FROM audit.change_log cl
+            LEFT JOIN security.users u ON u.user_id = cl.actor_user_id
+            WHERE cl.entity_id = :e AND cl.world_id = :w AND cl.command_name = ANY(:commands)
+            ORDER BY cl.recorded_at, cl.change_log_id
+        """
+_REPLACED_SQL = """
+            SELECT entity_id, canonical_name FROM core.entities
+            WHERE superseded_by_entity_id = :e AND world_id = :w
+            ORDER BY lower(canonical_name), entity_id
+        """
+
+#: The protected parts of an entity's provenance (P15-C13-S02-T03 correction F-2/F-3: a player character's are read and
+#: authorized by one statement, `dnd_ai.queries.character_private_read`). Binds `e`, `w`, `commands`.
+PROVENANCE_PARTS: tuple[Part, ...] = (
+    Part(
+        "head",
+        _HEAD_SQL,
+        datetimes=frozenset({"created_at"}),
+        uuids=frozenset({"superseded_by_entity_id", "source_id"}),
+    ),
+    Part(
+        "links",
+        _LINKS_SQL,
+        many=True,
+        datetimes=frozenset({"attached_at", "detached_at"}),
+        uuids=frozenset({"source_id"}),
+    ),
+    Part("transitions", _TRANSITIONS_SQL, many=True, datetimes=frozenset({"recorded_at"})),
+    Part("replaced", _REPLACED_SQL, many=True, uuids=frozenset({"entity_id"})),
+)
+
+
+def provenance_params(world_id: uuid.UUID, entity_id: uuid.UUID) -> dict[str, Any]:
+    return {"e": entity_id, "w": world_id, "commands": list(LIFECYCLE_COMMANDS)}
+
+
+def get_provenance(
+    connection: Connection, *, world_id: uuid.UUID, entity_id: uuid.UUID
+) -> ProvenanceView | None:
+    return build_provenance(
+        entity_id, run_parts(connection, PROVENANCE_PARTS, provenance_params(world_id, entity_id))
+    )
+
+
+def build_provenance(entity_id: uuid.UUID, parts: dict[str, Any]) -> ProvenanceView | None:
+    row = parts["head"]
     if row is None:
         return None
     origin = None
@@ -142,40 +200,9 @@ def get_provenance(
             created_by_name=None if row.source_created_by is None else str(row.source_created_by),
             attached_count=0,
         )
-    links = connection.execute(
-        text("""
-            SELECT l.source_id, st.display_name AS type_label, s.title, s.reference,
-                   l.attached_at, au.display_name AS attached_by,
-                   l.detached_at, du.display_name AS detached_by
-            FROM core.entity_source_links l
-            JOIN core.sources s ON s.source_id = l.source_id
-            JOIN core.source_types st ON st.source_type_id = s.source_type_id
-            LEFT JOIN security.users au ON au.user_id = l.attached_by_user_id
-            LEFT JOIN security.users du ON du.user_id = l.detached_by_user_id
-            WHERE l.entity_id = :e
-            ORDER BY (l.detached_at IS NULL) DESC, l.attached_at DESC, l.entity_source_link_id
-        """),
-        {"e": entity_id},
-    ).all()
-    transitions = connection.execute(
-        text("""
-            SELECT cl.command_name, cl.previous_status, cl.new_status, cl.recorded_at,
-                   u.display_name AS actor
-            FROM audit.change_log cl
-            LEFT JOIN security.users u ON u.user_id = cl.actor_user_id
-            WHERE cl.entity_id = :e AND cl.world_id = :w AND cl.command_name = ANY(:commands)
-            ORDER BY cl.recorded_at, cl.change_log_id
-        """),
-        {"e": entity_id, "w": world_id, "commands": list(LIFECYCLE_COMMANDS)},
-    ).all()
-    replaced = connection.execute(
-        text("""
-            SELECT entity_id, canonical_name FROM core.entities
-            WHERE superseded_by_entity_id = :e AND world_id = :w
-            ORDER BY lower(canonical_name), entity_id
-        """),
-        {"e": entity_id, "w": world_id},
-    ).all()
+    links = parts["links"]
+    transitions = parts["transitions"]
+    replaced = parts["replaced"]
     return ProvenanceView(
         entity_id=entity_id,
         name=str(row.canonical_name),

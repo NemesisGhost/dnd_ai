@@ -68,9 +68,9 @@ EXPECTED_PRIVATE_READS: frozenset[str] = frozenset(
         "/authoring/religions/options",
         "/authoring/religions/reference-options",
         "/authoring/religions/{religion_id}",
-        "/entities/{entity_id}/provenance",
-        "/entities/{entity_id}/revisions",
-        "/entities/{entity_id}/revisions/compare",
+        # P15-C13-S02-T03 correction F-2: provenance, revisions and their comparison left the dependency gate: a
+        # player character's follow its own private-read rule in one gated statement, any other record still needs
+        # `world.canon.read_private` (403), now checked in the handler (`tests/database/test_character_private_reads.py`)
         "/review-queue",
         "/sources",
     }
