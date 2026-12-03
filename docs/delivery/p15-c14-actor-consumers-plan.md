@@ -871,3 +871,51 @@ Live delegation and origin access remain campaign-bound; origin access stops at 
 **Evidence and chronology.** The implementation's test-first baseline remains 9 failures/1 pass, followed by 9/1 on initial implementation wiring, 9/1 after correcting the replay expectation, then 10 passed. P8 passed. The reported broad targeted invocation remains **109 passed, 1 failed** (scenario size pin), distinct from the subsequent **17 passed** acceptance-guard run; neither is represented as a clean broad final-tree run. The saved focused portrayal/legacy files passed **23 tests**. The endpoint revocation control passed **1 test**. The corrected unauthorized deletion race control passed **1 test**. The initial temporary probe's wrong fixture-module import and the first non-discriminating deletion probe are preserved as probe chronology, not positive evidence. Temporary test modules were removed; implementation files were restored/unchanged. T01 migration evidence is reused. No full suite, broad unit rerun, harness work, development/owner database access, or known-failure rerun occurred.
 
 **Disposition and handoff.** OD-C14-3 is implemented as decided. D-1's test adaptation is accepted with its stated limit. No other concrete regression was found. The T02 verdict is CHANGES REQUIRED solely for F-1; combined S02 is CHANGES REQUIRED on that same blocker, with T01 passing. Do not begin S03 or treat this record as authorization to merge, deploy, accept, or switch authorization. Record the correction and obtain bounded re-review before downstream work.
+
+### 10.9 Correction of S02-T02 finding F-1 (Sonnet, 2026-12-03), pending independent confirmation
+
+**Status: F-1 is corrected, pending independent confirmation.** S02-T02 and the combined S02 remain **CHANGES REQUIRED** (§10.8) until Luna confirms. §10.8's finding and verdict are unchanged.
+
+**Commits.**
+- **Correction baseline:** `ac10329c5bf45b76f17a9ae5a56030ddffd626e5`. It is the commit that preserves Luna's §10.8 review and register edits, committed unchanged after the documentation checker and `git diff --check` passed. At the start, HEAD was `7776655a22aad33f6a08eac06ab92f52fb4db3c8`, equal to origin; the worktree held only those edits.
+- **Correction:** `2c062c6526b85b05d9ce0d3658a58b3cbfc1122e`, pushed. The records commit follows.
+
+**Finding (F-1, §10.8).** A draft player character deleted between the portrayal write's unlocked kind lookup and its character lock gave a caller without `world.canon.edit` 404, while an unknown id gives that caller 403 (ACCESS_CONTROL §3ad). That is a status-only existence and deletion oracle.
+
+**Correction** (`commands/npc_portrayal._save_profile`).
+- **Cause:** for a player character the authoring scope asks only campaign `canon.edit`; the per-character decision follows the lock. When the lock finds no row, the command had skipped to its 404.
+- **Change:** it now answers that case exactly as the unknown-id path does, whose scope asks for the world capability: 403 `world_authority_required` without `world.canon.edit` (`_require_world_capability`, the same error `lock_authoring_scope` raises), otherwise the existing 404.
+- **Unchanged:**
+  - Nothing is authorized from the cached kind; the new check only refuses.
+  - No other status changes: the steward's 404, a present character's C13 decision, and NPCs and bare characters, whose scope already asks for the capability.
+  - The locked and final checks and the lock order. The new check runs only on the refusal path, after the lock.
+
+**Regression** (`tests/database/test_character_portrayal_deletion_race.py`, with the existing race mechanisms unchanged: the committed R01 S3 world `w`, the two guarded pools, and `StatementGate`).
+- **Fixtures:** the caller is a campaign GM of `w`'s campaign with no world role, no delegation and no origin. The targets are two draft player characters created by the steward (no origin), each with a portrayal version holding a secret.
+- **Controls first:**
+  - the same caller on a random unknown id;
+  - the same caller on the unchanged draft.
+  - Both answer the same `(403, world_authority_required, message)`. The unchanged draft keeps exactly one version, with no audit row and no receipt for the caller's key.
+- **Race:**
+  1. The caller's write is held at its character lock (`SELECT … FOR UPDATE OF e`, gate on `pooled2`), so its kind lookup has completed.
+  2. The steward deletes the raced draft through the real `delete-draft` route on `pooled`, which commits (200).
+  3. The gate is released and the write locks the deleted row.
+- **The raced write must answer exactly the unknown-id answer** (status, code and message). It must not contain the secret or the character's name or id. It must leave no profile version, no `save_character_portrayal_profile` audit row by the caller, and no `security.idempotent_requests` receipt for its key (the requests send an `Idempotency-Key`). There must be no idle-in-transaction session afterwards.
+
+| Run | Result |
+|---|---|
+| Regression on the correction baseline, first run | Failed on a test defect: it asserted `FOR UPDATE OF e` inside `StatementGate.matched`, which keeps only the first 150 characters. The gate's own pattern already requires that clause, so the check now asserts the statement's start. |
+| Regression on the correction baseline | **1 failed: the raced write answered `(404, not_found)` against the controls' `(403, world_authority_required)`.** F-1 is reproduced; the controls passed before the race. |
+| Regression with the correction | 1 passed |
+| **Omission probe:** the correction disabled (`if npc is None and player_character:` → `if False:`) | 1 failed: the raced write answered 404 again. `commands/npc_portrayal.py` was restored byte-identically, SHA-256 `4eb026f77beed9e515d9f6ab5a0ab9166ed71a469e15a7e4d8eb12e5edb85776` before and after. |
+| Targeted: the new regression; `test_character_portrayal.py` (refusal, authorization, replay, P1–P7); `test_character_portrayal_races.py` (P8); `test_api_npc_portrayal.py` and `test_npc_portrayal_concurrency.py` (legacy); `test_character_authoring_cutover.py`; unit `test_r01_pending_call_sites.py` and `test_r01_authorization_structure.py` | 56 passed |
+| `ruff format --check .`, `ruff check .`, `mypy src` (318 files), `uv lock --check`, `git diff --check`, documentation checker, R01 manifest regeneration (no difference) | clean |
+
+There were no intermittent failures and no reruns.
+
+**Deviations:** none. No harness, route, payload or other status changed. The regression is a new file reusing existing fixtures and mechanisms.
+
+**Open items for Luna:**
+- **Confirm F-1.**
+- **Same pattern in C13:** the identity update (`update_character_identity` with `_require_player_character_update`) follows the unlocked-kind pattern §10.7 named. It was not examined or changed here, being outside this finding's scope.
+- **No other actions:** no S03 work, PR, reset, deployment or acceptance.
