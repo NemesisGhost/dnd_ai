@@ -12,6 +12,11 @@ into exactly one class:
   outsider.
 - `world` — a world-scoped authoring route (the caller needs authority over the world, not a
   campaign membership).
+- `controller` — a route whose authority is a live control assignment of the named character, not a
+  campaign capability (P15-C12: the controller edit of the campaign player profile). It is guarded
+  like `gm`, except that a member without that authority gets the generic 404 (C12 plan §2.2 and
+  RC-3), byte-identical to a missing campaign for an outsider; no Foundry device, machine principal
+  or anonymous caller gets through.
 - `out_of_scope` — public, authentication, account, device, platform-level or non-Phase-15
   routes, each with the reason. They are deliberately not swept into the GM guard.
 
@@ -90,6 +95,18 @@ _REVELATIONS_FAMILY = (
     "character.reveal",
     True,
 )
+
+# P15-C12-S01-T02: the controller edit of the campaign player profile (exact route). Authority is a live
+# control assignment of the named character (`character.edit_player_profile`, resolved only from the
+# assignment); a caller who fails the read rule, a plain player included, gets the generic 404.
+CONTROLLER_PROFILE_EDIT = ("POST", f"{CAMPAIGN}/characters/{{character_id}}/player-profile")
+_CONTROLLER_ROUTES: dict[tuple[str, str], tuple[str, str, bool]] = {
+    CONTROLLER_PROFILE_EDIT: (
+        "controller player-profile edit",
+        "character.edit_player_profile (live control assignment)",
+        True,
+    ),
+}
 
 # Reads open to every member: each is player-safe (content is filtered for the caller).
 _MEMBER_READS = frozenset(
@@ -174,7 +191,7 @@ _OUT_OF_SCOPE: list[tuple[re.Pattern[str], str]] = [
 class Entry:
     method: str
     template: str
-    klass: str  # gm | member_read | world | out_of_scope
+    klass: str  # gm | controller | member_read | world | out_of_scope
     family: str
     capability: str
     phase15: bool
@@ -183,8 +200,9 @@ class Entry:
     @property
     def insufficient_authority(self) -> int:
         """What a caller without the authority sees: a campaign member without the capability is
-        refused (403); a world non-member and an outsider find nothing (404)."""
-        return 404 if self.klass == "world" else 403
+        refused (403); a world non-member, a member who does not control the character and an
+        outsider find nothing (404)."""
+        return 404 if self.klass in ("world", "controller") else 403
 
 
 def classify(openapi_paths: dict) -> tuple[list[Entry], list[tuple[str, str]]]:
@@ -218,6 +236,13 @@ def classify(openapi_paths: dict) -> tuple[list[Entry], list[tuple[str, str]]]:
                 continue
             if not template.startswith(CAMPAIGN + "/"):
                 unclassified.append((method_name, template))
+                continue
+            controller = _CONTROLLER_ROUTES.get((method_name, template))
+            if controller is not None:
+                name, capability, phase15 = controller
+                entries.append(
+                    Entry(method_name, template, "controller", name, capability, phase15, mutating)
+                )
                 continue
             if method_name == "GET" and (
                 template in _MEMBER_READS or _WORLD_EXPLORER.match(template)
