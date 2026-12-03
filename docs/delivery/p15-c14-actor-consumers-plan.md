@@ -1,0 +1,458 @@
+# P15-C14 plan: move subtype consumers behind compatible actor contracts
+
+**Status:** Opus plan, 2026-12-03. Planning only. No code, schema or data change, database reset, PR, deployment or acceptance.
+
+**Baseline:** `phase15/completion` at `e2d7903c4de87ce01ea6bbe72f899d7660387516` (C13 merge `4062390804eefdee84e5a32b82eb7ec627367760` plus its bookkeeping, [C13 S02 plan §8.18](p15-c13-s02-fresh-authoring-plan.md#818-exact-head-ci-and-merge-bookkeeping-opus-2026-12-03)), equal to `origin`. Migration head: `154_fresh_character_authoring`.
+
+**Register rows:** [P15-C14](work-register.md#p15-c14), [S01](work-register.md#p15-c14-s01), [S01-T01](work-register.md#p15-c14-s01-t01), [S01-T02](work-register.md#p15-c14-s01-t02), [S02](work-register.md#p15-c14-s02), [S03](work-register.md#p15-c14-s03). Downstream: [actor-c](work-register.md#actor-c), [retire-subtypes](work-register.md#retire-subtypes) (deferred), [P15-C15](work-register.md#p15-c15).
+
+**Governing sources:** [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §1 (one actor identity), §5 (builds), §7 (portrayal), §8 item 5 (compatibility adapters) and amendment A-1 (§4.9); [rules foundations](rules-foundations.md) §5.1 (actor contract and the (a+C) phase) and §11 items 7 and 9; the C13 rule in `domain/authoring_responsibility.py`; [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification).
+
+## 1. Entry, policy and boundaries
+
+### 1.1 Entry
+
+- **Checkpoint entry is met.** The C14 entry criterion is "[P15-C13](work-register.md#p15-c13) merged": PR #83 merged as `40623908` on 2026-12-03, and the merge tree equals the reviewed and tested trees.
+- **OD-C14-1 is decided (owner-approved 2026-12-03, ADR 0021 §4.9; [C13 S02 plan §2](p15-c13-s02-fresh-authoring-plan.md#2-reduced-owner-decisions)).** The origin campaign's `canon.edit` holders may create **`campaign`-scoped** builds of their origin character, visible only in that campaign. Clarification 2 of the same decision bounds it: origin rights hold only while the character has never been published, and nothing recreates them. This plan applies the decision as recorded; it is not a gate.
+- **One active writer.** C14 runs on `phase15/completion`, one task at a time. No separate branch is needed unless real concurrent work appears.
+
+### 1.2 Disposable-data policy (A-1) carried through C14
+
+| Former requirement | Under A-1 |
+|---|---|
+| `legacy_unscoped` scope value and its backfill (ADR §5) | **None.** Revision 155 adds the scope columns `NOT NULL` with no default and **refuses to run on a database that holds any build**, naming the [reset procedure](../operations/reset-development-database.md). |
+| "Retained-build proof" in the S01-T02 title | **Withdrawn.** The task is retitled (§8.1). |
+| Portrayal re-key steps 2–3 (backfill, chain and count verification) and its backup gate (ADR §7) | **Withdrawn.** The re-key renames the column in place; the value is already the character UUID. No row is converted. |
+| "Compare access before and after" (S02) and [T21](rules-foundations.md) "migration preserves portrayal, builds, history, UUIDs" | **Withdrawn.** Marked in the register and rules foundations (§8.1). |
+| Restored-copy runs, manifests, adjudication, access-preservation evidence | None anywhere in C14. |
+
+**Kept:** API and client compatibility (legacy `/npcs` and `/player-characters` routes and payloads, the portrayal NPC routes, the build route shapes, Foundry's character, state and combat-sync calls); fresh-schema install and upgrade; authorization, isolation, refusal, atomicity, idempotency and concurrency checks; historical rows untouched by migrations; recorded participation roles as recorded.
+
+**Deferred, outside required phase exit:** destructive subtype retirement ([retire-subtypes](work-register.md#retire-subtypes)). C14 keeps `character.npcs` and `character.player_characters` and every legacy route.
+
+### 1.3 Boundaries with P15-C15 and Phase 19
+
+- **Activation stays timeline-wide until C15.** `campaign.character_state` is keyed `(timeline_id, character_id)` until C15's G1 writer cutover. So C14 refuses to **activate** a `campaign`-scoped build (`campaign_build_activation_requires_isolation`, the transitional guard recorded in [rules foundations §5.1 (a+C)](rules-foundations.md#51-actor-contract-owner-phase-15)). Otherwise a campaign-private build would become active, and readable, for every campaign on the timeline. C15 G1 removes this guard. Creating and listing `campaign` builds works in C14.
+- **Not in C14:** `resolve_campaign_active_build` and campaign-keyed state (C15, ADR §3.4); the `ActorContractPort` implementation and the remaining §5.1 functions (P19 consumers); `character.propose_build` and the activation gate (P19-C04-S04); player-authored guidance (OD-18, already in C12).
+
+## 2. Consumer inventory
+
+Read from source at the baseline. "Kind" means `core.entity_types.code` (`npc`, `player_character` or the bare `character`); the markers are `character.npcs` and `character.player_characters`. Only `npc` and `player_character` are created by commands today; a bare `character` row exists only through fixtures and later P19 creature work.
+
+### 2.1 Builds
+
+| Consumer | Today | C14 disposition |
+|---|---|---|
+| `commands/character_builds.create_character_build` | Campaign `canon.edit` (`lock_operation_scope`), `_BUILDABLE = {npc, player_character}`, active lifecycle; validated against the route campaign's pin. **No world or per-character check.** | S01-T02: scope, the §3.2 authority, capability eligibility. |
+| `commands/character_builds.activate_character_build` | Campaign `canon.edit`, `_BUILDABLE`; **no ruleset-version check** (X4); writes the timeline state row. | S01-T01: version guard. S01-T02: scope usability, the transitional isolation guard, the PC gate. |
+| `commands/character_builds.initialize_character_state` | Campaign `canon.edit`, `_BUILDABLE`, active lifecycle; **no canon requirement**. | S01-T02: capability eligibility, PC gate. |
+| `queries/character_builds.get_character_builds` + `GET …/characters/{id}/builds` | Campaign `canon.edit`; type in `{npc, player_character}`; lists **every** build of the character, with name and kind. | S01-T02: PC gate, scope filter, additive `build_scope` field. |
+| `GET …/authoring/character-build-options` | Campaign `canon.edit`; the pin's rules content. | Unchanged. |
+| `queries/character_build_resolution`, `queries/character_sheet` (sheet build), `queries/event_explanations`, `commands/event_corrections` (`character_build_id` effects) | Timeline-effective active build. | Unchanged. Only `world_shared` builds can be active before C15, so no scope leak. The sheet route is already PC-gated (C13 D-2). |
+| `domain/data_classification`, `commands/entity_lifecycle` reference map | `character_builds` rows owned by the character. | S01-T02 registers the three new columns and the new FKs. |
+| Portal `api/characterBuilds.ts`, `pages/CharacterBuildPages.tsx` | Reads the list (`character.kind`, builds); posts create without scope. | **No portal change.** The list gains an ignored field; an omitted scope gets the §3.2 default; refusals arrive as the existing safe messages. |
+| Foundry module | Does not call build routes. | Unaffected. |
+
+**Inventory finding IF-1 (C13 residual, closed in S01-T02).** The build routes were not in C13's per-character consumer inventory ([C13 S02 plan §8.9](p15-c13-s02-fresh-authoring-plan.md#89-completion-of-the-f-3-correction-c-1-and-c-3-sonnet-2026-12-03-pending-independent-confirmation)). By code inspection, a `canon.edit` holder of **another** campaign on the world can list the builds (with the name and kind) of a never-published player character originated in campaign A, create builds on it and initialize its state, because these routes check only the world and the kind. S01-T02 adds the C13 visibility decision to all four build routes, and its acceptance case B7 must fail on the baseline before the fix.
+
+### 2.2 Portrayal
+
+| Consumer | Today | C14 disposition |
+|---|---|---|
+| `character.npc_portrayal_profiles.npc_id` → `character.npcs` `ON DELETE CASCADE`; trigger `enforce_npc_portrayal_append_only` reads `character.npcs` and `OLD.npc_id` | NPC-keyed | S02-T01: revision 156 re-keys to `character_id` → `character.characters`. |
+| `commands/npc_portrayal.save_npc_portrayal_profile`, `update_npc_detail_level` | Two-key (world `world.canon.edit` + campaign `canon.edit`), NPC type only | S02-T01: keyed by character internally, behavior unchanged. Detail level stays an NPC-marker field. |
+| `queries/npc_portrayal.get_npc_portrayal` + `GET …/npcs/{npc_id}/portrayal` | `canon.edit` + `world.canon.read_private`, NPC type only | S02-T01 unchanged contract; S02-T02 adds the character-keyed route. |
+| `POST …/npcs/{npc_id}/portrayal`, `…/detail-level` | NPC only | Kept as legacy adapters with byte-identical payloads. |
+| Portal `api/npcPortrayal.ts`, `pages/NpcPortrayalPage.tsx`, `NpcAuthoringControls`, `CharacterManageLinks` | Legacy NPC routes | **No portal change.** A portal surface for non-NPC portrayal is an actor-c follow-up (§4.3). |
+| AI (`commands/ai_npc`, `domain/context_assembly`) | Does not read the profile (pinned by `test_the_ai_context_builders_do_not_read_the_profile`) | Unchanged. |
+
+### 2.3 Participants
+
+| Table / consumer | Recorded semantics | Kind dependence today | C14 disposition |
+|---|---|---|---|
+| `campaign.session_participants.participation_role` (`player_character`, `npc`, `guest`; CHECK only) | The GM's recorded role | `PARTICIPANT_KINDS` and `participant_roles_for_kind`: a character takes its own kind's role or `guest`; bare `character` cannot take part | S03-T01 replaces the kind list (§3.5); S03-T02 lets the portal choose any offered role. |
+| `GET …/sessions/{id}` `participant_role_options` (catalog keyed by kind) and the session roster (`character_kind`, `participation_role`) | Catalog for the form; roster shows the recorded role | Catalog is kind-derived | S03-T01 keeps the catalog's shape (kind → roles) and adds the `character` key; the roster stays recorded-role. |
+| `narrative.encounter_participants.side` | Side, initiative, outcome | `PARTICIPANT_TYPE_CODES` includes every character type | Unchanged; covered by S03-T01's control-change test. |
+| `narrative.event_participants` (role lookup), `narrative.quest_participants.participant_role`, party memberships, `world.relationship_participants` | Recorded roles | No NPC/PC distinction | Unchanged; covered by the control-change test. |
+| Portal `ParticipantForm`, `participantRoles.ts`, `SessionRoster` | Offers the catalog's roles but stores only "Guest or the first role" | — | S03-T02. |
+
+### 2.4 Other kind lists (classified, not changed in C14)
+
+`commands/party_members._MEMBERS`, `commands/travel._TRAVELER_TYPES`, `domain/relationship_authoring.PERSON_TYPE_CODES`, `queries/content_preconditions.CHARACTER_IDENTITY_TYPE_CODES` and the access-grant character sets list `npc` and `player_character` together. They never distinguish an NPC from a PC; they exclude only the bare `character` type, which no command creates. They are not subtype consumers in the ADR §1.4 sense, and C14 leaves them for the creature work (ADR 0022, P19-C05). The legacy `/npcs` and `/player-characters` authoring routes already re-check per-character authority since C13 T03 (ADR §8 item 5); C14 must keep their contracts.
+
+### 2.5 Shared inventories every task checks
+
+A new or changed route or command is incomplete until these agree:
+- the R01 route manifests (`uv run python -m tests.r01_manifest`) and their count pins (`tests/unit/test_r01_*`);
+- `tests/unit/test_world_gate_registry.py`;
+- `tests/scenario/phase15_route_manifest.py` and its counts, plus `tests/scenario/test_phase15_completion_flow.py` and `test_phase15_acceptance_guards.py`, which drive builds, portrayal and participants;
+- the generated API references (`docs/api/play-and-integrations.md`, `docs/api/world-and-authoring.md`), checked by the documentation checker;
+- `tests/unit/test_r01_pending_call_sites.py`, `test_scripts_no_authored_content_direct_inserts.py`, `test_persistence_tables_package.py`, `test_player_profiles_structure.py`;
+- schema inventories: `test_role_grants.py`, `test_schema_documentation.py`, `test_data_classification_schema.py`, `test_entity_reference_classification.py`, `docs/reference/tables.md`.
+
+## 3. Contracts
+
+### 3.1 Ruleset version (X4)
+
+Activation refuses a build whose `ruleset_version_id` differs from the **route campaign's** pinned version: 400 `build_ruleset_mismatch`, no state change, no event, no effect, no audit row. The check runs after the build is found to belong to the character (an unknown or foreign build stays 404) and before the state row lock. Both values are immutable (the build is immutable; no command changes a campaign pin), so no extra lock is needed. Creation already validates against the route campaign's pin.
+
+### 3.2 Build scope and authority
+
+`character.character_builds` gains `build_scope` (`world_shared` | `campaign`), `origin_campaign_id` (required exactly for `campaign`, on the character's world) and `created_by_user_id`. All three are immutable.
+
+| Operation | `world_shared` | `campaign` |
+|---|---|---|
+| **Create** | Stewardship: world `world.canon.edit` + route `canon.edit`. | Stewardship; or, for a player character, a **live** `build_create_campaign_scoped` delegation to the route campaign; or, for a player character, the route campaign is its **origin** and it has never been published (OD-C14-1, clarification 2). NPCs and bare characters: stewardship only (delegations are PC-only, OD-C13-8). |
+| **List / read** | Route `canon.edit` and the character visible through the route campaign (the C13 PC gate). | The same, **and** `origin_campaign_id` = route campaign. Other campaigns' `campaign` builds are absent: no id, no count. |
+| **Activate** | Route `canon.edit`, the character visible, §3.1. | Found only in its origin campaign (elsewhere 404, as unknown). Then §3.1, then **409 `campaign_build_activation_requires_isolation`** until C15 G1. |
+| **Initialize state** | Route `canon.edit`, the character visible, active lifecycle (unchanged). | — |
+| **Modify** | Nobody (builds are immutable). | Nobody. |
+
+- **Rule placement.** Two new actions join C13's single rule (`domain/authoring_responsibility.py`): `create_build_world_shared` and `create_build_campaign`, both with stewardship capability `world.canon.edit`. `OPERATION_ACTIONS[build_create_campaign_scoped]` becomes `{create_build_campaign}`, and `ORIGIN_ACTIONS` gains `create_build_campaign`. Every never-published status qualifies, subject to the active-lifecycle rule. Player characters go through `decide_player_character_action` with C13's two requirements: the route requirement before the idempotency lookup, and the locked requirement after the entity lock. Other characters use the stewardship capability directly.
+- **Refusals** keep C13's non-disclosure: DENY is 403 `world_authority_required`, HIDDEN is 404.
+- **Scope in the request.** `build_scope` is optional. When omitted, it is `world_shared` if the caller holds `world.canon.edit` on the world, else `campaign`. The authority above then applies unchanged. This keeps the existing portal request shape working for both kinds of GM; an explicit value is always honored or refused, never substituted.
+- **Capability eligibility.** `_BUILDABLE` is removed. Any character entity of the world (`npc`, `player_character`, `character`) with an active lifecycle may have builds and state, subject to the authority above. A non-character entity stays 404.
+
+### 3.3 Portrayal
+
+- **Storage.** `npc_portrayal_profiles` is keyed by `character_id` → `character.characters(character_id) ON DELETE CASCADE`. It is append-only as before; a delete is allowed only as the cascade from deleting the character. The table name is kept (§4.3).
+- **Legacy routes** (`…/npcs/{npc_id}/portrayal`, `…/detail-level`): NPC ids only, payloads byte-identical, authority unchanged (two-key).
+- **Character routes** (`GET`/`POST …/authoring/characters/{character_id}/portrayal`): any character entity of the world. The payload is the legacy payload with `character_id` and `kind` in place of `npc_id`, and without `detail_level`/`detail_levels`. The authority is the legacy two-key rule for NPCs and bare characters, and **OD-C14-3** (§4.2) for player characters.
+- **Never** part of a player or character read; never read by the AI context builders (unchanged pins).
+
+### 3.4 Participants
+
+- **Eligibility** to take part in a session: a character entity of the session's world (`npc`, `player_character`, `character`), `canon` and `active`. This replaces `PARTICIPANT_KINDS`.
+- **Role:** per **OD-C14-2** (§4.2). Under the recommendation, any of the three roles; the catalog keeps the shape `{kind: [roles…]}`, lists all three roles for every kind with the kind's own role first (bare `character`: `npc` first), and adds the `character` key.
+- **Recorded semantics.** A participant row's role, side or relationship role is what was recorded. No command or reader derives it from the character's kind or current control, and no control change creates, replaces or rewrites an actor or a participant row (ADR §1.1, §1.4).
+
+## 4. Decisions
+
+### 4.1 Already decided (reused, not reopened)
+
+OD-C14-1 (§1.1); OD-C13-2 operation mapping (extended only as §3.2 states, for `build_create_campaign_scoped`, which C13 left "nothing until C14"); OD-C13-8 (delegations are PC-only); the four C13 clarifications; the transitional activation guard and the X4 error code (rules foundations §5.1 and the Phase 15 early item).
+
+### 4.2 Genuine owner decisions
+
+| ID | Question | Recommendation | Effect | Alternatives | Needed by |
+|---|---|---|---|---|---|
+| **OD-C14-2** | Which session participation roles may a character take once kind no longer decides? | **Any eligible character may take any of `player_character`, `npc` or `guest`; the GM's choice is recorded and never rewritten.** | A player-controlled NPC or monster can sit in a session as a player character; a GM-run PC can take part as an NPC. Historical rows keep their role. | (b) Derive the allowed role from **current control** in the route campaign when the participant is added (`player_character` only with an in-effect primary controller, `npc` only without one). Ties a historical record to a live fact, and needs a per-character role read that the portal does not have. (c) Keep kind-matched roles and only add the `character` kind: contradicts ADR §1.4. | S03-T01, S03-T02 |
+| **OD-C14-3** | Who may read and write the GM portrayal of a **player character**? | **The same per-character rule as the character's identity.** Read: C13's per-character private read (stewardship, any live delegation to the route campaign with that campaign's authority, or the origin before first publication). Write: the C13 `update` decision (stewardship, a live `identity_edit` delegation, or the origin while `draft`). NPCs and bare characters keep the two-key rule. | One rule decides who authors a player character's definition. A delegated campaign that may rename a PC may also write its GM portrayal. | (b) Stewardship only, for every character: narrower, and a campaign GM without a world role can never write portrayal for their own new PC. | S02-T02 |
+
+### 4.3 Routine choices (made here; the owner may override)
+
+- **Names and numbers:**
+  - revisions `155_build_scope` and `156_portrayal_character_key`;
+  - the lookup `character.build_scopes`, following revision 153's `character.authoring_operations` pattern;
+  - the immutability trigger following revision 033's pattern;
+  - `origin_campaign_id` reuses revision 153's `character.enforce_authoring_campaign_world`;
+  - `created_by_user_id` is `NOT NULL … ON DELETE RESTRICT`, as on origins.
+- **Error codes:** `build_ruleset_mismatch` 400 (recorded), `campaign_build_activation_requires_isolation` 409, and an invalid scope is 422.
+- **Portrayal table name kept.** Renaming touches grants, triggers, classification, documentation and tests for no behavior. The misleading `npc_` prefix is recorded for [retire-subtypes](work-register.md#retire-subtypes).
+- **No portal change for builds or portrayal in C14** (precedent OD-C13-8). The actor-c follow-ups are: a scope display and selector, a portrayal page for non-NPC characters, and the OD-C13-8 delegation panel.
+- **Owner-visible consequences of the accepted ADR, not new decisions:**
+  - a campaign GM without a world role can no longer create builds for NPCs or for published PCs without a delegation (ADR §5);
+  - campaign-scoped builds can be created in C14 but **not activated until C15 G1** (§1.3).
+
+## 5. Revisions
+
+### 5.1 `155_build_scope` (S01-T02)
+
+- **Upgrade:**
+  1. Refuse, raising with the path `docs/operations/reset-development-database.md`, if `character.character_builds` holds any row.
+  2. Create and seed `character.build_scopes` (`world_shared`, `campaign`).
+  3. Add `build_scope`, `origin_campaign_id` and `created_by_user_id` to `character_builds`, with the CHECK "`origin_campaign_id IS NOT NULL` exactly when the scope is `campaign`", indexes on both FKs, the world-consistency trigger and the immutability trigger.
+  4. Grant `SELECT` on the lookup as for `authoring_operations`.
+  5. Add comments and register the columns in the data classification.
+- **Downgrade:** refuse while any `campaign` build exists (it would become visible to every campaign); otherwise drop the columns, triggers and lookup.
+- **No row is converted.** No other table is altered.
+
+### 5.2 `156_portrayal_character_key` (S02-T01)
+
+- **Upgrade:**
+  1. Rename `npc_id` to `character_id`, and rename the unique constraint to `ux_npc_portrayal_profiles_character_version`.
+  2. Drop the FK to `character.npcs`; add the FK to `character.characters(character_id) ON DELETE CASCADE`.
+  3. Replace `enforce_npc_portrayal_append_only()` so it tests `character.characters` and `OLD.character_id`.
+  4. Update the table, column and function comments.
+- **Data:** values are unchanged (an NPC id is its character id). Works on any database.
+- **Downgrade:** refuse while any profile belongs to a character without an `npcs` marker; otherwise reverse every step.
+
+## 6. Tasks
+
+Order: **S01-T01 → S01-T02 → S02-T01 → S02-T02 → S03-T01 → S03-T02.** The baseline of S01-T01 is the commit that adds this plan. Every later task starts from the commit recording Luna's review of the preceding task (the C13 clarification 4 rule). A task whose owner decision is not recorded in the register does not start. Each task makes an implementation commit (or the listed commits) and a records commit, pushed separately.
+
+### 6.1 S01-T01: activation version guard with the two-version fixture
+
+- **Decisions needed:** none.
+- **Files:**
+  - `commands/character_builds.py` (the check in `activate_character_build`);
+  - `domain/character_builds.py` (`BuildRulesetMismatchError`, safe 400 `build_ruleset_mismatch`);
+  - new `tests/database/test_character_build_version_guard.py`;
+  - the character-builds section of `docs/api/play-and-integrations.md` (activation refusals);
+  - `docs/architecture/DATABASE_MODEL.md` §7.4 one sentence.
+- **Fixture.** World W allows ruleset versions v1 and v2 (`tests/factories.make_ruleset_version_for_world`). Campaigns A (v1) and B (v2) are on one timeline. A published NPC K, with a world steward GM in both campaigns.
+- **Acceptance cases:**
+  - **A1:** a v1 build activated through B → 400 `build_ruleset_mismatch`; the state row, events, effects and audit are unchanged.
+  - **A2:** the same build activated through A → 200 (administrative first activation).
+  - **A3:** a later, event-recorded activation of a mismatched build → 400 and no event.
+  - **A4:** a v2 build created through B carries v2, and activating it through B succeeds against the expected active build. The legacy shared timeline row is a C15 concern and is not asserted.
+  - **A5:** a foreign or unknown build id stays 404 before any version answer.
+- **Permitted adaptations:** none expected. Any test that activated a mismatched build is a defect to report, not to adapt.
+- **Probes:**
+  1. Remove the comparison: A1 and A3 fail.
+  2. Move the check after the state update: A1's unchanged-state assertion fails.
+
+### 6.2 S01-T02: explicit build scope and capability eligibility (fresh schema)
+
+- **Decisions needed:** OD-C14-1 (recorded).
+- **Commits:**
+  1. Revision 155 with persistence tables, classification and schema tests.
+  2. Commands, queries, routes, the C13 rule extension and tests.
+  3. Records.
+- **Files:**
+  - the revision;
+  - `persistence/tables/characters.py`;
+  - `domain/data_classification.py`;
+  - `commands/entity_lifecycle.py` (reference map, if the new FKs need it);
+  - `domain/authoring_responsibility.py`;
+  - `commands/character_authoring.py`, only if a helper must accept the new actions;
+  - `commands/character_builds.py`;
+  - `queries/character_builds.py`;
+  - `api/character_builds.py`;
+  - `queries/pc_visibility.py`, used and not changed;
+  - docs: DATABASE_MODEL §7.4, `docs/reference/tables.md`, ACCESS_CONTROL, the reset guide (one line: revision 155 refuses retained builds), ADR 0021 §5 implementation note.
+- **Acceptance cases:**
+  - **B1, fresh schema:**
+    - upgrade and downgrade/re-upgrade on an empty build table;
+    - upgrade refused with a build present, naming the reset guide;
+    - downgrade refused with a `campaign` build present;
+    - the lookup holds exactly the two codes;
+    - the CHECK, world-consistency and immutability triggers refuse violations.
+  - **B2:** a steward creates `world_shared`, both explicitly and by default: scope, null origin, `created_by` = caller, audit includes `build_scope`.
+  - **B3:** a campaign GM without a world role, on a published NPC: `world_shared` and `campaign` are both 403. Nothing is written.
+  - **B4, the origin GM of A on draft PC Q:**
+    - the default creates a `campaign` build with origin A;
+    - an explicit `world_shared` is 403;
+    - after Q's first publication by a reviewer, `campaign` is 403 (clarification 2);
+    - with a live `build_create_campaign_scoped` delegation to A it is 201; after revocation, 403.
+  - **B5:** that delegation does not authorize campaign B, and an `identity_edit`-only delegation does not authorize build creation.
+  - **B6, visibility:**
+    - A's `campaign` build is absent from B's list and count, and present in A's list with its scope;
+    - `world_shared` builds are listed in both;
+    - B activating A's `campaign` build id is 404, identical to an unknown id.
+  - **B7, IF-1:** for Q (draft, origin A), a GM of B, with or without a world role, gets C13's response (HIDDEN 404, or DENY 403) on list, create, activate and initialize. No row is written. **Show B7 failing on the baseline source first.**
+  - **B8:** activating A's `campaign` build in A is 409 `campaign_build_activation_requires_isolation` with no state change. The S01-T01 guard answers first for a mismatched version.
+  - **B9, eligibility:**
+    - a bare `character` entity (canon, active, steward) takes a build and state;
+    - a location stays 404;
+    - an archived character is refused as today.
+  - **B10:** a keyed replay returns the same receipt and writes no second build; the same key with a different scope is the existing idempotency conflict.
+  - **B11:** a delegation revoked between the early check and the R01 final check refuses the create. Reuse C13's delegation race helpers unchanged; if that needs harness work, stop and record it instead.
+  - **B12, compatibility:**
+    - the list payload is unchanged except for the additive `build_scope`;
+    - the portal build tests pass unchanged (`npx vitest run src/pages/CharacterBuildPages` from PowerShell with a `C:\` working directory).
+- **Permitted adaptations:**
+  - `test_an_npc_can_have_a_build_but_a_bare_or_foreign_character_cannot`: the bare-character refusal becomes acceptance (B9); the foreign case is kept.
+  - Pins of the C13 action set (`ACTIONS`, `allowed_actions`, `OPERATION_ACTIONS`, in `tests/unit/test_character_authoring_rule.py` and `tests/database/test_character_visibility_races.py`) gain exactly the two build actions.
+  - Builds inserted directly by fixtures must supply a scope.
+  - Shared inventories (§2.5) for any changed command shape.
+  - Each adaptation is listed with the rule that replaces it.
+- **Probes:**
+  1. Origin rights ignore publication: B4's post-publication case fails.
+  2. Drop the list's scope filter: B6 fails.
+  3. Drop the PC gate from the build routes: B7 fails.
+  4. Drop the isolation guard: B8 fails.
+
+### 6.3 S02-T01: portrayal re-key (behavior-neutral)
+
+- **Decisions needed:** none.
+- **Commits:** implementation, then records.
+- **Files:**
+  - revision 156;
+  - `persistence/tables/characters.py`;
+  - `commands/npc_portrayal.py` and `queries/npc_portrayal.py`, keyed by `character_id` internally with unchanged signatures for the legacy routes;
+  - `commands/entity_lifecycle.py` reference map key;
+  - `domain/data_classification.py`;
+  - `tests/database/test_npc_portrayal_migration.py`;
+  - new `tests/database/test_portrayal_character_key_migration.py`;
+  - DATABASE_MODEL, `tables.md`.
+- **Acceptance cases:**
+  - **R1:** upgrade, downgrade and re-upgrade, with profile rows written before the upgrade still readable after it (fresh rows written in the test).
+  - **R2:** append-only. UPDATE is refused, and so is a direct DELETE. Deleting a draft NPC removes its profiles.
+  - **R3:** downgrade is refused while a profile belongs to a character without an `npcs` marker; the test inserts one as the migration owner.
+  - **R4:** every existing portrayal API, concurrency and guard test passes unchanged: `test_api_npc_portrayal.py`, `test_npc_portrayal_concurrency.py`, and the portrayal cases of the two scenario files.
+- **Permitted adaptations:** only the column-name references in migration, classification and structure tests.
+- **Probes:**
+  1. A trigger that permits every DELETE: R2's direct-delete case fails.
+  2. An FK with `ON DELETE RESTRICT`: R2's draft-deletion case fails.
+
+### 6.4 S02-T02: character-keyed portrayal routes
+
+- **Decisions needed:** OD-C14-3.
+- **Commits:** implementation, then records.
+- **Files:**
+  - `api/npc_portrayal.py`, or a new `api/character_portrayal.py` registered in `api/app.py`;
+  - `queries/npc_portrayal.py`: the player-character read is decided inside the statement that returns the content, following C13's `queries/character_private_read.gated_private_read` pattern;
+  - `commands/npc_portrayal.py`: the player-character write goes through `require_character_action(update)` plus the C13 locked requirement;
+  - every §2.5 inventory;
+  - API references.
+- **Acceptance cases:**
+  - **P1:** an NPC read and written through the character route equals the legacy route (fields, versions, stale-version refusal); a save through one is visible through the other.
+  - **P2:** a steward reads and writes a published PC's portrayal.
+  - **P3, under the recommendation:**
+    - a live `identity_edit` delegation to A writes and reads;
+    - a `lifecycle_publish`-only delegation reads, and its write is 403;
+    - after revocation, both are 403;
+    - campaign B gets 403.
+  - **P4:** the origin GM of draft Q writes while `draft` and reads. After submission the write is refused; after publication, 403.
+  - **P5:** for Q (draft, origin A), any GM of B gets 404 or 403 per C13 on both verbs.
+  - **P6:** a player (no `canon.edit`) gets 403. The profile is absent from player and character reads for a PC as well; the existing pin is extended.
+  - **P7:** the legacy route with a PC id stays 404.
+  - **P8:** a delegation revoked before the R01 final check refuses the write, using C13's race helpers unchanged.
+- **If OD-C14-3 is (b):** P3 and P4 become 403 for every non-steward write; the reads follow (b) and are 403 without `world.canon.read_private`.
+- **Permitted adaptations:** route-count and registry pins (§2.5), each listed.
+- **Probes:**
+  1. An NPC-only type filter on the character route: P2 fails.
+  2. The PC write judged as `read_private`: P3's publish-only write case fails.
+  3. Remove the PC gate: P5 fails.
+
+### 6.5 S03-T01: participant eligibility and recorded semantics (backend)
+
+- **Decisions needed:** OD-C14-2.
+- **Commits:** implementation, then records.
+- **Files:**
+  - `domain/session_participation.py` (eligibility; the role catalog keeps its function names and shape);
+  - `commands/session_play.py` (`_lock_participant_character`, the role check);
+  - `domain/session_authoring.py` (unchanged role vocabulary);
+  - `api/sessions.py` (catalog);
+  - new `tests/database/test_participant_semantics_control_change.py`;
+  - `docs/api/play-and-integrations.md` session notes;
+  - DOMAIN_MODEL session participation sentence.
+- **Acceptance cases:**
+  - **S1:** a bare `character` entity takes part. A draft or archived character is refused as today.
+  - **S2, under the recommendation:** a published PC takes part as `npc`, a published NPC as `player_character`, and either as `guest`. The catalog lists all three roles for each of `npc`, `player_character` and `character`, the kind's own role first.
+  - **S3, control change without actor recreation:**
+    - NPC K, published, is a session participant (`npc`), an encounter participant (side `enemy`), an event participant (session log `actor`), a quest participant and a party member in campaign A;
+    - control is assigned to player P through the C11 route, then revoked;
+    - after each step: no new entity or character row, K's UUID and kind unchanged, and every participant row unchanged (id, role or side, timestamps);
+    - the session roster, encounter view and event view report the same roles;
+    - K is added to a second session as `player_character`, and the first session still records `npc`.
+  - **S4:** the catalog is published only to `canon.edit` holders (unchanged).
+- **Permitted adaptations:**
+  - `tests/unit/test_session_participation_policy.py` (the kind-matched pins become the OD-C14-2 rule);
+  - the mismatch case of `test_participants_are_published_characters_with_a_matching_role`;
+  - each listed.
+- **Probes:**
+  1. Restore the kind-match check: S2 and S3's second-session case fail.
+  2. Derive the roster's role from the character's kind at read time: S3's roster assertion fails.
+  3. Omit the `character` catalog key: S2's catalog assertion fails.
+- **If OD-C14-2 is (b):** S2 becomes control-derived, the catalog cannot express it, and S03-T02 needs a per-character role read. Re-plan S03 before starting it.
+
+### 6.6 S03-T02: portal role choice
+
+- **Decisions needed:** OD-C14-2 (a).
+- **Commits:** implementation, then records.
+- **Files:**
+  - `portal/src/components/sessionRun/participantRoles.ts` and `ParticipantForm.tsx`: the selected role replaces the guest flag; the default is the catalog's first role; changing the character keeps the choice when it is still offered, otherwise resets;
+  - their tests.
+- **Acceptance cases:**
+  - **U1:** each offered role can be selected and is the one submitted.
+  - **U2:** switching to a character whose catalog lacks the chosen role resets to its first role.
+  - **U3:** a session without a catalog (non-`canon.edit`) offers nothing, as today.
+  - **U4:** the roster shows the recorded role.
+- **Checks:**
+  - the changed files' vitest runs, from PowerShell with a `C:\` working directory;
+  - `npm run lint`;
+  - `tsc -b`;
+  - no complete local portal run is required.
+- **Not in this task:** browser and assistive-technology evidence stays at the [browser](work-register.md#browser) and [ax](work-register.md#ax) tiers. The control and its label already exist.
+
+## 7. Testing policy (DEVELOPMENT §11.3)
+
+- **Per task:**
+  - the new and adapted files, and the §2.5 inventories the task touches;
+  - the existing files of the area (builds: `test_api_character_builds.py`, `test_character_builds.py`, `test_character_build_concurrency.py`, `test_character_timeline_state.py`, `test_ruleset_version_consistency.py`, `test_world_ruleset_dependency_and_concurrency.py`; portrayal: `test_api_npc_portrayal.py`, `test_npc_portrayal_concurrency.py`, `test_npc_portrayal_migration.py`; participants: `test_api_session_play.py`, `test_session_play_concurrency.py`, `test_api_session_member_roster.py`, `test_api_encounter_preparation.py`);
+  - the C13 files that share the rule (`tests/unit/test_character_authoring_rule.py`, `test_pc_visibility_policy.py`, `test_authoring_responsibility_not_consulted.py`; `tests/database/test_character_authoring_cutover.py`, `test_character_authoring_delegations.py`, `test_character_authoring_delegation_races.py`, `test_character_visibility_races.py`);
+  - `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`, `alembic check` (revision tasks, on a throwaway database, `-c database/alembic.ini`), `git diff --check` and the documentation checker;
+  - only the listed probes, each restored byte-identically with its hash recorded.
+- **Not in a task:** no local full suite, no harness or timing machinery, no broad reruns. Record any failure and its single permitted rerun separately.
+- **Checkpoint.** One C14 PR after S03-T02 and its review. It needs complete passing CI on the exact final head, plus the checks CI omits (documentation checker, PR-range `git diff --check`, `uv lock --check`, changed-module coverage), recorded.
+- **Separate events, not PR gates:** actor-c owner acceptance (after C14 merges), browser/AX tiers, the development-database reset, deployment.
+
+## 8. Register, reset prerequisites and stop conditions
+
+### 8.1 Register and rules-foundations reconciliation (this planning commit)
+
+- The C14 row becomes "Planned", with this plan and the task order. Its entry criterion is marked met.
+- S01-T02 is **retitled** "Adopt explicit build scope and capability eligibility on a fresh schema". The former "… with retained-build proof" is kept as struck history.
+- The S01 criteria's "decide OD-C14-1 before planning" is marked decided.
+- S02 and S03 are recorded as decomposed (§6.3–§6.6).
+- actor-c gains the portal follow-ups (§4.3).
+- In [rules foundations](rules-foundations.md), T21 is withdrawn under A-1.
+
+### 8.2 Fresh-schema and reset prerequisites (identified, not executed)
+
+- Revision 155 refuses to upgrade a database that holds any build. Test and CI databases are fresh and unaffected.
+- **The owner's development database was not inspected.** If it holds builds, upgrading it past S01-T02 requires the owner-approved [development-database reset](../operations/reset-development-database.md) first. Revision 154 already refuses legacy-exception rows, and revision 156 needs nothing.
+- No C14 task connects to, resets or migrates the development database.
+
+### 8.3 Stop conditions (every task)
+
+Stop and report, changing nothing further, if:
+- HEAD is not the task baseline, or it differs from `origin/phase15/completion`;
+- the task's owner decision is not recorded in the register;
+- the work would need data conversion, a backfill, inference of scope, origin or role, a restored copy or a manifest;
+- a merged migration would change, or another revision 155 or 156 appears on the branch (renumber only with owner consent);
+- a legacy route's payload or status would change, other than the additive `build_scope`;
+- a recorded participant row would be rewritten;
+- C15 state would be needed (a campaign-keyed table or a dual read);
+- harness work would be needed;
+- the work would touch the development database, the owner's servers or any non-test database.
+
+## 9. Prompts
+
+### 9.1 Sonnet implementation prompt (run once per task)
+
+> You are implementing **P15-C14-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md` and `docs/delivery/p15-c14-actor-consumers-plan.md`: §1, §2 (including the §2.5 shared inventories), §3, §4, §5 if your task has a revision, your §6 subsection, §7 and §8. Also read ADR 0021 §1, §5, §7, §8 item 5 and §4.9 (A-1), rules foundations §5.1, `domain/authoring_responsibility.py`, `commands/character_authoring.py`, and the DATABASE_CONVENTIONS sections for the mechanisms you touch (migrations, FKs, triggers, grants, comments).
+>
+> **Gate.**
+> - **Baseline:**
+>   - S01-T01: the commit that adds this plan;
+>   - every later task: the commit recording Luna's review of the preceding task.
+> - **Decisions:** S01-T02 needs OD-C14-1 (recorded); S02-T02 needs OD-C14-3; S03-T01 and S03-T02 need OD-C14-2. Each must be recorded in the register.
+> - The worktree must be clean, and HEAD must equal the baseline and `origin/phase15/completion`, or stop.
+> - Preserve untracked files. Never run `uv run --python X` in the main checkout. Check `git log` before committing, since another session may share the checkout.
+>
+> **Implement your §6 task exactly as planned**, with the recorded decisions.
+> - **Data.** All pre-release data is disposable (ADR 0021 A-1): no conversion, backfill, inference, manifest or restored copy. Do not modify merged migrations. Tests run only on per-session or throwaway databases. Never touch the development database, the owner's servers or any other database.
+> - **Compatibility.** Keep every legacy route and payload, and keep Foundry's calls unchanged. Update every §2.5 inventory a route or command change touches: regenerate the R01 manifests with `uv run python -m tests.r01_manifest`, then update the count pins, the scenario route manifest and the API references.
+> - **Tests.** Implement the acceptance cases. Where a case is marked "fails on the baseline first", show it red before the fix. Make only the permitted adaptations, listing each with the rule that replaces it. Run §7's checks and your task's probes, restoring each file byte-identically and recording its hash. No local full suite, no harness or timing machinery. Run vitest from PowerShell with a `C:\` working directory.
+> - **Commits.** Make your task's commits and push each to `origin/phase15/completion`. Never open a PR or merge. In the records commit:
+>   - add a dated subsection to §10 of the plan with: the baseline and implementation SHAs; every command with pass/fail counts; each probe and its hash; every failure and rerun, kept separate; adaptations; deviations; open items;
+>   - set the register row to "⟨task⟩ ready for Luna".
+>
+> Stop on any §8.3 condition. **Report** the full SHAs, tests and counts, probes, adaptations, deviations and open items.
+
+### 9.2 Luna review prompt (run once per task)
+
+> Review **P15-C14-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`, at the records HEAD Sonnet reported. Read the plan `docs/delivery/p15-c14-actor-consumers-plan.md` (§1–§8 and its §10 record), ADR 0021 §1, §5, §7, §8 item 5 and §4.9, rules foundations §5.1 and DEVELOPMENT §11.3.
+>
+> 1. **Ancestry.** Verify baseline → implementation → records, the clean worktree, and that HEAD equals origin.
+> 2. **Contract.** Check the change against §3 and the recorded decisions:
+>    - the authority matrix: stewardship, delegation and origin, including clarification 2;
+>    - the non-disclosure responses;
+>    - scope visibility;
+>    - the version and isolation guards;
+>    - recorded participant semantics.
+>    Confirm there is no conversion, backfill or inference.
+> 3. **Schema.** For revision tasks: up, down and up on a throwaway database; the refusal paths; the triggers, grants, comments and classification.
+> 4. **R01.** Requirement registration before the idempotency lookup, and the locked requirement after the entity lock (S01-T02, S02-T02). The PC gate is decided in the disclosing statement wherever content is returned.
+> 5. **Compatibility.** Legacy route payloads and statuses; Foundry calls; the portal tests named in the task.
+> 6. **Tests.** Run the task's acceptance and adapted files and the §2.5 inventories it touched. Judge each adaptation, and confirm the "fails on the baseline first" evidence. Rerun at least one probe yourself.
+> 7. **Policy.** Check the fit with DEVELOPMENT §11.3. Broaden runs only for a named concern.
+>
+> Record a verdict (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED, with scored findings as in earlier slices) as a dated §10 subsection. Update the register row, and commit and push the record. Do not fix code, open a PR, merge, reset or touch any non-test database.
+
+## 10. Records
+
+None yet.
