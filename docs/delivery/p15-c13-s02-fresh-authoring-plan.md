@@ -687,3 +687,89 @@ The implementation-reported 273-test and 340-test runs are retained as implement
 The implementation reported two compatibility failures and a rerun in which **both recurred**: `tests/unit/test_config.py` (local environment adds an origin) and `test_gate_arrival_deadline::test_a_nested_session_leaves_its_outer_sessions_hooks_in_place`. They remain separate unresolved evidence. The nested-session failure is not attributed as unrelated or explained by this review; neither test was rerun here. The focused tests do not exercise a controlled check-to-disclosure race or the intervening-revoke same-key grant retry. Those limits do not erase the contract/code evidence for F-1 and F-3.
 
 **Combined S02 disposition.** T01 and T02 pass with their existing verification limits. T03 is CHANGES REQUIRED for F-1 through F-3, so combined S02 is CHANGES REQUIRED. Keep PR, deployment, reset and acceptance stopped until corrections receive their own review and records. No implementation correction was made in this review.
+
+### 8.7 Corrections of the T03 review findings (Sonnet, 2026-12-03): pending independent confirmation
+
+**Status.** F-1, F-2 and F-3 are **corrected, pending Luna's confirmation**. Their findings, scores (F-1 6/10, F-2 5/10, F-3 6/10) and the §8.6 verdicts stand: **T03 and combined S02 remain CHANGES REQUIRED** until Luna confirms. The T01 and T02 passes carry forward.
+
+**Baseline and commits** (pushed; HEAD = origin verified before each):
+- Correction baseline `106bc2c99d750a0e74bcf5acede022f7e260415e` `docs: record the independent review of P15-C13-S02-T03`. At `cf13c9a9e1eacdf310e072c5b6c254f90fe97de4` the only pending changes were Luna's §8.6 record, its correction of the §4.3 E2 criterion and the register row. They were committed unchanged after the documentation checker and `git diff --check`.
+- F-1: `4543880b3f217994385b0d00ac7500535fb44942` `fix(authoring): keep keyed receipts for authoring-delegation grant and revoke`.
+- F-2 and F-3, which share one read implementation: `996c51e56b268db7e52e4933025493629764b3d5` `fix(authoring): one-statement per-character private reads`.
+- This records commit.
+
+No migration or schema change. Only per-session and throwaway test databases were used.
+
+**F-1 correction.** Grant and revoke stay **pre-write**, and are now **keyed-optional** (`R01_KEYED_PRE_WRITE_ROUTES`, `GRANT_DECLARATIONS`/`REVOKE_DECLARATIONS`).
+- **Declarations.** The reserved declaration is the T03 declaration plus the reservation row lock and the `Exactly(1)` receipt step. The unkeyed declaration is unchanged.
+- **Requirements first.** The handler registers every authority requirement (`require_authoring_decisions`: campaign `canon.edit`, `world.canon.review`, plus `world.canon.edit` when needed) **before** the key is reserved.
+- **Reservation.** It then defers the reservation's campaign foreign key, reserves and binds the outcome (the S5-E1 helper).
+- **Replay.** A replay is finalized, so it is judged against the caller's current authority at a fresh instant. It then returns the stored receipt **before any lock or effect**.
+- **Reserved request.** The receipt keeps T02's minimal body: `replay_body` plus the validated operation codes. The same key with another body is the existing idempotency conflict.
+
+**F-2 correction.**
+- **Per-character surfaces.** The revisions, compare and provenance routes now require campaign `canon.edit` at the route. For a player character they use the per-character private read (below); any other record still needs `world.canon.read_private` (403), now checked in the handler.
+- **Stays world-scoped:** the unfiltered sources index and review queue (`world.canon.read_private`), and a player character's replacement candidates, which list other records (see C-2).
+- **Non-disclosure.** A refused read answers as an unknown id would for that caller. A caller without world private read gets 403 `world_authority_required` for both a hidden player character and an unknown id; a holder gets 404 for both.
+
+**F-3 correction.**
+- **One gated statement.** `queries/character_private_read.gated_private_read` runs one statement:
+  - the R01 authority statement (`build_authority_statement`: the caller's access to the route campaign, world authority, live delegations to the campaign and canon status) as a materialized CTE;
+  - the character's origin;
+  - every protected part of the surface.
+- **Disclosure.** The parts are returned only when that statement's own snapshot allows the private read (`decide_player_character_action`, `READ_PRIVATE`, with the snapshot's campaign `canon.edit`).
+- **Surfaces.** Lifecycle panel (head row), authoring view (head row), revisions (head and rows), compare (head, rows and both authored snapshots), provenance (head, links, transitions, replaced).
+- **Later statements.** Statements a surface runs after the gated statement read only the action previews' precondition reasons and other records' references.
+- **Shared SQL.** The content SQL is shared with the world-scoped path (`Part`/`run_parts`), so other records keep identical queries.
+- **Removed:** the separate check-then-read helper `require_character_private_read`.
+
+**Regressions, demonstrated against the pre-correction source** (each pre-correction file temporarily restored from the baseline, then restored byte-identically; SHA-256 compared):
+
+| Test | Pre-correction | Corrected |
+|---|---|---|
+| F-1 regression: grant under K, another steward revokes, retry K returns the original receipt, no new delegation or audit row | failed (the retry re-granted) | passes |
+| T02's restored keyed-receipt test (replay, conflict, revoke receipt) | failed | passes |
+| A replay by a caller whose world role ended is refused, and no receipt leaks | passed (a control: the unkeyed baseline refused any fresh call) | passes |
+| F-2: a live delegation plus campaign authority reads revisions, compare and provenance; B isolated; refused after revocation | failed (403) | passes |
+| F-2: the origin campaign reads history until first publication | failed (403) | passes |
+| F-2: world isolation and non-disclosure; sources and review queue stay world-scoped | passed (controls) | passes |
+| F-3: revocation committed before the disclosing statement → 404 | failed (200: disclosed after the revocation) | passes |
+| F-3: first publication committed before it ends origin access → 404 | failed (200) | passes |
+| F-3: unchanged authority, delegation and origin (controls) | passed | passes |
+| F-3: a revocation committed after the disclosing statement does not retract the read | failed (404: on the old code the gated point was its separate check) | passes |
+
+**Omission probes** (restored byte-identically; hashes compared):
+1. Grant key omitted (no reservation, so no replay): the F-1 regression failed (re-grant). Restored `6f6fa97e…`.
+2. Pre-reservation authority registration omitted: the replay leaked the stored 201 receipt to a caller whose world role had ended. Restored `6f6fa97e…`.
+3. Disclosure gate omitted: both F-3 "before" races and the F-2 delegation case failed. Restored `3d258533…`.
+
+**Verification.**
+- **Correction tree** (55 files: the delegation, race, private-read, private-read race, cutover and origin files; lifecycle, sources, review queue, revisions, PC and NPC authoring; PC concurrency; S3 routes; scoped roles; owner gate; scenario guards; every `test_r01_*` unit file; A8, world-gate, rule and route-registry unit files; every test file naming the refactored queries or routes): **860 passed**.
+- **F-1 commit's own tree:** 541 passed (delegations, races, cutover, R01 units, A8, world gate).
+- **Static and lock checks:** `ruff format --check`, `ruff check`, `mypy src` (316 files), `uv lock --check`, documentation checker and `git diff --check` clean.
+- **Manifest:** the R01 manifest was regenerated; F-2/F-3 left it unchanged.
+- **Not run:** no local full suite, broad unit rerun or harness change. The known `test_config` and nested-session failures were not rerun.
+
+**Development failures** (kept separate):
+- The first registry run after F-1 had 10 failures (pins of the unkeyed classification, the keyed adopters and registries, A8 and the world gate), all adapted below.
+- After F-1, D3 failed deterministically: a keyed route's plan must be bound (`bind_unkeyed`) before it locks.
+- Test-side fixes: a wrong table name in the new replay test; the CRLF anchors of the probe script.
+
+**Adaptations** (each with its rule):
+- `test_r01_c13_route_shape.py`: rewritten for the keyed-optional pre-write shape (F-1).
+- `test_r01_s5c_no_route_opt_in.py`: adds the reviewed `ReservationDeclarations` adopter.
+- `test_r01_s5d_route_shape.py` and `test_r01_s5e1_route_shape.py`: add the two routes to the keyed registry.
+- `test_r01_s5e2_unkeyed_registry.py`: returns to its pre-T03 set and asserts the routes are absent.
+- `test_character_authoring_delegation_races.py`: D3's direct plan path binds the unkeyed declaration first; the catalogue check also covers both reserved declarations.
+- `test_character_authoring_delegations.py`: T02's keyed-receipt test restored verbatim; T03's "a key is ignored" test replaced by the two F-1 regressions and an unkeyed state-idempotency case.
+- `test_world_gate_registry.py`: revisions, compare and provenance leave the dependency-gated set (F-2); they stay gated in the handler for other records.
+- A8: adds `queries/character_private_read.py` as an origin reader.
+
+**Deviations** (for Luna):
+- **C-1.** The lifecycle panel's and authoring view's action previews (precondition reasons) and the origin location reference are read after the gated statement. They are derived from records other than the character's private fields.
+- **C-2.** A player character's replacement candidates (other records, used only by steward-only supersede) now need `world.canon.read_private`, narrower than T03.
+- **C-3.** The per-character portal eligibility flags and the hidden-ID visibility of character detail and lists remain separate previews and visibility reads, not protected private-side disclosure; they are unchanged.
+
+**Open items.**
+- Luna: confirm F-1 to F-3.
+- Carried forward from §8.6: the stale revision-153 table comments, and the actor-c portal follow-up.
