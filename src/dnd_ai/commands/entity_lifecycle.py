@@ -237,6 +237,12 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("character", "character_religious_affiliations", "character_id"): BLOCKING,
     # A player character's marker row is part of its identity (Phase 15.2B-1).
     ("character", "player_characters", "player_character_id"): OWNED_CASCADE,
+    # Authoring responsibility (revision 153, P15-C13-S01-T01): stored, not consulted before the
+    # P15-C13-S02 cutover, and empty in S01. Classified owned so that `delete_draft` keeps working
+    # (plan §4.1) without reading these tables (plan RC-3); S02 revisits the delegations' class.
+    ("character", "character_authoring_delegations", "character_id"): OWNED_CASCADE,
+    ("character", "character_authoring_legacy_exceptions", "character_id"): OWNED_CASCADE,
+    ("character", "character_authoring_origins", "character_id"): OWNED_CASCADE,
     ("knowledge", "character_expertise", "character_id"): BLOCKING,
     ("security", "membership_character_relationships", "character_id"): BLOCKING,
     ("security", "resource_grants", "character_id"): BLOCKING,

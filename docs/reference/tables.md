@@ -1,6 +1,6 @@
 # PostgreSQL table inventory
 
-The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) at `881786c` declares 229 tables in 12 populated schemas. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `152_controller_player_profiles`. This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
+The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) declares 234 tables in 12 populated schemas at the revision head below. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `153_authoring_responsibility` (file `153_character_authoring_responsibility.py`). This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
 
 ## Declared tables
 
@@ -20,7 +20,7 @@ Names below are qualified by the schema in each heading.
 
 ### character
 
-`character_ability_scores`, `character_builds`, `character_class_levels`, `character_descriptions`, `character_features`, `character_known_spells`, `character_languages`, `character_movements`, `character_prepared_spells`, `character_proficiencies`, `character_religious_affiliations`, `character_senses`, `character_spellcasting_profiles`, `characters`, `npc_portrayal_profiles`, `npcs`, `player_characters`.
+`authoring_exception_dispositions`, `authoring_operations`, `character_ability_scores`, `character_authoring_delegations`, `character_authoring_legacy_exceptions`, `character_authoring_origins`, `character_builds`, `character_class_levels`, `character_descriptions`, `character_features`, `character_known_spells`, `character_languages`, `character_movements`, `character_prepared_spells`, `character_proficiencies`, `character_religious_affiliations`, `character_senses`, `character_spellcasting_profiles`, `characters`, `npc_portrayal_profiles`, `npcs`, `player_characters`.
 
 ### core
 

@@ -118,6 +118,11 @@ def test_only_the_reviewed_owned_rows_are_cascade_deleted(db_connection: Connect
         "knowledge_items",
         # Phase 15.2B-1: a player character's marker row is part of its identity.
         "player_characters",
+        # P15-C13-S01-T01 (revision 153): authoring responsibility, stored and not consulted
+        # before the S02 cutover, so `delete_draft` never reads it (plan §4.1, RC-3).
+        "character_authoring_delegations",
+        "character_authoring_legacy_exceptions",
+        "character_authoring_origins",
         # Phase 15.3A-1: a dungeon aggregate's own structural rows.
         "area_connections",
         "area_features",

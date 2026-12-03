@@ -168,6 +168,19 @@ COLUMN_CLASSES: dict[str, DataClass] = {
     **_table("campaign.session_participants", {"participation_role": _S}),
     **_table("campaign.sessions", {"summary": _C, "title": _C}),
     **_table("campaign.timelines", {"description": _C, "name": _C}),
+    # P15-C13-S01-T01 (revision 153): the two responsibility lookups are classified here, like the
+    # revision 147 catalogs, because REFERENCE_DATA_TABLES is pinned to migration 115's reporting
+    # allowlist. A delegation's reason is GM-only governance text; the exception basis is a code.
+    **_table(
+        "character.authoring_exception_dispositions",
+        {"code": _S, "description": _S, "display_name": _S},
+    ),
+    **_table(
+        "character.authoring_operations",
+        {"code": _S, "description": _S, "display_name": _S},
+    ),
+    **_table("character.character_authoring_delegations", {"reason": _G}),
+    **_table("character.character_authoring_legacy_exceptions", {"basis": _S}),
     **_table("character.character_builds", {"label": _H}),
     **_table("character.character_descriptions", {"appearance": _C, "background": _C, "notes": _G}),
     **_table("character.character_movements", {"movement_type": _S}),

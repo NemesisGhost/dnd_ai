@@ -20,6 +20,13 @@ The original scoped-role SR-6 campaign-role eligibility bullet was superseded by
 the later P03-A D3 campaign-owner gate is the current owner-specific amendment below.
 
 ADRs 0021–0023 were accepted on 2026-11-06. Their implementation gates still apply.
+
+**Character authoring responsibility is staged, not in force (P15-C13-S01-T01, revision 153).**
+ADR 0020 decision 6 still governs character authoring: a player character's identity, lifecycle
+and private read belong to every campaign `canon.edit` holder on its world
+(`CAMPAIGN_ORIGINATED_TYPES`). The new tables for ADR 0021 §4.2 delegations, legacy exceptions
+and origins ([DATABASE_MODEL §7.5](../architecture/DATABASE_MODEL.md#75-authoring-responsibility-p15-c13-s01-t01-revision-153))
+are empty, read by no command, query or API, and confer nothing until the P15-C13-S02 cutover.
 The active [P03-A plan](../delivery/shared-characters.md) and
 [A1 authority design](../delivery/ownership-design.md)
 own pending implementation and review, not this reference's historical checkpoint labels.
