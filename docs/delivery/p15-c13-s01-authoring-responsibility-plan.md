@@ -1,5 +1,7 @@
 # P15-C13-S01 plan: stage authoring responsibility and the per-character manifest
 
+**Replanned 2026-12-03 under [ADR 0021 amendment A-1](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#49-amendment-a-1-disposable-pre-release-data-owner-decision-2026-12-03) (all pre-release data is disposable).** The S02 handoff (§7, including §7.4–§7.5), the T02 manifest and diff, and the character-manifest gate are superseded by the [S02 plan](p15-c13-s02-fresh-authoring-plan.md). S01's work and reviews remain recorded below as history. §10.8 records the replan.
+
 **Status:** Opus plan, 2026-12-03. This is a planning document only. It changes no code or data, runs no manifest, applies nothing, opens no PR, and grants no acceptance.
 
 **Register rows:** [P15-C13](work-register.md#p15-c13), [S01](work-register.md#p15-c13-s01), [T01](work-register.md#p15-c13-s01-t01), [T02](work-register.md#p15-c13-s01-t02), [S02](work-register.md#p15-c13-s02). Attached gate: [character-manifest](work-register.md#character-manifest). Downstream: [P15-C14](work-register.md#p15-c14), [actor-c](work-register.md#actor-c).
@@ -313,6 +315,8 @@ This applies [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) a
 - **Separate events.** S01 changes no portal, so there is no browser, AX or zoom check. The restored-copy manifest run, owner adjudication, [actor-c](work-register.md#actor-c) and final Phase 15 acceptance each keep their own gate.
 
 ## 7. S02 handoff (gated; not decomposed here)
+
+> **Superseded 2026-12-03** by the [S02 plan](p15-c13-s02-fresh-authoring-plan.md) under ADR 0021 A-1. The text below, including §7.4–§7.5, is kept as history. OD-C13-3 to OD-C13-5 and the character-manifest gate are withdrawn. OD-C13-2 and OD-C13-6 carry forward in reduced form, with OD-C13-7 and OD-C13-8 added.
 
 ### 7.1 Required inputs before decomposition
 
@@ -943,3 +947,25 @@ The test performs writes in one transaction, changes it to READ ONLY, runs the l
   - OD-C13-2 to OD-C13-6;
   - owner items 1–8 of §7.5;
   - acceptance of the character manifest.
+
+  *(All three superseded by §10.8.)*
+
+### 10.8 Replan under ADR 0021 amendment A-1 (Opus, 2026-12-03)
+
+**Owner decision (2026-12-03):** all current application data is disposable test data. No retained-data conversion, historical-access preservation or per-character adjudication is required. It is recorded as [ADR 0021 §4.9](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#49-amendment-a-1-disposable-pre-release-data-owner-decision-2026-12-03).
+
+- **Baseline:** `133581032950bb0f3db9c040b3f91d866587b77a`.
+- **Withdrawn as prerequisites:**
+  - the restored-copy run;
+  - the owner dispositions file;
+  - the legacy-access diff;
+  - character-manifest acceptance;
+  - OD-C13-3, OD-C13-4 and OD-C13-5.
+- **S01 history kept:** S01's PASS WITH VERIFICATION LIMITS (§10.6) and every record above are unchanged.
+- **Unnecessary S01 pieces:**
+  - the legacy-exception table and its lookup, dropped by revision 154;
+  - the T02 manifest, dispositions and diff tooling, removed in S02-T01.
+
+  See the [S02 plan §1.2](p15-c13-s02-fresh-authoring-plan.md#12-completed-s01-work-what-stays-what-is-now-unnecessary).
+- **New plan:** [p15-c13-s02-fresh-authoring-plan.md](p15-c13-s02-fresh-authoring-plan.md), tasks T01–T03, with reduced decisions OD-C13-2, -6, -7 and -8, and the C14 input OD-C14-1.
+- **Reset procedure:** [reset-development-database.md](../operations/reset-development-database.md). Not run.

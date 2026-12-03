@@ -1,5 +1,7 @@
 # Character authoring manifest
 
+> **Withdrawn (2026-12-03).** The owner decided that all pre-release data is disposable ([ADR 0021 amendment A-1](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#49-amendment-a-1-disposable-pre-release-data-owner-decision-2026-12-03)). No restored-copy run, dispositions file, access diff or character-manifest acceptance is required. This guide, the CLI and the loader are removed in [P15-C13-S02-T01](../delivery/p15-c13-s02-fresh-authoring-plan.md#41-t01-fresh-schema-and-tooling-removal-behavior-neutral). Do not run it. The text below is kept until that removal.
+
 This guide runs the read-only per-character authoring manifest and its effective-access diff for the [character-manifest](../delivery/work-register.md#character-manifest) gate. The manifest feeds the owner's per-character decisions about player-character authoring ([ADR 0021 §4.5](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#45-migration), OD-19). It changes nothing: nothing is applied, no delegation is granted, and authorization is unchanged. ADR 0020 decision 6 governs until the P15-C13-S02 cutover. Plan: [P15-C13-S01 §5](../delivery/p15-c13-s01-authoring-responsibility-plan.md#5-t02-per-character-manifest-and-reproducible-effective-access-diff).
 
 ## 1. Prepare an isolated restored copy

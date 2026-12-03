@@ -13,12 +13,17 @@
   - **OD-14:** ongoing and dated control, with and without a clock (§2.4);
   - **OD-17:** revelation audiences and release semantics (§6);
   - **OD-18:** the campaign-scoped player profile (§4.7, §7);
-  - **OD-19:** legacy-access reductions only by per-character reviewed disposition (§4.1, §4.5);
+  - **OD-19:** legacy-access reductions only by per-character reviewed disposition (§4.1, §4.5). It has no subject under A-1 (§4.9);
   - **OD-22:** no world-shared record of an unheld item's whereabouts (§3.1.1).
 
   Owner decisions recorded 2026-11-04 (policy approvals only, not acceptance of this ADR):
   - **OD-4a:** Campaign Owners and GMs may grant and revoke a campaign-scoped, audited delegation of `character.assign_control` to an assistant GM; recipients cannot redelegate (§2.7);
   - **OD-18 clarification:** primary and co-controllers may edit their character's campaign-scoped player profile through `character.edit_player_profile`. That capability is not `character.edit_narrative` and grants no world-canon editing and no GM-private portrayal access (§2.5, §4.7, §7).
+
+  Owner decision recorded 2026-12-03 (**amendment A-1**, after acceptance):
+  - All application data that exists before release is disposable test data.
+  - No retained-data conversion, historical-access preservation or per-character adjudication is required.
+  - The provisions that existed only to preserve that data are withdrawn for authoring responsibility and builds (§4.9). They are marked in place, and their text is kept as history.
 - **Acceptance record**: Owner approval followed independent review at `2ca4648`; the reviewed ADR content is unchanged. R19-P0 completion separately retains the plan criterion that the primary PC acknowledge ADR 0021. P03-B/P03-C/P03-S contracts freeze only after their applicable checkpoints and acceptance gates.
 - **Date**: 2026-11-02
 - **Would amend, once accepted**: [ADR 0020](0020-scoped-system-world-and-campaign-roles.md) decision 6, for player-character identity only (§4.6). ADR 0020 remains fully in force until this ADR is accepted *and* the P03-C cutover for each character has completed.
@@ -792,7 +797,7 @@ So a single campaign delegation, for example "P is delegated to A", would **remo
    - `granted_by_user_id`, `granted_at`, `revoked_by_user_id`, `revoked_at`, `reason`.
 
    Each delegation lets that campaign's `canon.edit` holders perform exactly the listed operations on that character without the world capability. Delegations are history-preserving and never edited in place.
-3. **Legacy compatibility exception.** In `character.character_authoring_legacy_exceptions`, `character_id` (PK), `basis` = `adr0020_d6_player_character`, `recorded_at`, `disposition` (`pending` | `kept` | `replaced`), `disposed_by_user_id`, `disposed_at`. While this row exists with `pending` or `kept`, the character keeps today's rule: any campaign `canon.edit` on the world may edit it and run its lifecycle.
+3. *[Withdrawn by A-1, §4.9: no legacy exception is stored.]* **Legacy compatibility exception.** In `character.character_authoring_legacy_exceptions`, `character_id` (PK), `basis` = `adr0020_d6_player_character`, `recorded_at`, `disposition` (`pending` | `kept` | `replaced`), `disposed_by_user_id`, `disposed_at`. While this row exists with `pending` or `kept`, the character keeps today's rule: any campaign `canon.edit` on the world may edit it and run its lifecycle.
 
 #### 4.3 Authority to grant and revoke
 
@@ -821,6 +826,8 @@ Until the P03-C cutover, ADR 0020 governs unchanged. A player character created 
 
 #### 4.5 Migration
 
+*[Withdrawn by A-1, §4.9. There is no retained player character to migrate, so there is no manifest, disposition or `pending` exception.]*
+
 The P03-C manifest:
 1. lists every player character;
 2. writes a `pending` legacy exception for each;
@@ -835,7 +842,7 @@ Ambiguous characters stay `pending`, with unchanged access, until reviewed. A pe
 #### 4.6 ADR 0020 amendment and timing
 
 - On acceptance, this ADR amends ADR 0020 decision 6 so that player-character identity is governed by §4.2 rather than by the `CAMPAIGN_ORIGINATED_TYPES` exception.
-- The code change, removing `player_character` from `CAMPAIGN_ORIGINATED_TYPES` and routing through §4.2, ships in P03-C. It has **no effect for any character whose legacy exception is `pending` or `kept`**.
+- The code change, removing `player_character` from `CAMPAIGN_ORIGINATED_TYPES` and routing through §4.2, ships in P03-C. It has **no effect for any character whose legacy exception is `pending` or `kept`**. *[A-1, §4.9: no exception exists, so the change applies to every player character at the cutover.]*
 - `item_instance` is unaffected.
 - Until acceptance, ADR 0020 governs unchanged. A note in ADR 0020 points to this proposal.
 
@@ -853,9 +860,32 @@ A grant is campaign-scoped, revocable and audited. The granter must hold `access
 
 Campaign notes, preferences and controller briefings live in campaign-scoped storage (P03-A, Phase 16). They never live in `character.character_descriptions`. Campaign-owned character copies are prohibited (`DATABASE_CONVENTIONS.md` §34).
 
+#### 4.9 Amendment A-1: disposable pre-release data (owner decision 2026-12-03)
+
+All application data that exists before release is disposable test data. Nothing needs to be converted, no historical access needs preserving, and no character needs individual adjudication. For authoring responsibility and builds:
+
+| Provision | Under A-1 |
+|---|---|
+| §4.1 OD-19 (preserve existing access until a per-character disposition) | No subject. No pre-release access is preserved. |
+| §4.2 item 3, the legacy compatibility exception | Withdrawn. Nothing is stored. The table P15-C13-S01 staged empty is dropped by a later revision; merged migration history is not rewritten. |
+| §4.2 items 1–2, stewardship and delegations; §4.3 grant and revoke authority (OD-5) | **Unchanged.** |
+| §4.4 new characters (OD-5, T81) | **Unchanged.** Proposed additions are owner decisions pending in the [C13 S02 plan](../delivery/p15-c13-s02-fresh-authoring-plan.md). |
+| §4.5 migration manifest and dispositions | Withdrawn. |
+| §4.6 | The code change applies to every player character at the cutover. A pre-release character with no origin and no delegation becomes stewardship-only. A development-database reset is expected rather than a conversion. |
+| §5 `legacy_unscoped` scope and its backfill; the "legacy exception" clause for `campaign` builds | Withdrawn. `campaign` builds need a `build_create_campaign_scoped` delegation or an approved `character.propose_build` draft. Whether the origin campaign may create them is an open C14 decision (OD-C14-1). |
+| §8 items 1–2 for authoring (character manifest, old-versus-new access comparison on a restored copy) | Withdrawn for authoring responsibility and builds. |
+| Acceptance scenarios: "keeps all three campaigns' authors while `pending`" and "Disposition `replace`" | Withdrawn. Replaced by T81 and the C13 S02 acceptance cases. |
+| Consequences: "P03-C needs a manifest and owner review per legacy exception" | Withdrawn. |
+
+**Not reconciled here.** The other retained-data provisions belong to their own checkpoints, which must reconsider them under A-1. A-1 does not rewrite them by itself:
+- §2.10 legacy controller rows;
+- §3.8 timeline-row migration (C15);
+- §7 portrayal backfill verification (C14-S02);
+- §8 items 3–4 and 6.
+
 ### 5. Builds: definition scope versus activation
 
-P03-C adds `build_scope` (`world_shared` | `campaign` | `legacy_unscoped`), `origin_campaign_id` (required for `campaign`, immutable) and `created_by_user_id` to `character.character_builds`. Existing builds are backfilled `legacy_unscoped`, which behaves exactly like today.
+P03-C adds `build_scope` (`world_shared` | `campaign` | `legacy_unscoped`), `origin_campaign_id` (required for `campaign`, immutable) and `created_by_user_id` to `character.character_builds`. Existing builds are backfilled `legacy_unscoped`, which behaves exactly like today. *[Withdrawn by A-1, §4.9: no `legacy_unscoped` value and no backfill.]*
 
 | Operation | Authority |
 |---|---|
@@ -909,6 +939,8 @@ The `npc_id` dependency is dropped only after verification, with a backup. Portr
 
 ### 8. Migration, compatibility and rollback
 
+*[A-1, §4.9: items 1–2 are withdrawn for authoring responsibility and builds. Their other parts are reconsidered by their own checkpoints.]*
+
 1. **Manifest.** A read-only script on a restored copy classifies every character:
    - markers;
    - live and historical relationships by type;
@@ -951,8 +983,8 @@ P03-C and P03-S may land in either order. The port's intermediate behavior is sp
 
 - **Migration.**
   - Restored-copy migration with legacy `primary_controller` rows. Before and after, effective capabilities are identical, no assignment row exists, and the old index is replaced without violations.
-  - A PC used by two campaigns plus an unrelated third keeps all three campaigns' authors while its exception is `pending`.
-  - Disposition `replace` removes exactly the unnamed campaigns, recorded under OD-19.
+  - *[Withdrawn by A-1, §4.9.]* A PC used by two campaigns plus an unrelated third keeps all three campaigns' authors while its exception is `pending`.
+  - *[Withdrawn by A-1, §4.9.]* Disposition `replace` removes exactly the unnamed campaigns, recorded under OD-19.
 - **Concurrency.**
   - Two concurrent `assign` primaries for one campaign and character: one succeeds, the other gets a stale or conflict error, and the unique index is the backstop.
   - Revoke racing a controller HP operation: either the operation commits first and the revocation follows, or the operation is refused. Never a commit after the revocation.
@@ -1017,7 +1049,7 @@ P03-C and P03-S may land in either order. The port's intermediate behavior is sp
 - **Harder.**
   - Capability sources must stay distinguishable.
   - P03-S adds campaign-keyed mechanical tables and moves every mechanical writer and reader to them. It needs a reviewed manifest for legacy timeline rows and a dual-read period.
-  - P03-C needs a manifest and owner review per legacy exception.
+  - *[Withdrawn by A-1, §4.9.]* P03-C needs a manifest and owner review per legacy exception.
   - Campaigns sharing a timeline share narrative history but not mechanics. A narrative event recorded in campaign A (for example "K was wounded") does not change K's HP in campaign B unless B's GM records it or copies it (§3.6).
 - **Foreclosed.**
   - A `character.character_controllers` table.
