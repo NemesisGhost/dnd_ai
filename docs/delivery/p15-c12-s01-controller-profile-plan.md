@@ -711,3 +711,69 @@ Stop and report instead of proceeding if any of these occurs:
   - final Phase 15 acceptance ([p15-owner](work-register.md#p15-owner)) is not granted;
   - [profile-authority](work-register.md#profile-authority) production writer enablement is not granted.
 - **Effect on C12:** this satisfies C12's actor-a merge prerequisite. It does not authorize the C12 merge: that still needs exact-head CI and the normal owner merge decision. No PR has been opened.
+
+### 10.13 Checkpoint PR, first CI and the scenario-classification correction (2026-12-02)
+
+**PR.** Draft [PR #82](https://github.com/NemesisGhost/dnd_ai/pull/82), `phase15/completion` into `main`:
+- head `1b1ab9f619a1f226638963c3d30b5a63bbe2f8bc`, base and merge base `339ec5cb0014cc033e0d18f782799ee57bcf383a`;
+- 24 commits, 46 files;
+- checks CI omits, run on that head: `uv lock --check`, the documentation checker and `git diff --check origin/main...HEAD` were clean.
+
+**CI run `46994772070`, attempt 1.** It tested synthetic merge `f498ad6`. 12 jobs succeeded and 2 failed.
+
+- **Tests, shard 4/8: deterministic failure.** `1304 passed, 2 failed`, both in `tests/scenario/test_phase15_acceptance_guards.py`:
+  - `test_the_manifest_covers_every_phase15_family_and_its_size_is_pinned`: `assert 256 == 255`;
+  - `test_players_are_refused_every_gm_route`: `POST …/characters/{character_id}/player-profile` returned 404 to a player, but the test expected 403.
+
+  Both reproduced locally at the head (2 failed, 13 passed). The cause is in the tests, not the product:
+  - the shared route manifest classified T02's controller edit route as a `gm` route in the generic `characters` family (`phase15` false), where a member without authority is expected to get 403;
+  - C12's contract (§2.2 row 77, RC-3) requires the generic 404 for a non-controller;
+  - T02's affected-test selection (§6) did not include `tests/scenario`, so implementation and review missed it.
+
+  Shard 4 was not rerun.
+- **Portal tests, lint and build: intermittent failure, kept as separate history.**
+  - 1 of 6,054 tests failed: `ItemDefinitionPages.save.test.tsx`, "shows a persistent saved status…". Focus was on the page heading instead of the name input.
+  - This is the recurring focus failure already recorded in the C02 checkpoint, C02-S04 and C03-S01 records. The PR changes no portal files.
+  - **One recorded rerun** (attempt 2, portal job only) **succeeded**: 466 files, 6,054 tests. The other jobs in attempt 2, including the failed shard 4, were carried over and not re-executed.
+
+**Correction (test-only, this commit series).** `tests/scenario/phase15_route_manifest.py` adds a `controller` class:
+- it contains only the exact route `POST /campaigns/{campaign_id}/characters/{character_id}/player-profile`;
+- its authority is a live control assignment (`character.edit_player_profile`);
+- a member without that authority gets the generic 404.
+
+In `test_phase15_acceptance_guards.py`:
+- `guarded()` now includes `controller`, so the route stays in the player, anonymous, outsider, Foundry-device and machine-principal sweeps;
+- the outsider sweep's same-as-a-missing-campaign comparison covers `controller` as it does `gm`;
+- a new test asserts the classification, the 404 refusal, sweep membership, that it is not Foundry-permitted, and that the two neighbouring player-profile GET routes stay member reads.
+
+Counts were derived from the OpenAPI inventory (358 routes, all classified, no route dropped):
+- guarded is 256 (253 `gm` + 2 `world` + 1 `controller`);
+- Phase 15 GM is unchanged at 204, because the route was never counted there;
+- member reads are 35;
+- `EXPECTED_CONTROLLER = 1` is a new pinned count.
+
+**Targeted verification.**
+- Guard file: 16 passed (the 13 that passed before, the 2 that failed, and the new test).
+- Mutation probe: making the `controller` class expect 403 failed the new test and the player sweep (2 failed). The file was restored byte-identical.
+- `ruff format` and `ruff check` were clean. No local full suite or portal rerun was run.
+
+**Coverage disposition.**
+- **Authoritative instructions.**
+  - §6 requires recording unit-suite coverage of the changed modules against the rubric's unit target. The [rubric](test-grading.md) defers to [DEVELOPMENT §11.1](../DEVELOPMENT.md#111-coverage-targets), which sets no numeric threshold.
+  - Register item 7 records that no coverage gate exists.
+  - The owner's standing >85%-floor intention is not written in these documents. It is read against combined coverage, not `tests/unit` alone.
+  - So no documented threshold binds this merge. The measured values are recorded for the owner rather than waived or claimed as a pass.
+- **Unit suite only** (as §6 asks): **48%** across the ten changed modules (2,063 passed, 1 failed). It does not show combined coverage.
+- **Combined, without a local full suite:** the unit suite, 36 C12-relevant database files (§6's list, plus effective-access, membership-end, migration and role-grant tests) and the scenario guard file. The run had 2,620 passed and 1 failed. It reached **91%** across the ten changed modules (statements and branches):
+  - 100% for `api/player_profiles`, `queries/player_profiles`, `persistence/tables/campaign` and `r01_pending_routes`;
+  - 93% for `commands/player_profiles`;
+  - 90% for `domain/player_profiles`;
+  - 89% for `domain/access` and `api/_authoring`;
+  - 87% for `commands/_content`;
+  - 83% for `commands/membership_end_plans`. C12 added only seven lines to that module; its other gaps are pre-existing.
+
+  **Changed-statement coverage is 165 of 171 (96.5%).** The six uncovered lines are defensive branches: two not-authorized raises, an unknown-field `ValueError`, a duplicate-create `StaleWriteError`, and two `None` returns in the domain helper. That metric counts only lines where a statement starts.
+- In both runs the 1 failure is the known environmental `tests/unit/test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production`.
+- Tooling was a transient `uv run --with coverage` overlay; no lockfile or environment change.
+
+**Status.** The new PR head needs complete CI before the owner's merge decision. Production writer enablement, consumers and broader acceptance stay pending.
