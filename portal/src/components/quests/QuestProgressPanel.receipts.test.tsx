@@ -295,6 +295,10 @@ describe("Quest status: history and guards", () => {
         // Another page and back: the history is not kept. (Wait for the request to settle: while it is
         // pending the page's guard rightly holds the visit.)
         await waitFor(() => expect(screen.getByRole("button", { name: "Suspend quest for Red Company" })).toBeEnabled())
+        // The enabled button is rendered in the commit that settles the request; the page's guard is released only
+        // by the effects that follow it (the panel's unsaved report, then the page's re-render). `waitFor` can resolve
+        // before those effects run, so flush them before leaving.
+        await act(async () => {})
         await act(async () => {
             await ctx.router.navigate("/app/c1/quests")
         })

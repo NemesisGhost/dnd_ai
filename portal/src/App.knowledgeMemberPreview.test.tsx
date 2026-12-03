@@ -242,9 +242,13 @@ describe("Knowledge Member preview", () => {
       setup(`${PREVIEW}?member=m1&character_id=c1&party_id=p1&cursor=abc`)
       await screen.findByText("Mira can see this.")
       let release: () => void = () => undefined
+      // Set when Tom's list request reaches the handler. The request is sent by an effect after the render that
+      // shows "Loading…", so releasing on that render alone could run before the handler exists (and never release).
+      let arrived = false
       server.on("GET", listPath("m2"), async () => {
         await new Promise<void>((resolve) => {
           release = resolve
+          arrived = true
         })
         return { body: lists.m2 }
       })
@@ -254,6 +258,7 @@ describe("Knowledge Member preview", () => {
       // The previous member's claim is gone while Tom's list is still loading.
       expect(screen.queryByText("Mira can see this.")).toBeNull()
       expect(screen.getByText(/Loading what Tom can see/)).toBeInTheDocument()
+      await waitFor(() => expect(arrived).toBe(true))
       release()
       expect(await screen.findByText("Tom can see this.")).toBeInTheDocument()
       const last = requestsTo(listPath("m2")).at(-1)!
