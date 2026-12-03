@@ -758,3 +758,95 @@ The append-only function rejects UPDATE and direct DELETE while the character ro
 One non-blocking documentation inconsistency remains for the next portrayal documentation pass: the earlier “Built (Phase 15.3A-3)” paragraph in DATABASE_MODEL still describes the profile as per-NPC and its cascade as NPC-only, while the new revision-156 paragraph below it correctly describes character-keying and character deletion. The re-key note is accurate, but the preceding present-tense text is stale. This is a documentation follow-up, not a behavioral finding; it is recorded here without editing product documentation during this review.
 
 **Test grading and limits.** The exact-message trigger assertions are high-value integration coverage (exposure 1 + consequence 3 + additional evidence 4 = 8): the older broad-exception tests cannot distinguish the trigger from a typo or FK error, while these cases prove the intended database refusal and its cascade exception. The FK mutation separately demonstrates deletion compatibility. Scenario evidence is reused from the 239/1 invocation; the final targeted 25 passed, but the full earlier selection was not rerun after A-2. These are the verification limits. No concrete implementation regression was found. S02-T02 and participant work remain untouched.
+
+### 10.7 S02-T02 implementation (Sonnet, 2026-12-03), ready for Luna
+
+**Status: S02-T02 and the combined S02 are ready for Luna, not passed.**
+
+**Commits.** At the start, HEAD was `845fc3adbc118351655195c0e5073bf328dc31c3`, equal to origin; the worktree held only Luna's §10.6 and register edits. There was one writer.
+
+| Commit | SHA |
+|---|---|
+| Luna's S02-T01 review, committed unchanged after the documentation checker and `git diff --check` | `547db35349eb84b18492a965d692947e50086603` |
+| **OD-C14-3 decision record** (§4.4; §3.3, §4.2 and §6.4 reconciled, the (b) branch struck; register rows): **S02-T02's baseline** | `acd436a406724fbb8cd03e57c88cf9c1d4075b16` |
+| Implementation, pushed | `25050b0e075c5cdcb3352112864a65be40279b58` |
+
+The records commit follows.
+
+**OD-C14-3, as recorded.** The owner approved identity-edit authority for player-character portrayal: stewardship, a live `identity_edit` delegation with the route campaign's authority, or the origin campaign's pre-publication rights. Controller or profile access alone grants nothing, and NPC authority and protected-data boundaries are preserved. I asked for one clarification before recording, because it changes P3. **The read follows C13's private read** (any live delegation to the route campaign reads), as the plan's recommendation stated, and **the write follows C13's `update` decision**.
+
+**Change.**
+- **Routes** (`api/character_portrayal.py`, registered in `api/app.py`): `GET`/`POST /campaigns/{campaign_id}/authoring/characters/{character_id}/portrayal`. The payload is the legacy payload with `character_id` and `kind` in place of `npc_id`, without `detail_level`/`detail_levels`; the write response adds `changed`, as the legacy one does. Route `canon.edit` comes first.
+  - **NPCs and bare characters** keep the legacy two-key rule: the read needs `world.canon.read_private` (403 otherwise; an unknown id is then 404), and the write registers `world.canon.edit` with the scope.
+  - **Player-character read:** `queries/npc_portrayal.get_character_portrayal` reads the head, the versions and the shown version as `Part`s of C13's `gated_private_read_result`. This is one statement, and the C13 private-read decision is judged on that statement's own snapshot. A refusal returns nothing, and the route answers as for an unknown id: 404 for a world private reader, 403 otherwise.
+  - **Player-character write:** before the idempotency lookup, the route registers `require_authoring_decisions(world_capability=None)` and C13's route `update` requirement, so a keyed replay after a revocation is refused. `commands/npc_portrayal.save_character_portrayal_profile` then takes the authoring scope with campaign `canon.edit` only, then the character's entity row `FOR UPDATE` (the legacy lock order). Under that lock, `require_character_action(UPDATE)` judges the locked status and registers the locked requirement for the final check, before the type, editability and version checks. Any other id keeps the two-key scope.
+  - **The write's response** is the same gated read in its own statement, then `finalize`.
+  - **Origin rights** end at first publication (C13's rule, unchanged).
+- **Legacy compatibility:** `save_npc_portrayal_profile` and the new save share `_save_profile`. The legacy path is the same scope (`world.canon.edit`), the same lock, the same NPC-only type check and the same answers; only the internal error message changed. The legacy routes and payloads are untouched.
+- **Docs:**
+  - the catalog section "Character portrayal" in `world-and-authoring.md`;
+  - ACCESS_CONTROL §3ad;
+  - DATABASE_MODEL: the "Built (Phase 15.3A-3)" paragraph Luna flagged in §10.6 (per-character, the character cascade, and no public-profile or player-profile read) and a note on the character routes.
+- **Not done:** no portal screen, participant work, schema change, development-database access, PR, deployment or acceptance.
+
+**Tests written before the implementation.** On the baseline (the decision-record commit), `test_character_portrayal.py` ran **9 failed, 1 passed**: the routes did not exist, and P7 (the legacy routes stay NPC-only) already held.
+
+| Command | Result |
+|---|---|
+| `test_character_portrayal.py` after the routes, first run | 9 failed, 1 passed: HTTP 500. The new POST was not yet in the R01 route registry, so its plan lookup failed closed. Fixed by registering `_C14S02T02_ROUTES` in `tests/r01_manifest.py` and regenerating the manifests. |
+| Next run | 9 passed, 1 failed: a test defect. The replay test compared the full response with the stored receipt, which is the minimal `replay_body` by design; the legacy test asserts `replay_body`, and the test now does too. |
+| Final | 10 passed |
+| `test_character_portrayal_races.py` (P8, C13's E3 harness unchanged) | 1 passed |
+| Unit inventories and R01 pins (`-k` R01, world gate, call sites, script inserts, tables package, profiles structure, C13 rule, PC visibility, not-consulted, classification, route shape) | First 9 failed, all count or registry pins; then 3; then **729 passed**. The post-write disjointness test now finds no offender for the new route, which writes only `character.npc_portrayal_profiles`. |
+| Targeted database and scenario run: both new files; `test_api_npc_portrayal.py`, `test_npc_portrayal_concurrency.py`, `test_npc_portrayal_migration.py`, `test_portrayal_character_key_migration.py`; C13 `test_character_authoring_cutover.py`, `test_character_authoring_delegations.py`, `test_character_authoring_delegation_races.py`, `test_character_visibility_races.py`, `test_character_private_reads.py`, `test_character_private_read_races.py`; scenario `test_phase15_completion_flow.py`, `test_phase15_acceptance_guards.py` | 109 passed, 1 failed (the scenario size pin) |
+| `test_phase15_acceptance_guards.py` after the pin | 17 passed. Its sweeps (players refused, outsiders not found, unauthenticated, Foundry devices) now cover both new routes. |
+| After the probes, on the restored source: both new files and `test_api_npc_portrayal.py` | 22 passed |
+| `ruff format --check .`, `ruff check .`, `mypy src` (318 files), `uv lock --check`, `git diff --check`, documentation checker, R01 manifest regeneration (no further drift) | clean |
+
+The 109/1 targeted run was not repeated after the pin; the guards file was rerun. There were no intermittent failures or reruns.
+
+**Acceptance cases.**
+
+| Case | Covered by | Result |
+|---|---|---|
+| P1 | `test_p1_*` (2 tests) | The NPC's character-route payload equals the legacy one on every shared key; saves through either route are visible through the other; stale tokens give the same 409; `?version=`; the bare character's and NPC's two-key refusals. |
+| P2 | `test_p2_*` | Steward read and write on a published PC, also through B. |
+| P3 | `test_p3_*` (2 tests) | An `identity_edit` delegation reads and writes; a `lifecycle_publish`-only one reads and is 403 on write; after revocation both are 403; B is 403; a keyed replay after revocation is 403 and writes nothing. |
+| P4 | `test_p4_*` | Origin write while `draft`; read while submitted, write 403; after publication both 403; the steward still writes. |
+| P5 | `test_p5_*` (2 tests) | Both of B's GMs get the unknown-id answer on both verbs (404 for the steward, 403 for the GM without a world role), and nothing is written. A character of another world is the 404. |
+| P6 | `test_p6_*` | A controlling player (live `primary_controller` assignment) is 403 on both verbs. The secret is absent from the character, public-profile, player-profile, world-character, search and PC-authoring reads of a player and of a GM without a world role, and from the audit row. |
+| P7 | `test_p7_*` | The legacy routes answer 404 for a PC and a bare character, and nothing is written. |
+| P8 | `test_character_portrayal_races.py` | A write queued behind a revocation paused at its final check is refused (403) after a live-delegation control write; no version is added. |
+
+**Probes.** Every file was restored byte-identically and its SHA-256 compared equal: `queries/npc_portrayal.py` `53a421bcd016e94b53c648b863355462717a0c25050090127f8518899fed22db`, `commands/npc_portrayal.py` `6de8b00d9d7bce23fa809edf33f0ecf6291b0e4ec4300117f38dea91ae69bed2`, `api/character_portrayal.py` `c7a482c8df6b1f05e265e6ccd6dc2723f148815053dd763ff7ba7838026ae902`.
+
+| Probe | Mutation | Result |
+|---|---|---|
+| 1 | NPC-only type filter on the character route | P2 failed (404) |
+| 2 | The PC write judged as `read_private`, in both the route requirement and the command check | P3 failed: the publish-only delegate's write answered 200 |
+| 3a | The PC gate removed from the read | P5 failed: B's steward read Q (200) |
+| 3b | The PC gate removed from the write (route requirement and command check), run against P5 | **Not discriminating: P5 passed.** The write's response is the same gated read, which refuses a hidden character (404 or 403) and rolls the write back, so P5's "nothing written" holds. |
+| 3b, rerun against P3 and P4 | The same mutation, where the read is allowed but the write is not | Both failed: the publish-only delegate and the submitted origin wrote (200) |
+
+**Adaptations** (registry and count pins, permitted by §6.4).
+- **R01:** `tests/r01_manifest.py` gains `_C14S02T02_ROUTES` in `MIGRATED_ROUTES`, and the manifests were regenerated. The counts move as follows:
+  - finalized 195 → 196 (`test_r01_pending_routes.py`, `test_r01_e2_route_shape.py`, `test_r01_e4_route_shape.py`, `test_r01_s5e6_route_shape.py`);
+  - deferred-reservation 130 → 131 (`test_r01_e1_route_shape.py`, `test_r01_e2_route_shape.py`, `test_r01_o2_structure.py`);
+  - deferred-family finalized 132 → 133 and authoring-scope 75 → 76 (`test_r01_o2_structure.py`);
+  - post-write families 157 → 158 (`test_r01_authorization_structure.py`).
+- `test_r01_pending_routes.py`'s S2 complement also excludes the new set.
+- `test_r01_pending_call_sites.py`: the `lock_authoring_scope` call site of the portrayal saves is now `_save_profile`, which both saves share.
+- Scenario `test_phase15_acceptance_guards.py`: `EXPECTED_GUARDED` 259 → 261 and `EXPECTED_PHASE15_GM` 207 → 209.
+
+No assertion of an existing behavior test changed.
+
+**Deviations.**
+- **D-1:** P6's extension of the "never in player reads" pin is a new test in the new file (also covering public-profile and player-profile reads and a controlling player), not an edit of the existing pin in `test_api_npc_portrayal.py`, which is unchanged.
+- **D-2:** for a player character, the write's response is the gated read. A refusal there rolls the write back (probe 3b's first run shows it is a third layer).
+
+**Open items for Luna:**
+- the OD-C14-3 read clarification;
+- probe 3b's first, non-discriminating run;
+- the kind is read unlocked before the scope, as in C13's identity update: a draft deleted between that read and the lock gives a caller without a world role 404 instead of 403 (race only);
+- there is no read race test for the gated read; it relies on C13's established `gated_private_read_result`, whose races are pinned in `test_character_private_read_races.py` (run, passing);
+- portal screens for non-NPC portrayal remain an actor-c follow-up.
