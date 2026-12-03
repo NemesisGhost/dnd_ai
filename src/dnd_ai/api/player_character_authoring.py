@@ -28,14 +28,14 @@ from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.content_authoring import UPDATE
 from dnd_ai.domain.npc_authoring import NPC_TEXT_MAX_LENGTH, SIZE_CATEGORIES
 from dnd_ai.queries.character_authoring import player_character_facts
-from dnd_ai.queries.character_private_read import gated_private_read
+from dnd_ai.queries.character_private_read import gated_private_read_result
 from dnd_ai.queries.npc_authoring import (
-    AUTHORING_PARTS,
+    PC_AUTHORING_PARTS,
     CharacterAuthoringView,
-    authoring_params,
     build_character_authoring,
     get_character_authoring,
     list_species_options,
+    pc_authoring_params,
 )
 
 from ._authoring import (
@@ -211,19 +211,30 @@ def get_player_character_authoring_endpoint(
     world_id = timeline_world_id(connection, access.timeline_id)
     # P15-C13-S02-T03 (correction F-3): the private authoring view follows the character's own rule, authorized and
     # read by one statement; a hidden one is the 404.
-    parts = gated_private_read(
+    gated = gated_private_read_result(
         connection,
         access=access,
         world_id=world_id,
         character_id=player_character_id,
-        parts=AUTHORING_PARTS,
-        params=authoring_params(world_id, player_character_id, "player_character"),
+        parts=PC_AUTHORING_PARTS,
+        params=pc_authoring_params(world_id, player_character_id),
     )
+    # correction C-1: the linked origin location obeys its own rule, judged on the same statement (its lifecycle
+    # visibility in SQL, its `campaign.view` deny on the statement's snapshot)
+    denied: frozenset[uuid.UUID] = frozenset()
+    if gated.snapshot is not None and gated.snapshot.access is not None:
+        denied, _allowed = gated.snapshot.access.resource_grant_targets(
+            "campaign.view", "entity_id"
+        )
     view = (
         None
-        if parts is None
+        if gated.parts is None
         else build_character_authoring(
-            connection, character_id=player_character_id, kind="player_character", parts=parts
+            connection,
+            character_id=player_character_id,
+            kind="player_character",
+            parts=gated.parts,
+            denied_entity_ids=frozenset(denied),
         )
     )
     if view is None:

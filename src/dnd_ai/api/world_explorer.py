@@ -37,6 +37,7 @@ from dnd_ai.queries.entity_lifecycle import (
     get_entity_status_summary,
     lifecycle_hidden_entity_ids,
 )
+from dnd_ai.queries.pc_visibility import build_pc_gate
 from dnd_ai.queries.world_authority import resolve_world_authority
 from dnd_ai.queries.world_explorer import (
     ENTITY_SEARCH_KEYSET,
@@ -230,6 +231,16 @@ def resolve_world_entity_visibility(
         include_draft_events=access.has_capability(_GM_CAPABILITY) and not reader_only,
         draft_event_allowed_ids=draft_allowed,
         draft_event_denied_ids=draft_denied,
+        # P15-C13-S02-T03 correction F-3/C-3: a player character's visibility is decided again inside each statement
+        # that discloses it (the precomputed set above can only be stricter)
+        pc_gate=build_pc_gate(
+            user_id=access.user_id,
+            campaign_id=access.campaign_id,
+            world_id=timeline_world_id(connection, access.timeline_id),
+            capability=_GM_CAPABILITY,
+            mode="reference",
+            reader_only=reader_only,
+        ),
     )
 
 
@@ -516,6 +527,16 @@ def search_world_entities_endpoint(
         include_draft_events=access.has_capability(_GM_CAPABILITY),
         draft_event_allowed_ids=draft_allowed,
         draft_event_denied_ids=draft_denied,
+        # correction F-3/C-3: the player-character rule judged inside the content statement itself
+        pc_gate=build_pc_gate(
+            user_id=access.user_id,
+            campaign_id=access.campaign_id,
+            world_id=timeline_world_id(connection, access.timeline_id),
+            capability=_GM_CAPABILITY,
+            mode="browse",
+            include_noncanon=include_noncanon,
+            include_archived=include_archived,
+        ),
         limit=limit,
         after_name=after_name,
         after_entity_id=after_entity_id,
@@ -592,6 +613,16 @@ def count_world_entities_endpoint(
         include_draft_events=access.has_capability(_GM_CAPABILITY),
         draft_event_allowed_ids=draft_allowed,
         draft_event_denied_ids=draft_denied,
+        # correction F-3/C-3: the player-character rule judged inside the count statement itself
+        pc_gate=build_pc_gate(
+            user_id=access.user_id,
+            campaign_id=access.campaign_id,
+            world_id=world_id,
+            capability=_GM_CAPABILITY,
+            mode="browse",
+            include_noncanon=include_noncanon,
+            include_archived=include_archived,
+        ),
     )
     return WorldCategoryCountsResponse(
         counts=counts,  # type: ignore[arg-type]
@@ -926,6 +957,14 @@ def get_event_endpoint(
         draft_allowed=event_id in draft_allowed,
         draft_denied=event_id in draft_denied,
         character_visibility=resolve_world_character_visibility(access),
+        # correction F-3/C-3: participants that are player characters are judged inside the participant statement
+        pc_gate=build_pc_gate(
+            user_id=access.user_id,
+            campaign_id=access.campaign_id,
+            world_id=timeline_world_id(connection, access.timeline_id),
+            capability=_GM_CAPABILITY,
+            mode="reference",
+        ),
     )
     return EventDetailResponse(
         event_id=view.event_id,

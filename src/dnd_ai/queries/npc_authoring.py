@@ -16,6 +16,11 @@ from dnd_ai.domain.entity_lifecycle import BlockedAction
 from dnd_ai.queries.character_private_read import Part, run_parts
 from dnd_ai.queries.content_preconditions import type_specific_blocks
 from dnd_ai.queries.organization_authoring import ReferenceSummary, _reference
+from dnd_ai.queries.pc_visibility import (
+    REFERENCE_VISIBLE_CANON_STATUSES,
+    reference_hidden_sql,
+    viewer_params,
+)
 
 
 @dataclass(frozen=True)
@@ -106,12 +111,75 @@ AUTHORING_PARTS: tuple[Part, ...] = (
 )
 
 
+#: P15-C13-S02-T03 correction F-3/C-1: the player character's linked origin location, read by the character's gated
+#: private-read statement together with **that location's own** reference visibility (`reference_hidden_sql`, judged
+#: on the statement's authority CTE `auth`). A delegated or origin reader of the character learns nothing about a
+#: location the location's rule hides from them: no id, name or status.
+def origin_location_part(bind: str) -> Part:
+    """The gated origin location of the character bound as `:<bind>` (world `:w`)."""
+    return Part(
+        "origin_location",
+        f"""
+        SELECT l.entity_id, l.canonical_name, lcs.code AS canon_status, lls.code AS lifecycle_status,
+               {reference_hidden_sql(source="auth", cs_code="lcs.code", ls_code="lls.code")} AS hidden
+        FROM character.characters c
+        JOIN core.entities l ON l.entity_id = c.origin_location_id
+        JOIN core.canon_statuses lcs ON lcs.canon_status_id = l.canon_status_id
+        JOIN core.lifecycle_statuses lls ON lls.lifecycle_status_id = l.lifecycle_status_id
+        WHERE c.character_id = :{bind} AND l.world_id = :w
+        """,
+        uuids=frozenset({"entity_id"}),
+    )
+
+
+PC_ORIGIN_LOCATION_PART = origin_location_part("n")
+PC_AUTHORING_PARTS: tuple[Part, ...] = (*AUTHORING_PARTS, PC_ORIGIN_LOCATION_PART)
+
+
+def linked_location_params() -> dict[str, Any]:
+    """The viewer binds of `origin_location_part` (the location's own rule)."""
+    return {
+        **viewer_params(capability="canon.edit"),
+        "pcg_reference_visible": list(REFERENCE_VISIBLE_CANON_STATUSES),
+    }
+
+
+def pc_authoring_params(world_id: uuid.UUID, character_id: uuid.UUID) -> dict[str, Any]:
+    """The binds of `PC_AUTHORING_PARTS` (the location rule's viewer binds included)."""
+    return {
+        **authoring_params(world_id, character_id, "player_character"),
+        **linked_location_params(),
+    }
+
+
+def linked_origin_hidden(parts: dict[str, Any], denied_entity_ids: frozenset[uuid.UUID]) -> bool:
+    """Whether the character links an origin location its reader may not see (correction C-1): then nothing derived
+    from that location may be disclosed either, so the publish preview, whose block reason reports the reference's
+    state, is omitted (publication is impossible while the reference is unpublished, and a published one is visible)."""
+    location = parts.get("origin_location")
+    return location is not None and _visible_origin(location, denied_entity_ids) is None
+
+
+def without_publish_preview(
+    available: list[str], blocked: list[Any]
+) -> tuple[list[str], list[Any]]:
+    return (
+        [a for a in available if a != "publish"],
+        [b for b in blocked if getattr(b, "action", None) != "publish"],
+    )
+
+
 def authoring_params(world_id: uuid.UUID, character_id: uuid.UUID, kind: str) -> dict[str, Any]:
     return {"n": character_id, "w": world_id, "kind": kind}
 
 
 def build_character_authoring(
-    connection: Connection, *, character_id: uuid.UUID, kind: str, parts: dict[str, Any]
+    connection: Connection,
+    *,
+    character_id: uuid.UUID,
+    kind: str,
+    parts: dict[str, Any],
+    denied_entity_ids: frozenset[uuid.UUID] = frozenset(),
 ) -> CharacterAuthoringView | None:
     """The view from its protected part. The statements this runs read only the action previews' precondition
     reasons and the origin location's reference, never the character's private fields."""
@@ -125,6 +193,8 @@ def build_character_authoring(
         lifecycle_status=str(row.lifecycle_status),
         extra_blocked=extra_blocked or None,
     )
+    if linked_origin_hidden(parts, denied_entity_ids):
+        available, blocked = without_publish_preview(list(available), list(blocked))
     return CharacterAuthoringView(
         character_id=character_id,
         name=str(row.canonical_name),
@@ -132,7 +202,11 @@ def build_character_authoring(
         species_id=row.species_id,
         species_name=str(row.species_name),
         size_category=str(row.size_category),
-        origin=_reference(connection, row.origin_location_id),
+        origin=(
+            _visible_origin(parts["origin_location"], denied_entity_ids)
+            if "origin_location" in parts
+            else _reference(connection, row.origin_location_id)
+        ),
         background=row.background,
         appearance=row.appearance,
         notes=row.notes,
@@ -141,6 +215,20 @@ def build_character_authoring(
         row_version=int(row.row_version),
         available_actions=available,
         blocked_actions=blocked,
+    )
+
+
+def _visible_origin(
+    location: Any, denied_entity_ids: frozenset[uuid.UUID]
+) -> ReferenceSummary | None:
+    """The gated origin location, or nothing when its own rule hides it (lifecycle, or a `campaign.view` deny)."""
+    if location is None or location.hidden or location.entity_id in denied_entity_ids:
+        return None
+    return ReferenceSummary(
+        entity_id=location.entity_id,
+        name=str(location.canonical_name),
+        canon_status=str(location.canon_status),
+        lifecycle_status=str(location.lifecycle_status),
     )
 
 

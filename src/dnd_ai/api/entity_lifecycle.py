@@ -16,6 +16,7 @@ previous and new canon codes, `archived`/`restored` the lifecycle codes, and
 gone).
 """
 
+import dataclasses
 import uuid
 from collections.abc import Callable
 from typing import Annotated, Any
@@ -55,13 +56,19 @@ from dnd_ai.domain.entity_lifecycle import (
 )
 from dnd_ai.domain.record_authoring import CAMPAIGN_ORIGINATED_TYPES, authorized_record_actions
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
-from dnd_ai.queries.character_private_read import gated_private_read, is_player_character
+from dnd_ai.queries.character_private_read import gated_private_read_result, is_player_character
 from dnd_ai.queries.entity_lifecycle import (
     LIFECYCLE_PARTS,
     build_entity_lifecycle,
     get_entity_lifecycle,
     lifecycle_params,
     list_replacement_candidates,
+)
+from dnd_ai.queries.npc_authoring import (
+    linked_location_params,
+    linked_origin_hidden,
+    origin_location_part,
+    without_publish_preview,
 )
 
 from ._authoring import begin_planned_idempotent_request, require_authoring_decisions
@@ -135,21 +142,33 @@ def get_entity_lifecycle_endpoint(
     world_id = timeline_world_id(connection, access.timeline_id)
     if is_player_character(connection, world_id=world_id, entity_id=entity_id):
         # P15-C13-S02-T03 correction F-3: the panel is authorized and read by one statement.
-        parts = gated_private_read(
+        gated = gated_private_read_result(
             connection,
             access=access,
             world_id=world_id,
             character_id=entity_id,
-            parts=LIFECYCLE_PARTS,
-            params=lifecycle_params(world_id, entity_id),
+            parts=(*LIFECYCLE_PARTS, origin_location_part("e")),
+            params={**lifecycle_params(world_id, entity_id), **linked_location_params()},
         )
+        parts = gated.parts
         view = (
             None
             if parts is None
             else build_entity_lifecycle(connection, entity_id=entity_id, parts=parts)
         )
-        if view is None:
+        if view is None or parts is None:
             raise NotFoundError()
+        # correction C-1: nothing derived from a linked location the reader may not see (the publish preview)
+        denied: frozenset[uuid.UUID] = frozenset()
+        if gated.snapshot is not None and gated.snapshot.access is not None:
+            denied = frozenset(
+                gated.snapshot.access.resource_grant_targets("campaign.view", "entity_id")[0]
+            )
+        if linked_origin_hidden(parts, denied):
+            available, blocked = without_publish_preview(
+                list(view.available_actions), list(view.blocked_actions)
+            )
+            view = dataclasses.replace(view, available_actions=available, blocked_actions=blocked)
     else:
         view = get_entity_lifecycle(connection, world_id=world_id, entity_id=entity_id)
         if view is None:

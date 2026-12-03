@@ -46,6 +46,7 @@ from dnd_ai.queries.content_preconditions import (
     replacement_publish_blocked_reason,
     type_specific_blocks,
 )
+from dnd_ai.queries.pc_visibility import character_ok_sql, hidden_sql
 from dnd_ai.queries.world_authority import resolve_world_authority
 
 REFERENCE_VISIBLE_CANON_STATUSES = ("canon", "superseded", "deprecated")
@@ -91,23 +92,16 @@ def lifecycle_hidden_entity_ids(
         )
     # Per row: the campaign-originated types follow the campaign capability, a player character its own rule
     # (`decide_player_character_action`'s private read), everything else the world-checked one.
-    pending = (
-        "(o.origin_campaign_id IS NOT NULL AND cs.code = ANY(CAST(:never_published AS text[])))"
+    # The player-character rule is one SQL text, shared with the in-statement gate (`dnd_ai.queries.pc_visibility`).
+    character_ok = character_ok_sql(
+        e="e",
+        cs_code="cs.code",
+        origin="o.origin_campaign_id",
+        campaign_can_edit="CAST(:campaign_can_edit AS boolean)",
+        can_edit="CAST(:can_edit AS boolean)",
+        campaign_id="CAST(:campaign_id AS uuid)",
+        never_published="CAST(:never_published AS text[])",
     )
-    character_ok = f"""COALESCE(CAST(:campaign_can_edit AS boolean) AND (
-            ({pending} AND o.origin_campaign_id = CAST(:campaign_id AS uuid))
-            OR ({pending} AND o.origin_campaign_id <> CAST(:campaign_id AS uuid)
-                AND cs.code <> 'draft' AND CAST(:can_edit AS boolean))
-            OR (NOT {pending} AND (
-                CAST(:can_edit AS boolean)
-                OR EXISTS (
-                    SELECT 1 FROM character.character_authoring_delegations d
-                    WHERE d.character_id = e.entity_id
-                      AND d.campaign_id = CAST(:campaign_id AS uuid)
-                      AND d.revoked_at IS NULL
-                )
-            ))
-        ), FALSE)"""
     edit_ok = (
         "(CASE WHEN et.code = ANY(CAST(:originated AS text[])) "
         "THEN CAST(:campaign_can_edit AS boolean) "
@@ -124,23 +118,17 @@ def lifecycle_hidden_entity_ids(
             LEFT JOIN character.character_authoring_origins o ON o.character_id = e.entity_id
             WHERE e.world_id = :world_id
               AND et.code = ANY(CAST(:eligible AS text[]))
-              AND (
-                    ls.code = 'deleted'
-                    OR (
-                        :mode = 'reference'
-                        AND NOT {edit_ok}
-                        AND NOT (cs.code = ANY(CAST(:reference_visible AS text[])))
-                    )
-                    OR (
-                        :mode = 'browse'
-                        AND NOT (
-                            (cs.code = 'canon'
-                             OR ({edit_ok} AND CAST(:inc_noncanon AS boolean)))
-                            AND (ls.code = 'active'
-                                 OR ({edit_ok} AND CAST(:inc_archived AS boolean)))
-                        )
-                    )
-                  )
+              AND {
+            hidden_sql(
+                edit_ok=edit_ok,
+                cs_code="cs.code",
+                ls_code="ls.code",
+                mode="CAST(:mode AS text)",
+                inc_noncanon="CAST(:inc_noncanon AS boolean)",
+                inc_archived="CAST(:inc_archived AS boolean)",
+                reference_visible="CAST(:reference_visible AS text[])",
+            )
+        }
         """),
         {
             "world_id": world_id,

@@ -141,6 +141,7 @@ from dnd_ai.queries.entity_lifecycle import (
 from dnd_ai.queries.inventory import get_inventory_view, restrict_inventory_view
 from dnd_ai.queries.parties import list_character_parties
 from dnd_ai.queries.party_membership_period import resolve_membership_clock
+from dnd_ai.queries.pc_visibility import build_pc_gate, gated_entity_names
 
 from ._shared import timeline_world_id
 from .access import (
@@ -476,6 +477,30 @@ class CharacterSheetResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+def _confirm_visible_character(
+    connection: Connection, access: AccessContext, character_id: uuid.UUID
+) -> None:
+    """The disclosure decision for a player character, taken by the statement right before the response leaves
+    (P15-C13-S02-T03 correction F-3, C-3): the player-character visibility rule is judged inside that one statement,
+    with the caller's authority from the embedded authority statement (`dnd_ai.queries.pc_visibility`). A delegation
+    revoked, or a submitted draft returned to its origin, before this statement is the same 404 as `_require_published_
+    character` gives; a change committed after it does not retract the response. Any other character passes (its rule
+    is the early check's)."""
+    visible = gated_entity_names(
+        connection,
+        [character_id],
+        gate=build_pc_gate(
+            user_id=access.user_id,
+            campaign_id=access.campaign_id,
+            world_id=timeline_world_id(connection, access.timeline_id),
+            capability="canon.edit",
+            mode="reference",
+        ),
+    )
+    if character_id not in visible:
+        raise NotFoundError()
+
+
 def _require_published_character(
     connection: Connection, access: AccessContext, character_id: uuid.UUID
 ) -> None:
@@ -598,6 +623,7 @@ def get_character_endpoint(
         public = read_public_character(connection, access=access, character_id=character_id)
         if public is None:
             raise NotFoundError()
+        _confirm_visible_character(connection, access, character_id)
         return PublicCharacterResponse(
             view_tier="public_profile",
             character_id=character_id,
@@ -643,6 +669,7 @@ def get_character_endpoint(
     status = get_entity_status_summary(
         connection, entity_id=character_id, hidden_entity_ids=frozenset()
     )
+    _confirm_visible_character(connection, access, character_id)
     return CharacterResponse(
         view_tier=tier,
         public_profile=None if released is None else _public_profile_response(released),
@@ -757,6 +784,7 @@ def list_character_parties_endpoint(
         include_archived=editor,
         membership_clock=clock,
     )
+    _confirm_visible_character(connection, access, character_id)
     return CharacterPartiesResponse(
         character_id=character_id,
         can_open=editor,
@@ -850,6 +878,7 @@ def list_character_relationships_endpoint(
         character_id=character_id,
         visibility=resolve_world_entity_visibility(access, connection, reader_only=True),
     )
+    _confirm_visible_character(connection, access, character_id)
     return CharacterRelationshipsResponse(
         character_id=character_id,
         as_of=result.as_of,
@@ -931,6 +960,7 @@ def get_character_inventory_endpoint(
     )
 
     if inventory_access == "inventory_only":
+        _confirm_visible_character(connection, access, character_id)
         return [
             RestrictedInventoryItemResponse(
                 item_instance_id=item.item_instance_id,
@@ -949,6 +979,7 @@ def get_character_inventory_endpoint(
             for item in restrict_inventory_view(items, holder_entity_id=character_id)
         ]
 
+    _confirm_visible_character(connection, access, character_id)
     return [
         InventoryItemResponse(
             item_instance_id=item.item_instance_id,
@@ -1010,6 +1041,7 @@ def get_character_sheet_endpoint(
         expected_world_id=timeline_world_id(connection, access.timeline_id),
     )
 
+    _confirm_visible_character(connection, access, character_id)
     return CharacterSheetResponse(
         character_id=view.character_id,
         name=view.name,

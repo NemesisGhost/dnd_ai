@@ -111,6 +111,8 @@ class GatedRead:
 
     parts: dict[str, Any] | None
     world_private_reader: bool
+    #: The statement's own authority snapshot (for a linked record's grant rule, judged on the same statement).
+    snapshot: AuthoritySnapshot | None = None
 
 
 def gated_private_read(
@@ -185,7 +187,7 @@ def gated_private_read_result(
         campaign_id=access.campaign_id,
         origin_campaign_id=None if origin is None else uuid.UUID(str(origin)),
     ):
-        return GatedRead(parts=None, world_private_reader=reader)
+        return GatedRead(parts=None, world_private_reader=reader, snapshot=snapshot)
     out: dict[str, Any] = {}
     for part in parts:
         value = row[f"part_{part.name}"]
@@ -193,7 +195,7 @@ def gated_private_read_result(
             out[part.name] = [_restore(part, item) for item in (value or [])]
         else:
             out[part.name] = None if value is None else _restore(part, value)
-    return GatedRead(parts=out, world_private_reader=reader)
+    return GatedRead(parts=out, world_private_reader=reader, snapshot=snapshot)
 
 
 def is_player_character(

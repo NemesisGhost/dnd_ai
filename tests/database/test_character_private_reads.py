@@ -102,3 +102,68 @@ def test_f2_the_sources_index_and_review_queue_stay_world_scoped(c: Cut) -> None
         refused = c.plain_gm.get(path)
         assert (refused.status_code, error(refused)) == (403, "world_authority_required"), path
         assert c.gm.get(path).status_code == 200, path
+
+
+# --- correction C-1: linked origin location ----------------------------------------------------------------------------
+
+
+def _with_draft_origin_location(c: Cut, name: str = "Hidden Vale") -> tuple[str, str]:
+    """A steward's never-published player character linking a draft location as its origin, delegated to campaign B
+    (identity edit and publication), and set `approved` so publication's preconditions are evaluated."""
+    from sqlalchemy import text
+
+    location = c.entity(name, canon="draft")
+    pc = c.draft_steward_pc("Linked Hero")
+    c.connection.execute(
+        text("UPDATE character.characters SET origin_location_id = :l WHERE character_id = :c"),
+        {"l": location, "c": pc},
+    )
+    c.connection.execute(
+        text("""
+            UPDATE core.entities SET canon_status_id =
+                (SELECT canon_status_id FROM core.canon_statuses WHERE code = 'approved')
+            WHERE entity_id = :c
+        """),
+        {"c": pc},
+    )
+    granted = c.grant(c.gm, ["identity_edit", "lifecycle_publish"], character=pc, campaign=c.b)
+    assert granted.status_code == 201, granted.text
+    return pc, location
+
+
+def test_c1_a_delegated_reader_learns_nothing_about_a_linked_location_it_may_not_see(
+    c: Cut,
+) -> None:
+    pc, location = _with_draft_origin_location(c)
+    # the location's own rule hides it from B's GM (no world private read)
+    assert c.b_gm.get(f"/campaigns/{c.b}/world/locations/{location}").status_code == 404
+
+    view = c.private_view(c.b_gm, pc, c.b)
+    assert view.status_code == 200, view.text
+    assert view.json()["origin"] is None
+    assert location not in view.text and "Hidden Vale" not in view.text
+
+    panel = c.lifecycle(c.b_gm, pc, c.b)
+    assert panel.status_code == 200, panel.text
+    body = panel.json()
+    assert "publish" not in body["available_actions"]
+    assert "publish" not in [b["action"] for b in body["blocked_actions"]]
+    assert "reference_not_published" not in panel.text and location not in panel.text
+
+
+def test_c1_controls_a_steward_and_a_visible_location_keep_the_link(c: Cut) -> None:
+    from sqlalchemy import text
+
+    pc, location = _with_draft_origin_location(c)
+    steward = c.private_view(c.gm, pc).json()
+    assert steward["origin"]["entity_id"] == location and steward["origin"]["name"] == "Hidden Vale"
+    c.connection.execute(
+        text("""
+            UPDATE core.entities SET canon_status_id =
+                (SELECT canon_status_id FROM core.canon_statuses WHERE code = 'canon')
+            WHERE entity_id = :l
+        """),
+        {"l": location},
+    )
+    delegated = c.private_view(c.b_gm, pc, c.b).json()
+    assert delegated["origin"]["entity_id"] == location

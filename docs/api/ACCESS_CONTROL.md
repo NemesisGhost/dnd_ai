@@ -54,6 +54,19 @@ for a caller without `world.canon.read_private`). The world-wide sources index, 
 a player character's replacement candidates (other records) stay world-scoped
 (`world.canon.read_private`).
 
+**Linked records and visibility** (review corrections C-1 and C-3 of F-3). A record linked from a
+player character's private side (its origin location) obeys **its own** visibility rule, judged in
+the same statement: a reader who may read the character but not the location gets no id, name or
+status of it, and nothing derived from it (the publish preview, whose block reason reports the
+reference's state, is omitted). A player character's **visibility** in search, counts, detail,
+participant projections and rosters is decided inside the statement that returns the card, count,
+identity or name (`dnd_ai.queries.pc_visibility`): the caller's campaign capability and world private
+read come from the embedded authority statement, and the character's origin, status and live
+delegations are read by that statement. A precomputed hidden-ID set can only add hiding; it never
+authorizes a player character on its own. Per-route sub-resources (the character's parties,
+relationships, inventory and sheet) are re-decided by one gated statement immediately before the
+response leaves.
+
 A player character with neither an origin nor a delegation (every pre-release row, ADR 0021 §4.9
 A-1) is stewardship-only. NPCs and item instances are unchanged. The tables
 ([DATABASE_MODEL §7.5](../architecture/DATABASE_MODEL.md#75-authoring-responsibility-p15-c13-s01-t01-revision-153-revised-by-p15-c13-s02-t01-revision-154))
