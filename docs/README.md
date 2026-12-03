@@ -15,6 +15,7 @@ Use the portal to author shared world content, operate a campaign and show each 
 | Run or build a client | [Portal](../portal/README.md) · [Package and pair Foundry](../foundry-module/README.md) |
 | Operate a deployment or plan production ingress | [Deployment](operations/deployment.md) · [Optional AWS infrastructure](operations/optional-aws.md) |
 | Restore a database or regain administrative access | [Database recovery](operations/DATABASE_RECOVERY.md) · [Administrator recovery](operations/PLATFORM_ADMINISTRATOR_RECOVERY.md) |
+| Produce the per-character authoring manifest and diff (restored copy only) | [Character authoring manifest](operations/character-authoring-manifest.md) |
 
 ## Reference
 

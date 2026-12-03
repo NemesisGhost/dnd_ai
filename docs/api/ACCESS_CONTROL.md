@@ -27,6 +27,10 @@ and private read belong to every campaign `canon.edit` holder on its world
 (`CAMPAIGN_ORIGINATED_TYPES`). The new tables for ADR 0021 §4.2 delegations, legacy exceptions
 and origins ([DATABASE_MODEL §7.5](../architecture/DATABASE_MODEL.md#75-authoring-responsibility-p15-c13-s01-t01-revision-153))
 are empty, read by no command, query or API, and confer nothing until the P15-C13-S02 cutover.
+The read-only [character authoring manifest](../operations/character-authoring-manifest.md)
+reports each character's prior access, computed by the production resolvers. It also reports
+the differences an owner's per-character dispositions would make, using a provisional mapping
+until OD-C13-2 is decided. It grants and changes nothing.
 The active [P03-A plan](../delivery/shared-characters.md) and
 [A1 authority design](../delivery/ownership-design.md)
 own pending implementation and review, not this reference's historical checkpoint labels.
