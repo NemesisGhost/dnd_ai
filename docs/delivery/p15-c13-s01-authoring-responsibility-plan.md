@@ -622,6 +622,7 @@ The §2.3 compatibility files were not rerun, because T02 changes no production 
 - Luna's T02 and combined-S01 review (§9.3).
 - OD-C13-2 to OD-C13-5.
 - The [character-manifest](work-register.md#character-manifest) operator run on a restored copy and owner adjudication, which are not part of review.
+- D-1, before S02 writers.
 
 ### 10.4 Independent review of T02 and combined S01 (Codex, 2026-12-02)
 
@@ -654,4 +655,52 @@ Each attempt creates a local body; it is returned only after matching horizons, 
 **Out-of-scope data-access record.** As T02's implementation record says, the local built-in role catalog was read once during implementation to learn which built-in roles carry `canon.edit`. It was not accessed during this review. The implementation record says manifest builds/diffs/tests used throwaway or per-session test databases and no owner data or servers were accessed. No broader investigation is inferred or undertaken.
 
 **D-7 disposition and handoff.** D-1 through D-6 are accepted as described above. D-7 remains a concrete B2 coverage gap (rubric 7/10) and is the reason T02 and combined S01 are CHANGES REQUIRED. The bounded correction is a test-only B2 fixture/assertion for public-profile and revelation evidence, with its targeted affected-file run and no broad suite. T01's pass and its S01-only `OWNED_CASCADE`/pre-S02 gate are unchanged. T02 does not authorize a manifest run on owner data, acceptance/apply, S02, delegation grants, an authorization change, PR, deployment or acceptance.
+
+### 10.5 B2 evidence correction (Sonnet, 2026-12-03)
+
+**D-7 B2 gap: corrected, pending independent confirmation.** T02 and combined S01 **remain CHANGES REQUIRED** until Luna confirms. §10.4's finding, its rubric score of 7/10 and both verdicts stand as written. T01's PASS WITH VERIFICATION LIMITS is unchanged.
+
+- **Baseline:** `a541f3c23490ec15cd28918213b25ac37cdf1948` `docs: record the independent review of P15-C13-S01-T02 and combined S01`. At `fa3ac7e03bb0187483880fb4ea4907edd4e6e92f` (HEAD = origin, verified), the only pending changes were Luna's plan and register edits. They were inspected, the documentation and diff checks passed, and they were committed unchanged and pushed.
+- **Correction:** `9cd22ae3f53f0dffb35873a174ea45fc79d689df` `test(tooling): cover public-profile and revelation manifest evidence (B2)`, pushed. It is test only: no production, loader, rule or access-comparison change.
+- **What it adds:** `test_b2_a_public_profile_and_a_revelation_appear_by_campaign_without_their_text` in `tests/database/test_character_authoring_manifest.py`.
+  - The production commands write one public-profile draft, its release, and one `campaign_current` revelation for P in campaign C: `save_character_public_profile_draft`, `release_character_public_profile` and `create_character_revelation`, as the campaign owner with pending fixture plans. The test confirms one row of each for (P, C).
+  - The real loader (`build_manifest`) then reads them. The test asserts:
+    - P's `campaign_records.public_profiles == {C: 1}` and `revelations == {C: 1}`;
+    - the other per-campaign sources stay on A (`player_profiles` and `resource_grants == {A: 1}`), so the rows are not misfiled;
+    - no other character in the scene is credited with them;
+    - the canonical manifest contains none of the profile text, the release note, the revelation reason or the revelation's own id.
+- **IDs and associations.** The plan's evidence shape for these sources is a count per campaign for each character (§5.1: "profiles, revelations and resource grants by campaign"). The asserted IDs are therefore the character's ID and the campaign's ID. Row IDs are not part of the shape; the test also confirms the revelation's ID is absent.
+- **Cleanup (deviation B2-D1).** Releases and revelation members refuse `DELETE` by trigger, so committed rows could only be removed by disabling triggers. Instead, the rows are written in one transaction, which then executes `SET TRANSACTION READ ONLY`. The loader reads it there: it is still read committed and read-only, and it sees its own uncommitted rows. The transaction is then rolled back. A final check confirms that no public profile, release or revelation remains for P. Nothing was committed, so no unrelated state is touched.
+  - Consequence: this test calls `build_manifest` on that connection rather than through `read_only_snapshot`. The loader's own read-only, isolation, revision and drift checks still run.
+- **No mocked evidence:** the loader's SQL and Python run unchanged.
+
+**Discrimination probes** (real loader `src/dnd_ai/queries/authoring_manifest.py`; restored byte-identically, SHA-256 `8538f4a1bde76945615656c95046959b742e8b6d3b6c66700152769d01940953` before and after each, and `git diff` empty):
+
+| Probe | Result |
+|---|---|
+| Omit public-profile evidence (`… FROM campaign.character_public_profiles WHERE false`) | The B2 test failed at `assert records["public_profiles"] == {c: 1}` (`{}`) |
+| Omit revelation evidence (`… FROM security.character_revelations WHERE false`) | The B2 test failed at `assert records["revelations"] == {c: 1}` (`{}`) |
+
+The first probe run reported the two failures but did not capture which assertion failed. The script was corrected to show the failing line, and both probes were rerun with the results above; both runs restored the file.
+
+**Commands** (local PostgreSQL 18.4, per-session test database only):
+
+| Command | Result |
+|---|---|
+| The new B2 test alone | 1 passed (first run) |
+| `test_character_authoring_manifest.py`, `test_character_authoring_diff.py`, `test_authoring_responsibility_not_consulted.py`, `test_character_public_profile_structure.py`, `test_player_profiles_structure.py`, `test_revelation_discovery_structure.py` (B1–B10 including the B10 disclosure test, and the purity and reader-allow-list pins) | 194 passed |
+| `ruff format --check`, `ruff check` (src, tests, scripts, database) | clean |
+| `scripts/check_documentation.py`, `git diff --check` | clean |
+
+No full suite, broad unit rerun, harness work or owner-database access. The environmental `test_config` failure and the recurring, unattributed nested-session probe remain separate history (§10.1 to §10.4); neither was rerun.
+
+**Record-structure note.** Inserting §10.4 had left §10.3's last "Open" bullet ("D-1, before S02 writers.") after §10.4. This commit moves that bullet back into §10.3's list; §10.4's text is unchanged.
+
+**Not addressed here, for the reviewer's disposition.** §10.4 notes that the plan and operations prose should not present the snapshot horizon as a detector of every transaction start or end. This correction is scoped to B2 and leaves that wording unchanged.
+
+**Open:**
+- Luna's bounded re-review of the B2 correction.
+- The §10.4 horizon-wording note.
+- OD-C13-2 to OD-C13-5.
+- The [character-manifest](work-register.md#character-manifest) operator run and owner adjudication.
 - D-1, before S02 writers.
