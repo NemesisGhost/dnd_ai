@@ -66,7 +66,7 @@ So the ADR §4.1 author set holds: a PC's identity, lifecycle and private read b
 
 T02 implements the §4.4 mapping as **provisional**, named in every diff it writes. Under `pending` and `kept` the mapping changes nothing, so all-`pending` results do not depend on it.
 
-S02 decisions OD-C13-3 to OD-C13-5 are listed in §7.2; none blocks S01.
+S02 decisions OD-C13-3 to OD-C13-5 are listed in §7.2; none blocks S01. [§7.4](#74-owner-decision-brief) consolidates OD-C13-2 to OD-C13-5 and the pre-S02 draft-deletion decision (OD-C13-6, from T01's D-1) with proposed choices; none is decided.
 
 ### 3.2 Routine resolutions
 
@@ -323,7 +323,7 @@ This applies [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) a
    - per-character dispositions, each with its reason and affected principals;
    - the ambiguous rows left `pending`;
    - the intended differences.
-3. OD-C13-2 decided; OD-C13-3 to OD-C13-5 decided (§7.2).
+3. OD-C13-2 decided; OD-C13-3 to OD-C13-5 decided (§7.2); the draft-deletion decision OD-C13-6 (T01 D-1) decided. Proposed choices: [§7.4](#74-owner-decision-brief). Restored-copy procedure and owner inputs: [§7.5](#75-restored-copy-manifest-handoff).
 
 ### 7.2 Material contract gaps for S02
 
@@ -354,6 +354,208 @@ This applies [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) a
 - **Pre-existing PCs** (ADR §4.5, T26): a `pending` exception, unchanged access, until an accepted per-character disposition.
 
   **These two rules stay distinct**: no code path gives a new PC an exception, or a pre-existing PC an origin.
+
+### 7.4 Owner decision brief
+
+**Status: proposed (Opus, 2026-12-03). No decision is recorded here.** Each recommendation needs the owner's explicit choice before S02 decomposition. Sources: ADR 0021 §4.2–§4.5 and §8, the T02 rule (`domain/authoring_responsibility.py`), `domain/record_authoring.py`, `commands/entity_lifecycle.ENTITY_REFERENCE_CLASSIFICATION` and `audit.change_log`.
+
+**What these decisions cannot do.** None changes access before the S02 cutover. After it, none changes access for a character whose exception stays `pending` or `kept`. They decide:
+- what a `replace` or `steward_only` disposition removes;
+- what is kept as evidence;
+- who applies the accepted manifest;
+- what happens to responsibility rows when a draft is deleted.
+
+**Contract versus routine.**
+
+| Decision | Changes the accepted ADR 0021 contract? |
+|---|---|
+| OD-C13-2 operation mapping | It interprets §4.2's operation names. Refinement (ii), origin-campaign withdraw and delete, adds to §4.4. |
+| OD-C13-3 `steward_only` | (a) amends §4.2's disposition list to match §4.5. (b) needs no amendment. |
+| OD-C13-4 OD-19 record | No: the tables implement OD-19's "recording". The delegation revocation reason (G11) adds a §4.2 column, a minor amendment. |
+| OD-C13-5 apply authority | Yes. The ADR names no authority for disposing an exception, and (b) also departs from §4.3. |
+| OD-C13-6 draft deletion | No ADR change. It sets the reviewed reference classification (ENTITY_LIFECYCLE §14) and `delete_draft` behavior. |
+
+**Routine, not for the owner:** names, indexes, lock order (R01 regime), grants (RC-6 as reconciled), data classification, idempotency keys, CLI flags, error codes, migration numbering and test design. S02 decides these and its review checks them.
+
+#### OD-C13-2: mapping the five delegable operations to current actions
+
+**Question.** A delegation names some of the five operations. Which of today's twelve manifest actions does each one allow for the named campaign's `canon.edit` holders, without the world capability? The twelve are update, the nine lifecycle actions, private read and build create.
+
+**Recommendation.** Adopt the §4.4 mapping with two refinements:
+
+| Delegated operation | Actions |
+|---|---|
+| `identity_edit` | `update` |
+| `lifecycle_submit` | `submit_for_review`, `return_to_draft` (withdrawing a submission; both are "editing" in `LIFECYCLE_ACTION_CAPABILITIES`) |
+| `lifecycle_publish` | `approve`, `reject`, `publish` |
+| `lifecycle_archive_restore` | `archive`, `restore` |
+| `build_create_campaign_scoped` | none in C13 (campaign-scoped builds are C14's; G5) |
+| **any** live delegation to the campaign | private read (refinement i) |
+| none (stewardship only) | `supersede`, `delete_draft` |
+
+- **(i) The private read follows any live delegation**, not only `identity_edit`. A campaign delegated `lifecycle_publish` or `lifecycle_archive_restore` must be able to open the drafts and revisions it acts on. The private read is not one of the five operations, so it has to derive from them. It is never wider than today, because today every campaign on the world has it.
+- **(ii) For a new pending campaign PC (§4.4, T81),** the origin campaign's `canon.edit` holders may, until first publication:
+  - read it privately;
+  - update it while it is a draft;
+  - submit it for review;
+  - withdraw it (`return_to_draft`);
+  - delete the never-published draft (`delete_draft`).
+
+  The ADR lists read, edit and submit. Withdraw and delete are additions. Without them, only a steward could withdraw or delete a mistaken draft that only the origin campaign can see. Today, any campaign GM on the world can do both.
+
+**Access effect.** Take P, replaced by a delegation to campaign A of all five operations:
+- A's `canon.edit` holders keep update, private read, submit, withdraw, approve, reject, publish, archive and restore.
+- They lose `supersede` and `delete_draft`, which only stewards keep.
+- B, C, archived D and future campaigns lose every action except build create.
+- Build create is unchanged in C13 (G5).
+
+`keep`, `pending` and every NPC: no effect.
+
+**Alternatives.**
+- (b) The provisional mapping as implemented: the private read only with `identity_edit`. A campaign delegated only `lifecycle_publish` would publish blind.
+- (c) Add `supersede` to `lifecycle_publish`. Supersede publishes a replacement and retires a canonical record, so this is wider for delegated campaigns.
+- (d) The strict ADR text for origin campaigns: withdraw and delete go to stewards only.
+
+**Changes.**
+- No storage change: the T01 seeds stand.
+- Code:
+  - replace `PROVISIONAL_ACTION_MAPPING` with the decided mapping and drop the provisional label from the diff;
+  - S02's rule and `record_authoring` use it;
+  - (ii) is the origin rule in S02's §4.4 path.
+- **A mapping change after a manifest run needs only `diff` rerun, not a new manifest:** prior access does not depend on the mapping.
+
+#### OD-C13-3: representing "steward only"
+
+**Question.** ADR §4.5 offers the disposition "steward only", but §4.2 stores only `pending`, `kept` and `replaced`.
+
+**Recommendation: (a) add a `steward_only` disposition code.**
+
+**Access effect.** The same under every option: only stewards remain. A steward holds the world capability plus route-campaign `canon.edit`. Every non-steward campaign GM on the world loses edit, lifecycle and private read, and no delegation rows exist.
+
+**Data effect.** The stored row states what the owner decided. `replaced` can then be required to carry at least one delegation granted in the same disposition, which is a checkable invariant.
+
+**Alternatives.**
+- (b) Store it as `replaced` with no delegation. No amendment is needed, but the row cannot be told apart from a `replace` whose delegations were all later revoked.
+- (c) Remove `steward_only` from the dispositions file. Not viable: the owner could not express the ADR's third option.
+
+**Changes.**
+- The S02 migration seeds one lookup row.
+- The exception trigger treats `steward_only` like `kept` and `replaced`: `disposed_*` required, never back to `pending`.
+- Add the domain vocabulary and accept the code in the disposition command. T02's validation already accepts `steward_only`.
+- Recommended: a later move between `kept`, `replaced` and `steward_only` only through a new reviewed disposition, recorded under OD-C13-4.
+
+**Contract.** (a) amends §4.2's list to match §4.5.
+
+#### OD-C13-4: retaining the OD-19 reason and affected principals
+
+**Question.** OD-19 requires each reduction to record its reason and the affected principals. The §4.2 exception row has neither, and delegations have no revocation reason (G11).
+
+**Recommendation: (a) append-only history in PostgreSQL.**
+- `character.character_authoring_disposition_records`, one row per disposition. Columns:
+  - character;
+  - disposition code;
+  - reason (1–1000 characters);
+  - the accepted manifest, dispositions and diff digests;
+  - the deciding user and the applying user;
+  - `recorded_at`.
+- A child table, `…_disposition_affected_principals`, with one row per action and removed principal. A principal is a campaign, a user, or `future_campaigns_on_world`.
+- `revocation_reason` on delegations, required exactly when `revoked_at` is set.
+
+**Access effect.** None.
+
+**Data effect.** It answers "why did campaign B's GM lose P, and who decided?" from the source of truth, queryably and relationally. It holds user IDs, never emails.
+- Classification: the reason is `GM_ONLY` and the rest `STRUCTURAL`.
+- Grants follow the RC-6 reconciliation: `app_read_write` only, nothing for reporting.
+
+**Alternatives.**
+- (b) `audit.change_log` only, through its existing `reason` and `changed_fields` JSONB. No new table, but the principals become free-form JSON that is hard to query, and audit records "who changed what" rather than the governance decision.
+- (c) The Git gate record only. Rejected: owner names and IDs do not belong in Git (RC-9), and PostgreSQL is the source of truth.
+
+**Where the evidence lives.** Before apply, the per-character detail lives in owner-retained files identified by digest (§7.5). The Git record keeps digests, counts and the acceptance statement. After apply, the detail lives in these rows.
+
+**Changes.**
+- The two tables and the column in an S02 migration.
+- The disposition command writes the record and its principals in the same transaction as the exception change.
+- The revoke command requires a reason.
+- Blocking classification under OD-C13-6.
+
+**Contract.** The tables need no amendment. `revocation_reason` adds a §4.2 column.
+
+#### OD-C13-5: authority and attribution for applying the manifest
+
+**Questions.** (i) Who may dispose a legacy exception? ADR §4.3 covers only granting and revoking delegations. (ii) How is the reviewed apply authenticated and attributed? It has no request actor.
+
+**Recommendation.**
+- **(i) Disposing an exception** needs:
+  - world `world.canon.review` on W, plus `canon.edit` on a route campaign on W (the steward two-key rule);
+  - a reason.
+
+  The command computes the affected principals itself and writes the OD-C13-4 record.
+- **(ii) The reviewed apply is a CLI that calls the S02 commands** as one named account the owner designates. That account must meet §4.3 for every campaign it names, and the matching world capability for every delegated lifecycle operation.
+  - **One character per transaction:** grant the delegations, then dispose the exception, atomically.
+  - **Refusals:** it refuses before writing for a character when the account lacks any required authority, when that character's current prior access differs from the accepted manifest, or when the entry is not in the accepted dispositions file.
+  - **Idempotent:** it skips a character whose recorded disposition already matches.
+  - **Attribution:** `granted_by_user_id`, `disposed_by_user_id` and the audit actor are that account, and the disposition record carries the accepted digests.
+  - **No shortcuts:** it never grants roles to itself to pass. If no account qualifies, it stops and asks.
+
+**Access effect.** Only reductions the owner accepted happen, character by character. Nobody gains access. The account's existing roles are its whole authority.
+
+**Practical cost.** The account needs `world.canon.review` on each affected world and `canon.edit` in every named campaign. If no account has them, the owner first grants roles through the normal, audited role commands, which is a visible access change of its own, or chooses (b).
+
+**Alternatives.**
+- (b) **An administrative apply:** a maintenance command with an explicit administrative source. The audit gets `actor_service` and the owner's user recorded as decider. Its authority is the accepted manifest record rather than per-campaign roles. It needs an ADR amendment allowing an administrative path for the one-time cutover only.
+- (c) **Stewards and GMs apply each entry themselves** through the portal. There is no single reviewed apply, entries may drift from the accepted record, and it is slow.
+
+**Contract.** (i) is an ADR addition under any option. (b) is also an exception to §4.3.
+
+#### OD-C13-6: draft deletion and responsibility history (T01 D-1)
+
+**Question.** T01 classified the three tables `OWNED_CASCADE`, so `delete_draft` never reads them. Once S02 writes rows, physically deleting a draft would silently remove its delegations, exception and origin. Luna made this a mandatory pre-S02 decision (§10.2).
+
+**Recommendation, per table:**
+
+| Table | Class | Why |
+|---|---|---|
+| `character_authoring_delegations` | **BLOCKING** (any row, live or revoked); character FK changed to `ON DELETE RESTRICT` | Delegations are history-preserving (ADR §4.2). The registry rule is that access-granting rows block, as for `resource_grants` and relationships. A character with delegation history is archived, not deleted. |
+| OD-C13-4 disposition records (if adopted) | **BLOCKING** | OD-19 evidence outlives any deletion. |
+| `character_authoring_legacy_exceptions` | OWNED_CASCADE; the `delete_draft` audit row records basis and disposition | A `pending` exception is written for every PC at the cutover. Blocking would make every pre-existing draft PC undeletable, a side-effect reduction. Under OD-C13-4 (a), a disposed exception always has a blocking disposition record. Under (b) or (c), S02 must block deletion of a non-`pending` exception by another means. |
+| `character_authoring_origins` | OWNED_CASCADE; the audit row records origin campaign and creator | Keeps a mistaken new pending draft deletable (OD-C13-2 refinement ii). |
+
+**Access and data effect.**
+- Pre-existing draft PCs stay deletable exactly as today.
+- New pending drafts stay deletable.
+- A character with any delegation or disposition history must be archived instead.
+- After a permitted deletion, the audit row keeps the origin and exception facts.
+
+**Alternatives.**
+- (b) **All BLOCKING.** Every pre-existing PC draft and every new pending draft becomes undeletable.
+- (c) **All OWNED with the audit snapshot.** Simplest, but delegation history survives only as audit JSON, against "history-preserving".
+
+**Changes.**
+- Reclassify in the registry and update the pinned owned-cascade test.
+- Change the delegations FK to `RESTRICT` in the S02 migration.
+- Have `delete_draft` write a `changed_fields` snapshot of the owned responsibility rows it cascades.
+- Tests:
+  - a delegation or a record blocks deletion with `entity_referenced`;
+  - a pending exception or an origin does not block, and the snapshot is present;
+  - DATABASE_MODEL §7.5 is updated.
+
+### 7.5 Restored-copy manifest handoff
+
+The step-by-step procedure is [operations guide §1–§5](../operations/character-authoring-manifest.md#1-prepare-an-isolated-restored-copy). This section names what the owner must provide or approve. **No step has been run.** This plan creates no backup, connects to no owner database, runs no manifest on owner data and writes no dispositions.
+
+| # | Owner provides or approves | Why |
+|---|---|---|
+| 1 | Which database is authoritative, and a fresh custom-format dump of it, made by the owner (`database_recovery.py backup`), with its date | The manifest must describe the real data; the tooling never connects to it. |
+| 2 | The isolated environment. Recommended: a uniquely named Compose project with a disposable env file and a loopback-only published port from a scratch override outside the repository. Alternative: a throwaway database on another local cluster. | The manifest CLI runs on the host: the image excludes `scripts/`. The default drill topology publishes no port. |
+| 3 | Upgrading the **copy** to the code's head (`153_authoring_responsibility`), and the fixed code commit the run uses | The tool refuses any other revision. The source is probably below 153. Prior access is the rule of the commit that runs the manifest, so the owner confirms that the deployed authoring rule matches it (ADR 0020 decision 6). |
+| 4 | Who runs it: the owner, or an operator session the owner explicitly authorizes for that copy only | Running it is an operational event, not review or implementation. |
+| 5 | The output directory outside the repository, the retention of the manifest, dispositions and diff files, and teardown of the copy | The files contain names and IDs; Git keeps digests and counts only (RC-9). |
+| 6 | The dispositions file, written by the owner, with one entry per decided character and a reason, naming the manifest digest | Never inferred. Characters without an entry stay `pending`. |
+| 7 | OD-C13-2 decided before acceptance, with the diff rerun under the decided mapping | Under the provisional mapping, the diff is provisional. |
+| 8 | Acceptance of the character-manifest record | It is the S02 gate. |
+
+**Expected order:** OD-C13-2 to OD-C13-6 decided (any order; OD-C13-2 before acceptance) → owner items 1–5 → operator run (guide §1–§4) → owner adjudication (items 6–7) → acceptance record (item 8) → S02 decomposition.
 - **Reviewed apply.**
   - It consumes the accepted dispositions only.
   - It recomputes the manifest digest against the live state and refuses on drift.
@@ -716,3 +918,28 @@ The test performs writes in one transaction, changes it to READ ONLY, runs the l
 **Snapshot wording correction.** Active plan, operations and source docstrings now describe the bounded `xmin:xmax:xip` visibility comparison: under READ COMMITTED it can detect a relevant writer's visibility transition during the multi-statement build; a writer already in progress at both checks remains invisible to each statement until commit. Equality does not establish that every transaction start or end was detected; read-only transactions need not acquire an XID, and unrelated XID activity may cause conservative retries/refusal. The inferred autovacuum cause remains unproven. The original overclaim and its correction trail remain in §10.3–§10.5 as historical record. This wording update changes no implementation behavior.
 
 **Verification limits and pending work.** The environmental `test_config` failure and recurring nested-session probe remain separate unresolved evidence from T01; the probe is not rerun or attributed. OD-C13-2 through OD-C13-5, owner manifest adjudication, and the pre-S02 draft-deletion/`OWNED_CASCADE` decision remain pending. No owner-data manifest run, apply, S02 implementation, delegation grant, authorization switch, PR, deployment or acceptance is authorized.
+
+### 10.7 Owner decision brief and restored-copy handoff (Opus, 2026-12-03)
+
+**Planning only. No decision is recorded.**
+
+- **Baseline:** `8e3855e9db37d09fc8d0e3d8f174f475348ff587` `docs: record the independent re-review of C13-S01 and the snapshot wording`, on `phase15/completion`, equal to `origin`.
+  - That commit preserves Luna's §10.6 review together with the snapshot-wording corrections it confirmed.
+  - The source and test-support edits in it are docstring-only: the AST without docstrings is unchanged.
+- **Added:**
+  - [§7.4](#74-owner-decision-brief): proposed choices for OD-C13-2 to OD-C13-5, and **OD-C13-6**, the pre-S02 draft-deletion decision carried from T01's D-1 (§10.2). Each states its access and data effect, alternatives, required changes and whether it changes the accepted ADR 0021 contract.
+  - [§7.5](#75-restored-copy-manifest-handoff): what the owner must provide or approve for the [character-manifest](work-register.md#character-manifest) run.
+  - The operations guide's concrete procedure:
+    - an isolated Compose copy reached on loopback;
+    - the copy upgraded to head;
+    - verification of the empty responsibility tables and of no connected clients;
+    - two reproducible manifest runs and a baseline empty diff;
+    - retention and teardown.
+- **Not done:**
+  - no backup, restore, connection to any owner database, manifest run or disposition;
+  - no application suite, because this is documentation-only work under DEVELOPMENT §11.3.
+- **S01 status:** stays PASS WITH VERIFICATION LIMITS (§10.6).
+- **Still pending:**
+  - OD-C13-2 to OD-C13-6;
+  - owner items 1–8 of §7.5;
+  - acceptance of the character manifest.
