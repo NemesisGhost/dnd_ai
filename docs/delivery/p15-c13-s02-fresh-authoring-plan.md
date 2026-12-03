@@ -800,3 +800,96 @@ The pre-correction probes retain their original before/after pause boundaries. C
 **Verification.** Focused set: 73 passed across delegation/replay, private-read/lifecycle/race and affected R01 route-shape/classification guards (one Starlette deprecation warning). Two temporary throwaway-database discriminating probes passed their intentional leak assertions for C-1 and C-3; this is evidence of residual defects, not a passing security result. No full suite, broad unit rerun, harness work or known-failure rerun. Reused the recorded 860-test set. The reported `test_config` and nested-session failures remain separate unresolved evidence; neither was rerun and no cause is attributed. No development or owner database was accessed.
 
 **Required before T03 can pass.** Gate every linked-record field/reason disclosed to a delegated private reader under that record's applicable visibility policy. Replace separate hidden-ID authorization followed by protected-content reads with a coherent per-statement disclosure decision on every affected PC detail/list/count surface, while preserving world-scoped behavior for other records. Add omission/race controls at each actual disclosure boundary. No implementation was changed in this review.
+
+### 8.9 Completion of the F-3 correction: C-1 and C-3 (Sonnet, 2026-12-03): pending independent confirmation
+
+**Status.** F-1 and F-2 stay **corrected and confirmed** (§8.8). **F-3 (6/10) is corrected, pending Luna's confirmation**: both reproduced paths (C-1, C-3) and the consumer inventory below are addressed, with the deviations listed. **T03 and combined S02 remain CHANGES REQUIRED** until Luna confirms. The T01 and T02 passes carry forward; §8.6–§8.8 are unchanged.
+
+**Baseline and commits** (pushed; HEAD = origin verified before each):
+- Correction baseline `71fa89c29bf4e9254d9964ab32822abca147349a` `docs: record the bounded re-review of the P15-C13-S02-T03 corrections`. At `59ada87213093e19692e3d222f7c9467d56a1b22` the only pending changes were Luna's §8.8 record (and its §8.7 open-item edit) and the register row. They were committed unchanged after the documentation checker and `git diff --check`.
+- Implementation `26f6fa66064947aa1a6ada9dcc78e2fdff457142` `fix(authoring): decide player-character visibility inside the disclosing statement`.
+- This records commit.
+
+No migration or schema change; only per-session and throwaway test databases.
+
+**C-1 correction (linked metadata).** The PC authoring view's and lifecycle panel's gated statements also read the character's origin location, with a `hidden` flag from that location's own reference visibility.
+- **One rule.** The flag uses `reference_hidden_sql`: the `lifecycle_hidden_entity_ids` rule for world definitions, with the viewer's campaign capability and world private read taken from the statement's own authority CTE.
+- **Grant denies.** The location's `campaign.view` resource-grant deny is checked on the same statement's snapshot.
+- **Hidden location.** A hidden location yields no `origin` (no id, name or status). The publish preview is omitted, because its block reason (`reference_not_published`) is derived from the location's state.
+- **Controls.** A steward and a reader of a published location keep the link.
+
+**C-3 correction (visibility and content coherence).** `queries/pc_visibility.py` is a SQL boolean that a disclosing statement embeds.
+- **Viewer.** Campaign capability and world private read come from the established authority statement (`build_authority_statement`), embedded as uncorrelated subqueries.
+- **Row.** Origin, canon and lifecycle status, and live delegations come from correlated subqueries.
+- **One text.** The rule text (`character_ok_sql`, `hidden_sql`) is shared with `lifecycle_hidden_entity_ids`, now refactored onto it.
+- **One policy.** The world role sets are derived from `capabilities_for_roles`/`capabilities_for_system_roles`; `tests/unit/test_pc_visibility_policy.py` pins exact equivalence over every role combination.
+- **Ordering.** No lock and no checker change; READ COMMITTED statement ordering is kept. A precomputed hidden-ID set can still add hiding but never authorizes a player character on its own.
+
+**Consumer inventory** (every `lifecycle_hidden_entity_ids` use and every equivalent split check reached by the new PC rule):
+
+| Consumer | Player characters? | Classification | Correction |
+|---|---|---|---|
+| World search cards (`search_world_entities`) | yes | disclosure | gate in the content statement |
+| World search counts (`count_world_entities`) | yes | disclosure (count) | gate in the count statement |
+| Discovery fragment (`_entity_discoverable_expr`): `discoverable_entity_ids`, relationship list, character relationship list | yes | disclosure | gate in the same statement |
+| Event detail participants (`get_event_view`) | yes | disclosure | gate in the participant statement |
+| Event explanation character names, session travel names | yes | disclosure: checked first, names read afterwards | names come from the gated statement (`discoverable_entity_names`) |
+| Organization member names (reader), party roster names (reader and controller branches) | yes | disclosure: content first, decision afterwards | names come from the gated statement (`discoverable_entity_names` / `gated_entity_names`) |
+| Encounter participants, relationship detail, knowledge related-id redaction, detail encounter reader | yes (as ids or the record's own labels) | disclosure: content first, gated decision last | the gated statement re-reads and validates every disclosed id (D-1) |
+| Character detail and its parties, relationships, inventory and sheet routes | yes | disclosure: early check, then content | early check kept for refusal precedence, plus one gated statement immediately before each response (`_confirm_visible_character`; D-2) |
+| Knowledge subject summaries | yes | disclosure: checked first, summaries read afterwards | one gated re-decision after the summaries are read; subjects no longer discoverable are dropped (D-2) |
+| Session member roster | yes | not affected: used only for callers without `canon.edit`, who see published characters only, and publication never reverses | unchanged |
+| `world_canon` search (no campaign) | yes | not affected: no campaign, so no unpublished PC shows; the decision depends on no authority | unchanged (gate bound off) |
+| Dungeon, area, quest, knowledge-item, organization and religion id checks; campaign clock (events); location, religion, organization and item detail views (no character disclosed) | no | not affected by the PC rule | unchanged |
+| Per-character portal eligibility flags | n/a | advisory preview; commands re-authorize | unchanged |
+
+**Regressions, demonstrated against the pre-correction source.** Each changed file was temporarily replaced by its `71fa89c2` version, then restored byte-identically with SHA-256 compared (14 files):
+- **Failed on the old code, pass now:**
+  - C-1: the delegated reader received the draft location's id, name and status;
+  - C-3: a delegation revoked before the search statement left the draft card in the response;
+  - C-3: a delegation revoked before the count statement left the count at 1 (expected 0);
+  - C-3: a delegation revoked before the detail content returned 200 (expected 404);
+  - C-3: a submitted originated draft returned to draft before the search statement still showed its card to another campaign's world reviewer.
+- **Controls, pass on both:**
+  - unchanged authority (card, count and detail);
+  - first publication committed before the search statement (the card stays visible);
+  - a revocation committed after the detail's disclosing statement does not retract the response;
+  - C-1 controls: a steward, and a published location for the delegate;
+  - the F-2 tests.
+
+**Omission probes** (restored byte-identically; hashes compared):
+1. Search/count gate removed: the three search and count races failed. Restored `cb223f2c…`.
+2. The detail's final decision removed: the detail race failed (200). Restored `e20b6103…`.
+3. The linked location's own rule removed: the C-1 regression failed. Restored `1cc1e9cd…`.
+
+**Verification.**
+- **Corrected tree:** 993 passed. The set covers:
+  - the C-3 visibility races (7), the F-2 and C-1 private reads (6) and the F-3 private-read races (5);
+  - the cutover and delegation files (F-1/F-2 smoke);
+  - every API surface consuming the changed queries: characters, events, event explanations, knowledge and knowledge browse, organization members, parties and roster, session travel and sessions, world explorer, relationships, PC authoring, entity lifecycle, dungeon, quests, encounters and the world canon boundary;
+  - the scenario guards;
+  - the policy-equivalence, A8, world-gate and rule unit tests, and every `test_r01_*` unit file.
+- **Earlier run:** before the C-1 preview change, the affected-surface smoke run had 180 passed.
+- **Static and lock checks:** `ruff format --check`, `ruff check`, `mypy src` (317 files), `uv lock --check`, documentation checker and `git diff --check` are clean.
+- **Manifest:** the R01 manifest is unchanged.
+- **Not run:** no local full suite, broad unit rerun, harness change or known-failure rerun.
+
+**Development failures** (kept separate, all test-side):
+- the second campaign's access-manager invariant (fixed by giving it an owner);
+- the counts category key;
+- a pause pattern that also matched the early visibility check (narrowed to the eligibility-facts statement);
+- a pin order in A8;
+- the probe script's escaped newlines.
+
+**Adaptations.** A8 lists `queries/pc_visibility.py` as an origin and delegation reader and as an importer of the rule module. No production assertion changed.
+
+**Deviations (for Luna):**
+- **D-1.** Encounter participants, relationship detail, knowledge related-id redaction and the detail's encounter-reader check read their content first. The disclosure decision is then made by a gated statement that re-reads every id to be disclosed; the encounter labels are the encounter's own records.
+- **D-2.** Character detail, its sub-resources and knowledge subjects read their content in earlier statements. Disclosure is decided by one gated statement immediately before the response, with the early check kept so refusal precedence does not change. This meets the "no stale authority at disclosure" property; it is not literally the content statement.
+- **D-3.** When a linked location is hidden, the publish preview is omitted rather than shown with a masked reason. Publication is impossible in that state, and a published location is visible.
+- **D-4.** The member session roster is unchanged: it is used only for callers without `canon.edit`, whom no player-character-specific change can narrow.
+- **D-5.** The gate's authority instant is the statement default (`now()`), as the established read default; row facts are the statement's snapshot.
+
+**Open items.**
+- Luna: bounded re-review of F-3 (C-1, C-3, D-1 to D-5).
+- Carried forward: the stale revision-153 table comments; the actor-c portal follow-up.
