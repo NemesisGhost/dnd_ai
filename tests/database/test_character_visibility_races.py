@@ -32,6 +32,7 @@ from tests.database.test_character_private_read_races import (  # noqa: F401 - f
 from tests.database.test_r01_s2_profile_routes import (  # noqa: F401 - fixtures used by name
     pooled,
     pooled_factory,
+    wait_lapsed,
 )
 from tests.database.test_r01_s3_authoring_routes import (  # noqa: F401 - fixture used by name
     Factory,
@@ -40,6 +41,7 @@ from tests.database.test_r01_s3_authoring_routes import (  # noqa: F401 - fixtur
     w,
 )
 from tests.factories import make_campaign, make_campaign_membership, make_membership_role
+from tests.http_race_support import StatementGate, run_in_thread
 
 pytestmark = pytest.mark.database
 
@@ -231,3 +233,111 @@ def test_c3_a_first_publication_before_the_search_statement_keeps_the_card_visib
     )
     assert code(response) == 200, response.text
     assert str(other_origin) in response.text
+
+
+# --- correction F-3, D-5: expiry judged at the disclosing statement ------------------------------------------------------
+
+
+def _delegate_role(w: World, user: uuid.UUID) -> uuid.UUID:
+    with w.engine.connect() as connection:
+        return uuid.UUID(
+            str(
+                connection.execute(
+                    text("""
+                        SELECT mr.membership_role_id
+                        FROM security.membership_roles mr
+                        JOIN security.campaign_memberships cm
+                          ON cm.campaign_membership_id = mr.campaign_membership_id
+                        WHERE cm.campaign_id = :c AND cm.user_id = :u AND mr.revoked_at IS NULL
+                    """),
+                    {"c": w.campaign_id, "u": user},
+                ).scalar_one()
+            )
+        )
+
+
+def _expiring_during_pause(
+    w: World,
+    pooled: Engine,
+    pattern: str,
+    request: Any,
+    role: uuid.UUID,
+    *,
+    lapse: bool,
+) -> Any:
+    """Luna's ordering: the request's transaction begins while the campaign role is live; the request pauses before
+    the disclosing statement (`pattern`); the role's expiry is set to that transaction's start plus one second, so every
+    earlier statement judged it live; when `lapse`, the test waits until the database clock has passed it, then
+    releases. The control (`lapse` false) sets the expiry an hour later and releases at once."""
+    with StatementGate(pooled, pattern) as gate:
+        worker = run_in_thread("expiring-read", request)
+        gate.wait_reached()
+        with w.engine.begin() as connection:
+            connection.execute(text("SET LOCAL lock_timeout = '5s'"))
+            moved = connection.execute(
+                text("""
+                    UPDATE security.membership_roles
+                    SET expires_at = (SELECT xact_start FROM pg_stat_activity WHERE pid = :pid)
+                                     + CAST(:after AS interval)
+                    WHERE membership_role_id = :r AND revoked_at IS NULL
+                """),
+                {"pid": gate.pid, "r": role, "after": "1 second" if lapse else "1 hour"},
+            ).rowcount
+            assert moved == 1
+        if lapse:
+            wait_lapsed(w.engine, role)
+        gate.release()
+        return worker.wait("the paused read finishes")
+
+
+@pytest.mark.parametrize("lapse", (True, False), ids=("expired", "control"))
+def test_d5_a_role_expiring_before_the_search_statement_withholds_the_delegated_card(
+    lapse: bool, w: World, s: Scene, draft: uuid.UUID, pooled: Engine, pooled_factory: Factory
+) -> None:
+    _delegate(w, draft)
+    response = _expiring_during_pause(
+        w,
+        pooled,
+        _SEARCH_CONTENT,
+        lambda: _search(w, pooled_factory, s.delegate, "Veiled"),
+        _delegate_role(w, s.delegate),
+        lapse=lapse,
+    )
+    assert code(response) == 200, response.text
+    assert (str(draft) in response.text) is not lapse
+
+
+@pytest.mark.parametrize("lapse", (True, False), ids=("expired", "control"))
+def test_d5_a_role_expiring_before_the_count_statement_withholds_the_count(
+    lapse: bool, w: World, s: Scene, draft: uuid.UUID, pooled: Engine, pooled_factory: Factory
+) -> None:
+    _delegate(w, draft)
+    response = _expiring_during_pause(
+        w,
+        pooled,
+        _COUNT_CONTENT,
+        lambda: _counts(w, pooled_factory, s.delegate, "Veiled"),
+        _delegate_role(w, s.delegate),
+        lapse=lapse,
+    )
+    assert _character_count(response) == (0 if lapse else 1)
+
+
+@pytest.mark.parametrize("lapse", (True, False), ids=("expired", "control"))
+def test_d5_a_role_expiring_before_the_detail_final_gate_refuses_the_detail(
+    lapse: bool, w: World, s: Scene, draft: uuid.UUID, pooled: Engine, pooled_factory: Factory
+) -> None:
+    """The detail's content is read after the pause and its final gated statement decides: an expired role refuses."""
+    _delegate(w, draft)
+    response = _expiring_during_pause(
+        w,
+        pooled,
+        _DETAIL_CONTENT,
+        lambda: _get(pooled_factory, s.delegate, f"{w.base}/characters/{draft}"),
+        _delegate_role(w, s.delegate),
+        lapse=lapse,
+    )
+    if lapse:
+        assert code(response) == 404 and "Veiled Draft" not in response.text, response.text
+    else:
+        assert code(response) == 200 and response.json()["name"] == "Veiled Draft", response.text

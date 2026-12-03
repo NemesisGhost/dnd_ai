@@ -1059,10 +1059,29 @@ class _FreshInstant:
 #: after the statement's relation-lock waits, once, and shared by every expiry predicate in it.
 FRESH_INSTANT: Final = _FreshInstant()
 
+
+class _StatementInstant:
+    """The marker for "judge expiry at the start of the statement that discloses"."""
+
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return "STATEMENT_INSTANT"
+
+
+#: Judge every expiry at `statement_timestamp()`: the instant the disclosing statement starts, after
+#: anything the request did or waited for before it, and **one value for every evaluation inside that
+#: statement**, however many times the authority statement is embedded in it (P15-C13-S02-T03
+#: correction F-3, D-5: the player-character visibility gate embeds it once per viewer fact, so a
+#: per-embedding `clock_timestamp()` would mix instants within one decision). A read takes no row
+#: lock, so the instant precedes only the statement's own relation-lock acquisition.
+STATEMENT_INSTANT: Final = _StatementInstant()
+
 #: The instant a read judges expiry at: `None` is the transaction's start (`now()`), the default and
 #: what every existing caller gets; a `datetime` is an explicit, deterministic instant;
-#: `FRESH_INSTANT` is the single in-statement `clock_timestamp()`.
-Instant = datetime | _FreshInstant | None
+#: `FRESH_INSTANT` is the single in-statement `clock_timestamp()`; `STATEMENT_INSTANT` is the
+#: disclosing statement's start (`statement_timestamp()`).
+Instant = datetime | _FreshInstant | _StatementInstant | None
 
 RevealAuthority = Literal["owner", "delegation", "none"]
 
@@ -1135,6 +1154,7 @@ _INSTANT_SQL = {
     "now": "now()",
     "explicit": "CAST(:as_of AS timestamptz)",
     "fresh": "clock_timestamp()",
+    "statement": "statement_timestamp()",
 }
 
 _T_AUTH = "(SELECT t_auth FROM clock)"
@@ -1901,6 +1921,8 @@ def build_authority_statement(
     """The statement `read_authority_snapshot` would run for the same arguments (same SQL, same parameters)."""
     if isinstance(as_of, _FreshInstant):
         instant = "fresh"
+    elif isinstance(as_of, _StatementInstant):
+        instant = "statement"
     elif as_of is None:
         instant = "now"
     else:

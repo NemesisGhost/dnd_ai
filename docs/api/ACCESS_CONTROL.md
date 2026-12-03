@@ -63,7 +63,10 @@ participant projections and rosters is decided inside the statement that returns
 identity or name (`dnd_ai.queries.pc_visibility`): the caller's campaign capability and world private
 read come from the embedded authority statement, and the character's origin, status and live
 delegations are read by that statement. A precomputed hidden-ID set can only add hiding; it never
-authorizes a player character on its own. Per-route sub-resources (the character's parties,
+authorizes a player character on its own. Every expiry the gate depends on (the caller's campaign role
+assignments) is judged at the disclosing statement's own start (`statement_timestamp()`, the
+snapshot's `STATEMENT_INSTANT`), one instant for every embedded copy of the authority statement, so a
+role that expires after the request began but before that statement refuses (correction D-5). Per-route sub-resources (the character's parties,
 relationships, inventory and sheet) are re-decided by one gated statement immediately before the
 response leaves.
 

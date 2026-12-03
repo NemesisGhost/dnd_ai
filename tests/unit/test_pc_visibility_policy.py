@@ -76,3 +76,21 @@ def test_the_gate_and_the_hidden_id_query_share_one_visibility_text() -> None:
     assert "character.character_authoring_delegations" in hidden
     assert gate.authority_sql in hidden  # the established authority statement, embedded
     assert "FOR UPDATE" not in hidden and "FOR SHARE" not in hidden  # no lock
+
+
+def test_the_gate_judges_expiry_at_one_disclosing_statement_instant() -> None:
+    """Correction F-3, D-5: every embedded copy of the authority statement judges expiry at `statement_timestamp()`,
+    one value per statement; never the transaction's start (`now()`) and never a per-copy `clock_timestamp()`."""
+    gate = pc_visibility.build_pc_gate(
+        user_id=pc_visibility._NOBODY,
+        campaign_id=pc_visibility._NOBODY,
+        world_id=pc_visibility._NOBODY,
+        capability="canon.edit",
+        mode="reference",
+    )
+    hidden = gate.hidden(e="e", et="et")
+    copies = hidden.count(gate.authority_sql)
+    assert copies >= 2  # the viewer facts embed the statement more than once
+    assert "statement_timestamp()" in gate.authority_sql
+    assert "clock_timestamp()" not in hidden
+    assert "now()" not in gate.authority_sql

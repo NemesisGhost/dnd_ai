@@ -12,7 +12,8 @@ a player character this caller may not see in the given mode, judged **in that s
 
 - the caller's campaign capability and world `world.canon.read_private`, read by the established R01 authority statement
   (`dnd_ai.domain.access.build_authority_statement`), embedded as uncorrelated subqueries (evaluated once per
-  statement, in its snapshot; no lock);
+  statement, in its snapshot; no lock), with every expiry judged at the disclosing statement's start
+  (`STATEMENT_INSTANT`, `statement_timestamp()`): one instant shared by every embedded copy (correction D-5);
 - the row's origin, canon and lifecycle status and live delegations, read by correlated subqueries of the same
   statement.
 
@@ -27,7 +28,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
-from dnd_ai.domain.access import build_authority_statement
+from dnd_ai.domain.access import STATEMENT_INSTANT, build_authority_statement
 from dnd_ai.domain.authoring_responsibility import NEVER_PUBLISHED_STATUSES
 from dnd_ai.domain.system_authority import (
     SYSTEM_ROLE_CODES,
@@ -240,8 +241,10 @@ def build_pc_gate(
 ) -> PcGate:
     """The gate of `user_id` through `campaign_id` on `world_id`. `capability` is the campaign capability the consumer
     lets show unpublished definitions (`canon.edit`); `reader_only` withholds it, as the consumer's own flag does."""
+    # correction F-3, D-5: expiry is judged at the disclosing statement's own start, one instant for every embedded
+    # copy of the authority statement in it (never the transaction's start)
     statement = build_authority_statement(
-        user_id=user_id, campaign_id=campaign_id, world_id=world_id
+        user_id=user_id, campaign_id=campaign_id, world_id=world_id, as_of=STATEMENT_INSTANT
     )
     sql = statement.sql
     for name in _RENAMED:
