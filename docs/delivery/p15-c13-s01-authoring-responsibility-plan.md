@@ -183,6 +183,7 @@ No existing assertion is weakened.
 ### 5.1 Behavior
 
 **One read-only snapshot.** A single `REPEATABLE READ, READ ONLY` transaction. The tool refuses to run unless the database revision equals the code's head.
+  **T02 reconciliation (owner decision, 2026-12-03; original sentence retained as plan history):** the production resolver `resolve_access_context` refuses any isolation but `READ COMMITTED` (the R01 final-check guarantee), so RC-7 and a repeatable-read snapshot cannot both hold. The manifest reads one `READ COMMITTED, READ ONLY` transaction and returns only a build during which `pg_current_snapshot()` did not change (no write transaction started or ended); a build that saw a change is repeated, up to three times, then refused ([§10.3](#103-t02-implementation-record-sonnet-2026-12-03)).
 
 **Manifest** (canonical JSON, sorted by world, then character ID). It covers every `character.characters` row on every world.
 
@@ -267,7 +268,7 @@ The diff records the manifest and dispositions digests and names the mapping as 
   - Two runs on an unchanged database produce byte-identical bodies and digests.
   - Changing one evidence row or one role changes the digest.
   - The diff fails on a dispositions file naming another digest.
-- **B9. Read-only.**
+- **B9. Read-only.** *(T02 reconciliation: the repeatable-read check becomes the read-committed, read-only check plus the drift refusal; [§10.3](#103-t02-implementation-record-sonnet-2026-12-03).)*
   - `transaction_read_only` is `on` during the build.
   - A write attempted inside the builder fails.
   - Row counts of every touched schema are equal before and after a CLI run.
@@ -411,7 +412,7 @@ Stop and report, changing nothing further, if:
 >
 > - **Prior access** is computed only through the production resolvers (RC-7).
 > - **New access** uses the §4.4 mapping, labelled provisional (OD-C13-2 pending unless the register records it).
-> - **Snapshot:** one `REPEATABLE READ READ ONLY` transaction, with a revision check.
+> - **Snapshot:** one `REPEATABLE READ READ ONLY` transaction, with a revision check. *(Superseded by the owner's T02 decision: `READ COMMITTED, READ ONLY` with a drift check; §10.3.)*
 > - **Output:** canonical, sorted JSON with a SHA-256 content digest. Refuse output paths inside the working tree.
 > - **Data:** no email, credential or token columns.
 > - **Never write** to the database. Never infer a disposition, origin or delegation from creator, kind, first campaign, `player_user_id` or audit.
@@ -529,3 +530,96 @@ No local full suite was run (§6).
 **Failures retained separately.** The `test_config` developer-tunnel-origin failure remains environmental evidence, not a T01 result. The nested-session probe remains recurring unresolved evidence: the implementation record reports a whole-unit-run failure and isolated pass/failure; the prior isolation probe already reproduced both outcomes. It was not rerun here, and no cause is attributed. Neither failure is erased by the 68 passing targeted tests.
 
 **Disposition and handoff.** T01 is independently reviewed PASS WITH VERIFICATION LIMITS. D-1 is accepted only for the empty, unwritten S01 tables and is an explicit pre-S02 gate; D-2, D-3 and D-4 are accepted with the plan reconciliation above. No production code changed. T02 remains stopped pending the T01 review record and starts from the commit preserving this review; this review authorizes no apply, grant, switchover, deployment or acceptance.
+
+### 10.3 T02 implementation record (Sonnet, 2026-12-03)
+
+**T02 and combined S01: Ready for Luna.** Not reviewed, not passed, not accepted.
+
+- **Baseline:** `0d55ef60b148f6c5d6717b62088df4e5758257ee` `docs: record the independent review of P15-C13-S01-T01`. The only pending changes at `d4802d33d477ad901d929588fa32cc2b2d57af1b` (HEAD = origin, verified) were Luna's plan and register review edits. They were inspected, committed unchanged and pushed, after the documentation checker and `git diff --check` passed. One note for Luna: §10.2 records the T01 baseline as `d6cc41ab27a2fa3a4f314a9fcb51d9e76650b98` (39 characters). The full SHA is `d6cc41ab27a2fa3a4f314a9fcb51d9e76650b98e`. The text was preserved as written.
+- **Implementation commits** (both pushed):
+  1. `8c1c7e682168fad309b28778f2c1f58bcc831f96` `feat(tooling): per-character authoring manifest`;
+  2. `02f3152d14c0db6e63450a9a2ae997f287ed5a74` `feat(tooling): adjudicated dispositions and the effective-access diff`.
+- **Owner decision during T02 (2026-12-03).** The first manifest build failed with `IsolationLevelError`. `resolve_access_context` refuses any isolation but `READ COMMITTED`, so the planned `REPEATABLE READ` snapshot and RC-7's reuse of the production resolvers cannot both hold. This is a §8 condition, so implementation stopped and the owner was asked. **The owner chose a `READ COMMITTED, READ ONLY` transaction with a `pg_current_snapshot()` drift check**, with no production change. §5.1, B9 and the §9.2 prompt are reconciled above, with the original text retained.
+- **Delivered (§5):**
+  - `queries/authoring_manifest.py`: the snapshot, the revision check, the evidence and prior access through `resolve_access_context`, `resolve_world_authority`, `record_authoring` and `lifecycle_world_capability`.
+  - `domain/authoring_responsibility.py`: the manifest operations, the canonical digest, the **provisional** §4.4 mapping (OD-C13-2), stewardship, the dispositions validation and the diff.
+  - `scripts/character_authoring_manifest.py`: the `manifest` and `diff` subcommands, each refusing output paths in the working tree with exit status 2.
+  - `docs/operations/character-authoring-manifest.md`, linked from the hub, and an ACCESS_CONTROL pointer.
+- **Not done:** no write, inference, apply, delegation, authorization change, S02 work, or run against any non-test database.
+
+**Tests added:**
+- `tests/database/test_character_authoring_manifest.py`: B1, B2, B3, B4, three B9 tests, B10 and B8; 9 tests.
+- `tests/database/test_character_authoring_diff.py`: B5, two B6 tests, the 13 parametrized B7 refusals and the CLI refusal; 17 tests.
+- `tests/authoring_manifest_support.py`: a committed synthetic fixture. It is the T26 shape plus the B3 matrix of seven users, campaigns A–D (D archived) and E (another world), the two characters Q (player character) and N (NPC), and four actions. That is 280 real command runs, each in a rolled-back transaction on a separate writable connection.
+
+**Commands run** (local PostgreSQL 18.4; ephemeral per-session and throwaway databases only):
+
+| Command | Result |
+|---|---|
+| T02 files plus the T01 structure file, final tree | 30 passed (three consecutive runs after the drift correction) |
+| Commit-1 tree before commit 1 (manifest file, T01 structure file, the three adapted structure files) | 176 passed |
+| Final affected set: the T02 files; the src-scanning structure tests (`test_character_public_profile_structure`, `test_control_assignment_matrix`, `test_idempotency_key_lock_structure`, `test_player_profiles_structure`, the five `test_r01_*` structure and inventory files, `test_request_transaction_lifecycle`, `test_revelation_discovery_structure`, `test_scripts_no_authored_content_direct_inserts`); `test_world_gate_registry`, `test_authoring_policy`, `test_entity_lifecycle_policy`, `test_data_classification`, `test_audit_history_query`; `test_authorization_isolation`, `test_app_read_write_role`; the T01 schema and migration files; `test_data_classification_schema`, `test_schema_documentation` | 481 passed |
+| `ruff format --check`, `ruff check` (src, tests, scripts, database) | clean |
+| `mypy src` | no issues in 310 files |
+| `uv lock --check` | clean |
+| `alembic check` on a throwaway database at `153_authoring_responsibility` | "No new upgrade operations detected" (no migration in T02) |
+| `scripts/check_documentation.py`, `git diff --check` | clean |
+
+No local full suite and no broad unit rerun.
+
+The §2.3 compatibility files were not rerun, because T02 changes no production path they exercise: the new modules are imported only by the tooling, which a structure test pins. T01's 340-test run stays the evidence for them.
+
+**Failures and reruns, kept separate:**
+
+1. **Isolation (§8 stop).** The first build raised `IsolationLevelError` under `REPEATABLE READ`. Resolved by the owner decision above, not by changing the resolver.
+2. **Fixture errors** during development (test-only, fixed before any recorded run):
+   - a resource grant named another campaign's member, which its scope trigger refused;
+   - an unseeded capability code was replaced with `character.view_summary`.
+3. **B3 "not buildable".** `create_character_build` for campaign E raised `BuildCharacterInvalidError`. Q and N are active and buildable on W, so that error arises only when `lock_entities` finds no target on E's world. It is the build command's not-found refusal, the counterpart of `EntityNotFoundError`, and is counted as a refusal with that comment.
+4. **Three structure pins** failed once the loader read the profile and revelation tables. Adapted as T02-D3.
+5. **The T01 vocabulary pin** failed by design once the plan's rule moved into the module. Replaced as T02-D4.
+6. **Intermittent drift refusals.**
+   - B5 run alone errored with `ManifestRefusedError` in 2 of 4 runs, then 1 of 7.
+   - The first run of mutation probe 1 errored the same way, so that probe result was discarded.
+   - After a bounded retry was added (T02-D2), B5 still errored in 1 of 10 runs, and 1 of 15, each time with every attempt seeing drift.
+   - Fix: the shared fixture runs `ANALYZE` once after seeding, and the operations guide asks operators to do the same after a restore.
+   - After the fix, B5 passed 15 of 15 and the T02 set passed 3 of 3.
+   - **Cause, inferred and not directly observed:** autovacuum's analyze on the freshly migrated database, which writes one transaction per table. The drift check itself refused correctly each time.
+7. **Unchanged history, not rerun here:** the environmental `test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production` failure and the recurring, unattributed nested-session probe (`test_gate_arrival_deadline.py::test_a_nested_session_leaves_its_outer_sessions_hooks_in_place`) remain as recorded in §10.1 and §10.2.
+
+**Mutation probes** (final code; each file restored byte-identical and its SHA-256 compared):
+
+| Probe | Result | Restored |
+|---|---|---|
+| 1. The new rule ignores a `pending` exception (no disposition treated like steward-only) | `test_b5_…` failed (assertion) | `6e78a203…` match |
+| 2. Prior access drops `future_campaigns_on_world` | `test_b4_…` failed | `8538f4a1…` match |
+| 3. Validation accepts a world-wide disposition (top-level keys unchecked) | `test_b7_each_refusal[world-wide key]` failed; 12 other cases passed | `6e78a203…` match |
+| 4. Prior access requires `world.canon.edit` for player-character identity edit | `test_b3_…` failed | `8538f4a1…` match |
+
+**Synthetic all-`pending` sample** (test fixture on a fresh per-session database; not real data):
+- Manifest summary: 2 worlds, 4 characters, 2 player characters, 2 pending exceptions S02 would write.
+- Flags: `no_usage_evidence` 3, `draft_or_archived` 2, `marker_conflict` 1, `cross_world_evidence` 0, `legacy_controller_without_assignment` 0.
+- Manifest digest `sha256:10af5700be7f09cf7fe4a6b1a63f946b5c0484f779a870f5699ad104b97ed4a3`; diff digest `sha256:83e0e0ff361741e10dd1024710777128df68eb7f1fee20ccfecf0dfc35591a17`.
+- Summary text: "Operation mapping: provisional until OD-C13-2 is decided. 4 characters, 0 dispositions, 0 with differences."
+
+**Deviations (for Luna and the owner):**
+
+- **T02-D1. Snapshot isolation.** `READ COMMITTED, READ ONLY` with the drift check, as the owner decided above, in place of `REPEATABLE READ`.
+- **T02-D2. Bounded retry.** A build during which a write transaction starts or ends is repeated, up to three times without waiting, before the run is refused. A returned body always comes from a build with no such change. This elaborates the approved mechanism, which refused on the first change; B9 tests both the refusal after three changed builds and the success on the second of two attempts.
+- **T02-D3. Reader allow-lists.** `queries/authoring_manifest.py` is added, with a comment, to the table-reader allow-lists of `test_character_public_profile_structure.py`, `test_player_profiles_structure.py` and `test_revelation_discovery_structure.py`. It selects only `character_id` and `campaign_id`, never content, and writes nothing. The plan expected no adaptation; earlier read-only readers were added to the same lists in the same way.
+- **T02-D4. T01 pin.** §5.2 places the rule in `domain/authoring_responsibility.py`, so T01's "vocabulary only" pin cannot hold. It becomes a purity pin (standard-library and domain imports only) and a sole-importer pin: in `src`, only `queries/authoring_manifest.py` imports the module.
+- **T02-D5. A8 allow-list unchanged.** The plan permitted adding the loader; it names none of the five new tables, so A8 stays stricter.
+- **T02-D6. B3 mechanics.**
+  - Each case runs in a rolled-back transaction rather than a savepoint, on a separate writable connection, with a pending fixture plan (`tests/r01_support.py`). The parity target is the commands' authorization outcome; the R01 final check is not exercised.
+  - The manifest's per-user verdict for a write additionally needs the world, campaign and account to be active, which the manifest carries. Private-read eligibility is reported without lifecycle.
+  - Users are listed only if they hold campaign `canon.edit` in at least one campaign on the world. Ended memberships resolve to nothing through the resolver.
+- **T02-D7. B2 coverage limit.** The public-profile and revelation evidence queries exist, but the fixture seeds neither. The player profile and resource grant represent the per-campaign records family.
+- **Data access disclosure.** During T02 I read the built-in role catalog (seed rows: which built-in roles carry `canon.edit`) once from the local `dnd_ai` development database. Every manifest, diff and test ran on throwaway or per-session test databases. No owner data was inspected or modified, and no server was touched.
+
+**Carried forward.** D-2 to D-4 accepted. **D-1 is accepted for S01 only:** responsibility records can currently cascade on draft deletion. Its resolution is required before S02 activates any writer, and T02 does not implement that lifecycle decision.
+
+**Open:**
+- Luna's T02 and combined-S01 review (§9.3).
+- OD-C13-2 to OD-C13-5.
+- The [character-manifest](work-register.md#character-manifest) operator run on a restored copy and owner adjudication, which are not part of review.
+- D-1, before S02 writers.
