@@ -546,7 +546,7 @@ This applies [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) a
 
 ### 7.5 Restored-copy manifest handoff
 
-The step-by-step procedure is [operations guide §1–§5](../operations/character-authoring-manifest.md#1-prepare-an-isolated-restored-copy). This section names what the owner must provide or approve. **No step has been run.** This plan creates no backup, connects to no owner database, runs no manifest on owner data and writes no dispositions.
+The step-by-step procedure is [operations guide §1–§5](https://github.com/NemesisGhost/dnd_ai/blob/5d10d622200e3739cb20a8b9c944e7d91b3ffb6f/docs/operations/character-authoring-manifest.md#1-prepare-an-isolated-restored-copy). This section names what the owner must provide or approve. **No step has been run.** This plan creates no backup, connects to no owner database, runs no manifest on owner data and writes no dispositions.
 
 | # | Owner provides or approves | Why |
 |---|---|---|

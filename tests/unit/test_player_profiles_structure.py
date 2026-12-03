@@ -63,9 +63,6 @@ TABLE_MODULES = {
     # row's table (never as a statement).
     "commands/player_profiles.py",
     "api/player_profiles.py",
-    # P15-C13-S01-T02: the read-only operator manifest counts these rows per (character, campaign)
-    # as evidence; it selects only the two ids, never content, and writes nothing.
-    "queries/authoring_manifest.py",
 }
 PROFILE_MODULES = (
     "api/player_profiles.py",

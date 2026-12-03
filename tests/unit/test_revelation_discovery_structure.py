@@ -28,9 +28,6 @@ REVELATION_TABLE_MODULES = {
     "persistence/tables/__init__.py",
     "persistence/tables/security.py",
     "queries/character_revelations.py",
-    # P15-C13-S01-T02: the read-only operator manifest counts these rows per (character, campaign)
-    # as evidence; it selects only the two ids, never content, and writes nothing.
-    "queries/authoring_manifest.py",
 }
 
 DISCOVERY_CONSUMERS = (
