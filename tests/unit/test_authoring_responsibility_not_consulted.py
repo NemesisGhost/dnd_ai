@@ -85,16 +85,36 @@ def test_a8_the_entity_lifecycle_registry_never_makes_delete_draft_read_a_new_ta
     assert not named & set(entity_lifecycle._BLOCKING_REFERENCES)
 
 
-def test_the_vocabulary_module_decides_nothing() -> None:
+def test_the_responsibility_module_is_pure_and_only_the_manifest_tooling_uses_it() -> None:
+    """T01 pinned a vocabulary-only module. T02 adds the post-cutover rule the diff applies there
+    (plan §5.2), so the pin becomes: the module stays pure (standard library and domain imports
+    only, no database or I/O), and in `src` only the read-only manifest loader imports it. No
+    command, query or API decides access with it before the P15-C13-S02 cutover."""
     tree = ast.parse(Path(authoring_responsibility.__file__).read_text(encoding="utf-8"))
-    definitions = [
-        node.name
+    modules = {
+        node.module or ""
         for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
-    ]
-    assert definitions == []
-    imports = [node for node in ast.walk(tree) if isinstance(node, ast.Import | ast.ImportFrom)]
-    assert [(i.module, [a.name for a in i.names]) for i in imports] == [("typing", ["Final"])]
+        if isinstance(node, ast.ImportFrom) and node.level == 0
+    } | {a.name for node in ast.walk(tree) if isinstance(node, ast.Import) for a in node.names}
+    assert modules <= {"collections.abc", "dataclasses", "hashlib", "json", "typing"}, modules
+    relative = {
+        node.module
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom) and node.level == 1
+    }
+    assert relative <= {
+        "content_authoring",
+        "entity_lifecycle",
+        "record_authoring",
+        "world_authority",
+    }
+    importers = sorted(
+        path.relative_to(_SRC).as_posix()
+        for path in _SRC.rglob("*.py")
+        if "authoring_responsibility" in path.read_text(encoding="utf-8")
+        and path.name != "authoring_responsibility.py"
+    )
+    assert importers == ["queries/authoring_manifest.py"]
 
 
 def test_the_vocabulary_is_exactly_the_migrations_seeds() -> None:

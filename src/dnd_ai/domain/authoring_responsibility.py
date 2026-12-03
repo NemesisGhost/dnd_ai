@@ -17,13 +17,36 @@ A new player character created through a campaign route by a caller without the 
 records its immutable origin in `character.character_authoring_origins` (ADR 0021 §4.4) and never
 receives a legacy exception.
 
-**Vocabulary only.** This module holds the codes the migration seeds (revision 153) and nothing
-that decides access. Until the P15-C13-S02 cutover, ADR 0020 decision 6 governs authoring
-unchanged, and no command, query or API reads or writes these tables (plan RC-3; pinned by
+**Nothing here authorizes anything.** The module holds the codes the migration seeds (revision
+153) and, since P15-C13-S01-T02, the pure *post-cutover* rule the effective-access diff applies to
+a manifest. T02's first commit adds the manifest's operation list and its canonical digest; the
+dispositions, their validation and the diff follow in the second. Only the read-only manifest tooling uses it (`queries/
+authoring_manifest.py` and `scripts/character_authoring_manifest.py`). Until the P15-C13-S02
+cutover, ADR 0020 decision 6 governs authoring unchanged, and no command, query or API reads or
+writes the responsibility tables (plan RC-3; pinned by
 `tests/unit/test_authoring_responsibility_not_consulted.py`).
+
+The rule never infers a disposition: creator, subtype, first campaign, `player_user_id` and audit
+are evidence in the manifest and are never read here. A character without an owner-authored entry
+stays `pending`, and `pending` changes nothing.
 """
 
+import hashlib
+import json
 from typing import Final
+
+from .content_authoring import UPDATE
+from .entity_lifecycle import (
+    APPROVE,
+    ARCHIVE,
+    DELETE_DRAFT,
+    PUBLISH,
+    REJECT,
+    RESTORE,
+    RETURN_TO_DRAFT,
+    SUBMIT_FOR_REVIEW,
+    SUPERSEDE,
+)
 
 # --- Delegable operations (`character.authoring_operations`), in seeded order -----------------
 
@@ -74,3 +97,37 @@ AUTHORING_EXCEPTION_DISPOSITIONS: Final[tuple[str, ...]] = (
 
 LEGACY_EXCEPTION_BASIS: Final = "adr0020_d6_player_character"
 """The only basis of a legacy exception: ADR 0020 decision 6's player-character rule."""
+
+# --- The manifest's operations (prior access is reported for each) -----------------------------
+
+READ_PRIVATE: Final = "read_private"
+"""Reading the character's private side: drafts, revisions and the lifecycle view."""
+
+BUILD_CREATE: Final = "build_create"
+"""Creating a build of the character (`create_character_build`). Reported, not changed, in C13 (G5)."""
+
+LIFECYCLE_ACTIONS: Final[tuple[str, ...]] = (
+    SUBMIT_FOR_REVIEW,
+    RETURN_TO_DRAFT,
+    DELETE_DRAFT,
+    APPROVE,
+    REJECT,
+    PUBLISH,
+    SUPERSEDE,
+    ARCHIVE,
+    RESTORE,
+)
+
+MANIFEST_ACTIONS: Final[tuple[str, ...]] = (UPDATE, *LIFECYCLE_ACTIONS, READ_PRIVATE, BUILD_CREATE)
+"""Every operation whose prior access the manifest reports (plan §5.1)."""
+
+# --- Canonical JSON and digests ------------------------------------------------------------------
+
+
+def canonical_json(value: object) -> bytes:
+    """The one serialization every digest covers: sorted keys, no whitespace, ASCII only."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+
+
+def content_digest(value: object) -> str:
+    return "sha256:" + hashlib.sha256(canonical_json(value)).hexdigest()

@@ -35,6 +35,9 @@ PROFILE_TABLE_MODULES = {
     # A3b (decision D5-c): search projects the latest release's `public_summary` for a
     # revelation-only reader, read-only.
     "queries/world_explorer.py",
+    # P15-C13-S01-T02: the read-only operator manifest counts these rows per (character, campaign)
+    # as evidence; it selects only the two ids, never content, and writes nothing.
+    "queries/authoring_manifest.py",
 }
 # The only modules that may name the legacy description table. A2a added none; A2b-2 admits the copy
 # command, the profile read (which reports only whether a copyable field has text) and the domain
