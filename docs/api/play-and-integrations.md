@@ -51,6 +51,8 @@
 | `POST /campaigns/{campaign_id}/authoring/characters/{character_id}/builds/{build_id}/activate` | ActivateBuildRequest → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/authoring/characters/{character_id}/state/initialize` | InitializeStateRequest → 201 response | canon.edit · campaign receipt |
 
+Activation refuses a build of another ruleset version than the route campaign's pin with 400 `build_ruleset_mismatch` and writes nothing. An unknown build, or one of another character, is 404 first.
+
 ## Character state
 
 [Handler and route-specific decisions](../../src/dnd_ai/api/character_state.py)

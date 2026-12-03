@@ -68,6 +68,15 @@ class BuildNotFoundError(SafeMessageError):
     safe_message = "The requested resource does not exist or is not accessible."
 
 
+class BuildRulesetMismatchError(SafeMessageError):
+    """The build was validated against another ruleset version than the route campaign's pin
+    (X4). Both values are immutable, so the refusal needs no lock."""
+
+    safe_status_code = 400
+    safe_error_code = "build_ruleset_mismatch"
+    safe_message = "That build uses a different ruleset version than this campaign."
+
+
 class CharacterNotPublishedError(SafeMessageError):
     """A build change during play is a recorded event, and an unpublished character
     cannot take part in one."""

@@ -14,6 +14,10 @@ on the campaign's timeline (administrative: no event, `last_event_id` NULL), onc
   `narrative.event_effects` row (`character_build_id`, previous -> new) and sets
   `last_event_id`, atomically with the state write.
 
+Activation refuses a build of another ruleset version than the campaign's pin (X4, 400
+`build_ruleset_mismatch`), after the build is found to be the character's and before the state
+row lock, so the refusal writes nothing (P15-C14-S01-T01).
+
 Optimistic token for an activation: `expected_active_build_id` (the build the
 caller saw as active, or NULL), compared under the state row's `FOR UPDATE` lock,
 so two concurrent activations from the same view cannot both succeed.
@@ -41,6 +45,7 @@ from dnd_ai.domain.character_builds import (
     BuildInput,
     BuildNotFoundError,
     BuildOptionNotAvailableError,
+    BuildRulesetMismatchError,
     CharacterNotPublishedError,
     CharacterStateExistsError,
     CharacterStateMissingError,
@@ -379,15 +384,19 @@ def activate_character_build(
         connection, campaign_id=campaign_id, actor_user_id=actor_user_id, plan=plan
     )
     character = _lock_buildable_character(connection, scope, character_id)
-    belongs = connection.execute(
+    build_version = connection.execute(
         text(
-            "SELECT 1 FROM character.character_builds "
+            "SELECT ruleset_version_id FROM character.character_builds "
             "WHERE character_build_id = :b AND character_id = :c"
         ),
         {"b": character_build_id, "c": character_id},
     ).scalar()
-    if belongs is None:
+    if build_version is None:
         raise BuildNotFoundError(f"build {character_build_id} is not {character_id}'s")
+    if build_version != _campaign_ruleset_version(connection, campaign_id):
+        # X4: the build and the campaign pin are both immutable, so no lock is needed; refused
+        # before the state row lock, so nothing is written.
+        raise BuildRulesetMismatchError(f"build {character_build_id} is from another version")
     state = _lock_state(connection, scope.timeline_id, character_id)
     if state is None:
         raise CharacterStateMissingError(f"{character_id} has no state on {scope.timeline_id}")
