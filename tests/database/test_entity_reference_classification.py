@@ -118,10 +118,8 @@ def test_only_the_reviewed_owned_rows_are_cascade_deleted(db_connection: Connect
         "knowledge_items",
         # Phase 15.2B-1: a player character's marker row is part of its identity.
         "player_characters",
-        # P15-C13-S01-T01 (revision 153): authoring responsibility, stored and not consulted
-        # before the S02 cutover, so `delete_draft` never reads it (plan §4.1, RC-3).
-        "character_authoring_delegations",
-        "character_authoring_legacy_exceptions",
+        # P15-C13-S02-T01 (revision 154, OD-C13-6): a never-published draft's origin goes with it
+        # (delegations are BLOCKING, pinned below).
         "character_authoring_origins",
         # Phase 15.3A-1: a dungeon aggregate's own structural rows.
         "area_connections",
@@ -141,3 +139,15 @@ def test_eligible_registry_codes_exist_and_exclusions_are_absent(
     assert existing >= ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES
     assert set(ENTITY_LIFECYCLE_EXCLUDED_TYPE_CODES) <= existing
     assert not ENTITY_LIFECYCLE_ELIGIBLE_TYPE_CODES & set(ENTITY_LIFECYCLE_EXCLUDED_TYPE_CODES)
+
+
+def test_delegations_block_and_origins_cascade() -> None:
+    """OD-C13-6: delegation history is never physically lost; an origin goes with its draft."""
+    classification = ENTITY_REFERENCE_CLASSIFICATION
+    assert classification[("character", "character_authoring_delegations", "character_id")] == (
+        BLOCKING
+    )
+    assert classification[("character", "character_authoring_origins", "character_id")] == (
+        OWNED_CASCADE
+    )
+    assert not [k for k in classification if k[1] == "character_authoring_legacy_exceptions"]

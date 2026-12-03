@@ -603,8 +603,10 @@ Index(
 
 # ---------------------------------------------------------------------------
 # character — authoring responsibility (revision 153, P15-C13-S01-T01; ADR 0021
-# §4.2/§4.4). Stored, not consulted until the P15-C13-S02 cutover: no command,
-# query or API reads or writes these tables (plan RC-3).
+# §4.2/§4.4; legacy-exception objects dropped and writer grants staged by revision
+# 154, P15-C13-S02-T01). Stored, not consulted until the P15-C13-S02 cutover: no
+# command, query or API reads or writes these tables beyond the lifecycle
+# classification and its audit snapshot.
 # ---------------------------------------------------------------------------
 
 authoring_operations = _lookup_table(
@@ -615,14 +617,6 @@ authoring_operations = _lookup_table(
     "section 4.2). Vocabulary only: nothing consults it before the P15-C13-S02 cutover.",
 )
 
-authoring_exception_dispositions = _lookup_table(
-    "character",
-    "authoring_exception_dispositions",
-    "authoring_exception_disposition_id",
-    "The reviewed disposition of a player character's legacy authoring exception (ADR 0021 "
-    "sections 4.2 and 4.5): pending, kept or replaced.",
-)
-
 character_authoring_delegations = Table(
     "character_authoring_delegations",
     metadata,
@@ -630,7 +624,7 @@ character_authoring_delegations = Table(
     Column(
         "character_id",
         UUID(),
-        ForeignKey("character.characters.character_id", ondelete="CASCADE"),
+        ForeignKey("character.characters.character_id", ondelete="RESTRICT"),
         nullable=False,
     ),
     Column(
@@ -704,64 +698,6 @@ Index(
     character_authoring_delegations.c.authoring_operation_id,
     unique=True,
     postgresql_where=character_authoring_delegations.c.revoked_at.is_(None),
-)
-
-character_authoring_legacy_exceptions = Table(
-    "character_authoring_legacy_exceptions",
-    metadata,
-    Column(
-        "character_id",
-        UUID(),
-        ForeignKey("character.characters.character_id", ondelete="CASCADE"),
-        primary_key=True,
-    ),
-    Column(
-        "basis",
-        Text(),
-        nullable=False,
-        comment="The legacy rule the exception preserves. Only adr0020_d6_player_character.",
-    ),
-    Column("recorded_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
-    Column(
-        "authoring_exception_disposition_id",
-        UUID(),
-        ForeignKey(
-            "character.authoring_exception_dispositions.authoring_exception_disposition_id",
-            ondelete="RESTRICT",
-        ),
-        nullable=False,
-    ),
-    Column(
-        "disposed_by_user_id",
-        UUID(),
-        ForeignKey("security.users.user_id", ondelete="RESTRICT"),
-    ),
-    Column(
-        "disposed_at",
-        TIMESTAMP(timezone=True),
-        comment=(
-            "When the exception was reviewed; NULL exactly while the disposition is pending, "
-            "together with disposed_by_user_id. A disposed exception never returns to pending."
-        ),
-    ),
-    schema="character",
-    comment=(
-        "The legacy compatibility exception of a player character that existed at the P03-C "
-        "cutover (ADR 0021 sections 4.2 and 4.5): while pending or kept, the character keeps "
-        "ADR 0020 decision 6 (any campaign canon.edit holder on its world may author it). Never "
-        "written for a new campaign-created character. Stored, not consulted until the "
-        "P15-C13-S02 cutover."
-    ),
-)
-
-Index(
-    "ix_character_authoring_legacy_exceptions_disposition",
-    character_authoring_legacy_exceptions.c.authoring_exception_disposition_id,
-)
-Index(
-    "ix_character_authoring_legacy_exceptions_disposed_by",
-    character_authoring_legacy_exceptions.c.disposed_by_user_id,
-    postgresql_where=character_authoring_legacy_exceptions.c.disposed_by_user_id.isnot(None),
 )
 
 character_authoring_origins = Table(

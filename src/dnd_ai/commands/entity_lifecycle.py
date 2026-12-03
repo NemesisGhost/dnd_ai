@@ -237,11 +237,11 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("character", "character_religious_affiliations", "character_id"): BLOCKING,
     # A player character's marker row is part of its identity (Phase 15.2B-1).
     ("character", "player_characters", "player_character_id"): OWNED_CASCADE,
-    # Authoring responsibility (revision 153, P15-C13-S01-T01): stored, not consulted before the
-    # P15-C13-S02 cutover, and empty in S01. Classified owned so that `delete_draft` keeps working
-    # (plan §4.1) without reading these tables (plan RC-3); S02 revisits the delegations' class.
-    ("character", "character_authoring_delegations", "character_id"): OWNED_CASCADE,
-    ("character", "character_authoring_legacy_exceptions", "character_id"): OWNED_CASCADE,
+    # Authoring responsibility (revisions 153-154, P15-C13-S02-T01, OD-C13-6). A delegation, live or
+    # revoked, is history that is never physically lost: any row blocks `delete_draft` (the
+    # character is archived instead) and its foreign key is RESTRICT. An origin is owned and goes
+    # with the draft; `delete_draft_entity` snapshots it into the audit row first.
+    ("character", "character_authoring_delegations", "character_id"): BLOCKING,
     ("character", "character_authoring_origins", "character_id"): OWNED_CASCADE,
     ("knowledge", "character_expertise", "character_id"): BLOCKING,
     ("security", "membership_character_relationships", "character_id"): BLOCKING,
@@ -882,6 +882,25 @@ def delete_draft_entity(
     require_transition(DELETE_DRAFT, entity.canon_status, entity.lifecycle_status)
     if _has_blocking_references(connection, entity_id=entity_id):
         raise EntityReferencedError(f"entity {entity_id} is referenced")
+    changed_fields: dict[str, object] = {
+        "canonical_name": entity.canonical_name,
+        "entity_type_code": entity.entity_type_code,
+    }
+    origin = connection.execute(
+        text("""
+            SELECT origin_campaign_id, created_by_user_id, created_at
+            FROM character.character_authoring_origins
+            WHERE character_id = :e
+        """),
+        {"e": entity_id},
+    ).one_or_none()
+    if origin is not None:
+        # The origin cascades with the draft; keep who created it and where, as bounded ids and a time.
+        changed_fields["authoring_origin"] = {
+            "origin_campaign_id": str(origin.origin_campaign_id),
+            "created_by_user_id": str(origin.created_by_user_id),
+            "created_at": origin.created_at.isoformat(),
+        }
     connection.execute(text("DELETE FROM core.entities WHERE entity_id = :e"), {"e": entity_id})
     return _result(
         entity,
@@ -889,8 +908,5 @@ def delete_draft_entity(
         lifecycle_status=entity.lifecycle_status,
         row_version=entity.row_version,
         deleted=True,
-        changed_fields={
-            "canonical_name": entity.canonical_name,
-            "entity_type_code": entity.entity_type_code,
-        },
+        changed_fields=changed_fields,
     )

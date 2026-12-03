@@ -1,9 +1,10 @@
-"""The integrity rules of migration 153 (P15-C13-S01-T01): seeds, scope, history, uniqueness, exceptions, origins,
-grants and delete behavior.
+"""The integrity rules of revisions 153-154 (P15-C13-S01-T01, P15-C13-S02-T01): seeds, scope, history, uniqueness,
+origins, grants and delete behavior of the delegation and origin tables.
 
-Plan: docs/delivery/p15-c13-s01-authoring-responsibility-plan.md §4.1 and §4.5 (A2-A7). No production code writes
-these tables in S01, so every row here is a raw test insert that probes the schema's own refusals, inside the
-rolled-back `db_connection` transaction.
+Plans: docs/delivery/p15-c13-s01-authoring-responsibility-plan.md §4.1 and §4.5 (A2-A7, adapted by
+docs/delivery/p15-c13-s02-fresh-authoring-plan.md §1.2: the legacy-exception cases are gone with their tables) and
+the S02 plan §4.1 (C5 grants, C1 removal of the exception objects). Every row here is a raw test insert that probes
+the schema's own refusals, inside the rolled-back `db_connection` transaction.
 """
 
 import uuid
@@ -13,13 +14,9 @@ from types import TracebackType
 
 import pytest
 from sqlalchemy import Connection, text
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, ProgrammingError
 
-from dnd_ai.domain.authoring_responsibility import (
-    AUTHORING_EXCEPTION_DISPOSITIONS,
-    AUTHORING_OPERATIONS,
-    LEGACY_EXCEPTION_BASIS,
-)
+from dnd_ai.domain.authoring_responsibility import AUTHORING_OPERATIONS
 from tests.factories import (
     make_campaign,
     make_character,
@@ -31,11 +28,9 @@ from tests.factories import (
 pytestmark = pytest.mark.database
 
 OPERATIONS = "character.authoring_operations"
-DISPOSITIONS = "character.authoring_exception_dispositions"
 DELEGATIONS = "character.character_authoring_delegations"
-EXCEPTIONS = "character.character_authoring_legacy_exceptions"
 ORIGINS = "character.character_authoring_origins"
-TABLES = (OPERATIONS, DISPOSITIONS, DELEGATIONS, EXCEPTIONS, ORIGINS)
+TABLES = (OPERATIONS, DELEGATIONS, ORIGINS)
 PRIVILEGES = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE")
 
 
@@ -120,17 +115,6 @@ def operation_id(c: Connection, code: str) -> uuid.UUID:
     return value
 
 
-def disposition_id(c: Connection, code: str) -> uuid.UUID:
-    value = c.execute(
-        text(
-            f"SELECT authoring_exception_disposition_id FROM {DISPOSITIONS} WHERE code = :code"  # noqa: S608
-        ),
-        {"code": code},
-    ).scalar_one()
-    assert isinstance(value, uuid.UUID)
-    return value
-
-
 def delegate(
     c: Connection,
     character_id: uuid.UUID,
@@ -160,56 +144,6 @@ def delegate(
     return value
 
 
-def record_exception(
-    c: Connection,
-    character_id: uuid.UUID,
-    *,
-    disposition: str = "pending",
-    disposed_by: uuid.UUID | None = None,
-    disposed: bool = False,
-) -> None:
-    c.execute(
-        text(f"""
-            INSERT INTO {EXCEPTIONS}
-                (character_id, basis, authoring_exception_disposition_id, disposed_by_user_id,
-                 disposed_at)
-            VALUES (:character, :basis, :disposition, :by,
-                    CASE WHEN :disposed THEN now() ELSE NULL END)
-        """),  # noqa: S608
-        {
-            "character": character_id,
-            "basis": LEGACY_EXCEPTION_BASIS,
-            "disposition": disposition_id(c, disposition),
-            "by": disposed_by,
-            "disposed": disposed,
-        },
-    )
-
-
-def dispose(
-    c: Connection,
-    character_id: uuid.UUID,
-    disposition: str,
-    by: uuid.UUID | None,
-    *,
-    disposed: bool = True,
-) -> None:
-    c.execute(
-        text(f"""
-            UPDATE {EXCEPTIONS}
-            SET authoring_exception_disposition_id = :disposition, disposed_by_user_id = :by,
-                disposed_at = CASE WHEN :disposed THEN now() ELSE NULL END
-            WHERE character_id = :character
-        """),  # noqa: S608
-        {
-            "character": character_id,
-            "disposition": disposition_id(c, disposition),
-            "by": by,
-            "disposed": disposed,
-        },
-    )
-
-
 def record_origin(
     c: Connection, character_id: uuid.UUID, campaign_id: uuid.UUID, creator: uuid.UUID
 ) -> None:
@@ -236,16 +170,12 @@ def count(c: Connection, table: str, character_id: uuid.UUID) -> int:
 # ---------------------------------------------------------------------------
 
 
-def test_a2_the_lookups_hold_exactly_the_seeded_codes_in_order(db_connection: Connection) -> None:
-    for table, expected in (
-        (OPERATIONS, AUTHORING_OPERATIONS),
-        (DISPOSITIONS, AUTHORING_EXCEPTION_DISPOSITIONS),
-    ):
-        rows = db_connection.execute(
-            text(f"SELECT code, is_active FROM {table} ORDER BY sort_order")  # noqa: S608
-        ).all()
-        assert [r.code for r in rows] == list(expected), table
-        assert all(r.is_active for r in rows), table
+def test_a2_the_lookup_holds_exactly_the_seeded_codes_in_order(db_connection: Connection) -> None:
+    rows = db_connection.execute(
+        text(f"SELECT code, is_active FROM {OPERATIONS} ORDER BY sort_order")  # noqa: S608
+    ).all()
+    assert [r.code for r in rows] == list(AUTHORING_OPERATIONS)
+    assert all(r.is_active for r in rows)
     assert AUTHORING_OPERATIONS == (
         "identity_edit",
         "lifecycle_submit",
@@ -253,7 +183,6 @@ def test_a2_the_lookups_hold_exactly_the_seeded_codes_in_order(db_connection: Co
         "lifecycle_archive_restore",
         "build_create_campaign_scoped",
     )
-    assert AUTHORING_EXCEPTION_DISPOSITIONS == ("pending", "kept", "replaced")
 
 
 # ---------------------------------------------------------------------------
@@ -395,91 +324,6 @@ def test_a5_one_live_row_per_character_campaign_and_operation(
 
 
 # ---------------------------------------------------------------------------
-# A6: legacy exception rules
-# ---------------------------------------------------------------------------
-
-
-def test_a6_an_exception_needs_a_player_character_marker_and_the_one_basis(
-    db_connection: Connection, s: Scene
-) -> None:
-    c = db_connection
-    with refused(c):
-        record_exception(c, s.npc)
-    with refused(c):
-        record_exception(c, s.bare)
-    with refused(c):
-        c.execute(
-            text(f"""
-                INSERT INTO {EXCEPTIONS} (character_id, basis, authoring_exception_disposition_id)
-                VALUES (:c, 'adr0020_d6_npc', :d)
-            """),  # noqa: S608
-            {"c": s.pc, "d": disposition_id(c, "pending")},
-        )
-    record_exception(c, s.pc)
-    assert count(c, EXCEPTIONS, s.pc) == 1
-
-
-def test_a6_disposed_columns_are_null_exactly_while_pending(
-    db_connection: Connection, s: Scene
-) -> None:
-    c = db_connection
-    with refused(c):
-        record_exception(c, s.pc, disposed_by=s.reviewer, disposed=True)  # pending, disposed
-    with refused(c):
-        record_exception(c, s.pc, disposed_by=s.reviewer)  # pending, half a pair
-    with refused(c):
-        record_exception(c, s.pc, disposition="kept")  # kept, not disposed
-    with refused(c):
-        record_exception(c, s.pc, disposition="kept", disposed=True)  # kept, no reviewer
-    record_exception(c, s.pc, disposition="kept", disposed_by=s.reviewer, disposed=True)
-    record_exception(c, s.pc_two)
-    with refused(c):
-        dispose(c, s.pc_two, "kept", None, disposed=False)  # disposing without the pair
-    with refused(c):
-        dispose(c, s.pc_two, "replaced", s.reviewer, disposed=False)  # half a pair
-    dispose(c, s.pc_two, "kept", s.reviewer)
-
-
-def test_a6_a_disposed_exception_never_returns_to_pending(
-    db_connection: Connection, s: Scene
-) -> None:
-    c = db_connection
-    record_exception(c, s.pc)
-    dispose(c, s.pc, "kept", s.reviewer)
-    with refused(c):
-        dispose(c, s.pc, "pending", None, disposed=False)
-    dispose(c, s.pc, "replaced", s.reviewer)  # a reviewed change between disposed states
-    with refused(c):
-        dispose(c, s.pc, "pending", None, disposed=False)
-    code = c.execute(
-        text(f"""
-            SELECT d.code FROM {EXCEPTIONS} e
-            JOIN {DISPOSITIONS} d USING (authoring_exception_disposition_id)
-            WHERE e.character_id = :c
-        """),  # noqa: S608
-        {"c": s.pc},
-    ).scalar_one()
-    assert code == "replaced"
-
-
-def test_a6_character_basis_and_recorded_at_are_immutable(
-    db_connection: Connection, s: Scene
-) -> None:
-    c = db_connection
-    record_exception(c, s.pc)
-    for column, value in (
-        ("character_id", s.pc_two),
-        ("basis", LEGACY_EXCEPTION_BASIS + "_changed"),
-        ("recorded_at", "2000-01-01T00:00:00Z"),
-    ):
-        with refused(c):
-            c.execute(
-                text(f"UPDATE {EXCEPTIONS} SET {column} = :v WHERE character_id = :c"),  # noqa: S608
-                {"v": value, "c": s.pc},
-            )
-
-
-# ---------------------------------------------------------------------------
 # A7: origins
 # ---------------------------------------------------------------------------
 
@@ -506,17 +350,16 @@ def test_a7_an_origin_is_on_the_characters_world_and_never_updated(
 
 
 # ---------------------------------------------------------------------------
-# Deletes (§4.1): the rows go with a deleted character, never with a campaign or a user
+# Deletes (OD-C13-6): an origin goes with its character; a delegation restricts the delete
 # ---------------------------------------------------------------------------
 
 
-def test_the_rows_go_with_a_deleted_character_and_block_a_campaign_or_user_delete(
+def test_an_origin_goes_with_a_deleted_character_and_both_tables_block_a_campaign_or_user_delete(
     db_connection: Connection, s: Scene
 ) -> None:
     c = db_connection
-    delegate(c, s.pc, s.campaign_a, s.granter)
-    record_exception(c, s.pc)
     record_origin(c, s.pc, s.campaign_a, s.granter)
+    delegate(c, s.pc_two, s.campaign_a, s.granter)
     with refused(c):
         c.execute(
             text("DELETE FROM campaign.campaigns WHERE campaign_id = :a"), {"a": s.campaign_a}
@@ -527,28 +370,161 @@ def test_the_rows_go_with_a_deleted_character_and_block_a_campaign_or_user_delet
     c.execute(text("DELETE FROM campaign.campaigns WHERE campaign_id = :b"), {"b": s.campaign_b})
     c.execute(text("DELETE FROM security.users WHERE user_id = :u"), {"u": s.reviewer})
     c.execute(text("DELETE FROM core.entities WHERE entity_id = :c"), {"c": s.pc})
-    assert [count(c, table, s.pc) for table in (DELEGATIONS, EXCEPTIONS, ORIGINS)] == [0, 0, 0]
+    assert count(c, ORIGINS, s.pc) == 0
+
+
+def test_a_delegation_restricts_the_physical_delete_of_its_character(
+    db_connection: Connection, s: Scene
+) -> None:
+    c = db_connection
+    row = delegate(c, s.pc, s.campaign_a, s.granter)
+    with refused(c):
+        c.execute(text("DELETE FROM core.entities WHERE entity_id = :c"), {"c": s.pc})
+    # A revoked delegation still restricts: history is never physically lost.
+    _revoke(c, row, s.reviewer, "2999-01-01T00:00:00Z")
+    with refused(c):
+        c.execute(text("DELETE FROM core.entities WHERE entity_id = :c"), {"c": s.pc})
+    assert count(c, DELEGATIONS, s.pc) == 1
+    # Control: the sibling character without a delegation deletes.
+    c.execute(text("DELETE FROM core.entities WHERE entity_id = :c"), {"c": s.pc_two})
 
 
 # ---------------------------------------------------------------------------
-# Grants (RC-6, deviation D-3) and foreign-key indexes
+# Grants (C5, revision 154): writers for origins and delegations, nothing else
 # ---------------------------------------------------------------------------
 
 
-def test_the_application_reads_and_nobody_writes_before_s02(db_connection: Connection) -> None:
-    def held(role: str, table: str) -> set[str]:
-        return {
-            p
-            for p in PRIVILEGES
-            if db_connection.execute(
-                text("SELECT has_table_privilege(:r, :t, :p)"), {"r": role, "t": table, "p": p}
-            ).scalar_one()
-        }
+def _held(c: Connection, role: str, table: str) -> set[str]:
+    return {
+        p
+        for p in PRIVILEGES
+        if c.execute(
+            text("SELECT has_table_privilege(:r, :t, :p)"), {"r": role, "t": table, "p": p}
+        ).scalar_one()
+    }
 
+
+def test_c5_grant_matrix(db_connection: Connection) -> None:
+    c = db_connection
+    assert _held(c, "app_read_write", OPERATIONS) == {"SELECT"}
+    assert _held(c, "app_read_write", ORIGINS) == {"SELECT", "INSERT"}
+    # Table-level UPDATE is not held; only the revocation pair carries column privileges.
+    assert _held(c, "app_read_write", DELEGATIONS) == {"SELECT", "INSERT"}
+    columns = [
+        r.column_name
+        for r in c.execute(
+            text(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = 'character' AND table_name = :t"
+            ),
+            {"t": DELEGATIONS.split(".")[1]},
+        )
+    ]
+    updatable = {
+        column
+        for column in columns
+        if c.execute(
+            text("SELECT has_column_privilege('app_read_write', :t, :c, 'UPDATE')"),
+            {"t": DELEGATIONS, "c": column},
+        ).scalar_one()
+    }
+    assert updatable == {"revoked_by_user_id", "revoked_at"}
     for table in TABLES:
-        assert held("app_read_write", table) == {"SELECT"}, table
-        assert held("integration_worker", table) == set(), table
-        assert held("app_read_only", table) == set(), table
+        assert _held(c, "integration_worker", table) == set(), table
+        assert _held(c, "app_read_only", table) == set(), table
+
+
+def test_c5_the_application_role_updates_only_the_revocation_pair_by_privilege(
+    db_connection: Connection, s: Scene
+) -> None:
+    """Every other column is refused by privilege (SQLSTATE 42501), which precedes the immutability trigger."""
+    c = db_connection
+    row = delegate(c, s.pc, s.campaign_a, s.granter)
+    record_origin(c, s.pc_two, s.campaign_a, s.granter)
+    c.execute(text("SET LOCAL ROLE app_read_write"))
+    try:
+        # The writers' own statements succeed as the application role.
+        c.execute(
+            text(
+                f"INSERT INTO {ORIGINS} (character_id, origin_campaign_id, created_by_user_id) "  # noqa: S608
+                "VALUES (:c, :a, :u)"
+            ),
+            {"c": s.npc, "a": s.campaign_a, "u": s.granter},
+        )
+        c.execute(
+            text(
+                f"INSERT INTO {DELEGATIONS} (character_id, campaign_id, authoring_operation_id, "  # noqa: S608
+                "granted_by_user_id, reason) VALUES (:c, :a, :o, :u, 'as the application role')"
+            ),
+            {
+                "c": s.pc_two,
+                "a": s.campaign_a,
+                "o": operation_id(c, "lifecycle_submit"),
+                "u": s.granter,
+            },
+        )
+        _revoke(c, row, s.reviewer, "2999-01-01T00:00:00Z")
+        # A second delegation's other columns: refused by privilege, not by the immutability trigger.
+        other = c.execute(
+            text(
+                f"SELECT character_authoring_delegation_id FROM {DELEGATIONS} WHERE reason = 'as the application role'"
+            ),  # noqa: S608
+        ).scalar_one()
+        for column, value in (
+            ("character_authoring_delegation_id", uuid.uuid4()),
+            ("character_id", s.pc),
+            ("campaign_id", s.campaign_b),
+            ("authoring_operation_id", operation_id(c, "identity_edit")),
+            ("granted_by_user_id", s.reviewer),
+            ("granted_at", "2000-01-01T00:00:00Z"),
+            ("reason", "rewritten"),
+        ):
+            savepoint = c.begin_nested()
+            with pytest.raises(ProgrammingError) as excinfo:
+                c.execute(
+                    text(
+                        f"UPDATE {DELEGATIONS} SET {column} = :v "  # noqa: S608
+                        "WHERE character_authoring_delegation_id = :r"
+                    ),
+                    {"v": value, "r": other},
+                )
+            savepoint.rollback()
+            assert getattr(excinfo.value.orig, "sqlstate", None) == "42501", column
+        # No delete or truncate of either table, and no update of an origin.
+        for statement in (
+            f"DELETE FROM {DELEGATIONS}",
+            f"TRUNCATE {DELEGATIONS}",
+            f"DELETE FROM {ORIGINS}",
+            f"TRUNCATE {ORIGINS}",
+            f"UPDATE {ORIGINS} SET created_at = now()",
+        ):
+            savepoint = c.begin_nested()
+            with pytest.raises(ProgrammingError) as excinfo:
+                c.execute(text(statement))
+            savepoint.rollback()
+            assert getattr(excinfo.value.orig, "sqlstate", None) == "42501", statement
+    finally:
+        c.execute(text("RESET ROLE"))
+
+
+def test_the_exception_objects_are_gone(db_connection: Connection) -> None:
+    """C1 (revision 154): the exception table, its lookup and its function no longer exist."""
+    c = db_connection
+    for table in (
+        "character.character_authoring_legacy_exceptions",
+        "character.authoring_exception_dispositions",
+    ):
+        assert c.execute(text("SELECT to_regclass(:t)"), {"t": table}).scalar() is None, table
+    assert (
+        c.execute(
+            text(
+                "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                "WHERE n.nspname = 'character' "
+                "AND p.proname = 'enforce_authoring_legacy_exception_rules'"
+            )
+        ).scalar_one()
+        == 0
+    )
 
 
 def test_every_foreign_key_of_the_new_tables_leads_an_index(db_connection: Connection) -> None:

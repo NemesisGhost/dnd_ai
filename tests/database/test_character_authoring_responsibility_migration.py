@@ -4,7 +4,8 @@ Plan: docs/delivery/p15-c13-s01-authoring-responsibility-plan.md §4.1 and §4.5
 database at revision 152 is seeded with player characters, NPCs, legacy controller rows, a control assignment, builds
 and portrayal versions; the upgrade must leave every one of those rows byte-identical and write no responsibility row
 (plan RC-2). The downgrade drops exactly the five new tables and four functions and changes nothing else; a
-re-upgrade and `alembic check` follow.
+re-upgrade follows. Revision 154 then drops the exception objects, so the check that the metadata matches the schema
+moved to `test_fresh_character_authoring_migration.py`.
 """
 
 import uuid
@@ -165,13 +166,12 @@ def test_a1_a10_populated_upgrade_preserves_everything_and_the_downgrade_round_t
             assert _preserved_tables(connection) == tables
             assert _snapshot(connection, tables) == before
 
-        # ... and upgrading again succeeds, to head, with no drift from the metadata.
-        _alembic_upgrade(test_url, "head")
+        # ... and upgrading to 153 again succeeds. (Drift against the metadata is asserted at head,
+        # where revision 154 has dropped the exception objects: test_fresh_character_authoring_migration.py.)
+        _alembic_upgrade(test_url, _REVISION)
         with engine.begin() as connection:
             assert _present(connection) == (list(_NEW_TABLES), len(_NEW_FUNCTIONS))
             assert _snapshot(connection, tables) == before
-        checked = _alembic(test_url, "check")
-        assert checked.returncode == 0, checked.stdout + checked.stderr
         engine.dispose()
     finally:
         _drop_database(admin_url, test_url)
