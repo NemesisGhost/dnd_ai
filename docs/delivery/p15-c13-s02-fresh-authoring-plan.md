@@ -969,5 +969,27 @@ The discovery fragments, event participants and name projections use the same `b
 - **D5-2.** No test discriminates `statement_timestamp()` from `clock_timestamp()` within one statement (sub-millisecond). The single-instant property is pinned structurally by the unit test.
 
 **Open items.**
-- Luna: bounded re-review of the D-5 correction.
+- Luna: bounded re-review recorded in section 8.12; D5-1 and D5-2 accepted.
 - Carried forward: the stale revision-153 table comments; the actor-c portal follow-up.
+
+<a id="c13-s02-t03-f3-expiry-rereview"></a>
+
+### 8.12 Bounded re-review of the F-3 expiry correction (Codex, 2026-12-03)
+
+**Review basis.** Baseline `ef4a37878fcf039994058c9e7d21ffe6d6961239`; correction `502bedb0aa7811e81b5ad390cacb35ef438ef747`; records HEAD `47a04b80957d09b5afe5bdfd31a8114083459682`. The baseline, correction and records commits are ancestors in order. At review start `HEAD` equaled `origin/phase15/completion`; the worktree was clean and no other implementation process was modifying the checkout. The baseline source blobs for `domain/access.py` and `queries/pc_visibility.py` match the correction's parent. No implementation changes were made.
+
+**Verdict: F-3 corrected; T03 PASS WITH VERIFICATION LIMITS; combined S02 PASS WITH VERIFICATION LIMITS.** D5-1 and D5-2 are accepted. F-3 retains its historical 6/10 score and original finding/history. C-1/C-3 and D-1 to D-4 remain accepted as recorded in section 8.10. F-1/F-2 and T01/T02 passes carry forward; no concrete shared regression was found.
+
+**Precise guarantee.** `STATEMENT_INSTANT` selects PostgreSQL `statement_timestamp()` for the player-character disclosure gate. Expiry is evaluated at receipt/start of the disclosing SQL statement, after waits and work completed before that statement begins. The one selected time is shared by every embedded authority-statement copy and every row judged by the statement. This differs from `now()`/transaction start and from `clock_timestamp()`/a value that can change within a statement. PostgreSQL documents these respective semantics in its [date/time function reference](https://www.postgresql.org/docs/18/functions-datetime.html).
+
+The retained controlled ordering begins the request transaction while the role is live, pauses before the disclosure query is sent, expires the role, waits until database time passes `expires_at`, then releases the query. Since the statement begins after expiry, it filters the search card, returns a zero count, or refuses detail. The statement's start instant—not the older transaction start—governs. In each of the three unchanged-authority controls, expiry is set an hour after transaction start and the expected card/count/detail remains available.
+
+**D5-1: accepted.** The selected instant matches the disclosure contract: authority expiry is judged at the disclosing statement's start. Work or waits completed before PostgreSQL receives that query advance the selected instant. A delay after statement start, including time spent executing the statement or waiting on a relation lock acquired by it, does not advance `statement_timestamp()`; if expiry passes during that already-started statement, the decision remains based on its start. The contract and correction make no commit-time or response-delivery freshness guarantee. This bounded behavior is explicit and is not a remaining mismatch with the approved statement-boundary read contract.
+
+**D5-2: accepted.** `statement_timestamp()` is stable for the statement, so every repeated embedded authority subquery uses the same instant; `clock_timestamp()` would vary. The new unit pin confirms the generated gate contains repeated copies of the authority statement, selects `statement_timestamp()`, and contains neither transaction-start `now()` nor per-evaluation `clock_timestamp()`. PostgreSQL's documented semantics supply the within-statement guarantee; a sub-millisecond differential test is unnecessary. Existing callers retain their old defaults, and the separate `character_private_read` path still opts into `FRESH_INSTANT` (`clock_timestamp()`).
+
+**Regression and mutation evidence.** The six retained D-5 cases passed: expiry-before-search, expiry-before-count, and expiry-before-detail all refuse/filter, with one unchanged-authority control for each. The plan's baseline and reverted-instant mutation evidence was inspected: these same three regressions fail at the baseline and with `as_of=None`, and pass with the correction; the controls pass in all versions. No mutation was rerun. The shared `PcGate` consumer inventory and accepted C-1/C-3 evidence are reused from sections 8.9–8.10.
+
+**Verification.** Ran only `uv run pytest tests/database/test_character_visibility_races.py tests/unit/test_pc_visibility_policy.py -k 'd5_ or the_gate_judges_expiry'`: **7 passed, 13 deselected, 1 Starlette deprecation warning**. This is six database race/control cases and the instant-selection unit pin. Reused the previously recorded 993-test set and prior C-1/C-3/F-1/F-2 evidence. No full suite, broad rerun, known-failure rerun, harness change, development-database access or reset.
+
+**Open item.** No further F-3 code correction is required by this bounded review. This review is not owner acceptance, deployment approval or authorization to access/reset a development or owner database; those remain separate gates.
