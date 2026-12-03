@@ -7,19 +7,33 @@
     POST /campaigns/{id}/authoring/characters/{character_id}/state/initialize
 
 All `canon.edit`. Builds are immutable (decision D-9): there is no edit route. The
-character must be an NPC or player character of the campaign's world; anything
-else is a 404. Writes use the campaign idempotency store, re-check authority under
-lock, answer with id-only receipts, and write one audit row (redacted values).
+character must be a character entity of the campaign's world (an NPC, a player
+character or a bare character); anything else is a 404 on the list and 400
+`build_character_invalid` on the writes. Writes use the campaign idempotency store,
+re-check authority under lock, answer with id-only receipts, and write one audit row
+(redacted values).
+
+P15-C14-S01-T02 (plan §3.2): `build_scope` (`world_shared` | `campaign`) is optional on
+create; omitted, it is `world_shared` for a caller holding `world.canon.edit` on the
+world, else `campaign`. The per-character requirement is registered before the
+idempotency lookup, as C13's routes do; a player character the route campaign may not
+see gets the answer of an unknown id. The list carries each build's `build_scope` and
+leaves out other campaigns' `campaign` builds; its last statement re-decides the player
+character's visibility before the response (the C13 detail pattern).
 """
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from pydantic import Field
 from sqlalchemy import Connection
 
+from dnd_ai.commands.character_authoring import (
+    REFERENCE_VISIBLE,
+    register_route_character_requirement,
+)
 from dnd_ai.commands.character_builds import (
     BuildResult,
     activate_character_build,
@@ -27,29 +41,42 @@ from dnd_ai.commands.character_builds import (
     initialize_character_state,
 )
 from dnd_ai.domain.access import AccessContext
+from dnd_ai.domain.authoring_responsibility import (
+    CREATE_BUILD_CAMPAIGN,
+    CREATE_BUILD_WORLD_SHARED,
+)
 from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.character_builds import (
     ABILITY_SCORE_MAX,
     ABILITY_SCORE_MIN,
+    BUILD_SCOPE_CAMPAIGN,
+    BUILD_SCOPE_WORLD_SHARED,
     CLASS_LEVEL_MAX,
     CLASS_LEVEL_MIN,
     LABEL_MAX_LENGTH,
     MAX_HIT_POINTS,
     TARGET_LABEL_MAX_LENGTH,
     BuildInput,
+    BuildScope,
     ClassLevelInput,
     ProficiencyInput,
     SpellcastingInput,
+    unknown_character,
 )
+from dnd_ai.domain.world_authority import WORLD_CANON_EDIT
+from dnd_ai.queries.character_authoring import player_character_facts
 from dnd_ai.queries.character_builds import (
     campaign_ruleset_version,
     get_build_options,
     get_character_builds,
 )
+from dnd_ai.queries.pc_visibility import build_pc_gate, gated_entity_names
+from dnd_ai.queries.world_authority import resolve_world_authority
 
 from ._authoring import (
     BaseAuthoringRequest,
     finish_campaign_idempotency,
+    require_authoring_decisions,
     start_campaign_idempotency,
 )
 from ._shared import timeline_world_id
@@ -98,6 +125,8 @@ class SpellcastingBody(BaseAuthoringRequest):
 
 
 class CreateBuildRequest(BaseAuthoringRequest):
+    # P15-C14-S01-T02: omitted, the route's default (module docstring); an explicit value is honored or refused.
+    build_scope: Literal["world_shared", "campaign"] | None = None
     label: str | None = Field(default=None, max_length=LABEL_MAX_LENGTH)
     ability_scores: list[AbilityScoreBody] = Field(default_factory=list)
     class_levels: list[ClassLevelBody] = Field(default_factory=list)
@@ -148,6 +177,16 @@ def _json(extra: dict[str, object]) -> dict[str, Any]:
     return {k: (str(v) if isinstance(v, uuid.UUID) else v) for k, v in extra.items()}
 
 
+def _gate(access: AccessContext, world_id: uuid.UUID) -> Any:
+    return build_pc_gate(
+        user_id=access.user_id,
+        campaign_id=access.campaign_id,
+        world_id=world_id,
+        capability="canon.edit",
+        mode="reference",
+    )
+
+
 @router.get(_BASE + "/builds")
 def list_builds_endpoint(
     character_id: uuid.UUID, access: _Edit, connection: _Conn
@@ -157,9 +196,17 @@ def list_builds_endpoint(
         connection,
         world_id=world_id,
         timeline_id=access.timeline_id,
+        campaign_id=access.campaign_id,
         character_id=character_id,
+        gate=_gate(access, world_id),
     )
     if view is None:
+        raise NotFoundError()
+    # The disclosure decision, taken again by the statement right before the response (C13 correction F-3, C-3):
+    # a delegation revoked after the reads above is the same 404 as an unknown id.
+    if character_id not in gated_entity_names(
+        connection, [character_id], gate=_gate(access, world_id)
+    ):
         raise NotFoundError()
     return {
         "character": {
@@ -181,10 +228,49 @@ def list_builds_endpoint(
                 "created_at": b.created_at,
                 "is_active": b.is_active,
                 "counts": b.counts,
+                "build_scope": b.build_scope,
             }
             for b in view.builds
         ],
     }
+
+
+def _register_character_requirement(
+    connection: Connection,
+    plan: AuthorizationPlan,
+    access: AccessContext,
+    *,
+    character_id: uuid.UUID,
+    action: str,
+) -> None:
+    """Before the idempotency lookup (R01 plan 6.6, R-D4; C13): the per-character requirement of a player character,
+    or, for creation of anything else, stewardship. Registers only; no row lock."""
+    world_id = timeline_world_id(connection, access.timeline_id)
+    facts = player_character_facts(connection, world_id=world_id, character_id=character_id)
+    if facts is not None:
+        register_route_character_requirement(
+            connection,
+            plan=plan,
+            action=action,
+            campaign_id=access.campaign_id,
+            world_id=world_id,
+            facts=facts,
+            unknown=unknown_character,
+        )
+    elif action != REFERENCE_VISIBLE:
+        require_authoring_decisions(connection, plan, access, world_capability=WORLD_CANON_EDIT)
+
+
+def _default_scope(connection: Connection, access: AccessContext) -> BuildScope:
+    """`world_shared` for a caller holding `world.canon.edit` on the world, else `campaign` (plan §3.2)."""
+    authority = resolve_world_authority(
+        connection,
+        user_id=access.user_id,
+        world_id=timeline_world_id(connection, access.timeline_id),
+    )
+    if authority is not None and authority.has_capability(WORLD_CANON_EDIT):
+        return BUILD_SCOPE_WORLD_SHARED
+    return BUILD_SCOPE_CAMPAIGN
 
 
 def _run(
@@ -280,19 +366,35 @@ def create_build_endpoint(
             for s in body.spellcasting
         ),
     )
+    build_scope: BuildScope = body.build_scope or _default_scope(connection, access)
+    _register_character_requirement(
+        connection,
+        plan,
+        access,
+        character_id=character_id,
+        action=(
+            CREATE_BUILD_CAMPAIGN
+            if build_scope == BUILD_SCOPE_CAMPAIGN
+            else CREATE_BUILD_WORLD_SHARED
+        ),
+    )
+    payload = {"character_id": str(character_id), **body.model_dump(mode="json")}
+    if body.build_scope is None:
+        payload.pop("build_scope")  # the legacy request shape keeps its fingerprint
     return _run(
         command_name="create_character_build",
         access=access,
         connection=connection,
         idempotency_key=idempotency_key,
         correlation_id=correlation_id,
-        payload={"character_id": str(character_id), **body.model_dump(mode="json")},
+        payload=payload,
         command=lambda: create_character_build(
             connection,
             campaign_id=access.campaign_id,
             actor_user_id=access.user_id,
             character_id=character_id,
             build=build,
+            build_scope=build_scope,
             plan=plan,
         ),
         status_code=201,
@@ -314,6 +416,9 @@ def activate_build_endpoint(
     idempotency_key: _Key,
     correlation_id: _Corr,
 ) -> Any:
+    _register_character_requirement(
+        connection, plan, access, character_id=character_id, action=REFERENCE_VISIBLE
+    )
     return _run(
         command_name="activate_character_build",
         access=access,
@@ -352,6 +457,9 @@ def initialize_state_endpoint(
     idempotency_key: _Key,
     correlation_id: _Corr,
 ) -> Any:
+    _register_character_requirement(
+        connection, plan, access, character_id=character_id, action=REFERENCE_VISIBLE
+    )
     return _run(
         command_name="initialize_character_state",
         access=access,

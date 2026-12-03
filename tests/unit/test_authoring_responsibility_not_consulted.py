@@ -137,17 +137,22 @@ def test_the_responsibility_module_is_a_pure_rule() -> None:
         if "authoring_responsibility" in path.read_text(encoding="utf-8")
         and path.name != "authoring_responsibility.py"
     )
-    assert importers == [
-        "api/access.py",
-        "commands/character_authoring.py",
-        "domain/access.py",  # names it in the snapshot component's comment only
-        "domain/authoring_delegations.py",
-        "domain/record_authoring.py",  # names it in a comment only
-        "queries/character_authoring.py",
-        "queries/character_private_read.py",  # the private-read decision (correction F-3)
-        "queries/entity_lifecycle.py",
-        "queries/pc_visibility.py",  # the in-statement visibility gate (correction C-3)
-    ]
+    assert (
+        importers
+        == [
+            "api/access.py",
+            "api/character_builds.py",  # the two build actions, before the idempotency lookup (P15-C14-S01-T02)
+            "commands/character_authoring.py",
+            "commands/character_builds.py",  # the two build actions, under the entity lock (P15-C14-S01-T02)
+            "domain/access.py",  # names it in the snapshot component's comment only
+            "domain/authoring_delegations.py",
+            "domain/record_authoring.py",  # names it in a comment only
+            "queries/character_authoring.py",
+            "queries/character_private_read.py",  # the private-read decision (correction F-3)
+            "queries/entity_lifecycle.py",
+            "queries/pc_visibility.py",  # the in-statement visibility gate (correction C-3)
+        ]
+    )
 
 
 def test_the_vocabulary_is_exactly_the_migrations_seeds() -> None:

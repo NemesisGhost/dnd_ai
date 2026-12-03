@@ -4,7 +4,7 @@ This guide discards the local **development** database and recreates it empty at
 
 **Not yet authorized.** Run it only after the owner explicitly approves the reset of a named database. Recommended timing:
 - after the C13 code is in the checkout the local API runs, so new player characters receive origins;
-- before C14's build-scope revision is applied to that database, because that revision refuses a database that still holds builds ([C13 S02 plan §8.1](../delivery/p15-c13-s02-fresh-authoring-plan.md#81-dependent-c14-requirements-under-a-1)).
+- before C14's build-scope revision (`155_build_scope`, P15-C14-S01-T02) is applied to that database, because that revision refuses a database that still holds builds ([C13 S02 plan §8.1](../delivery/p15-c13-s02-fresh-authoring-plan.md#81-dependent-c14-requirements-under-a-1)).
 
 ## 1. Scope
 

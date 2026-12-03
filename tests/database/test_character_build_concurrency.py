@@ -118,6 +118,7 @@ def fx(postgres_engine: Engine) -> Iterator[Fixture]:
                 actor_user_id=owner,
                 character_id=created.entity_id,
                 build=BuildInput(label=label),
+                build_scope="world_shared",  # the owner is the world's steward (P15-C14-S01-T02)
                 plan=fixture_plan(setup, campaign_id),
             ).character_build_id
             for label in ("One", "Two", "Three")

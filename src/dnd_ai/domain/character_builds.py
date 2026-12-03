@@ -14,12 +14,23 @@ non-disclosing code.
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Final, Literal
 
 from .authoring import AuthoringValidationError
 from .errors import SafeMessageError
 
 BUILD_EVENT_ACTIVATED = "character_build_activated"
 BUILD_COMPONENT = "character_build_id"
+
+#: Every character entity type takes builds and state (P15-C14-S01-T02, plan §3.2): eligibility never depends on
+#: whether the character is an NPC or a player character. Any other entity is not a character.
+BUILD_ELIGIBLE_TYPE_CODES: Final = frozenset({"npc", "player_character", "character"})
+
+#: `character.build_scopes` (revision 155): usable by any campaign on the world with a matching ruleset version, or
+#: listed, read and activated only through its origin campaign.
+BUILD_SCOPE_WORLD_SHARED: Final = "world_shared"
+BUILD_SCOPE_CAMPAIGN: Final = "campaign"
+BuildScope = Literal["world_shared", "campaign"]
 
 LABEL_MAX_LENGTH = 200
 ABILITY_SCORE_MIN = 1
@@ -53,11 +64,17 @@ class BuildOptionNotAvailableError(SafeMessageError):
 
 
 class BuildCharacterInvalidError(SafeMessageError):
-    """The character is not a buildable character in this world."""
+    """The character is not an active character of this world, or not one the route campaign may see."""
 
     safe_status_code = 400
     safe_error_code = "build_character_invalid"
     safe_message = "The selected character cannot have a build."
+
+
+def unknown_character(character_id: uuid.UUID) -> BaseException:
+    """The build routes' answer for an id that is not a buildable character of the world: also the answer for a
+    player character the route campaign may not see (non-disclosure, P15-C14-S01-T02)."""
+    return BuildCharacterInvalidError(f"character {character_id} is not buildable")
 
 
 class BuildNotFoundError(SafeMessageError):
@@ -75,6 +92,15 @@ class BuildRulesetMismatchError(SafeMessageError):
     safe_status_code = 400
     safe_error_code = "build_ruleset_mismatch"
     safe_message = "That build uses a different ruleset version than this campaign."
+
+
+class CampaignBuildActivationRequiresIsolationError(SafeMessageError):
+    """A `campaign` build is not activated until campaign-keyed state exists (P15-C15 G1): the timeline-wide state row
+    would make it active, and readable, for every campaign on the timeline (rules foundations §5.1 (a+C))."""
+
+    safe_status_code = 409
+    safe_error_code = "campaign_build_activation_requires_isolation"
+    safe_message = "A campaign build cannot be activated yet."
 
 
 class CharacterNotPublishedError(SafeMessageError):
