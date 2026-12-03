@@ -919,3 +919,55 @@ No migration or schema change; only per-session and throwaway test databases.
 **Verification.** Independently run targeted suites: 201 passed across visibility races, private reads, detail, parties, relationship readers, search, event explanations, organization-member names, session travel and visibility-policy/reader-inventory units; 93 passed across knowledge, encounter, relationship, party, lifecycle and canon-visibility routes; 9 passed for the member session roster (one Starlette deprecation warning in each run). Reused the recorded 993-test implementation set, not independent evidence. The expiry probe passed its intentional assertion that the expired role still disclosed the card; this is a reproduced policy gap, not a security pass. Two earlier probe attempts failed only in temporary probe setup (wrong fixture schema name; then the gate was not released); both were corrected before the discriminating run. No local full suite, broad unit rerun, harness work, known-failure rerun, development/owner database access or reset.
 
 **Open item.** Correct the expiry instant at the PC disclosure gate and independently review the targeted correction before T03 or combined S02 can pass. No implementation was changed in this review.
+
+### 8.11 Correction of the F-3 expiry gap (D-5) (Sonnet, 2026-12-03): pending independent confirmation
+
+**Status.** The D-5 expiry gap is **corrected, pending Luna's confirmation**. F-3's historical score (6/10) and every earlier verdict stand. C-1, C-3 and D-1 to D-4 stay as accepted in §8.10, and F-1/F-2 stay confirmed. **T03 and combined S02 remain CHANGES REQUIRED** until Luna confirms.
+
+**Baseline and commits** (pushed; HEAD = origin verified before each):
+- Correction baseline `ef4a37878fcf039994058c9e7d21ffe6d6961239` `docs: record the bounded re-review of the P15-C13-S02-T03 F-3 completion`. At `8eb46574eb22d13415d23abbed86a4476703cc48` the only pending changes were Luna's §8.10 record (with its §8.9 open-item edit) and the register row. They were committed unchanged after the documentation checker and `git diff --check`.
+- Implementation `502bedb0aa7811e81b5ad390cacb35ef438ef747` `fix(authoring): judge the player-character gate's expiry at the disclosing statement`.
+- This records commit.
+
+No migration or schema change; only per-session and throwaway test databases.
+
+**Chosen time semantics.**
+- **New instant.** The R01 snapshot's supported instants (`now()` at transaction start, explicit, and `FRESH_INSTANT` `clock_timestamp()`) gain `STATEMENT_INSTANT`, which is `statement_timestamp()`.
+- **The gate** (`queries/pc_visibility.build_pc_gate`) now uses it.
+- **Why not `FRESH_INSTANT`.** The gate embeds the authority statement once per viewer fact (campaign capability, world private read), several times in one disclosing statement. A per-copy `clock_timestamp()` would judge expiry at slightly different instants within one decision.
+- **Why this instant.** `statement_timestamp()` is the disclosing statement's start: after everything the request did or paused for before it. It is a single value for every embedded copy and every row, so one instant governs each disclosure decision, and the row facts are that statement's MVCC snapshot.
+- **Locks.** Reads take no row locks, so the instant precedes only the statement's own relation-lock acquisition.
+- **Unchanged:** every other read keeps its instant. The gated private read keeps `FRESH_INSTANT`, because it embeds the statement once.
+
+**Expiry-bearing inputs of the gate.** The only one is campaign role assignment expiry (`security.membership_roles.expires_at`), which feeds the caller's campaign capability.
+- World memberships, world use grants and system roles carry no expiry in the authority statement.
+- Character relationships and resource grants are not inputs of the gate's SQL. The C-1 location deny is applied on the gated private read's own `FRESH_INSTANT` snapshot.
+
+**Regressions** (Luna's ordering). The request's transaction begins while the delegate's campaign role is live, and the request pauses before its disclosing statement. The role's expiry is then set to that transaction's start plus one second, so every earlier statement judged it live. The test waits until the database clock has passed it (the existing `wait_lapsed`), then releases. Covered, each with an unchanged-authority control (expiry an hour later):
+- the search card;
+- the count;
+- character detail, decided by its final gated statement (`_confirm_visible_character`, the shared gate).
+
+The discovery fragments, event participants and name projections use the same `build_pc_gate`.
+
+| Case | Pre-correction (`ef4a3787` versions of `domain/access.py`, `queries/pc_visibility.py`; restored, hashes `a43b68a4…`, `c2375685…` match) | Expiry correction reverted (`as_of=None`; restored, hash `c2375685…` matches) | Corrected |
+|---|---|---|---|
+| Search, role expired before the statement | failed (card disclosed) | failed | passes (no card) |
+| Count, role expired | failed (count 1) | failed | passes (count 0) |
+| Detail final gate, role expired | failed (200) | failed | passes (404) |
+| The three unchanged-authority controls | pass | pass | pass |
+
+**Verification.**
+- **Targeted run:** 99 passed. It covered the visibility races (13, including the six D-5 cases), the private reads and their races, the snapshot differential and recipient-final snapshot tests, the policy unit test, the R01 authorization-structure units and A8.
+- **New unit pin:** every embedded copy judges expiry at `statement_timestamp()`; no transaction-start `now()` and no per-copy `clock_timestamp()`.
+- **Static and lock checks:** `ruff format --check`, `ruff check`, `mypy src` (317 files), `uv lock --check`, documentation checker and `git diff --check` are clean.
+- **Reused evidence:** the unchanged C-1/C-3 and F-1/F-2 evidence.
+- **Not run:** no full suite, broad rerun, known-failure rerun or harness change.
+
+**Deviations.**
+- **D5-1.** A supported instant (`STATEMENT_INSTANT`) was added to the snapshot mechanism instead of reusing `FRESH_INSTANT`, for the single-instant reason above. Existing callers are unaffected.
+- **D5-2.** No test discriminates `statement_timestamp()` from `clock_timestamp()` within one statement (sub-millisecond). The single-instant property is pinned structurally by the unit test.
+
+**Open items.**
+- Luna: bounded re-review of the D-5 correction.
+- Carried forward: the stale revision-153 table comments; the actor-c portal follow-up.
