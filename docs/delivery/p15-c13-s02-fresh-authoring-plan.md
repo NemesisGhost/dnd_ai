@@ -538,6 +538,94 @@ No local full suite, broad unit rerun or harness change.
 - **Data access:** no development database, owner server or non-test database was used.
 - **Not started:** T03.
 
+#### P15-C13-S02-T03 (Sonnet implementation, 2026-12-03): ready for Luna
+
+**T03 and combined S02: ready for Luna; not reviewed or passed.**
+
+**Baseline.** `2ac1e2559ca3d3cef27de947eaa913e87fdd2867`, `docs: record the independent review of P15-C13-S02-T02`.
+- At `b85f82c525fa06fe634e01ae99a8aac1069a71e2` (HEAD = origin after `git fetch`), the only pending changes were Luna's §8.5 review and the register row. They were inspected, the documentation checker and `git diff --check` passed, and they were committed unchanged and pushed.
+- One implementation session worked in this checkout.
+
+**Commits** (pushed):
+1. `cc1013852e5fe6fe1e0b9d8c683a019658d9f343` `feat(authoring): origin records for new campaign player characters`.
+2. `2a74e3a81e33744afcb9766a5e5f83606c04b478` `feat(authoring): per-character authoring responsibility`.
+3. This records commit.
+
+No migration. No conversion, backfill, inference or manifest.
+
+**What was done.**
+- **Origin (commit 1).** `create_character_identity` for a player character resolves the caller's world authority under the scope's world `FOR SHARE`. Without `world.canon.edit` it inserts the origin (route campaign, caller) in the same transaction; a steward records nothing.
+- **Rule** (`domain/authoring_responsibility.py`, pure): the OD-C13-2 mapping (`OPERATION_ACTIONS`), the origin set (`ORIGIN_ACTIONS`; `update` only while `draft`), the never-published statuses and `decide_player_character_action` (ALLOW / DENY / HIDDEN). `decide_across` judges several statuses and allows only if every one allows.
+  - A player character with an origin and a never-published status: the origin campaign holds the origin set, and stewardship through it holds the rest.
+  - Through another campaign it is hidden until submitted; then a world private reader sees it and a world reviewer approves, rejects or publishes it. A delegation is inert.
+  - Otherwise: stewardship, or a live delegation to the route campaign covering the action; any live delegation allows the private read.
+- **Facts** (`queries/character_authoring.py`): type and origin (immutable), canon status, live delegations; the delete-draft replay uses the origin snapshot its audit row recorded (OD-C13-6).
+- **Commands** (`commands/character_authoring.py`): `require_character_action` decides under the character's `FOR UPDATE` lock (`update_character_identity`, every lifecycle action through `_prepare`, `supersede_entity`) and registers `character.authoring.<action>.locked`, judged at the locked and the final status. Routes register `character.authoring.<action>` before the idempotency lookup (PC update; every lifecycle route, beside the unchanged `require_authoring_decisions`), judged at the final status. Refusals: DENY → 403 `world_authority_required`, HIDDEN → the not-found 404.
+- **R01 snapshot** (`domain/access.py`): the authoring-subject component reads the live delegations to the plan's campaign (with the operations lookup) and the subject's canon status in the one final statement. `AUTHORITY_READER_TABLES` gains `character.character_authoring_delegations` and `character.authoring_operations`; `REVIEWED_POST_WRITE_TABLES` is unchanged. `Requirement.authoring_subject` (one per plan).
+- **Grant and revoke reclassified** (`commands/authoring_delegation_plans.py`, replacing `commands/authoring_delegations.py`): **unkeyed pre-write** plans registered in `R01_UNKEYED_PRE_WRITE_ROUTES`. Locks: authoring prefix; character anchor `FOR UPDATE`; `character.characters` `FOR KEY SHARE`; live delegations `FOR UPDATE` and one operation-lookup row per owed operation (`PerEvidenceRow` INSERT, `PerConfirmedRow` audit), or the named live delegation (`EachLockedRow(complete=True)` UPDATE, `PerEvidence` audit); campaign `FOR KEY SHARE`. Triggers pinned by function-source hash; `UniqueWait` on the live index for both steps, each naming its race test. The R01 manifest classifies them `access_management`.
+- **Reads.** `lifecycle_hidden_entity_ids` takes the route campaign (all 16 callers pass it) and applies the per-character visibility to player characters. The lifecycle panel, its replacement candidates and the PC authoring view check the per-character private read (hidden → 404). `resolve_record_authoring` resolves player-character flags per character (`RecordAuthoring.actions`).
+- **Docs:** ACCESS_CONTROL (rule, §3ab, final check, adopter count), the identity catalog, ENTITY_LIFECYCLE §3.2a/§3.3, DATABASE_MODEL §7.5, DATABASE_CONVENTIONS §20.3.1 count, ADR 0020 amendment notes.
+
+**Activation inventory (step 4).**
+
+| Route or surface | Reads | Writes | R01 classification and proof |
+|---|---|---|---|
+| Grant, revoke | delegations (locked), origin no | delegations, audit | Unkeyed pre-write: they write a final-check source, so `finalize` precedes every write. Their requirements (route `canon.edit`, world review, plus edit when needed) read no delegation or origin: a grant never authorizes its own request; a revocation never removes the authority its own final check needs. |
+| PC create | world authority | entity, origin | Post-write authoring scope, unchanged: origins are not a snapshot source (immutable; cascade only with the draft). |
+| PC update; 9 lifecycle routes on a PC | origin, status, delegations | `core.entities` (reviewed class), revisions, audit | Post-write, unchanged family: they write no delegation. The final snapshot reads delegations fresh (a revocation during the request or before a replay refuses); the subject's status only narrows (`decide_across`), so the request's own write cannot authorize it. |
+| Lifecycle GET, replacement candidates, PC authoring GET, character detail, hidden-ID callers | origin, status, delegations | none | Reads; fresh resolution per request. |
+
+**Commands and counts** (per-session or throwaway databases only).
+
+| Run | Result |
+|---|---|
+| Early targeted run after the core cutover (5 database, 4 unit files) | 263 passed, 3 failed: the three pinned-rule assertions adapted below |
+| `test_api_player_character_authoring.py` | 11 passed |
+| An attempted run including the whole `tests/unit` directory | Refused by the session's permission policy (no broad unit rerun); not executed |
+| Race file, first run | 2 passed, 2 failed (the catalogue check with placeholder hashes); then a missing revoke `UniqueWait`; fixed |
+| T02 HTTP file, first run | 14 passed, 6 failed (the plan's step cursor: inserts must precede audits); fixed; then 1 failed (the keyed-receipt test), adapted |
+| Cutover file, first runs | 3 failed then 1 (test-side: invalid search parameters, the restore reason, the supersede body); fixed in the test |
+| R01 unit registries and A8, first run | 467 passed, 27 failed (counts, shapes, the read helpers' module, A8); fixed or adapted below |
+| Compatibility set (S01 §2.3's 27 existing files, including §5's grant, schema-documentation, classification and 153/154 migration tests) | 641 passed, 2 failed: `test_config` (environmental: the local `.env` adds an origin) and `test_gate_arrival_deadline::test_a_nested_session_leaves_its_outer_sessions_hooks_in_place`. **One recorded rerun of the two: both failed again.** Triage: `test_config` is the known environmental failure; the nested-session case is the known intermittent probe of S01 §10 and the C12 records ("passed once and failed once when run alone"), exercising only test-harness GC and session hooks, none of T03's code. No harness repair. |
+| Read surfaces using the hidden-ID query (13 API files) | 309 passed |
+| Commit 1's tree: origins, A8, PC API, reference classification, scoped roles, S3 | 108 passed; ruff and `mypy src` (313 files) clean |
+| **Final tree** (70 files: T03 files, adapted files, every `test_r01_*` unit file, scenario guards, owner gate, compatibility set) | **1,417 passed, 2 failed** (the same two, as above) |
+| `ruff format --check`, `ruff check`, `mypy src` (315 files), `uv lock --check`, documentation checker, `git diff --check` | Clean |
+| `alembic upgrade head` + `alembic check` on a throwaway database (created and dropped) | Head 154, no drift (the long-standing table-sort `SAWarning` only) |
+
+No local full suite, broad unit rerun or harness change.
+
+**Acceptance.** E1 (T81 in full), E2 (each operation's actions, wired; supersede and delete-draft stewardship only), E3 (revocation: next command, private read, a keyed replay; and a race: an edit queued on the anchor a revocation holds at its final check is refused once it commits), E4 (no revival through archive, restore or a later delegation; withdraw and delete for the origin campaign only; a delegation inert before publication; the creator's loss of `canon.edit`; the private read needs the caller's campaign authority), E5, E7, E8 in `test_character_authoring_cutover.py` (11 cases) and `test_character_authoring_delegation_races.py`; the rule's full matrix in `tests/unit/test_character_authoring_rule.py`. E6: NPC and item-instance tests pass unchanged.
+
+**Probes** (restored byte-identical; SHA-256 compared):
+1. `player_character` left in `CAMPAIGN_ORIGINATED_TYPES`: E1 failed (B's GM found Q in the search). Restored `40bab7a0…`.
+2. A delegation covering every action: E2 failed (an undelegated archive was allowed). Restored `9822118b…`. Its first attempt stopped on the CRLF anchor before writing anything; rerun.
+3. Origin rights kept after publication: E4 failed. Restored `9822118b…`.
+4. The final check ignoring the snapshot's live delegations: the keyed replay after revocation was served. Restored `375d4777…`.
+
+**Adaptations** (each with the rule that replaces it):
+- `test_scoped_roles_current_surfaces.py`: the campaign-only GM's flags become `(True, True, True, False)` and the test is renamed: ADR §4.4, publication is stewardship.
+- `test_world_gate_registry.py`: `CAMPAIGN_ORIGINATED_TYPES == {"item_instance"}`, `PER_CHARACTER_TYPES == {"player_character"}`: ADR §4.6.
+- `test_r01_s3_authoring_routes.py`: the deleted-replay case keeps `item_instance`; the `player_character` case becomes a stewardship case (refused once the world role ends): ADR §4.2, §4.9 A-1 (no origin, so stewardship only).
+- Outside §4.3's permitted list, required by the step-4 reclassification: `test_character_authoring_delegations.py` (the keyed-receipt test becomes "a key is ignored; idempotent by state") and `test_character_authoring_delegation_races.py` (D3 through the pre-write plan path on a two-connection guarded pool; D5's pause point moved from the idempotency key lock, which an unkeyed route does not take, to the authoring prefix's first statement).
+- Registries: deferred-reservation adopters 132 → 130 (`test_r01_e1/e2_route_shape`, `test_r01_o2_structure`; reviewed 134 → 132, authoring scope 77 → 75); `test_r01_pending_routes` access management 37 → 39; `test_r01_pending_call_sites` names `prepare_grant`/`prepare_revoke`; `test_r01_s5e2_unkeyed_registry` adds the two routes; `test_r01_o1_authorization_structure` re-pins `require` (the one-authoring-subject guard); `test_r01_authorization_structure` includes the new component in the reader-table equality and post-write families 159 → 157; `test_r01_c13_route_shape` rewritten for the pre-write shape; A8 rewritten as the reader and writer inventory (§1.2). `test_r01_s3_route_shape` is unchanged (the lifecycle opener keeps `require_authoring_decisions`). No reviewed-table exemption was added; `REVIEWED_POST_WRITE_TABLES` is unchanged.
+
+**Deviations and interpretations** (for Luna):
+- **T03-D1.** Grant and revoke became unkeyed pre-write routes; T02's keyed receipts are withdrawn (the C11 delegation precedent).
+- **T03-D2.** Origins are not a snapshot source: they are immutable facts captured unlocked at the route and under the character lock in the command (adding them would make PC creation, a post-write route, write a reader table). The subject's `core.entities` canon status is read by the snapshot only to narrow.
+- **T03-D3 (interpretation).** A delegation is inert only while the origin rule governs (an originated, never-published character). For a never-published character with **no** origin (a steward's draft), delegations apply, so OD-C13-2's `lifecycle_submit` and `lifecycle_publish` mappings have effect; after the first publication no submit or publish transition exists.
+- **T03-D4 (interpretation of ADR §4.4).** Through another campaign, a submitted originated character is visible to a world private reader and a world reviewer may approve, reject or publish it. Withdraw, archive and delete stay with the origin campaign (or stewards acting through it). A draft is hidden: 404 for a caller holding the action's capability, 403 otherwise, exactly as for an unknown id.
+- **T03-D5.** On the PC update route an id that is not a player character now gets 403 (no `world.canon.edit`) or 404 (with it), as an unknown id; formerly 404 for all.
+- **T03-D6.** The sources, revisions, provenance and review-queue routes, which already require `world.canon.read_private` for every type, are unchanged: player characters there are stewardship-only, narrower than the rule.
+- **T03-D7.** Commit 1 carries its own origin test; E1 repeats the origin assertion.
+
+**Open items and limits.**
+- Luna: review T03 and combined S02.
+- A replay of a non-delete action on a since-deleted player character falls to the strict world capability (only a delete-draft's audit row keeps the origin).
+- The table comments of revision 153 still say "stored, not consulted"; correcting them needs a later revision.
+- `build_create_campaign_scoped` allows nothing until P15-C14 (OD-C14-1 there); the actor-c portal follow-up (OD-C13-8) remains.
+- The C13 PR needs complete CI on its final head plus the four checks CI omits (§5). The development-database reset is a separate owner event.
+
 ### 8.4 Independent review of P15-C13-S02-T01 (Codex, 2026-12-03)
 
 **T01 verdict: PASS WITH VERIFICATION LIMITS.** No implementation defect was found in the final tree. Migration 154, draft-deletion behavior, the writer grants, and manifest-removal structure satisfy the reviewed T01 contract. This verdict covers T01 only; it is not owner acceptance, database reset, or authorization to begin T02.
