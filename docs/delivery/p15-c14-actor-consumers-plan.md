@@ -663,3 +663,70 @@ Probe 3 is split by route, because each route has two layers: the route requirem
 **Test grading and limits.** B7 is high priority (exposure 3 + consequence 3 + additional evidence 4 = 10): it covers four real routes where a hidden target could otherwise leak through different legacy error paths. B11 is high priority (1 + 3 + 4 = 8): a real lock-wait authorization-loss race can otherwise create a build after revocation. These tests use the actual API/command/database boundary and discriminate their intended outcomes. The single-layer probe and a rerun of the entire initial 318-test selection were not performed; the final focused 116 and portal 10 passed, with the earlier broad-selection failures retained separately. These are verification limits, not concrete behavior regressions. The intermediate commit-1 limitation remains: it cannot create builds before commit 2 adds the writer path; no history rewrite is required.
 
 **Combined disposition.** T01's ruleset check remains before the state-row lock and B8 confirms campaign-build isolation refusal follows the version guard. T02 migration, authority, isolation, compatibility and affected checks pass. S01 is PASS WITH VERIFICATION LIMITS. No S02 work, PR, deployment, acceptance, database reset or authorization switchover was performed.
+
+### 10.5 S02-T01 implementation (Sonnet, 2026-12-03), ready for Luna
+
+**Status: S02-T01 is ready for Luna, not passed.**
+
+- **Baseline:** `bb774503c54f7d0d69df7f192fe78e40a67dac00`. It is the commit that preserves Luna's S01 review (§8.4 and §10.4), committed unchanged after the documentation checker and `git diff --check` passed. At the start, HEAD was `033e9d66d1321bc421455ba22e8a54b89e1c0107`, equal to origin; the worktree held only those edits. There was one writer.
+- **Implementation:** `02157ccefc15c38f3358f82c94e9f214013a6818`, pushed. The records commit follows.
+
+**Change** (behavior-neutral, §5.2):
+- **Revision `156_portrayal_character_key`.** It renames `npc_portrayal_profiles.npc_id` to `character_id` in place. No row is converted (A-1), and an NPC's id is its character id.
+  - The unique key becomes `ux_npc_portrayal_profiles_character_version`.
+  - The foreign key `npc_portrayal_profiles_npc_id_fkey` (to `character.npcs`) is replaced by `npc_portrayal_profiles_character_id_fkey` (to `character.characters`, `ON DELETE CASCADE`).
+  - `character.enforce_npc_portrayal_append_only()` is replaced: UPDATE is refused, and a DELETE is allowed only when the character row is gone. The function name is kept.
+  - The table, column and function comments are updated.
+  - The downgrade refuses while a profile belongs to a character without an NPC marker; otherwise it reverses every step.
+- **Code:**
+  - The persistence metadata uses the new column, FK, unique key and comments.
+  - `commands/npc_portrayal.py` and `queries/npc_portrayal.py` read and write `character_id` internally, with unchanged signatures (`npc_id`).
+  - The `commands/entity_lifecycle.py` reference-map key is `character_id` (still `OWNED_CASCADE`).
+  - DATABASE_MODEL gains a re-key note.
+- **Unchanged:**
+  - The table name (§4.3), the grants (the rename keeps them; `test_role_grants.py` passes), the data classification (its keys are the text columns, unchanged) and `docs/reference/tables.md` (the table name is unchanged).
+  - The legacy NPC routes, payloads, two-key authority and the detail-level command.
+  - The AI context builders' non-use, still pinned by `test_api_npc_portrayal.py`.
+  - The R01 manifests: regeneration showed no difference. No route was added, and no participant or S02-T02 work was done.
+
+**Stop conditions met and resolved by the owner before departing from the plan** (implementation was halted and the conflict reported each time):
+1. **R4 says the existing portrayal tests pass unchanged, and the permitted adaptations cover only column names in migration, classification and structure tests.** But `test_api_npc_portrayal.py` (four raw SQL statements) and `test_npc_portrayal_concurrency.py` (one) name `npc_id`. Unchanged, two tests failed with `UndefinedColumn` and ten passed.
+   - **Owner decision (2026-12-03): rename only.** The column name in those five statements changed; no assertion changed (adaptation A-1).
+   - **Finding:** that file's UPDATE/DELETE refusal checks catch any `DBAPIError`, so with a wrong column name they would pass for the wrong reason. The new migration test asserts the append-only trigger's own message for both (R2).
+2. **The revision 155 test (`test_build_scope_migration.py`) ran `alembic check` at 155, which assumed 155 was head.** With 156 it failed ("Target database is not up to date"); this was the only failure in the 240-test targeted run.
+   - **Owner decision (2026-12-03): upgrade to head first.** One `_alembic_upgrade(test_url, "head")` now runs before its drift check, and its seeded builds are kept; 156 accepts builds (adaptation A-2). Its revision-155 assertions are unchanged.
+
+**Commands and results** (per-session or throwaway databases only).
+
+| Command | Result |
+|---|---|
+| `test_api_npc_portrayal.py`, `test_npc_portrayal_concurrency.py` after the re-key, unchanged | 10 passed, 2 failed (`UndefinedColumn`; stop condition 1) |
+| The same files after A-1 | 12 passed |
+| New `test_portrayal_character_key_migration.py` (R1–R3, revision order), first run | 1 failed on a test defect (`regclass::text` quotes the `character` schema), 1 passed; the helper strips the quotes |
+| The same file, final | 2 passed, including `alembic check` at head on a throwaway database |
+| Targeted run: the new file; both portrayal files; `test_npc_portrayal_migration.py` (131, re-upgrades to head and checks drift); the 153, 154 and 155 migration tests; `test_entity_reference_classification.py`, `test_role_grants.py`, `test_data_classification_schema.py`, `test_schema_documentation.py`; unit `test_persistence_tables_package.py`, `test_player_profiles_structure.py`, `test_scripts_no_authored_content_direct_inserts.py`, `test_r01_pending_call_sites.py`; scenario `test_phase15_completion_flow.py`, `test_phase15_acceptance_guards.py` (their portrayal cases) | 239 passed, 1 failed (the 155 test; stop condition 2) |
+| `test_build_scope_migration.py` after A-2 | 3 passed |
+| After the probes: the new migration file and `test_api_npc_portrayal.py` on the restored source | 13 passed |
+| `ruff format --check .`, `ruff check .`, `mypy src` (317 files), `uv lock --check`, `git diff --check`, documentation checker, R01 manifest regeneration (no difference) | clean |
+
+There were no intermittent failures and no reruns. The 239-test targeted run was not repeated after A-2; only the affected file was rerun.
+
+**Probes.** Revision 156 was restored byte-identically each time, SHA-256 `510a951542d47474d19c8d2ec29b1d5f0122ee8a280a2c49963e91e23277acb1` before and after. Both probes mutate the revision, because the throwaway and per-session databases are built from the migrations.
+
+| Probe | Mutation | Result |
+|---|---|---|
+| 1 | The trigger permits every DELETE (`IF FALSE`) | The migration test failed: the direct DELETE did not raise (R2) |
+| 2 | The character FK `ON DELETE RESTRICT` | The migration test failed: deleting the character raised `RestrictViolation` (R2's cascade). The existing `test_deleting_a_draft_npc_removes_its_profile` failed too. |
+
+**Adaptations:**
+- A-1, the owner-approved column-name change in five raw SQL statements of the two R4 files;
+- A-2, the owner-approved upgrade to head before the 155 test's drift check.
+
+**Deviations from the plan:** none beyond A-1 and A-2, which were approved before they were made.
+
+**Not done:** the development database was not accessed, migrated or reset; no S02-T02, participant work, PR, deployment or acceptance.
+
+**Open items for Luna:**
+- judge A-1 and A-2;
+- the existing refusal checks' broad `DBAPIError` catch (the finding under stop condition 1) is left as it was;
+- the portrayal table and trigger keep their `npc_` names (§4.3), for [retire-subtypes](work-register.md#retire-subtypes).
