@@ -993,3 +993,32 @@ The retained controlled ordering begins the request transaction while the role i
 **Verification.** Ran only `uv run pytest tests/database/test_character_visibility_races.py tests/unit/test_pc_visibility_policy.py -k 'd5_ or the_gate_judges_expiry'`: **7 passed, 13 deselected, 1 Starlette deprecation warning**. This is six database race/control cases and the instant-selection unit pin. Reused the previously recorded 993-test set and prior C-1/C-3/F-1/F-2 evidence. No full suite, broad rerun, known-failure rerun, harness change, development-database access or reset.
 
 **Open item.** No further F-3 code correction is required by this bounded review. This review is not owner acceptance, deployment approval or authorization to access/reset a development or owner database; those remain separate gates.
+
+### 8.13 C13 checkpoint readiness and the checks CI omits (Sonnet, 2026-12-03)
+
+**Readiness.** No remaining current requirement blocks opening the C13 checkpoint PR.
+- **S01** is PASS WITH VERIFICATION LIMITS ([S01 plan §10.6](p15-c13-s01-authoring-responsibility-plan.md#106-independent-re-review-of-the-b2-evidence-correction-and-snapshot-wording-codex-2026-12-03)). Its manifest and diff tooling were later removed by S02-T01 under ADR 0021 A-1; the history stays.
+- **S02** is PASS WITH VERIFICATION LIMITS: T01 (§8.4), T02 (§8.5) and T03 (§8.12).
+- **T03 findings.** F-1 (6/10), F-2 (5/10) and F-3 (6/10) are all confirmed corrected (§8.8, §8.10, §8.12). The original findings, scores and correction history in §8.6–§8.12 are unchanged.
+- **Policy.** The approved disposable-data policy (ADR 0021 §4.9, A-1) applies: no retained-data conversion or inference.
+- **Withdrawn gates.** The manifest gates (the restored-copy run, the dispositions, the legacy-access diff and [character-manifest](work-register.md#character-manifest)) are withdrawn, not satisfied. The register's S02 criteria row still names `character-manifest` as an entry gate; that entry is superseded by the same A-1 withdrawal recorded in the C13 criteria row. This is a register wording carry-over, not a new gate.
+- **Separate later events, not PR gates:** owner acceptance (actor-c) and the development-database reset.
+
+**Disclosure-time guarantee.** A player character's private read and visibility are decided inside the statement that discloses them (§8.7, §8.9). For the visibility gate, expiry is evaluated at the start of the disclosing SQL statement (`statement_timestamp()`, §8.11–§8.12). The one-statement private read judges expiry at that statement's in-statement `clock_timestamp()`. Neither claims freshness at commit time or at response delivery.
+
+**Checks CI omits** (§5; [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification)), at records HEAD `6650c08aa08aced2b7049705ed7e1f4764bee9a6` (code identical to `502bedb0`):
+- **Documentation checker:** clean.
+- **`uv lock --check`:** clean (54 packages).
+- **`git diff --check` over the PR range** (merge base `29f76512a5b08dd0561890052c8da7826924ef6e`, 37 commits, 103 files): clean.
+- **Coverage of changed modules.** Measured over targeted evidence only: no unit-suite or full-suite rerun. It used a transient `uv run --with coverage` overlay, with no lockfile or environment change, and the coverage data kept outside the repository.
+  - **The run:** branch coverage over 75 files, the union of the reviewed targeted sets (C13 cutover, delegations and races, origins, private reads and races, visibility races, every API surface that consumes the changed queries, lifecycle, sources, review queue and revisions, PC and NPC authoring, PC concurrency, S3 routes, scoped roles, owner gate, snapshot differential, the 153/154 migration, schema, grant and reference-classification tests, scenario guards, every `test_r01_*` unit file and the C13 unit files). **1,272 passed**, none failed.
+  - **The 44 changed `src` modules: 89% combined.** Every C13-specific module is at 94–100% (`commands/authoring_delegation_plans`, `api/authoring_delegations`, `domain/authoring_responsibility`, `queries/authoring_delegations`, `queries/character_authoring`, `queries/npc_authoring`, `queries/organization_members` 100%; `queries/pc_visibility` 95%; `queries/character_private_read` and `commands/character_authoring` 94%). The low figures are shared modules C13 touched only lightly, measured with a targeted set: `domain/authorization` 72%, `api/world_canon` 55% and `api/dungeon_authoring` 76%.
+  - **Changed-statement coverage: 808 of 828 (97.6%).** The 20 uncovered lines are of three kinds:
+    - defensive refusals and guards (the authoring-subject `RuntimeError`, the one-subject `ValueError`, the bind-collision and template `ValueError`s, the unknown-operation `KeyError`, the reason-length error, a non-PC `world_authority_required` raise, several `None`/empty returns, and a `__repr__`);
+    - the two now-unused wrappers `get_revision_history`/`compare_revisions`;
+    - the final-gate call on four character routes the targeted set does not exercise: the public-profile tier of detail, and the parties, relationships and inventory sub-routes. The shared `_confirm_visible_character` path is covered through detail and sheet, and CI runs those routes' own tests.
+  - No numeric threshold binds this merge (DEVELOPMENT §11.1 sets none; the rubric defers to it). The values are recorded for the owner, not claimed as a pass.
+
+**Unresolved evidence carried forward.** The `tests/unit/test_config.py` environmental failure (the local `.env` adds an origin) and the `test_gate_arrival_deadline` nested-session case recurred in the T03 runs (§8.3), including their one recorded rerun. They stay unresolved and unattributed, and were not rerun here. The intermediate T01 commit's four structure failures remain history (§8.4).
+
+**Not done:** no development-database access or reset, no deployment, no owner acceptance. The PR is opened as a draft; merging needs complete passing CI on its exact head and the owner's merge.
