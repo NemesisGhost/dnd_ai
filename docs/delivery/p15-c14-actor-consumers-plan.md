@@ -516,3 +516,121 @@ The precedence assertions discriminate the specified refusal order (version mism
 **Portal feedback observation.** No dedicated `CODE_MESSAGE` entry exists. Because this is a 400, the existing shared authoring feedback shows a visible alert (“Check the details you entered and try again.”), rather than rendering arbitrary server text. The confirmation dialog remains available to cancel, after which the user can select another listed build. This is truthful, usable general failure feedback, though it does not explain the ruleset mismatch or identify compatible builds; the detail is not currently shown in the list. This is a bounded UI follow-up for actor-c, not a T01 blocker or a requirement to add a new feature in this task. No new rubric finding was established: refusal is visible, no activation state is written, and a user can recover by choosing another build.
 
 **Limits and handoff.** The local 37-test run covers A1–A5 plus the directly affected activation/API/command/concurrency files; no full suite or broad rerun was run. Implementation probe results are reviewed as recorded, and the currently restored source hash matches the record; the mutated source versions were not rerun independently. No development database was accessed or reset. T01 is reviewed; S01-T02 may start from the commit preserving this review. No PR, deployment or acceptance is implied.
+
+### 10.3 S01-T02 implementation (Sonnet, 2026-12-03), ready for Luna
+
+**Status: S01-T02 and the combined S01 are ready for Luna, not passed.**
+
+- **Baseline:** `b8e47ebad532004a8e93456de32e4c737e7f3775`. It is the commit that preserves Luna's T01 review (§10.2), which was committed unchanged after the documentation checker and `git diff --check` passed. At the start, HEAD was `28dc668fe0d695e1582a37ca36bda0cad6c70e30`, equal to origin; the worktree held only §10.2 and the register edits. There was one writer.
+- **Implementation commit 1:** `8e1670d8ecf46915e86de3fd7b40504beb248caa`. It holds revision `155_build_scope`, the persistence metadata, the classification, the table inventory, the schema tests and the fixture adaptations.
+- **Implementation commit 2:** `18256a5d72dfa67247308f20438933f1ff5b1b86`. It holds the C13 rule extension, the commands, the query, the routes, the tests, the R01 manifest, the dev-data script and the docs.
+- Both were pushed; the records commit follows. **Commit 1 alone does not run build creation.** By construction, `create_character_build` does not write the new NOT NULL columns until commit 2. It was not run at commit 1; the final tree is the verified one.
+
+**Change.**
+- **Revision 155** (§5.1):
+  - The upgrade refuses any database holding a build, names `docs/operations/reset-development-database.md`, and writes nothing.
+  - It adds the lookup `character.build_scopes` (`world_shared`, `campaign`), and the columns `build_scope_id` (NOT NULL), `origin_campaign_id` and `created_by_user_id` (NOT NULL), all `RESTRICT`, each indexed.
+  - Triggers enforce three rules. The origin is set exactly for `campaign` (`character.enforce_build_scope_origin`). It is on the character's world (revision 153's `enforce_authoring_campaign_world`, `WHEN origin IS NOT NULL`). The three new columns are immutable (`core.enforce_immutable_columns`).
+  - The lookup's grants match `character.authoring_operations`.
+  - The downgrade refuses while a `campaign` build exists.
+  - Nothing is converted, backfilled or inferred.
+- **Rule** (`domain/authoring_responsibility.py`):
+  - New actions `create_build_world_shared` and `create_build_campaign`, both with the stewardship capability `world.canon.edit`.
+  - `OPERATION_ACTIONS[build_create_campaign_scoped] = {create_build_campaign}`.
+  - `ORIGIN_ACTIONS` gains `create_build_campaign`.
+- **C13 helpers** (`commands/character_authoring.py`):
+  - An optional `unknown` refusal: the route's answer for an unknown id.
+  - The pseudo-action `REFERENCE_VISIBLE`: a published status is visible; otherwise the `read_private` decision applies, matching the reference-mode SQL gate. Its refusals are always the unknown-id answer.
+  - Existing callers are unchanged.
+- **Commands** (`commands/character_builds.py`):
+  - **`_BUILDABLE` removed.** Any character entity (`npc`, `player_character`, `character`) with an active lifecycle is eligible.
+  - **Create.** A player character goes through `require_character_action` with the build action, under the entity `FOR SHARE` lock. Any other id needs stewardship first, and only then is the id judged. The command inserts the scope, the origin (only for `campaign`) and the creator, and the audit row includes `build_scope` and `origin_campaign_id`.
+  - **Activate and initialize** need `REFERENCE_VISIBLE` for a player character.
+  - **Activation order:** another campaign's `campaign` build is 404, as an unknown build; then T01's version guard; then 409 `campaign_build_activation_requires_isolation` for a `campaign` build. All of these come before the state lock.
+- **Routes** (`api/character_builds.py`):
+  - **Create** resolves the scope: explicit, or by default `world_shared` for a `world.canon.edit` holder, else `campaign`. It registers the per-character requirement (or, for a non-player character, `world.canon.edit` through `require_authoring_decisions`) before the idempotency lookup. An omitted scope is left out of the idempotency payload, so the legacy request keeps its fingerprint.
+  - **Activate and initialize** register the `REFERENCE_VISIBLE` requirement before the lookup.
+  - **The list** embeds the C13 gate in the statement that reads the character and confirms it again in its last statement (`gated_entity_names`, the C13 detail pattern). Its build query filters by scope and adds `build_scope`.
+- **Docs:**
+  - DATABASE_MODEL §7.4;
+  - `docs/reference/tables.md`;
+  - new ACCESS_CONTROL §3ac;
+  - the character-builds catalog sentence;
+  - the reset guide (it now names `155_build_scope`);
+  - an ADR 0021 §5 implementation note.
+- **Unchanged:**
+  - Route paths and the list payload (except the additive `build_scope`).
+  - Foundry, which calls no build route.
+  - The portal: 10 of 10 build-page tests pass.
+  - `queries/pc_visibility.py`, used and not changed.
+  - The `entity_lifecycle` reference map. The new keys reference campaigns and users, not entities, and `test_entity_reference_classification.py` passes unchanged.
+
+**IF-1 reproduction on the baseline source.**
+- B7, without scope, so it runs on the old schema, failed: 1 failed at its first assertion (the list answered 200 to B's steward GM).
+- A temporary script, deleted afterwards, then recorded every route's answer to a GM of B for Q, a draft originated in A:
+  - B's steward: list 200, create 201, initialize 409 `character_state_exists`, activate 200;
+  - B's GM without a world role: list 200, create 201, initialize 409, activate 409;
+  - two builds and three audit rows were written.
+
+**Commands and results** (per-session or throwaway databases only).
+
+| Command | Result |
+|---|---|
+| `test_character_build_scope.py` (B2–B10, B12), first run | 10 passed, 1 failed. A test defect: B6 compared whole error bodies, including the per-request correlation id. Fixed to compare status, code and message. |
+| The same file, final | 11 passed. B9's location case was also made unconditional, using `make_location`. |
+| `test_build_scope_migration.py` (B1) | Before passing, 2 runs failed on test-fixture defects: active campaigns need an access manager, now created `pending` as in the 153 seed; and one wrong expected trigger message. Then 3 passed, including `alembic check` at head on a throwaway database. |
+| `test_character_build_scope_races.py` (B11) | 1 passed |
+| Unit pins and inventories (`-k` R01, world gate, call sites, script inserts, tables package, profiles structure, C13 rule, PC visibility, not-consulted, classification, route shape) | First: 8 failed, all expected pins (A-2 to A-4). Then 2 failed (the tables package re-export). Then 726 passed, and the tables package file 19 passed. |
+| Targeted database and scenario run (the new files, the build area per §7, the adapted fixture files, the C13 database files, the §2.5 schema inventories, `test_phase15_completion_flow.py`, `test_phase15_acceptance_guards.py`) | 318 passed, 2 failed, 1 error. The bare-character pin (A-1), the role-grants inventory (A-4), and the concurrency fixture's call without `build_scope` (A-7). |
+| Those 3 files after adaptation | 30 passed |
+| `test_setup_phase13c_dev_data.py`, `test_setup_phase15_world_content.py`, `test_scripts_no_authored_content_direct_inserts.py` (the dev-data script's command call changed) | 60 passed |
+| Portal `npx vitest run src/App.characterBuilds.test.tsx` (PowerShell, `C:\` working directory) | 10 passed. The planned path `src/pages/CharacterBuildPages` found no test files (D-4). |
+| `ruff format --check .`, `ruff check .`, `mypy src` (317 files), `uv lock --check`, `git diff --check`, documentation checker, R01 manifest regeneration (no further drift) | clean |
+
+The full targeted run was not repeated after the later adaptations. Only the three failing files and the script tests were rerun. Later edits were test adaptations, the script call and docs. There were no reruns of intermittent failures.
+
+**Probes.** Each mutated file was restored byte-identically and its SHA-256 compared equal:
+- `authoring_responsibility.py` `8891e20ab30742ce0decf691de082d99bcf3afb6e7db8ec36feecdff389c0f2a`;
+- `queries/character_builds.py` `81dffcb6fe83a979a3a746839c56a27b3fa94ef75ac8532fcb85cbb271abed67`;
+- `api/character_builds.py` `bc117efe8fa2feedbafebbf307864ee8371818390b059e7eefe3395d2e9038dd`;
+- `commands/character_builds.py` `57ac4ec2dec6e21984c4ed729de8cff38348258eb4789a1f63cbe1663505d708`.
+
+| Probe | Mutation | Result |
+|---|---|---|
+| 1 | Origin rights ignore publication for a `campaign` build | B4 failed: the post-publication create answered 201 |
+| 2 | The list's scope filter removed | B6 failed: B's list showed A's `campaign` build |
+| 3a | The PC gate removed from the list (disclosing statement and last statement) | B7 failed: list 200 |
+| 3b | The PC gate removed from create (route requirement and command check; stewardship only, as on the baseline) | B7 failed: B's steward created (201) |
+| 3c | The PC gate removed from activate and initialize (route requirement and command check) | B7 failed: initialize answered 409 `character_state_exists`, revealing existence |
+| 4 | The isolation guard removed | B8 failed: the `campaign` build activated (200) |
+
+Probe 3 is split by route, because each route has two layers: the route requirement judged at the final check, and the command's check under the lock. A single-layer mutation was not probed.
+
+**Adaptations** (each with the rule that replaces it).
+- **A-1:** `test_an_npc_can_have_a_build_but_a_bare_or_foreign_character_cannot` was renamed `…_an_npc_and_a_bare_character_can_have_a_build_but_a_foreign_character_cannot`. The bare refusal became acceptance (B9, §3.2 eligibility). The unknown case is kept, and a character of another world was added as the foreign case.
+- **A-2:** The C13 rule pins (`tests/unit/test_character_authoring_rule.py`) gain exactly the build actions: `OPERATION_ACTIONS[build_create_campaign_scoped] = {create_build_campaign}`, and the origin set at every never-published status gains `create_build_campaign`. `ACTIONS`-derived pins needed no edit.
+- **A-3:** `test_the_responsibility_module_is_a_pure_rule`'s pinned importers gain `api/character_builds.py` and `commands/character_builds.py`, the reviewed new readers of the rule.
+- **A-4:** Table inventories gain `character.build_scopes`: `test_persistence_tables_package.py` (with the package re-export), the `test_role_grants.py` exclusion entry (its grants are asserted by the 155 test), and `docs/reference/tables.md`.
+- **A-5:** Fixtures that insert builds directly supply a scope and a creator. `make_character_build` writes `world_shared` with a new creator, and `pre_scope_schema=True` writes the old shape for the revision 153 test, which seeds at 152. Thirteen direct inserts in five files use `tests.factories.WORLD_SHARED_BUILD_INSERT`; their assertions are unchanged.
+- **A-6:** `test_fresh_character_authoring_migration.py` re-upgrades to 154, not head. Its seeded builds are refused by 155 by design, and the seed is not deleted to get past the refusal. Its `alembic check` at head moved to the 155 test.
+- **A-7:** `test_character_build_concurrency.py`'s fixture passes `build_scope="world_shared"`, because the command now takes the resolved scope; its actor is the world owner.
+- **R01 manifest:** regenerated. The three write routes record the requirement helpers, and create also records `reader:world_authority`. No count pin changed.
+
+**Deviations.**
+- **D-1, the non-disclosing answer is the route's unknown-id answer, not a literal 404.** §3.2 and B7 say HIDDEN is 404, because that is what an unknown id answers on C13's routes. On the build write routes an unknown or non-character id has always answered 400 `build_character_invalid`. A 404 there would distinguish a hidden player character from an unknown id, so HIDDEN maps to that 400.
+  - DENY on create stays 403 `world_authority_required`, which a non-steward also gets for an unknown id. The list's answer is 404.
+  - B7 asserts that each route's answer for Q equals its answer for an unknown id, for both B GMs.
+- **D-2, the scope/origin CHECK is a trigger.** A CHECK cannot read the lookup's code (conventions §11.1: foreign keys use ids).
+- **D-3, B11's ordering.** Create holds the character `FOR SHARE` and a revocation needs it `FOR UPDATE`, so no revocation can commit between create's early check and its final check. B11 therefore proves the possible race: create queued behind a revocation paused at its final check is refused (403), after a control create succeeds while the delegation is live. C13's harness was reused unchanged.
+- **D-4, portal test path.** The build-page tests are `src/App.characterBuilds.test.tsx`; the planned path has none.
+- **D-5, three indexes.** The plan named "both FKs"; all three new foreign keys are indexed.
+- **D-6, legacy status for a non-steward's unknown id on create.** It changes from 400 to 403 `world_authority_required`. This is the stewardship requirement for non-player characters (§4.3 owner-visible consequence), asked before the id is judged so it cannot disclose. Recorded for Luna's judgment against §8.3's legacy-status stop condition.
+- **D-7, a new required keyword.** `create_character_build` takes `build_scope`. Its other direct caller, `scripts/setup_phase13c_dev_data.py`, passes `world_shared` because its user is the world owner. The script was not run against any non-test database.
+
+**Not done:** the development database was not accessed, migrated or reset, no PR was opened, and nothing was deployed or accepted.
+
+**Open items for Luna:**
+- D-1 and D-6;
+- whether one single-layer probe (command check only, with the route's final-check requirement kept) is wanted;
+- the full targeted run predates the final test-only edits;
+- actor-c portal follow-ups, unchanged: a scope display and selector, and a message for 409 `campaign_build_activation_requires_isolation` (it currently falls back to the shared alert).
