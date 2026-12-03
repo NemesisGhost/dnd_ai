@@ -1022,3 +1022,34 @@ The retained controlled ordering begins the request transaction while the role i
 **Unresolved evidence carried forward.** The `tests/unit/test_config.py` environmental failure (the local `.env` adds an origin) and the `test_gate_arrival_deadline` nested-session case recurred in the T03 runs (§8.3), including their one recorded rerun. They stay unresolved and unattributed, and were not rerun here. The intermediate T01 commit's four structure failures remain history (§8.4).
 
 **Not done:** no development-database access or reset, no deployment, no owner acceptance. The PR is opened as a draft; merging needs complete passing CI on its exact head and the owner's merge.
+
+### 8.14 Test-only correction of the PR #83 CI failures (Sonnet, 2026-12-03): pending independent review
+
+**Failed run (kept as failed).** Draft PR [#83](https://github.com/NemesisGhost/dnd_ai/pull/83): base `29f76512a5b08dd0561890052c8da7826924ef6e`, head `585779c7950f47c20849a9c4b46c48014ab5628e`. CI run `47127053511`, attempt 1, tested synthetic merge `e798391123eb63b756960c89c58a7b064125c0d8`, conclusion **failure**.
+- **Passed:** shards 1–4, 7 and 8; lint and type check; migrations; portal; Foundry; image smoke; named volume.
+- **Failed:** shard 5 (4 failed, 1,358 passed) and shard 6 (3 failed, 1,067 passed).
+- **Not rerun:** all seven failures are deterministic. The old run was not rerun.
+
+**The seven failures and their causes.** None of the three files was in the T03 targeted sets: a verification gap of the implementation, now closed.
+1. `test_public_profile_identity_races.py`, four `player_character` cases (edit-first stale token; release-first snapshot; the two HTTP variants). The editor is a campaign GM with no world role, editing a published player character with no origin and no delegation. Since C13 that edit is stewardship-only (ADR 0021 §4.2, §4.9), so it got `world_authority_required`.
+2. `test_player_profile_copy_races.py`, the two C7 archive cases. The archiver is the campaign owner, with no world role. Archiving a published player character now needs stewardship or a `lifecycle_archive_restore` delegation. Archive-first was refused (so the archive never reached the gated statement); copy-first returned `world_authority_required` for the archive.
+3. `test_s02_r2_recipient_requirement.py::test_the_subject_assistant_source_reads_no_new_table_and_is_the_gm_predicate`. Its exact pin compared the full authority statement *without* T03's authoring-subject component against `AUTHORITY_READER_TABLES`, which now includes `character.character_authoring_delegations` and `character.authoring_operations`.
+
+**Correction** (`bc55df20783ed3a9c8bd855ef02605a66c093723`, test-only, no production change). Each actor gets exactly the C13 authority its action needs:
+- **Identity races.** The `subject` fixture gives the player-character cases' editor a live `identity_edit` delegation of the published character to the race's campaign. Origin rights end at first publication, and `pc` is canon, so an origin could not authorize this edit. No world role is added. The NPC cases keep their existing `world_editor` stewardship (from the `npc` fixture).
+- **Copy races.** A new `archivable_pc` fixture gives the archiver a live `lifecycle_archive_restore` delegation (archive is not an origin right). The copy's own authority is unchanged.
+- **Cleanup.** Both fixtures delete their delegations at teardown: the key is `RESTRICT`, and `drop_gate` neither knows the table nor enforces foreign keys under replica mode.
+- **Authority-table pin.** The test now compares the full statement *with* the authoring-subject component (exact-set equality kept, as `test_r01_authorization_structure.py` does). It also checks that the statement without the subject-assistant source names the same set, so that source still adds no table.
+- **Unchanged:** race purposes, orderings, gates and every assertion (refusal, rollback, audit, receipt, deadlock counter).
+
+**Verification.**
+- **The three files:** 40 passed, including every NPC and control case. Both C7 orderings reach their gated statement and keep their distinct outcomes (409 not-active against 201 plus 200); the identity races keep stale-token against snapshot ordering.
+- **Authority-minimality probes** (restored byte-identically, hashes compared):
+  - delegating `lifecycle_archive_restore` instead of `identity_edit` fails all four player-character identity races (`e02b2050…`);
+  - delegating `identity_edit` instead of `lifecycle_archive_restore` fails both C7 races (`42cbb028…`).
+- **Static checks:** `ruff format --check`, `ruff check` and `git diff --check` are clean.
+- **Not run:** no production change, local full suite, broad rerun or harness change.
+
+**Register.** The current S02 criteria row's stale `character-manifest` gate is struck through and marked withdrawn by A-1; its historical record stays.
+
+**Next.** Luna's bounded test-only review, then complete passing CI on the exact new head. The push of `bc55df20` triggers the PR's CI by itself; the old run was not rerun. No merge, reset, deployment or acceptance.
