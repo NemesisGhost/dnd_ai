@@ -2,6 +2,8 @@
 
 **Replanned 2026-12-03 under [ADR 0021 amendment A-1](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#49-amendment-a-1-disposable-pre-release-data-owner-decision-2026-12-03) (all pre-release data is disposable).** The S02 handoff (§7, including §7.4–§7.5), the T02 manifest and diff, and the character-manifest gate are superseded by the [S02 plan](p15-c13-s02-fresh-authoring-plan.md). S01's work and reviews remain recorded below as history. §10.8 records the replan.
 
+**Current status:** S01 merged with C13 in PR #83 at `4062390804eefdee84e5a32b82eb7ec627367760` (2026-12-03); the record is in [S02 plan §8.18](p15-c13-s02-fresh-authoring-plan.md#818-exact-head-ci-and-merge-bookkeeping-opus-2026-12-03). Its manifest tooling was removed earlier, by S02-T01. The original status line below is kept as history.
+
 **Status:** Opus plan, 2026-12-03. This is a planning document only. It changes no code or data, runs no manifest, applies nothing, opens no PR, and grants no acceptance.
 
 **Register rows:** [P15-C13](work-register.md#p15-c13), [S01](work-register.md#p15-c13-s01), [T01](work-register.md#p15-c13-s01-t01), [T02](work-register.md#p15-c13-s01-t02), [S02](work-register.md#p15-c13-s02). Attached gate: [character-manifest](work-register.md#character-manifest). Downstream: [P15-C14](work-register.md#p15-c14), [actor-c](work-register.md#actor-c).
