@@ -62,8 +62,8 @@ def test_the_route_is_not_a_deferred_reservation_adopter_and_o2s_registry_is_unc
     assert ROUTE not in R01_DEFERRED_RESERVATION_ROUTES
     assert ROUTE not in R01_LATE_RESERVATION_ROUTES
     assert (
-        len(R01_DEFERRED_RESERVATION_ROUTES) == 130
-    )  # 129 + P15-C12-S01-T02 controller profile edit
+        len(R01_DEFERRED_RESERVATION_ROUTES) == 132
+    )  # 129 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
     assert len(R01_LATE_RESERVATION_ROUTES) == 2
 
 

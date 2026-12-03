@@ -94,6 +94,17 @@ def test_the_r01_pending_call_sites_are_exactly_the_pinned_set() -> None:
 REAL_PLAN_SITES = [
     ("commands/_operations.py", "lock_operation_scope", "lock_authoring_scope"),
     ("commands/ai_proposals.py", "review_proposed_change", "lock_operation_scope"),  # R01 E1
+    # P15-C13-S02-T02: the authoring-delegation grant and revoke (authoring scope with world.canon.review)
+    (
+        "commands/authoring_delegations.py",
+        "grant_character_authoring_delegation",
+        "lock_authoring_scope",
+    ),
+    (
+        "commands/authoring_delegations.py",
+        "revoke_character_authoring_delegation",
+        "lock_authoring_scope",
+    ),
     ("commands/campaign_clock.py", "advance_campaign_clock", "lock_operation_scope"),
     ("commands/campaign_clock.py", "correct_campaign_clock", "lock_operation_scope"),
     ("commands/character_builds.py", "activate_character_build", "lock_operation_scope"),

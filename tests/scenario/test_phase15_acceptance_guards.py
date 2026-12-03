@@ -26,6 +26,7 @@ from tests.content_support import ContentSetup
 from tests.database.test_api_campaign_clock import Times, _advance, _branch_campaign
 from tests.database.test_api_routes_travel import clock_at
 from tests.scenario.phase15_route_manifest import (
+    AUTHORING_DELEGATION_ROUTES,
     CAMPAIGN,
     CONTROLLER_PROFILE_EDIT,
     FOUNDRY_PERMITTED,
@@ -36,9 +37,9 @@ from tests.scenario.phase15_route_manifest import (
 pytestmark = pytest.mark.scenario
 
 # Pinned on purpose: adding or removing a route changes these and forces a conscious update.
-EXPECTED_GUARDED = 256  # (+1 in P15-C12-S01-T02: the controller player-profile edit, class `controller`, derived from the route inventory: 253 gm + 2 world + 1 controller) (+3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes) (+4 in P15-C11-S02-T01: the control-assignment read, assign, replace and revoke routes) (+1 in P15-C02-S03: the read-only reveal-delegation state GET, access.manage) (+1 in A5c: the player-profile copy route) 194 Phase 15 (incl. the clock cause-choices read, CP-9b, (incl. session-scoped travel and the area runtime projection) + 45 earlier-phase GM routes (two are Knowledge preview reads; one is campaign ownership transfer; two are the character.reveal delegation grant and revoke) + 2 world-scoped
+EXPECTED_GUARDED = 259  # (+3 in P15-C13-S02-T02: the authoring-delegation read, grant and revoke routes, class `gm`) (+1 in P15-C12-S01-T02: the controller player-profile edit, class `controller`, derived from the route inventory: 253 gm + 2 world + 1 controller) (+3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes) (+4 in P15-C11-S02-T01: the control-assignment read, assign, replace and revoke routes) (+1 in P15-C02-S03: the read-only reveal-delegation state GET, access.manage) (+1 in A5c: the player-profile copy route) 194 Phase 15 (incl. the clock cause-choices read, CP-9b, (incl. session-scoped travel and the area runtime projection) + 45 earlier-phase GM routes (two are Knowledge preview reads; one is campaign ownership transfer; two are the character.reveal delegation grant and revoke) + 2 world-scoped
 EXPECTED_CONTROLLER = 1  # P15-C12-S01-T02: the controller player-profile edit (not a `gm` route: no Phase 15 GM change)
-EXPECTED_PHASE15_GM = 204  # +3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes; +1 in P15-C11-S02-T01: the control-assignment revoke route; +1 in A5c: the player-profile copy route
+EXPECTED_PHASE15_GM = 207  # +3 in P15-C13-S02-T02: the authoring-delegation read, grant and revoke routes; +3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes; +1 in P15-C11-S02-T01: the control-assignment revoke route; +1 in A5c: the player-profile copy route
 # 25 + the character's party list + the party roster + the World category counts + the character's reader relationships
 # + the location children read (P15-C08-S01)
 EXPECTED_MEMBER_READS = 35
@@ -185,6 +186,24 @@ def test_the_controller_profile_edit_is_controller_guarded_and_swept(s: ContentS
     read = f"{CAMPAIGN}/characters/{{character_id}}/player-profile"
     assert by_route[("GET", read)].klass == "member_read"
     assert by_route[("GET", read + "/versions/{profile_row_version}")].klass == "member_read"
+
+
+def test_the_authoring_delegation_routes_are_phase15_gm_routes_and_swept(s: ContentSetup) -> None:
+    """P15-C13-S02-T02: the read, grant and revoke of player-character authoring delegations are GM routes
+    (campaign `canon.edit`; grant and revoke also a world capability). A player gets the GM 403, and each route stays
+    in every guarded sweep. Classified explicitly, not as the earlier `characters` family."""
+    entries = manifest(s)
+    by_route = {(e.method, e.template): e for e in entries}
+    assert len(AUTHORING_DELEGATION_ROUTES) == 3
+    swept = guarded(s)
+    for route in AUTHORING_DELEGATION_ROUTES:
+        entry = by_route[route]
+        assert entry.klass == "gm" and entry.phase15, route
+        assert entry.family == "authoring delegation", route
+        assert entry.insufficient_authority == 403, route
+        assert entry.mutating is (route[0] != "GET"), route
+        assert entry in swept, route
+        assert route not in FOUNDRY_PERMITTED, route
 
 
 def test_players_are_refused_every_gm_route(s: ContentSetup) -> None:

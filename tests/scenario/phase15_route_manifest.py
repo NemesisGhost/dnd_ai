@@ -108,6 +108,20 @@ _CONTROLLER_ROUTES: dict[tuple[str, str], tuple[str, str, bool]] = {
     ),
 }
 
+# P15-C13-S02-T02: read, grant and revoke player-character authoring delegations. GM routes (`canon.edit` on the route
+# campaign; grant and revoke also need `world.canon.review`, and a grant the matching world capability), classified
+# explicitly so they are not counted as the pre-Phase-15 `characters` family.
+_DELEGATIONS = CAMPAIGN + "/characters/{character_id}/authoring-delegations"
+AUTHORING_DELEGATION_ROUTES: dict[tuple[str, str], tuple[str, str, bool]] = {
+    ("GET", _DELEGATIONS): ("authoring delegation", "canon.edit", True),
+    ("POST", _DELEGATIONS): ("authoring delegation", "canon.edit + world.canon.review", True),
+    ("POST", _DELEGATIONS + "/{character_authoring_delegation_id}/revoke"): (
+        "authoring delegation",
+        "canon.edit + world.canon.review",
+        True,
+    ),
+}
+
 # Reads open to every member: each is player-safe (content is filtered for the caller).
 _MEMBER_READS = frozenset(
     {
@@ -242,6 +256,13 @@ def classify(openapi_paths: dict) -> tuple[list[Entry], list[tuple[str, str]]]:
                 name, capability, phase15 = controller
                 entries.append(
                     Entry(method_name, template, "controller", name, capability, phase15, mutating)
+                )
+                continue
+            delegation = AUTHORING_DELEGATION_ROUTES.get((method_name, template))
+            if delegation is not None:
+                name, capability, phase15 = delegation
+                entries.append(
+                    Entry(method_name, template, "gm", name, capability, phase15, mutating)
                 )
                 continue
             if method_name == "GET" and (

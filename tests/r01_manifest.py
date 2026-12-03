@@ -696,6 +696,22 @@ _C12_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {("POST", _CAMPAIGN + "/characters/{character_id}/player-profile")}
 )
 
+#: P15-C13-S02-T02 adds the player-character authoring-delegation grant and revoke: **keyed-optional post-write** plans
+#: in the authoring-scope family (`dnd_ai.commands.authoring_delegations`, `lock_authoring_scope` with
+#: `world.canon.review`, plus `world.canon.edit` for the operations that need it). They opt in to the reservation
+#: deferral like the lifecycle routes. Their route requirement is `canon.edit`. Nothing reads delegations to authorize
+#: until the P15-C13-S02-T03 cutover.
+_C13S02T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", _CAMPAIGN + "/characters/{character_id}/authoring-delegations"),
+        (
+            "POST",
+            _CAMPAIGN
+            + "/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke",
+        ),
+    }
+)
+
 #: R01 E1 migrates the proposal-review route: an **unkeyed post-write** plan on the request-owned transaction
 #: (`dnd_ai.commands.ai_proposals.review_proposed_change`, `lock_operation_scope` first). It calls the operation
 #: scope helper but is **not** an operation-scope route for the reservation opt-in: it has no reservation, so it
@@ -775,6 +791,7 @@ MIGRATED_ROUTES: frozenset[tuple[str, str]] = (
     | _C11S02_ROUTES
     | _C11S02T02_ROUTES
     | _C12_ROUTES
+    | _C13S02T02_ROUTES
     | E1_ROUTES
     | E2_ROUTES
     | E3_ROUTES

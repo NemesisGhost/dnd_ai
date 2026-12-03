@@ -8,7 +8,11 @@ under `src/dnd_ai` may name one of the three remaining tables only if it is:
 - the vocabulary module `domain/authoring_responsibility.py`;
 - a registry or the one reviewed reader: `domain/data_classification.py` (its column classes) and
   `commands/entity_lifecycle.py` (its reference classification, plus `delete_draft_entity`'s single origin-snapshot
-  read for the audit row, OD-C13-6). Nothing else reads or writes a row, and nothing decides access with them.
+  read for the audit row, OD-C13-6);
+- the delegation routes, writer and reader of P15-C13-S02-T02 (`api/`, `commands/` and
+  `queries/authoring_delegations.py`), which name only the delegations and the operations lookup, never origins.
+
+Nothing else reads or writes a row, and nothing decides access with them until the P15-C13-S02-T03 cutover.
 
 Also pins that the vocabulary module decides nothing and that its codes are exactly the migration's seeds.
 """
@@ -43,6 +47,13 @@ ALLOWED = {
     "persistence/tables/__init__.py",
     "domain/authoring_responsibility.py",
 }
+# P15-C13-S02-T02 (plan §1.2: "only the listed readers and writers name the tables"): the delegation grant/revoke
+# commands and the list query. They never touch origins (the T03 cutover writes those).
+DELEGATION_MODULES = {
+    "api/authoring_delegations.py",  # names the delegations table only as its audit rows' table
+    "commands/authoring_delegations.py",
+    "queries/authoring_delegations.py",
+}
 # Registries (and the one reviewed reader): exactly this many mentions each.
 REGISTRY_MENTIONS = {
     "domain/data_classification.py": 2,  # two COLUMN_CLASSES keys (the lookup, the delegation reason)
@@ -66,7 +77,7 @@ def _mentions() -> dict[str, int]:
 
 def test_a8_no_application_module_names_a_new_table() -> None:
     mentions = _mentions()
-    unexpected = sorted(set(mentions) - ALLOWED - set(REGISTRY_MENTIONS))
+    unexpected = sorted(set(mentions) - ALLOWED - DELEGATION_MODULES - set(REGISTRY_MENTIONS))
     assert not unexpected, (
         "only the persistence metadata, the vocabulary module and the two registries may name the "
         f"authoring-responsibility tables before the P15-C13-S02 cutover; also named in: {unexpected}"
@@ -87,9 +98,12 @@ def test_a8_delegations_block_and_origins_cascade_in_the_lifecycle_registry() ->
     )
 
 
-def test_the_responsibility_module_is_pure_vocabulary_that_nothing_imports() -> None:
-    """The module stays a constants module (only `typing`), and no module in `src` imports it: the
-    cutover (P15-C13-S02-T03) adds the decided mapping and the first importers."""
+def test_the_responsibility_module_is_pure_vocabulary_imported_only_by_the_delegation_domain() -> (
+    None
+):
+    """The module stays a constants module (only `typing`). In `src`, only the pure delegation domain module
+    (P15-C13-S02-T02) imports it; the cutover (P15-C13-S02-T03) adds the decided mapping and the authoring
+    importers."""
     tree = ast.parse(Path(authoring_responsibility.__file__).read_text(encoding="utf-8"))
     modules = {
         node.module or ""
@@ -109,7 +123,8 @@ def test_the_responsibility_module_is_pure_vocabulary_that_nothing_imports() -> 
         if "authoring_responsibility" in path.read_text(encoding="utf-8")
         and path.name != "authoring_responsibility.py"
     )
-    assert importers == []
+    # T02: only the pure delegation domain module imports the vocabulary (the codes and their capabilities).
+    assert importers == ["domain/authoring_delegations.py"]
 
 
 def test_the_vocabulary_is_exactly_the_migrations_seeds() -> None:
@@ -155,3 +170,20 @@ def test_c6_no_module_names_the_removed_manifest_cli_or_exception_tables() -> No
             if any(name in text for name in _REMOVED):
                 offenders.append(relative)
     assert offenders == []
+
+
+def test_the_delegation_modules_never_name_origins_and_decide_no_authoring() -> None:
+    """T02 stores delegations only: its modules name no origin table, and no authoring path imports them (the
+    T03 cutover is the first reader for authorization)."""
+    for module in DELEGATION_MODULES:
+        text = (_SRC / module).read_text(encoding="utf-8")
+        assert "character_authoring_origins" not in text, module
+    importers = sorted(
+        path.relative_to(_SRC).as_posix()
+        for path in _SRC.rglob("*.py")
+        if any(
+            f"{layer}.authoring_delegations import" in path.read_text(encoding="utf-8")
+            for layer in ("commands", "queries")
+        )
+    )
+    assert importers == ["api/authoring_delegations.py"]

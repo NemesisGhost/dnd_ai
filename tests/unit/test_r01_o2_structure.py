@@ -54,7 +54,9 @@ def _callee(call: ast.Call) -> str:
 
 
 def test_the_deferred_and_late_sets_are_the_reviewed_129_and_2() -> None:
-    assert len(DEFERRED) == 130  # 129 + P15-C12-S01-T02 controller profile edit
+    assert (
+        len(DEFERRED) == 132
+    )  # 129 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
     assert len(LATE) == 2
     assert {
         ("POST", _REVELATIONS),
@@ -82,11 +84,14 @@ def test_the_131_reviewed_routes_are_exactly_the_three_families_and_nothing_else
         if records[key]["family"] in _FAMILIES
     }
     assert finalized_in_families == DEFERRED | LATE
-    assert len(finalized_in_families) == 132  # 131 + P15-C12-S01-T02
+    assert (
+        len(finalized_in_families) == 134
+    )  # 131 + P15-C12-S01-T02 + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
     counts = dict.fromkeys(_FAMILIES, 0)
     for key in finalized_in_families:
         counts[records[key]["family"]] += 1
-    assert counts == {"authoring_scope": 75, "operation_scope": 54, "reveal_authority": 3}
+    # authoring_scope: 75 + the 2 P15-C13-S02-T02 authoring-delegation routes
+    assert counts == {"authoring_scope": 77, "operation_scope": 54, "reveal_authority": 3}
     # the S4b (route-capability-only) and access-management routes are never adopted (design 3.5, D-7)
     others = {
         key
