@@ -251,7 +251,9 @@ def test_b1_fresh_schema_round_trip_lookup_triggers_grants_refused_downgrade_and
                 == 2
             )
 
-        # Head equals the metadata (the drift check moved here from the revision 154 test).
+        # Head equals the metadata (the drift check moved here from the revision 154 test). Since P15-C14-S02-T01 head
+        # is a later revision, which accepts builds: upgrade to it first, keeping the seeded builds.
+        _alembic_upgrade(test_url, "head")
         checked = _alembic(test_url, "check")
         assert checked.returncode == 0, checked.stdout + checked.stderr
         engine.dispose()

@@ -146,7 +146,7 @@ def save_npc_portrayal_profile(
             text(  # noqa: S608 - fixed column names
                 "SELECT version_number, "
                 + ", ".join(PROFILE_FIELD_NAMES)
-                + " FROM character.npc_portrayal_profiles WHERE npc_id = :n "
+                + " FROM character.npc_portrayal_profiles WHERE character_id = :n "
                 "ORDER BY version_number DESC LIMIT 1"
             ),
             {"n": npc_id},
@@ -165,7 +165,7 @@ def save_npc_portrayal_profile(
         )
     profile_id = connection.execute(
         text(  # noqa: S608 - fixed column names
-            "INSERT INTO character.npc_portrayal_profiles (npc_id, version_number, "
+            "INSERT INTO character.npc_portrayal_profiles (character_id, version_number, "
             + ", ".join(PROFILE_FIELD_NAMES)
             + ", change_note, created_by_user_id) VALUES (:n, :v, "
             + ", ".join(f":f_{name}" for name in PROFILE_FIELD_NAMES)

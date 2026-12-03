@@ -62,7 +62,7 @@ def get_npc_portrayal(
         for v in connection.execute(
             text(
                 "SELECT version_number, created_at, change_note "
-                "FROM character.npc_portrayal_profiles WHERE npc_id = :n "
+                "FROM character.npc_portrayal_profiles WHERE character_id = :n "
                 "ORDER BY version_number DESC"
             ),
             {"n": npc_id},
@@ -78,7 +78,7 @@ def get_npc_portrayal(
                     "SELECT "
                     + ", ".join(PROFILE_FIELD_NAMES)
                     + " FROM character.npc_portrayal_profiles "
-                    "WHERE npc_id = :n AND version_number = :v"
+                    "WHERE character_id = :n AND version_number = :v"
                 ),
                 {"n": npc_id, "v": shown},
             )

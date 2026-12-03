@@ -51,7 +51,7 @@ class Fixture:
                 connection.execute(
                     text(
                         "SELECT version_number FROM character.npc_portrayal_profiles "
-                        "WHERE npc_id = :n ORDER BY version_number"
+                        "WHERE character_id = :n ORDER BY version_number"
                     ),
                     {"n": self.npc_id},
                 ).scalars()

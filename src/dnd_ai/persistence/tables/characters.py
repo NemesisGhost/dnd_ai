@@ -597,11 +597,13 @@ npc_portrayal_profiles = Table(
     "npc_portrayal_profiles",
     metadata,
     _uuid_pk("npc_portrayal_profile_id"),
+    # P15-C14-S02-T01 (revision 156): keyed by the character, not the NPC subtype; the table name is kept.
     Column(
-        "npc_id",
+        "character_id",
         UUID(),
-        ForeignKey("character.npcs.npc_id", ondelete="CASCADE"),
+        ForeignKey("character.characters.character_id", ondelete="CASCADE"),
         nullable=False,
+        comment="The character this version portrays (an NPC's id is its character id).",
     ),
     Column("version_number", Integer(), nullable=False),
     Column("voice", Text()),
@@ -620,12 +622,15 @@ npc_portrayal_profiles = Table(
         ForeignKey("security.users.user_id", ondelete="SET NULL"),
     ),
     Column("created_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
-    UniqueConstraint("npc_id", "version_number", name="ux_npc_portrayal_profiles_version"),
+    UniqueConstraint(
+        "character_id", "version_number", name="ux_npc_portrayal_profiles_character_version"
+    ),
     schema="character",
     comment=(
-        "Versioned, GM-only performance guidance for an NPC. Each save appends a version; no "
-        "version is ever changed or deleted (only removed with its NPC). Never part of a "
-        "player read; the AI context builder does not read it until Phase 20."
+        "Versioned, GM-only performance guidance for a character (keyed by character since revision 156; the "
+        "legacy routes serve NPCs). Each save appends a version; no version is ever changed or deleted (only "
+        "removed with its character). Never part of a player read; the AI context builder does not read it "
+        "until Phase 20."
     ),
 )
 
