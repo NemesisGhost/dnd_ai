@@ -46,6 +46,7 @@ R01_FINALIZED_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("POST", "/campaigns/{campaign_id}/assign-control-delegations/{grantee_campaign_membership_id}/revoke"),
         ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/builds"),
         ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/builds/{build_id}/activate"),
+        ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/portrayal"),
         ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/state/initialize"),
         ("POST", "/campaigns/{campaign_id}/authoring/dungeon-areas/{dungeon_area_id}/update"),
         ("POST", "/campaigns/{campaign_id}/authoring/dungeons"),
@@ -250,6 +251,7 @@ R01_DEFERRED_RESERVATION_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
     {
         ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/builds"),
         ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/builds/{build_id}/activate"),
+        ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/portrayal"),
         ("POST", "/campaigns/{campaign_id}/authoring/characters/{character_id}/state/initialize"),
         ("POST", "/campaigns/{campaign_id}/authoring/dungeon-areas/{dungeon_area_id}/update"),
         ("POST", "/campaigns/{campaign_id}/authoring/dungeons"),

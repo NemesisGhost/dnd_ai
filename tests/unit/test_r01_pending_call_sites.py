@@ -163,7 +163,8 @@ REAL_PLAN_SITES = [
     ("commands/knowledge_definitions.py", "update_knowledge_item", "lock_authoring_scope"),
     ("commands/locations.py", "create_location", "lock_authoring_scope"),
     ("commands/locations.py", "update_location", "lock_authoring_scope"),
-    ("commands/npc_portrayal.py", "save_npc_portrayal_profile", "lock_authoring_scope"),
+    # P15-C14-S02-T02: both portrayal saves (legacy NPC and character-keyed) share `_save_profile`
+    ("commands/npc_portrayal.py", "_save_profile", "lock_authoring_scope"),
     ("commands/npc_portrayal.py", "update_npc_detail_level", "lock_authoring_scope"),
     ("commands/npcs.py", "create_character_identity", "lock_authoring_scope"),
     ("commands/npcs.py", "update_character_identity", "lock_authoring_scope"),

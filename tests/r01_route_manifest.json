@@ -1353,6 +1353,60 @@
   "command_markers": {
    "dnd_ai.commands._content.register_authoring_requirements": [],
    "dnd_ai.commands.character_authoring.register_route_character_requirement": [],
+   "dnd_ai.commands.npc_portrayal.save_character_portrayal_profile": [
+    "reader:access_context",
+    "reader:world_authority",
+    "scope:authoring"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "reader:world_authority",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands._content.register_authoring_requirements": [],
+   "dnd_ai.commands.character_authoring.register_route_character_requirement": [],
+   "dnd_ai.commands.npc_portrayal.save_character_portrayal_profile": [
+    "character.npc_portrayal_profiles"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands._content.register_authoring_requirements",
+   "dnd_ai.commands.character_authoring.register_route_character_requirement",
+   "dnd_ai.commands.npc_portrayal.save_character_portrayal_profile"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "canon.edit",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.character_portrayal.save_character_portrayal_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/authoring/characters/{character_id}/portrayal",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign",
+   "reader:world_authority"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands._content.register_authoring_requirements": [],
+   "dnd_ai.commands.character_authoring.register_route_character_requirement": [],
    "dnd_ai.commands.character_builds.initialize_character_state": [
     "reader:access_context",
     "reader:world_authority",

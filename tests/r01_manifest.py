@@ -715,6 +715,15 @@ _C13S02T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: P15-C14-S02-T02 adds the character-keyed portrayal save: a **keyed-optional post-write** plan in the authoring-scope
+#: family (`dnd_ai.commands.npc_portrayal.save_character_portrayal_profile`, `lock_authoring_scope` first), like the
+#: legacy NPC portrayal save. A player character registers C13's `update` requirement before the idempotency lookup and
+#: again under the character's lock; any other id the two-key rule. It writes `character.npc_portrayal_profiles`, which
+#: the final-check statement does not read. The route requirement is `canon.edit`.
+_C14S02T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {("POST", _AUTHORING + "/characters/{character_id}/portrayal")}
+)
+
 #: R01 E1 migrates the proposal-review route: an **unkeyed post-write** plan on the request-owned transaction
 #: (`dnd_ai.commands.ai_proposals.review_proposed_change`, `lock_operation_scope` first). It calls the operation
 #: scope helper but is **not** an operation-scope route for the reservation opt-in: it has no reservation, so it
@@ -795,6 +804,7 @@ MIGRATED_ROUTES: frozenset[tuple[str, str]] = (
     | _C11S02T02_ROUTES
     | _C12_ROUTES
     | _C13S02T02_ROUTES
+    | _C14S02T02_ROUTES
     | E1_ROUTES
     | E2_ROUTES
     | E3_ROUTES

@@ -93,7 +93,7 @@ def test_the_inventory_is_187_finalized_0_pending_5_excluded() -> None:
     assert (
         (len(R01_FINALIZED_ROUTES), len(R01_PENDING_ROUTES), len(R01_EXCLUDED_WORLD_ROUTES))
         == (
-            195,  # 192 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
+            196,  # 192 + P15-C12-S01-T02 + 2 P15-C13-S02-T02 delegation routes + P15-C14-S02-T02 portrayal save
             0,
             5,
         )

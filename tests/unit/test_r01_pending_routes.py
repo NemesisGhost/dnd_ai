@@ -40,6 +40,9 @@ from tests.r01_manifest import (
     _C13S02T02_ROUTES as C13S02T02_ROUTES,
 )
 from tests.r01_manifest import (
+    _C14S02T02_ROUTES as C14S02T02_ROUTES,
+)
+from tests.r01_manifest import (
     _S3_ROUTES as S3_ROUTES,
 )
 from tests.r01_manifest import (
@@ -136,8 +139,8 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
     # (the three keyed control-assignment routes): 190 / 0 / 5; P15-C11-S02-T02 (the two unkeyed assign-control
     # delegation routes): 192 / 0 / 5.
     assert (
-        len(R01_FINALIZED_ROUTES) == 195
-    )  # 192 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke
+        len(R01_FINALIZED_ROUTES) == 196
+    )  # 192 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke + P15-C14-S02-T02 character portrayal save
     assert len(R01_PENDING_ROUTES) == 0 and len(R01_EXCLUDED_WORLD_ROUTES) == 5
     assert set(R01_FINALIZED_ROUTES) >= E4_ROUTES and len(E4_ROUTES) == 4
     assert set(R01_FINALIZED_ROUTES) >= E3_ROUTES and len(E3_ROUTES) == 1
@@ -162,6 +165,7 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
         | C11S02T02_ROUTES
         | C12_ROUTES  # P15-C12-S01-T02: the controller profile edit
         | C13S02T02_ROUTES  # P15-C13-S02-T02: the authoring-delegation grant and revoke
+        | C14S02T02_ROUTES  # P15-C14-S02-T02: the character portrayal save
         | E1_ROUTES
         | E2_ROUTES
         | E3_ROUTES
