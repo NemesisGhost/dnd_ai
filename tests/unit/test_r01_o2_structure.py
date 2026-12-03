@@ -54,7 +54,7 @@ def _callee(call: ast.Call) -> str:
 
 
 def test_the_deferred_and_late_sets_are_the_reviewed_129_and_2() -> None:
-    assert len(DEFERRED) == 129
+    assert len(DEFERRED) == 130  # 129 + P15-C12-S01-T02 controller profile edit
     assert len(LATE) == 2
     assert {
         ("POST", _REVELATIONS),
@@ -82,11 +82,11 @@ def test_the_131_reviewed_routes_are_exactly_the_three_families_and_nothing_else
         if records[key]["family"] in _FAMILIES
     }
     assert finalized_in_families == DEFERRED | LATE
-    assert len(finalized_in_families) == 131
+    assert len(finalized_in_families) == 132  # 131 + P15-C12-S01-T02
     counts = dict.fromkeys(_FAMILIES, 0)
     for key in finalized_in_families:
         counts[records[key]["family"]] += 1
-    assert counts == {"authoring_scope": 74, "operation_scope": 54, "reveal_authority": 3}
+    assert counts == {"authoring_scope": 75, "operation_scope": 54, "reveal_authority": 3}
     # the S4b (route-capability-only) and access-management routes are never adopted (design 3.5, D-7)
     others = {
         key
@@ -196,7 +196,7 @@ def _is_campaign_key_share(statement: ast.stmt) -> bool:
 @pytest.mark.parametrize(
     ("path", "function_name"),
     [
-        ("commands/_content.py", "lock_authoring_scope"),
+        ("commands/_content.py", "lock_campaign_actor_prefix"),
         ("commands/character_public_profile.py", "release_character_public_profile"),
     ],
 )
@@ -215,7 +215,7 @@ def test_the_evidence_statement_is_immediately_before_the_existing_campaign_stat
     calls = [_callee(c) for c in _calls(function)]
     assert calls.count("lock_campaign_evidence") == 1
     text = ast.unparse(ast.Module(body=body[:at], type_ignores=[]))
-    if function_name == "lock_authoring_scope":
+    if function_name == "lock_campaign_actor_prefix":
         for lock in (
             "FOR SHARE OF mr",  # the actor's role rows
             "campaign_memberships cm",  # the membership

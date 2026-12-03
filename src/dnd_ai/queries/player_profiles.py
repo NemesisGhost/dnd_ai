@@ -1,7 +1,7 @@
-"""GM reads of a character's campaign player profile (P03-A A5a, decisions D13, D15 and D17).
+"""GM and controller reads of a character's campaign player profile (P03-A A5a, decisions D13, D15 and D17).
 
-Every reader here applies `may_read_player_profile` (the GM branch: effective character-scoped
-`canon.edit`) and returns `None` otherwise, which the route maps to the generic non-disclosing 404,
+Every reader here applies `may_read_player_profile` (the GM branch, effective character-scoped
+`canon.edit`, or the controller branch, a live in-effect control assignment of the character) and returns `None` otherwise, which the route maps to the generic non-disclosing 404,
 the same body as for a missing version or a non-canon character. The content is classified
 `CHARACTER_VISIBLE`; that classification grants nothing, so this rule is the only thing standing
 between the text and a caller.

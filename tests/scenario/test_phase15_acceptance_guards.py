@@ -25,12 +25,19 @@ from tests.authoring_support import ORIGIN, AuthoringHarness, harness_fixture_fa
 from tests.content_support import ContentSetup
 from tests.database.test_api_campaign_clock import Times, _advance, _branch_campaign
 from tests.database.test_api_routes_travel import clock_at
-from tests.scenario.phase15_route_manifest import CAMPAIGN, FOUNDRY_PERMITTED, Entry, classify
+from tests.scenario.phase15_route_manifest import (
+    CAMPAIGN,
+    CONTROLLER_PROFILE_EDIT,
+    FOUNDRY_PERMITTED,
+    Entry,
+    classify,
+)
 
 pytestmark = pytest.mark.scenario
 
 # Pinned on purpose: adding or removing a route changes these and forces a conscious update.
-EXPECTED_GUARDED = 255  # (+3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes) (+4 in P15-C11-S02-T01: the control-assignment read, assign, replace and revoke routes) (+1 in P15-C02-S03: the read-only reveal-delegation state GET, access.manage) (+1 in A5c: the player-profile copy route) 194 Phase 15 (incl. the clock cause-choices read, CP-9b, (incl. session-scoped travel and the area runtime projection) + 45 earlier-phase GM routes (two are Knowledge preview reads; one is campaign ownership transfer; two are the character.reveal delegation grant and revoke) + 2 world-scoped
+EXPECTED_GUARDED = 256  # (+1 in P15-C12-S01-T02: the controller player-profile edit, class `controller`, derived from the route inventory: 253 gm + 2 world + 1 controller) (+3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes) (+4 in P15-C11-S02-T01: the control-assignment read, assign, replace and revoke routes) (+1 in P15-C02-S03: the read-only reveal-delegation state GET, access.manage) (+1 in A5c: the player-profile copy route) 194 Phase 15 (incl. the clock cause-choices read, CP-9b, (incl. session-scoped travel and the area runtime projection) + 45 earlier-phase GM routes (two are Knowledge preview reads; one is campaign ownership transfer; two are the character.reveal delegation grant and revoke) + 2 world-scoped
+EXPECTED_CONTROLLER = 1  # P15-C12-S01-T02: the controller player-profile edit (not a `gm` route: no Phase 15 GM change)
 EXPECTED_PHASE15_GM = 204  # +3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes; +1 in P15-C11-S02-T01: the control-assignment revoke route; +1 in A5c: the player-profile copy route
 # 25 + the character's party list + the party roster + the World category counts + the character's reader relationships
 # + the location children read (P15-C08-S01)
@@ -61,9 +68,9 @@ def concrete(s: ContentSetup, entry: Entry, campaign_id: str | None = None) -> s
 
 
 def guarded(s: ContentSetup) -> list[Entry]:
-    """Routes that need authority a plain member does not hold: GM-only campaign routes and the
-    world-scoped authoring routes."""
-    routes = [e for e in manifest(s) if e.klass in ("gm", "world")]
+    """Routes that need authority a plain member does not hold: GM-only campaign routes, the
+    world-scoped authoring routes and the controller-guarded routes."""
+    routes = [e for e in manifest(s) if e.klass in ("gm", "world", "controller")]
     assert len(routes) >= EXPECTED_GUARDED, "the route table was not read; a guard would be vacuous"
     return routes
 
@@ -83,7 +90,13 @@ def call(client, entry: Entry, path: str):  # type: ignore[no-untyped-def]
 def test_every_route_is_classified(s: ContentSetup) -> None:
     entries = manifest(s)
     assert len({(e.method, e.template) for e in entries}) == len(entries)
-    assert {e.klass for e in entries} == {"gm", "member_read", "world", "out_of_scope"}
+    assert {e.klass for e in entries} == {
+        "gm",
+        "controller",
+        "member_read",
+        "world",
+        "out_of_scope",
+    }
     # Aliases: no two templates differ only by their id placeholder names.
     shapes = [(e.method, re.sub(r"\{[a-z_]+\}", "{}", e.template)) for e in entries]
     assert len(set(shapes)) == len(shapes)
@@ -94,6 +107,7 @@ def test_the_manifest_covers_every_phase15_family_and_its_size_is_pinned(s: Cont
     gm = [e for e in entries if e.klass == "gm"]
     assert len(guarded(s)) == EXPECTED_GUARDED
     assert sum(1 for e in gm if e.phase15) == EXPECTED_PHASE15_GM
+    assert sum(1 for e in entries if e.klass == "controller") == EXPECTED_CONTROLLER
     assert sum(1 for e in entries if e.klass == "member_read") == EXPECTED_MEMBER_READS
     families = {e.family.split(" (")[0] for e in gm if e.phase15}
     for required in (
@@ -152,6 +166,27 @@ def test_the_manifest_lists_the_four_public_profile_routes(s: ContentSetup) -> N
     assert by_route[("POST", base + "/releases")].klass == "gm"
 
 
+def test_the_controller_profile_edit_is_controller_guarded_and_swept(s: ContentSetup) -> None:
+    """P15-C12: the controller edit of the campaign player profile is guarded by a live control
+    assignment, not a campaign capability. A member who does not control the character gets the
+    generic 404 (C12 plan §2.2, RC-3), and the route stays in every guarded sweep: player,
+    anonymous, outsider (same as a missing campaign), Foundry device and machine principal."""
+    entries = manifest(s)
+    by_route = {(e.method, e.template): e for e in entries}
+    entry = by_route[CONTROLLER_PROFILE_EDIT]
+    assert entry.klass == "controller"
+    assert entry.insufficient_authority == 404
+    assert entry.phase15 and entry.mutating
+    assert entry.capability.startswith("character.edit_player_profile")
+    assert [e for e in entries if e.klass == "controller"] == [entry]
+    assert entry in guarded(s)
+    assert CONTROLLER_PROFILE_EDIT not in FOUNDRY_PERMITTED
+    # The neighbouring reads stay member reads; only the exact POST is controller-guarded.
+    read = f"{CAMPAIGN}/characters/{{character_id}}/player-profile"
+    assert by_route[("GET", read)].klass == "member_read"
+    assert by_route[("GET", read + "/versions/{profile_row_version}")].klass == "member_read"
+
+
 def test_players_are_refused_every_gm_route(s: ContentSetup) -> None:
     wrong: list[tuple[str, str, int]] = []
     for entry in guarded(s):
@@ -203,7 +238,7 @@ def test_outsiders_find_no_gm_route_and_the_refusal_is_the_same_as_for_a_missing
         if response.status_code != 404:
             leaked.append((entry.method, entry.template, response.status_code))
             continue
-        if entry.klass == "gm":
+        if entry.klass in ("gm", "controller"):
             missing = call(s.stranger, entry, concrete(s, entry, campaign_id=str(uuid.uuid4())))
             if _normal(response) != _normal(missing):
                 different.append(entry.template)

@@ -215,6 +215,8 @@ These are the current rules. §4.8 keeps the proposal record.
   - controller authorization under the ADR 0021 §2.8 lock protocol.
 
   A5's storage defines the shape those writes must satisfy. P03-B may extend it additively.
+
+  **2026-12-02:** P03-B's writer arrived with P15-C12-S01-T02: revision 152 grants `app_read_write` `INSERT` and `UPDATE` on the head and `INSERT` on the versions, and `commands/player_profiles.py` is the one writer ([ACCESS_CONTROL §3x](../api/ACCESS_CONTROL.md#3x-character-player-profile-p03-a-a5a)).
 - **A5 is infrastructure,** not delivered profile-authoring functionality.
 
 ### 4.7 Where the approvals are recorded

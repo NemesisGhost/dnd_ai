@@ -34,6 +34,9 @@ from tests.r01_manifest import (
     _C11S02T02_ROUTES as C11S02T02_ROUTES,
 )
 from tests.r01_manifest import (
+    _C12_ROUTES as C12_ROUTES,
+)
+from tests.r01_manifest import (
     _S3_ROUTES as S3_ROUTES,
 )
 from tests.r01_manifest import (
@@ -129,7 +132,7 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
     # sync did too: 183 / 4 / 5; R01 E4 (plan 6.54) the four reference-corpus routes: 187 / 0 / 5; P15-C11-S02-T01
     # (the three keyed control-assignment routes): 190 / 0 / 5; P15-C11-S02-T02 (the two unkeyed assign-control
     # delegation routes): 192 / 0 / 5.
-    assert len(R01_FINALIZED_ROUTES) == 192
+    assert len(R01_FINALIZED_ROUTES) == 193  # 192 + P15-C12-S01-T02 controller profile edit
     assert len(R01_PENDING_ROUTES) == 0 and len(R01_EXCLUDED_WORLD_ROUTES) == 5
     assert set(R01_FINALIZED_ROUTES) >= E4_ROUTES and len(E4_ROUTES) == 4
     assert set(R01_FINALIZED_ROUTES) >= E3_ROUTES and len(E3_ROUTES) == 1
@@ -152,6 +155,7 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
         | S5E6_ROUTES
         | C11S02_ROUTES
         | C11S02T02_ROUTES
+        | C12_ROUTES  # P15-C12-S01-T02: the controller profile edit
         | E1_ROUTES
         | E2_ROUTES
         | E3_ROUTES

@@ -151,39 +151,22 @@ class ContentWriteResult:
     action: str | None = None
 
 
-def lock_authoring_scope(
+def lock_campaign_actor_prefix(
     connection: Connection,
     *,
     campaign_id: uuid.UUID,
     actor_user_id: uuid.UUID,
-    world_capability: str | None,
     plan: PlanArgument,
-) -> AuthoringScope:
-    """Lock and re-authorize. Raises `CampaignNotAuthorizedError` (404) if the
-    campaign does not exist or the actor no longer holds `canon.edit`,
-    `WorldArchivedError`/`CampaignArchivedError` (409) if either is no longer
-    active.
+) -> uuid.UUID:
+    """The lock prefix every campaign-scoped actor command takes, in this order and no other: the world `FOR SHARE`,
+    the actor's role rows, then the open membership, then the account (each `FOR SHARE`), the plan's campaign
+    evidence when it owes one, the campaign `FOR KEY SHARE`, and the lifecycle checks (world, campaign, account).
+    It requires no capability: `lock_authoring_scope` adds `canon.edit` on top of it, and the controller profile
+    scope (`dnd_ai.commands.player_profiles.lock_controller_profile_scope`) adds the controller's live assignment.
+    Returns the campaign's world id. Raises `CampaignNotAuthorizedError` (404) when the campaign does not exist or
+    the account is not active, and `WorldArchivedError`/`CampaignArchivedError` (409) when either is archived.
 
-    `world_capability` is the world capability the operation needs on the
-    campaign's world (docs/adr/0020-scoped-system-world-and-campaign-roles.md,
-    D6): `world.canon.edit` for definition writes, `world.canon.review` for the
-    canon lifecycle. It is required **in addition to** campaign `canon.edit`,
-    and it is resolved here, under the world `FOR SHARE` lock (which a concurrent
-    `end_world_role` / ownership transfer, taking the world `FOR UPDATE`,
-    serializes against), so a role ended mid-command is honoured. A caller
-    without it gets `WorldAuthorityRequiredError` (403 `world_authority_required`).
-
-    `None` means campaign authority alone suffices. It is for the explicitly
-    campaign-originated records that live in world tables (D8: world-time points,
-    item instances, player-character identity) and for the campaign-state
-    operations wrapped by `dnd_ai.commands._operations.lock_operation_scope`. It is
-    required (no default) so no caller can omit the world check by accident.
-
-    `plan` is required too (R01 plan section 6.5, rule 1). Given an `AuthorizationPlan`, each check
-    below that passes is also registered as a requirement, in this order (campaign `canon.edit`, then
-    the world capability), for the plan's final check; the early check itself is unchanged. Given
-    `R01_PENDING`, the helper behaves exactly as before and registers nothing: that is an explicit
-    marker for a family not yet migrated, and it protects nothing."""
+    Factored out of `lock_authoring_scope` (P15-C12-S01-T02, RC-9) without changing a statement or its order."""
     world_id = connection.execute(
         text("""
             SELECT t.world_id FROM campaign.campaigns c
@@ -283,7 +266,45 @@ def lock_authoring_scope(
         raise CampaignArchivedError(f"campaign {campaign_id} is not active")
     if user is None or lifecycle_code(connection, user.lifecycle_status_id) != "active":
         raise CampaignNotAuthorizedError(f"user {actor_user_id} is not an active account")
+    return world_id
 
+
+def lock_authoring_scope(
+    connection: Connection,
+    *,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    world_capability: str | None,
+    plan: PlanArgument,
+) -> AuthoringScope:
+    """Lock and re-authorize. Raises `CampaignNotAuthorizedError` (404) if the
+    campaign does not exist or the actor no longer holds `canon.edit`,
+    `WorldArchivedError`/`CampaignArchivedError` (409) if either is no longer
+    active.
+
+    `world_capability` is the world capability the operation needs on the
+    campaign's world (docs/adr/0020-scoped-system-world-and-campaign-roles.md,
+    D6): `world.canon.edit` for definition writes, `world.canon.review` for the
+    canon lifecycle. It is required **in addition to** campaign `canon.edit`,
+    and it is resolved here, under the world `FOR SHARE` lock (which a concurrent
+    `end_world_role` / ownership transfer, taking the world `FOR UPDATE`,
+    serializes against), so a role ended mid-command is honoured. A caller
+    without it gets `WorldAuthorityRequiredError` (403 `world_authority_required`).
+
+    `None` means campaign authority alone suffices. It is for the explicitly
+    campaign-originated records that live in world tables (D8: world-time points,
+    item instances, player-character identity) and for the campaign-state
+    operations wrapped by `dnd_ai.commands._operations.lock_operation_scope`. It is
+    required (no default) so no caller can omit the world check by accident.
+
+    `plan` is required too (R01 plan section 6.5, rule 1). Given an `AuthorizationPlan`, each check
+    below that passes is also registered as a requirement, in this order (campaign `canon.edit`, then
+    the world capability), for the plan's final check; the early check itself is unchanged. Given
+    `R01_PENDING`, the helper behaves exactly as before and registers nothing: that is an explicit
+    marker for a family not yet migrated, and it protects nothing."""
+    world_id = lock_campaign_actor_prefix(
+        connection, campaign_id=campaign_id, actor_user_id=actor_user_id, plan=plan
+    )
     access = resolve_access_context(connection, user_id=actor_user_id, campaign_id=campaign_id)
     if access is None or not access.has_capability(CANON_EDIT):
         raise CampaignNotAuthorizedError(f"user {actor_user_id} lacks canon.edit on {campaign_id}")

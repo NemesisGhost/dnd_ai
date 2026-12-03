@@ -735,14 +735,20 @@ def test_the_new_columns_are_commented_indexed_and_the_grants_are_unchanged(
                 ).scalar()
             )
 
-        for table in (
-            "campaign.character_player_profiles",
-            "campaign.character_player_profile_versions",
-            "campaign.player_profile_fields",
-        ):
-            assert not any(
-                has("app_read_write", table, p) for p in ("INSERT", "UPDATE", "DELETE", "TRUNCATE")
-            )
+        # Revision 152 (P15-C12-S01-T02, RC-10) later gave `app_read_write` exactly INSERT and UPDATE on the head and
+        # INSERT on the versions; nothing else, and nothing on the catalog. 148 itself widened none of it.
+        writable = {
+            "campaign.character_player_profiles": {"INSERT", "UPDATE"},
+            "campaign.character_player_profile_versions": {"INSERT"},
+            "campaign.player_profile_fields": set(),
+        }
+        for table, allowed in writable.items():
+            granted = {
+                p
+                for p in ("INSERT", "UPDATE", "DELETE", "TRUNCATE")
+                if has("app_read_write", table, p)
+            }
+            assert granted == allowed, table
             assert not any(
                 has(role, table, "SELECT") for role in ("integration_worker", "app_read_only")
             )

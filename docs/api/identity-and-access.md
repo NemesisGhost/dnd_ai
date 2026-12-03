@@ -169,6 +169,7 @@
 |---|---|---|
 | `GET /campaigns/{campaign_id}/characters/{character_id}/player-profile` | — → 200 object | campaign.view |
 | `GET /campaigns/{campaign_id}/characters/{character_id}/player-profile/versions/{profile_row_version}` | — → 200 object | campaign.view |
+| `POST /campaigns/{campaign_id}/characters/{character_id}/player-profile` | EditCharacterPlayerProfileRequest → 200 response | campaign.view · live control assignment · campaign receipt |
 
 ## Preview
 

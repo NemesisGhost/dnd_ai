@@ -6,15 +6,19 @@ GMs and for the character's eligible controllers. It is not world canon and not 
 A5 is infrastructure: nothing in `src/` writes the profile tables (D18); the writer arrives with
 P03-B.
 
-**The read rule** (`may_read_player_profile`) is a disjunction of *independent* branches. A5 has one:
-the GM branch, which is exactly `has_effective_character_canon_edit` (D15): the role `canon.edit`
-in the route's campaign, with no whole-character deny and no `canon.edit` deny on the character.
-Reveal authority confers nothing here, and neither does an `allow` grant of `canon.edit`.
+**The read rule** (`may_read_player_profile`) is a disjunction of two *independent* branches.
 
-P03-B adds the character's eligible, live, in-effect controllers as a **second, independent branch**
-(`character.view_player_profile`, conferred by control). That branch must **not** require
-`canon.edit`; it is OR-ed in beside the GM branch and never nested inside it. A5 adds no such
-vocabulary, matrix entry or grant path.
+- The GM branch is exactly `has_effective_character_canon_edit` (D15): the role `canon.edit` in the
+  route's campaign, with no whole-character deny and no `canon.edit` deny on the character. Reveal
+  authority confers nothing here, and neither does an `allow` grant of `canon.edit`.
+- The controller branch (P15-C12-S01-T01, ADR 0021 section 2.5) admits the caller's live, in-effect
+  control assignment of the character (`AccessContext.control_assignments`), whose matrix entry
+  holds `character.view_player_profile`, unless the character carries a whole-character deny. It does
+  **not** require `canon.edit`; it is OR-ed in beside the GM branch and never nested inside it. It
+  reads no role capability, no `allow` grant and no legacy relationship row, so a role, a relationship
+  type or a grant cannot confer it. `may_edit_player_profile_as_controller` is the same judgement for
+  `character.edit_player_profile`; the edit rule is not a controller operation and is not checked
+  against `CONTROLLER_OPERATIONS`.
 
 The rule never consults the character's kind, a relationship type or a world role. Classification
 (`CHARACTER_VISIBLE`) describes the content and grants no permission.
@@ -26,13 +30,19 @@ Nothing here prevents an authorized reader from retyping what they read into a p
 import uuid
 from typing import Final
 
-from .access import AccessContext
+from .access import (
+    CONTROL_ASSIGNMENT_CAPABILITIES,
+    CONTROLLER_PROFILE_EDIT,
+    CONTROLLER_PROFILE_READ,
+    AccessContext,
+)
 from .errors import SafeMessageError
 from .public_profiles import (
     LEGACY_ORIGINS,
     ORIGIN_PLAYER_PROFILE,
     PUBLIC_PROFILE_TEXT_MAX_LENGTH,
     has_effective_character_canon_edit,
+    whole_character_denied,
 )
 
 PLAYER_PROFILE_TEXT_MAX_LENGTH: Final = PUBLIC_PROFILE_TEXT_MAX_LENGTH
@@ -60,17 +70,56 @@ COPY_ELIGIBLE_PLAYER_PROFILE_FIELDS: Final = tuple(
 )
 
 
+def player_profile_receipt_codes(value: object) -> list[str] | None:
+    """`changed_fields` as the controller edit's stored receipt may hold it (P15-C12-S01-T02, review F1): the list
+    itself when it is a list or tuple of distinct codes from `PLAYER_PROFILE_FIELDS`, otherwise `None`, meaning the
+    key is not stored at all. A receipt therefore never carries profile text or any other string."""
+    if not isinstance(value, list | tuple):
+        return None
+    codes = list(value)
+    if len(set(codes)) != len(codes) or not all(
+        isinstance(code, str) and code in PLAYER_PROFILE_FIELDS for code in codes
+    ):
+        return None
+    return codes
+
+
 def may_read_player_profile_as_gm(access: AccessContext, character_id: uuid.UUID) -> bool:
     """The GM branch (D15): effective character-scoped `canon.edit`, nothing else."""
     return has_effective_character_canon_edit(access, character_id)
 
 
+def _controller_holds(access: AccessContext, character_id: uuid.UUID, code: str) -> bool:
+    """Whether the caller's in-effect control assignment of the character confers `code`, with no
+    whole-character deny. Reads only `control_assignments`, the matrix and the whole-character deny."""
+    assignment = access.control_assignments.get(character_id)
+    return (
+        assignment is not None
+        and code in CONTROL_ASSIGNMENT_CAPABILITIES[assignment.role]
+        and not whole_character_denied(access, character_id)
+    )
+
+
+def may_read_player_profile_as_controller(access: AccessContext, character_id: uuid.UUID) -> bool:
+    """The controller read branch: a live, in-effect assignment of the character whose role confers
+    `character.view_player_profile`, and no whole-character deny. Independent of `canon.edit`."""
+    return _controller_holds(access, character_id, CONTROLLER_PROFILE_READ)
+
+
+def may_edit_player_profile_as_controller(access: AccessContext, character_id: uuid.UUID) -> bool:
+    """The controller edit rule: a live, in-effect assignment of the character whose role confers
+    `character.edit_player_profile`, and no whole-character deny. Not a controller operation."""
+    return _controller_holds(access, character_id, CONTROLLER_PROFILE_EDIT)
+
+
 def may_read_player_profile(access: AccessContext, character_id: uuid.UUID) -> bool:
     """Whether the caller may read the character's player profile in the access context's campaign.
 
-    A disjunction of independent branches. P03-B's controller branch is added as a separate `or`;
-    it must not require `canon.edit`."""
-    return may_read_player_profile_as_gm(access, character_id)
+    A disjunction of two independent branches: the GM branch, or the controller branch. The
+    controller branch does not require `canon.edit`."""
+    return may_read_player_profile_as_gm(access, character_id) or (
+        may_read_player_profile_as_controller(access, character_id)
+    )
 
 
 # --- the per-origin source rule (A5b, decision D16) ---------------------------------------------------
@@ -118,3 +167,12 @@ class PlayerProfileFieldEmptyError(SafeMessageError):
     safe_status_code = 409
     safe_error_code = "player_profile_field_empty"
     safe_message = "That player-profile field is empty."
+
+
+class PlayerProfileEditDeniedError(SafeMessageError):
+    """The caller may read the character's player profile but holds no live control of the character (403).
+    The caller can already read the profile, so the fixed message discloses nothing (RC-3)."""
+
+    safe_status_code = 403
+    safe_error_code = "player_profile_edit_denied"
+    safe_message = "You may not edit this character's player profile."

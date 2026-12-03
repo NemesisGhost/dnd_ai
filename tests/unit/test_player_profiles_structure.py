@@ -26,6 +26,7 @@ from dnd_ai.domain.player_profiles import (
     PLAYER_PROFILE_FIELDS,
     PLAYER_PROFILE_TEXT_MAX_LENGTH,
     may_read_player_profile,
+    may_read_player_profile_as_controller,
     may_read_player_profile_as_gm,
 )
 from dnd_ai.domain.public_profiles import (
@@ -58,12 +59,18 @@ TABLE_MODULES = {
     # A5c: the copy command reads the character's profile (the head `FOR SHARE`, then one immutable
     # version) to copy one field. It never writes either table (the no-writer test below).
     "commands/character_public_profile.py",
+    # P15-C12-S01-T02: the controller edit command is the only writer, and its route names the head as the audit
+    # row's table (never as a statement).
+    "commands/player_profiles.py",
+    "api/player_profiles.py",
 }
 PROFILE_MODULES = (
     "api/player_profiles.py",
+    "commands/player_profiles.py",
     "domain/player_profiles.py",
     "queries/player_profiles.py",
 )
+WRITER_MODULE = "commands/player_profiles.py"
 FORBIDDEN_NAMES = (
     "character_descriptions",
     "npc_portrayal_profiles",
@@ -213,16 +220,17 @@ def test_the_gm_branch_is_exactly_effective_character_scoped_canon_edit(
     expected = has_effective_character_canon_edit(access, character)
     # Design 9.3: the edit rule (D8) implies the GM read rule, because in A5 both are effective
     # character-scoped `canon.edit`. The copy route still checks the edit rule itself, then this read
-    # rule, so the edit gate stays independent. P03-B adds a separate controller branch to the combined
-    # `may_read_player_profile`; it neither broadens `may_read_player_profile_as_gm` nor changes who may
-    # copy. The equalities below pin today's exact GM branch; if a later slice relaxes the combined
-    # predicate's equality, this implication must remain (anyone who may edit may also GM-read).
+    # rule, so the edit gate stays independent. P15-C12 added the separate controller branch to the combined
+    # `may_read_player_profile` (GM or controller); it neither broadens `may_read_player_profile_as_gm` nor
+    # changes who may copy. This implication must remain (anyone who may edit may also GM-read).
     if expected:
         assert may_read_player_profile_as_gm(access, character), (
             "design 9.3: whoever may edit (effective character-scoped canon.edit) must pass the GM read"
         )
     assert may_read_player_profile_as_gm(access, character) is expected
-    # A5's only branch is the GM branch.
+    # The combined rule is the GM branch OR the controller branch. These cases hold no control assignment, so the
+    # controller branch is False and the combined rule equals the GM branch.
+    assert may_read_player_profile_as_controller(access, character) is False
     assert may_read_player_profile(access, character) is expected
     # Independently: the role canon.edit (with campaign.view, the base of any character-scoped
     # check) and neither deny. An allow grant, reveal authority or another capability add nothing.
@@ -260,24 +268,56 @@ def test_the_edit_rule_implies_the_read_rule() -> None:
             assert may_read_player_profile(access, character)
 
 
-def test_the_read_rule_never_consults_kind_labels_or_the_controller_vocabulary() -> None:
+def test_each_read_branch_names_only_its_own_sources() -> None:
+    """A3. The read rule is exactly the two branches OR-ed: the GM branch names only the canon.edit rule, and the
+    controller branch names only the assignment map, the matrix and the whole-character deny. Neither names
+    `has_capability`, `role_capabilities`, `grant_effects`, `character_capabilities`, a kind or a relationship type."""
     tree = ast.parse((SRC / "domain" / "player_profiles.py").read_text(encoding="utf-8"))
-    identifiers: set[str] = set()
-    read_rule = {"may_read_player_profile_as_gm", "may_read_player_profile"}
-    for function in (
-        n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name in read_rule
-    ):
-        for statement in function.body:
+    functions = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+
+    def identifiers(name: str) -> set[str]:
+        found: set[str] = set()
+        for statement in functions[name].body:
             for node in ast.walk(statement):
                 if isinstance(node, ast.Name):
-                    identifiers.add(node.id)
+                    found.add(node.id)
                 elif isinstance(node, ast.Attribute):
-                    identifiers.add(node.attr)
-    assert identifiers == {
+                    found.add(node.attr)
+        return found
+
+    assert identifiers("may_read_player_profile_as_gm") == {
         "access",
         "character_id",
         "has_effective_character_canon_edit",
+    }
+    assert identifiers("may_read_player_profile") == {
+        "access",
+        "character_id",
         "may_read_player_profile_as_gm",
+        "may_read_player_profile_as_controller",
+    }
+    assert identifiers("may_read_player_profile_as_controller") == {
+        "access",
+        "character_id",
+        "_controller_holds",
+        "CONTROLLER_PROFILE_READ",
+    }
+    assert identifiers("may_edit_player_profile_as_controller") == {
+        "access",
+        "character_id",
+        "_controller_holds",
+        "CONTROLLER_PROFILE_EDIT",
+    }
+    assert identifiers("_controller_holds") == {
+        "access",
+        "character_id",
+        "code",
+        "assignment",
+        "control_assignments",
+        "get",
+        "role",
+        "CONTROL_ASSIGNMENT_CAPABILITIES",
+        "whole_character_denied",
     }
 
 
@@ -302,9 +342,24 @@ def test_only_the_read_query_the_metadata_and_the_registries_name_the_profile_ta
     assert naming == TABLE_MODULES, sorted(naming ^ TABLE_MODULES)
 
 
-def test_nothing_in_src_writes_the_profile_tables() -> None:
-    offenders = [name for name, source in _modules().items() if RAW_WRITE.search(source)]
-    assert offenders == []
+def test_only_the_controller_edit_command_writes_the_profile_tables() -> None:
+    """B10. D18's "no production writer" ended with P15-C12-S01-T02: `commands/player_profiles.py` is the one module
+    in `src` that inserts or updates the head and the versions. Nothing deletes or truncates them."""
+    constant_write = re.compile(
+        r"(INSERT\s+INTO|UPDATE)\s+\{_(HEAD|VERSIONS)\}",
+        re.IGNORECASE,
+    )
+    writers = sorted(
+        name
+        for name, source in _modules().items()
+        if RAW_WRITE.search(source) or constant_write.search(source)
+    )
+    assert writers == [WRITER_MODULE]
+    removal = re.compile(
+        r"(DELETE\s+FROM|TRUNCATE(\s+TABLE)?)\s+(ONLY\s+)?(campaign\.character_player_profile(s|_versions)\b|\{_(HEAD|VERSIONS)\})",
+        re.IGNORECASE,
+    )
+    assert [n for n, s in _modules().items() if removal.search(s)] == []
     # No Core insert/update/delete/truncate against the table objects either.
     core_write = re.compile(
         r"(insert|update|delete)\(\s*(tables\.)?(character_player_profiles|"
@@ -325,6 +380,12 @@ def test_the_profile_modules_reference_no_private_store_rules_sheet_or_revision_
                 names = [node.module or "", *(alias.name for alias in node.names)]
             elif isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
+            if (
+                relative == "api/player_profiles.py"
+                and isinstance(node, ast.ImportFrom)
+                and node.module == "dnd_ai.commands.player_profiles"
+            ):
+                continue  # the route's one command (T02); no other `commands` import is admitted
             for name in names:
                 assert not any(
                     part in ("rules", "commands", "character_sheet")
@@ -332,85 +393,71 @@ def test_the_profile_modules_reference_no_private_store_rules_sheet_or_revision_
                 ), (relative, name)
 
 
-def test_the_controller_profile_codes_appear_only_in_the_control_assignment_matrix() -> None:
-    """E37 (P15-C11-S01-T02, plan section 3.2 item 1a). A5's scope fence (no controller profile vocabulary) moves to
-    the matrix: every quoted occurrence in `src` lies inside the declaration of `CONTROL_ASSIGNMENT_CAPABILITIES`
-    in `domain/access.py` (plus the module-level names its values reference), as set-literal elements and nowhere
-    else; exactly two modules name the matrix; no file under `database/` holds a quoted code."""
+def test_the_controller_profile_codes_appear_only_in_the_two_constants() -> None:
+    """E37 (P15-C11-S01-T02, plan section 3.2 item 1a), narrowed by P15-C12-S01-T01. The quoted codes appear
+    once each, as the two module-level constants of `domain/access.py` that the matrix set names; the constants
+    are named only by `domain/access.py` and `domain/player_profiles.py`; the matrix is named only by
+    `domain/access.py`, `domain/player_profiles.py` and `queries/effective_access.py`; and no file under
+    `database/` holds a quoted code."""
     needle = re.compile(r"""["']character\.(view|edit)_player_profile["']""")
     access_path = SRC / "domain" / "access.py"
-    access_source = access_path.read_text(encoding="utf-8")
-    tree = ast.parse(access_source)
+    tree = ast.parse(access_path.read_text(encoding="utf-8"))
+    constants = {
+        node.target.id: node
+        for node in tree.body
+        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)
+    }
+    names = ("CONTROLLER_PROFILE_READ", "CONTROLLER_PROFILE_EDIT")
+    values = {}
+    for name in names:
+        value = constants[name].value
+        assert isinstance(value, ast.Constant)
+        values[name] = value.value
+    assert values == {
+        "CONTROLLER_PROFILE_READ": "character.view_player_profile",
+        "CONTROLLER_PROFILE_EDIT": "character.edit_player_profile",
+    }
+    spans = [(constants[n].lineno, constants[n].end_lineno or constants[n].lineno) for n in names]
 
-    def assigned(node: ast.stmt) -> tuple[str, ast.expr | None] | None:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1:
-            target = node.targets[0]
-            if isinstance(target, ast.Name):
-                return target.id, node.value
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            return node.target.id, node.value
-        return None
-
-    module_level = {name: node for node in tree.body if (name := (assigned(node) or ("", None))[0])}
-    matrix_nodes = [
-        n for n in tree.body if (assigned(n) or ("", None))[0] == "CONTROL_ASSIGNMENT_CAPABILITIES"
-    ]
-    assert len(matrix_nodes) == 1, "exactly one module-level matrix declaration"
-    matrix_value = assigned(matrix_nodes[0])[1]  # type: ignore[index]
-    assert isinstance(matrix_value, ast.Dict)
-    declaration = [matrix_nodes[0]] + [
-        module_level[name.id]
-        for value in matrix_value.values
-        for name in ast.walk(value)
-        if isinstance(name, ast.Name) and name.id in module_level
-    ]
-    spans = [(node.lineno, node.end_lineno or node.lineno) for node in declaration]
-
-    def inside(line: int) -> bool:
-        return any(first <= line <= last for first, last in spans)
-
-    # 1. every quoted occurrence in src lies inside the declaration (raw source: comments and docstrings count)
+    # 1. every quoted occurrence in src (raw source: comments and docstrings count) is one of the two constants
     offenders: list[str] = []
+    found = 0
     for path in sorted(SRC.rglob("*.py")):
         relative = path.relative_to(SRC).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            if needle.search(line) and not (path == access_path and inside(number)):
-                offenders.append(f"{relative}:{number}")
+            if needle.search(line):
+                if path == access_path and any(a <= number <= b for a, b in spans):
+                    found += 1
+                else:
+                    offenders.append(f"{relative}:{number}")
     assert offenders == []
+    assert found == 2
 
-    # 2. inside the declaration: set-literal elements only, and the match count equals the element count
-    set_elements = [
-        element
-        for node in declaration
-        for set_node in ast.walk(node)
-        if isinstance(set_node, ast.Set)
-        for element in set_node.elts
-        if isinstance(element, ast.Constant)
-        and isinstance(element.value, str)
-        and needle.search(f'"{element.value}"')
-    ]
-    lines = access_source.splitlines()
-    matches = sum(
-        len(needle.findall(line)) for first, last in spans for line in lines[first - 1 : last]
+    # 2. who names what
+    def naming(identifier: str) -> set[str]:
+        return {
+            path.relative_to(SRC).as_posix()
+            for path in SRC.rglob("*.py")
+            if identifier in path.read_text(encoding="utf-8")
+        }
+
+    allowed_constants = {"domain/access.py", "domain/player_profiles.py"}
+    assert naming("CONTROLLER_PROFILE_READ") == allowed_constants
+    assert naming("CONTROLLER_PROFILE_EDIT") == allowed_constants
+    assert naming("CONTROL_ASSIGNMENT_CAPABILITIES") == allowed_constants | {
+        "queries/effective_access.py"
+    }
+
+    # 3. no seed and no migration holds a quoted code, except revision 152, which inserts the two vocabulary rows
+    #    and the refusal trigger (P15-C12-S01-T02)
+    holders = sorted(
+        seed.name
+        for seed in (ROOT / "database").rglob("*")
+        if seed.is_file()
+        and "__pycache__" not in seed.parts
+        and needle.search(seed.read_text(encoding="utf-8", errors="ignore"))
     )
-    assert matches == len(set_elements)
-    assert {e.value for e in set_elements} == {  # type: ignore[attr-defined]
-        "character.view_player_profile",
-        "character.edit_player_profile",
-    }
-
-    # 3. exactly two src modules name the matrix: its declaration and the explanation display
-    naming = {
-        path.relative_to(SRC).as_posix()
-        for path in SRC.rglob("*.py")
-        if "CONTROL_ASSIGNMENT_CAPABILITIES" in path.read_text(encoding="utf-8")
-    }
-    assert naming == {"domain/access.py", "queries/effective_access.py"}
-
-    # 4. no seed and no migration (any of them) holds a quoted code
-    for seed in (ROOT / "database").rglob("*"):
-        if seed.is_file() and "__pycache__" not in seed.parts:
-            assert not needle.search(seed.read_text(encoding="utf-8", errors="ignore")), seed
+    assert holders == ["152_controller_player_profiles.py"]
 
 
 def test_the_player_profile_routes_are_get_only_and_filtered_by_campaign_view() -> None:
@@ -424,6 +471,7 @@ def test_the_player_profile_routes_are_get_only_and_filtered_by_campaign_view() 
     ]
     assert sorted(routes) == [
         ("/campaigns/{campaign_id}/characters/{character_id}/player-profile", ["GET"]),
+        ("/campaigns/{campaign_id}/characters/{character_id}/player-profile", ["POST"]),
         (
             "/campaigns/{campaign_id}/characters/{character_id}/player-profile/versions/"
             "{profile_row_version}",
@@ -431,9 +479,12 @@ def test_the_player_profile_routes_are_get_only_and_filtered_by_campaign_view() 
         ),
     ]
     api_source = _without_docstrings((SRC / "api" / "player_profiles.py").read_text("utf-8"))
+    # Both the reads and the edit are filtered by `campaign.view` (the edit rule is the controller assignment, not a
+    # role capability), and no route names `canon.edit`.
     assert "require_campaign_capability('campaign.view')" in api_source
     assert "canon.edit" not in api_source
-    for forbidden in ("idempotency", "record_change_log", "router.post", "router.put"):
+    assert api_source.count("@router.post(") == 1
+    for forbidden in ("router.put", "router.patch", "router.delete"):
         assert forbidden not in api_source
 
 
@@ -619,3 +670,46 @@ def test_the_copy_command_locks_in_the_designed_order_and_never_writes_the_profi
     assert not RAW_WRITE.search(body)
     # World capability is not required (the player-profile read rule is the role's canon.edit only).
     assert "world_capability=None" in body
+
+
+def test_the_controller_edit_scope_locks_in_the_designed_order_and_uses_no_operation_allow_list() -> (
+    None
+):
+    """B10 (plan 2.5). The prefix of `lock_authoring_scope` first, then the character entity `FOR SHARE`, then the
+    caller's live assignment rows `FOR SHARE`, then a fresh `resolve_access_context` and the edit rule; only then the
+    head `FOR UPDATE`, the insert race or the head update, and the version. The edit rule is not a controller
+    operation: nothing here names `CONTROLLER_OPERATIONS`, `has_capability` or `canon.edit`."""
+    source = (SRC / "commands/player_profiles.py").read_text(encoding="utf-8")
+    scope = source[
+        source.index("def lock_controller_profile_scope(") : source.index(
+            "def edit_character_player_profile("
+        )
+    ]
+    scope_order = [
+        scope.index("lock_campaign_actor_prefix("),
+        scope.index('lock_clause="FOR SHARE"'),
+        scope.index("FROM security.membership_character_relationships"),
+        scope.index("FOR SHARE", scope.index("FROM security.membership_character_relationships")),
+        scope.index("resolve_access_context("),
+        scope.index("require_may_edit_player_profile("),
+    ]
+    assert scope_order == sorted(scope_order), scope_order
+    command = source[
+        source.index("def edit_character_player_profile(") : source.index("def _insert_version(")
+    ]
+    command_order = [
+        command.index("lock_controller_profile_scope("),
+        command.index("FOR UPDATE"),
+        command.index("INSERT INTO {_HEAD}"),
+        command.index("_insert_version("),
+        command.index("UPDATE {_HEAD}"),
+        command.rindex("_insert_version("),
+    ]
+    assert command_order == sorted(command_order), command_order
+    for forbidden in (
+        "CONTROLLER_OPERATIONS",
+        "has_capability",
+        "canon.edit",
+        "lock_authoring_scope",
+    ):
+        assert forbidden not in _without_docstrings(source), forbidden

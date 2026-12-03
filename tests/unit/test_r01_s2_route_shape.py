@@ -135,7 +135,7 @@ def test_a_finalized_handler_takes_the_plan_and_finalizes_it_last_exactly_once(
     # every database-touching call of the request precedes it
     for call in _calls(function):
         if _name(call) in DB_CALLS or _name(call).startswith(
-            ("save_", "copy_", "release_", "create_", "revoke_")
+            ("save_", "copy_", "release_", "create_", "revoke_", "edit_")
         ):
             assert call.lineno < final.lineno, f"{_name(call)} follows the final check"
     # the idempotency start gets the plan, so a replay is judged (plan 6.6)
@@ -150,7 +150,7 @@ def test_a_finalized_handler_takes_the_plan_and_finalizes_it_last_exactly_once(
     commands = [
         c
         for c in _calls(function)
-        if _name(c).startswith(("save_", "copy_", "release_", "create_", "revoke_"))
+        if _name(c).startswith(("save_", "copy_", "release_", "create_", "revoke_", "edit_"))
     ]
     assert len(commands) == 1
     assert any(k.arg == "plan" for k in commands[0].keywords), (

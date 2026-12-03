@@ -61,7 +61,9 @@ def test_the_route_is_not_a_deferred_reservation_adopter_and_o2s_registry_is_unc
     """Design 5 / D-6: calling the operation scope would classify it `operation_scope`, which is deferred."""
     assert ROUTE not in R01_DEFERRED_RESERVATION_ROUTES
     assert ROUTE not in R01_LATE_RESERVATION_ROUTES
-    assert len(R01_DEFERRED_RESERVATION_ROUTES) == 129
+    assert (
+        len(R01_DEFERRED_RESERVATION_ROUTES) == 130
+    )  # 129 + P15-C12-S01-T02 controller profile edit
     assert len(R01_LATE_RESERVATION_ROUTES) == 2
 
 

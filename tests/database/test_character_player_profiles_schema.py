@@ -137,10 +137,10 @@ def _version(
     )
 
 
-# --- grants: the application reads the profile and writes none of it (D18) ---------------------
+# --- grants: the application reads the profile; the controller edit command writes it (P15-C12, revision 152) ---
 
 
-def test_the_catalog_grants_the_application_roles_select_only_and_the_reporting_role_nothing(
+def test_the_application_role_holds_the_rc10_grants_and_the_other_roles_nothing(
     postgres_engine: Engine,
 ) -> None:
     with postgres_engine.connect() as connection:
@@ -155,28 +155,36 @@ def test_the_catalog_grants_the_application_roles_select_only_and_the_reporting_
             for role in ROLES
             for privilege in PRIVILEGES
         }
+    # RC-10: `app_read_write` reads everything, inserts heads and versions and updates heads. It never deletes or
+    # truncates, never writes the catalog and never updates a version (which its trigger also refuses).
+    expected = {
+        LOOKUP: {"SELECT"},
+        HEAD: {"SELECT", "INSERT", "UPDATE"},
+        VERSIONS: {"SELECT", "INSERT"},
+    }
     for table in TABLES:
-        for role in ("app_read_write", "integration_worker"):
-            assert not any(granted[(table, role, p)] for p in PRIVILEGES[1:]), (table, role)
+        held = {p for p in PRIVILEGES if granted[(table, "app_read_write", p)]}
+        assert held == expected[table], (table, sorted(held))
+        assert not any(granted[(table, "integration_worker", p)] for p in PRIVILEGES), table
     for table in (HEAD, VERSIONS):
-        assert granted[(table, "app_read_write", "SELECT")], table
         assert not any(granted[(table, "app_read_only", p)] for p in PRIVILEGES), table
-    assert granted[(LOOKUP, "app_read_write", "SELECT")]
     # The narrower grants are the contract: no access at all for these two roles (not even SELECT).
     for table in TABLES:
         for role in ("integration_worker", "app_read_only"):
             assert not any(granted[(table, role, p)] for p in PRIVILEGES), (table, role)
 
 
-def test_the_runtime_roles_can_read_the_profile_and_every_write_is_refused_by_the_database(
+def test_the_runtime_roles_can_read_the_profile_and_only_the_edit_writes_are_granted(
     postgres_engine: Engine,
     app_read_write_engine: Engine,
     g: Gate,
     two: tuple[uuid.UUID, uuid.UUID],
 ) -> None:
     """Actual `app_read_write` session (a login as that role) and `SET ROLE integration_worker`:
-    each profile table is readable by the first and no INSERT, UPDATE, DELETE or TRUNCATE succeeds
-    for either, whatever the row."""
+    each profile table is readable by the first. DELETE and TRUNCATE of either table, any write of the catalog and
+    any UPDATE of a version are refused to both roles; the head INSERT and UPDATE and the version INSERT (RC-10) are
+    refused to `integration_worker` only, and `app_read_write` is refused a version INSERT by the trigger, not by a
+    privilege, when it names a stale `row_version`."""
     character = two[0]
     head = seed_player_profile(
         postgres_engine,
@@ -185,14 +193,16 @@ def test_the_runtime_roles_can_read_the_profile_and_every_write_is_refused_by_th
         editor_membership_id=g.o1,
         fields={"personality": "x"},
     )
-    statements = (
+    edit_writes = (
         f"INSERT INTO {HEAD} (campaign_id, character_id) VALUES ('{g.campaign_id}', '{two[1]}')",
         f"UPDATE {HEAD} SET updated_at = now()",
-        f"DELETE FROM {HEAD}",
-        f"TRUNCATE {HEAD}",
         f"INSERT INTO {VERSIONS} (character_player_profile_id, campaign_id, character_id, "
         f"profile_row_version, edited_by_campaign_membership_id) "
         f"VALUES ('{head}', '{g.campaign_id}', '{character}', 2, '{g.o1}')",
+    )
+    statements = (
+        f"DELETE FROM {HEAD}",
+        f"TRUNCATE {HEAD}",
         f"UPDATE {VERSIONS} SET personality = 'y'",
         f"DELETE FROM {VERSIONS}",
         f"TRUNCATE {VERSIONS}",
@@ -221,6 +231,25 @@ def test_the_runtime_roles_can_read_the_profile_and_every_write_is_refused_by_th
                 nested.rollback()
         finally:
             transaction.rollback()
+    # `integration_worker` holds none of the edit writes either; `app_read_write` holds them (revision 152), so each
+    # is judged by the database's own rules and never by a missing privilege.
+    with postgres_engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            connection.execute(text("SET LOCAL ROLE integration_worker"))
+            for statement in edit_writes:
+                nested = connection.begin_nested()
+                with pytest.raises(DBAPIError, match="permission denied"):
+                    connection.execute(text(statement))
+                nested.rollback()
+        finally:
+            transaction.rollback()
+    with app_read_write_engine.connect() as connection:
+        for statement in edit_writes[2:]:  # a version naming a row_version the head does not have
+            with pytest.raises(DBAPIError) as refused:
+                connection.execute(text(statement))
+            assert "permission denied" not in str(refused.value)
+            connection.rollback()
     # Nothing changed.
     with postgres_engine.connect() as connection:
         assert connection.execute(text(f"SELECT count(*) FROM {VERSIONS}")).scalar_one() == 1  # noqa: S608
@@ -735,18 +764,23 @@ def test_every_table_column_and_function_is_commented_the_editor_fk_is_indexed_a
         assert "not a private notebook" in comment
 
 
-def test_no_controller_profile_capability_exists_yet(postgres_engine: Engine) -> None:
-    """A5 adds no `character.view_player_profile` / `character.edit_player_profile` vocabulary: the
-    controller read and edit capabilities, the matrix entries and the grant paths are P03-B's."""
+def test_the_two_profile_capabilities_are_vocabulary_rows_with_display_names(
+    postgres_engine: Engine,
+) -> None:
+    """Revision 152 inserts the two capability rows (vocabulary only; authority comes from a live control assignment,
+    never from a role, a relationship type or a grant), which gives the effective-access explanation its display names.
+    This replaces A5's `test_no_controller_profile_capability_exists_yet` (P15-C12-S01-T02, B8)."""
     with postgres_engine.connect() as connection:
-        codes = (
-            connection.execute(
-                text("SELECT code FROM security.capabilities WHERE code LIKE '%player_profile%'")
+        rows = connection.execute(
+            text(
+                "SELECT code, display_name, is_active FROM security.capabilities "
+                "WHERE code LIKE '%player_profile%' ORDER BY sort_order"
             )
-            .scalars()
-            .all()
-        )
-    assert codes == []
+        ).all()
+    assert [(r.code, r.display_name, r.is_active) for r in rows] == [
+        ("character.view_player_profile", "View the character's player profile", True),
+        ("character.edit_player_profile", "Edit the character's player profile", True),
+    ]
 
 
 def test_a_stored_version_at_the_top_of_the_bigint_domain_is_readable_over_http(
