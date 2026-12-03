@@ -15,7 +15,7 @@ release rows, the idempotency receipts and the audit rows.
 
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
@@ -52,9 +52,42 @@ pytestmark = pytest.mark.database
 KINDS = ["npc", "player_character"]
 
 
+_DELEGATE = """
+    INSERT INTO character.character_authoring_delegations
+        (character_id, campaign_id, authoring_operation_id, granted_by_user_id, reason)
+    VALUES (:c, :a, (SELECT authoring_operation_id FROM character.authoring_operations
+                     WHERE code = :op), :u, 'race fixture')
+"""
+
+
 @pytest.fixture
-def subject(request: pytest.FixtureRequest, kind: str) -> uuid.UUID:
-    return request.getfixturevalue("npc" if kind == "npc" else "pc")  # type: ignore[no-any-return]
+def subject(
+    request: pytest.FixtureRequest, kind: str, postgres_engine: Engine, g: Gate
+) -> Iterator[uuid.UUID]:
+    """The raced character. The edit is `m.gm_user_id`'s: a campaign GM. For the NPC the `npc` fixture gives that GM
+    `world_editor` (stewardship). For the player character (P15-C13-S02-T03 adaptation, ADR 0021 §4.2, OD-C13-2) the GM
+    holds exactly the authority C13 requires to edit a published player character without a world role: a live
+    `identity_edit` delegation of it to the race's campaign (origin rights end at first publication, and `pc` is canon).
+    Nothing else changes; the delegation is removed afterwards (its key is RESTRICT and `drop_gate` does not know it)."""
+    character: uuid.UUID = request.getfixturevalue("npc" if kind == "npc" else "pc")
+    if kind == "player_character":
+        with postgres_engine.begin() as connection:
+            connection.execute(
+                text(_DELEGATE),
+                {"c": character, "a": g.campaign_id, "op": "identity_edit", "u": g.o1_user_id},
+            )
+    try:
+        yield character
+    finally:
+        if kind == "player_character":
+            with postgres_engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "DELETE FROM character.character_authoring_delegations "
+                        "WHERE character_id = :c"
+                    ),
+                    {"c": character},
+                )
 
 
 @pytest.fixture(params=KINDS)
