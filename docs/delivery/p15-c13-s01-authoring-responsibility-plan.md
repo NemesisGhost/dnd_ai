@@ -1,0 +1,452 @@
+# P15-C13-S01 plan: stage authoring responsibility and the per-character manifest
+
+**Status:** Opus plan, 2026-12-03. This is a planning document only. It changes no code or data, runs no manifest, applies nothing, opens no PR, and grants no acceptance.
+
+**Register rows:** [P15-C13](work-register.md#p15-c13), [S01](work-register.md#p15-c13-s01), [T01](work-register.md#p15-c13-s01-t01), [T02](work-register.md#p15-c13-s01-t02), [S02](work-register.md#p15-c13-s02). Attached gate: [character-manifest](work-register.md#character-manifest). Downstream: [P15-C14](work-register.md#p15-c14), [actor-c](work-register.md#actor-c).
+
+**Baseline:** `phase15/completion` at `9741a495752f2527174eef9f605f05463de33e93`, equal to `origin`. It is the C12 merge `29f76512a5b08dd0561890052c8da7826924ef6e` (PR #82) plus the C12 bookkeeping commit. Migration head: `152_controller_player_profiles`.
+
+**Contract sources:** [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §1, §2.10, §4 (OD-5, OD-19), §5, §8 and its acceptance scenarios; [rules foundations](rules-foundations.md) (P19-C02 P03-C obligations, X2, T21, T26, T81, OD-5, OD-19); [ADR 0020](../adr/0020-scoped-system-world-and-campaign-roles.md) decision 6 (still in force until the P03-C cutover).
+
+## 1. Gate
+
+| Entry criterion | State | Evidence |
+|---|---|---|
+| [adr21](work-register.md#adr21) approved contract | **Met** | Owner accepted the reviewed ADR at `2ca4648` on 2026-11-06. OD-5 and OD-19 were owner approved on 2026-11-03. |
+| [P15-C11](work-register.md#p15-c11) independently reviewed | **Met** | S01 and S02 PASS WITH VERIFICATION LIMITS; merged in PR #80 at `e3a42de1` ([C11 S01 plan §12.15](p15-c11-s01-assignment-storage-plan.md#1215-checkpoint-pr-final-head-ci-and-merge-bookkeeping-2026-12-02)). |
+
+S01 has no slice-specific gate. **T01 may start once the owner records OD-C13-1** (the branch, §3.1). T02 follows T01's records commit.
+
+**S02 stays gated** (§7): it needs S01 independently reviewed **and** [character-manifest](work-register.md#character-manifest) owner accepted. Nothing in S01 authorizes a manifest apply, a disposition, a delegation or the cutover.
+
+## 2. Current implementation (inventory at the baseline)
+
+### 2.1 Storage
+
+- **Identity.** `core.entities` → `character.characters` (`character_id` is the entity UUID). Markers: `character.player_characters` (`player_character_id`, `player_user_id`, never set since D-8) and `character.npcs` (`npc_id`, `detail_level`). Descriptions: `character.character_descriptions`.
+- **Campaign links.** There is no campaign-character table. A character relates to campaigns only through evidence rows:
+  - `security.membership_character_relationships` (legacy rows and, since C11, `is_control_assignment` rows; `campaign_id` denormalized);
+  - `campaign.session_participants` (via `sessions.campaign_id`);
+  - `narrative.encounter_participants` (via `encounters.campaign_id`, nullable);
+  - `narrative.event_participants` (events are timeline-scoped);
+  - `campaign.character_state` (timeline-keyed; a timeline may host several campaigns);
+  - the campaign-scoped profile, revelation and grant tables (`character_public_profiles`, `character_player_profiles`, `security.character_revelations`, `security.resource_grants`).
+- **Audit.** `audit.change_log` has `entity_id`, `world_id`, `actor_user_id` and `command_name`, but **no campaign column**. Audit can name actors, never campaigns.
+- **Builds and portrayal.** `character.character_builds` (immutable, no scope columns) and `character.npc_portrayal_profiles` (keyed by `npc_id`). Both are C14's (§5 of the ADR, C14-S01-T02 and C14-S02).
+- **Not present.** No delegation, legacy-exception or origin table exists. Migration 153 is free.
+
+### 2.2 Authority (the rule S01 must reproduce exactly as "prior" access)
+
+| Operation | Code path | Who may do it today |
+|---|---|---|
+| Create identity | `commands/player_characters.py` → `commands/npcs.py::create_character_identity` → `lock_authoring_scope(world_capability=_identity_world_capability(kind))` | PC: campaign `canon.edit`. NPC: campaign `canon.edit` + `world.canon.edit`. |
+| Edit identity | `update_character_identity`, same helper; `lock_entities(world_id=scope.world_id)` restricts the target to the campaign's world | PC: campaign `canon.edit` of **any** campaign on the character's world. NPC: plus `world.canon.edit`. |
+| Lifecycle (9 actions) | `commands/entity_lifecycle.py::lifecycle_world_capability_of` → `domain/record_authoring.lifecycle_world_capability` | PC (`CAMPAIGN_ORIGINATED_TYPES`): campaign `canon.edit` only. NPC: `LIFECYCLE_ACTION_CAPABILITIES` (submit/return/delete draft = `world.canon.edit`; approve/reject/publish/supersede/archive/restore = `world.canon.review`). |
+| Private read (lifecycle view, drafts, revisions) | `api/entity_lifecycle.py::_require_private_read`; `queries/entity_lifecycle.py` hidden-ID query (`originated` CASE) | PC: campaign `canon.edit`. NPC: plus `world.canon.read_private`. |
+| Eligibility flags to the portal | `api/access.py::resolve_record_authoring` → `record_authoring(entity_type_code=…)` | Per **type**, not per character (`campaign_originated`). |
+| Create a build | `commands/character_builds.py::create_character_build` → `lock_operation_scope`; `_lock_buildable_character` (`_BUILDABLE`, active) | Campaign `canon.edit` on the character's world, **no world check, both kinds**. |
+| Activate a build | `activate_character_build` | Campaign `canon.edit` where the state row is on the campaign's timeline. |
+
+Every path also requires an active world, campaign and account, an open membership, and the R01 final check. An archived campaign's GMs lose authoring only while it stays archived.
+
+So the ADR §4.1 author set holds: a PC's identity, lifecycle and private read belong to every campaign `canon.edit` holder of every campaign on its world, including archived campaigns (latent) and campaigns not yet created.
+
+### 2.3 Tests that pin today's behavior (must pass unchanged in S01)
+
+`test_api_player_character_authoring.py`, `test_player_character_concurrency.py`, `test_api_npc_authoring.py`, `test_world_canon_boundary.py`, `test_authoring_concurrency.py`, `test_api_character_builds.py`, `test_character_build_concurrency.py`, `test_r01_s3_authoring_routes.py`, `test_scoped_roles_current_surfaces.py`, the entity-lifecycle tests, and the unit tests of `domain/record_authoring.py`.
+
+## 3. Decisions
+
+### 3.1 Owner decisions
+
+| ID | Question | Options | Recommendation | Needed before |
+|---|---|---|---|---|
+| **OD-C13-1** | Where S01 is committed, given that S02 waits for owner adjudication of unknown length while other Phase 15 work continues. | (a) Dedicated branch `p15-c13/authoring-responsibility` from the C13 planning commit; the C13 PR is cut from it after S02, with `main` merged in first. (b) `phase15/completion`, with nothing else proceeding there until C13 merges (the OD-C12-1 pattern). (c) `phase15/completion`, letting behavior-neutral S01 ride into whichever checkpoint PR is cut next. | **(a).** S01 is behavior-neutral but belongs to the C13 checkpoint. (b) blocks C15 and other eligible work for the whole adjudication. (c) merges C13 storage under another checkpoint's review boundary. Cost of (a): a migration number may need renumbering at integration (§8). | **T01 start** |
+| **OD-C13-2** | ADR §4.2 names five delegable operations; the code has nine lifecycle actions plus edit and private read. How they map decides the "new" side of every `replace` diff. | See §4.4's provisional mapping, or a different one. | The §4.4 mapping. | Owner acceptance of [character-manifest](work-register.md#character-manifest) (not T01 or T02) |
+
+T02 implements the §4.4 mapping as **provisional**, named in every diff it writes. Under `pending` and `kept` the mapping changes nothing, so all-`pending` results do not depend on it.
+
+S02 decisions OD-C13-3 to OD-C13-5 are listed in §7.2; none blocks S01.
+
+### 3.2 Routine resolutions
+
+- **RC-1 "Explicit scope" (register T01 title)** means the explicit responsibility scope of ADR §4.2: stewardship (computed, never stored), delegation scope (character × campaign × closed operation), and the legacy exception. Build scope is C14-S01-T02's. If Luna or the owner reads it otherwise, stop (§8).
+- **RC-2 S01 writes no rows into the three new tables.**
+  - No migration backfill: the `pending` exceptions are written by S02 at the cutover, for every PC that exists then (ADR §4.4 last paragraph, §4.5).
+  - No origin row is ever inferred for an existing character (creator, first campaign and audit are evidence only).
+  - No delegation is created.
+  - Access is therefore unchanged by construction, and the manifest reports what S02 would write.
+- **RC-3 No production reader or writer.** Only the persistence metadata, the T01 domain vocabulary and T02's read-only query module may name the new tables. A structure test enforces this (A8).
+- **RC-4 Delegations are one row per (character, campaign, operation) grant.** This is equivalent to ADR §4.2's operations set, needs no deferred "at least one operation" constraint, and lets one operation be revoked without editing a row. A partial unique index allows one live row per triple.
+- **RC-5 Columns follow ADR §4.2 and §4.4 exactly.** Nothing is added for the OD-19 record or a revocation reason (§7.2 gaps G3 and G11). Lookups follow DATABASE_CONVENTIONS §5.9/§11: operations and dispositions are lookup tables; `basis` is a single-value CHECK.
+- **RC-6 Grants.** `app_read_write` and `app_read_only` get `SELECT` on the new tables and lookups. No write grant until S02's writers, as revision 152 did for the profile writer.
+- **RC-7 The manifest reuses production resolvers for "prior" access**: `resolve_access_context`, `resolve_world_authority`, `record_authoring` and `lifecycle_world_capability`. It never re-implements them. A parity test ties its output to the real commands (B3).
+- **RC-8 Archived and future campaigns are explicit principals.** Each campaign carries its lifecycle. A symbolic principal `future_campaigns_on_world` stands for campaigns not yet created. Any reduction records them (G6).
+- **RC-9 Operator data stays out of Git.** Manifests, disposition files and diffs contain names and IDs from a restored copy. The CLI refuses an output path inside the repository working tree. The gate record keeps digests and counts, not content.
+
+## 4. T01: represent explicit scope, origins and pending legacy exceptions
+
+### 4.1 Migration `153_character_authoring_responsibility`
+
+| Object | Shape |
+|---|---|
+| `character.authoring_operations` (lookup) | `authoring_operation_id`, `code`, `display_name`, `description`, `sort_order`, `is_active`. Seeded exactly: `identity_edit`, `lifecycle_submit`, `lifecycle_publish`, `lifecycle_archive_restore`, `build_create_campaign_scoped`. |
+| `character.authoring_exception_dispositions` (lookup) | Same lookup shape. Seeded exactly `pending`, `kept`, `replaced` (ADR §4.2). A `steward_only` row is S02's, per OD-C13-3. |
+| `character.character_authoring_delegations` | `character_authoring_delegation_id` UUID PK; `character_id` FK `character.characters`; `campaign_id` FK `campaign.campaigns`; `authoring_operation_id` FK; `granted_by_user_id` FK `security.users`; `granted_at` TIMESTAMPTZ; `revoked_by_user_id` NULL; `revoked_at` NULL; `reason` TEXT (1–1000). Partial unique `(character_id, campaign_id, authoring_operation_id) WHERE revoked_at IS NULL`. |
+| `character.character_authoring_legacy_exceptions` | `character_id` PK FK; `basis` TEXT CHECK `= 'adr0020_d6_player_character'`; `recorded_at` TIMESTAMPTZ; `authoring_exception_disposition_id` FK; `disposed_by_user_id` NULL; `disposed_at` NULL. |
+| `character.character_authoring_origins` | `character_id` PK FK; `origin_campaign_id` FK; `created_by_user_id` FK; `created_at` TIMESTAMPTZ. |
+
+**Integrity (database-enforced):**
+
+- **Scope trigger on delegations and origins:** the campaign's world (through its timeline) is the character's world.
+- **Delegation immutability:** every column is immutable except the revocation pair. That pair is set at most once, both or neither, and `revoked_at >= granted_at`.
+- **Exception rules:**
+  - an insert requires a `character.player_characters` marker (the basis is the PC rule it preserves);
+  - `character_id`, `basis` and `recorded_at` are immutable;
+  - `disposed_*` are NULL exactly while the disposition is `pending`;
+  - a row never returns to `pending`.
+- **Origin immutability:** no UPDATE.
+- **Deletes:** ON DELETE follows the existing `character.*` child tables, so `delete_draft`'s physical deletion still works (ENTITY_LIFECYCLE §14). Stop if that would cascade away history of a non-draft character (§8).
+- **Housekeeping:** every FK is indexed; table and column comments; `reason` classified in `domain/data_classification.py`, the lookups in `REFERENCE_DATA_TABLES`.
+
+**Downgrade:** drops the five objects. It is lossless in S01 because nothing writes them; the docstring states that it becomes lossy once S02 writes rows.
+
+### 4.2 Code
+
+- `src/dnd_ai/persistence/tables/characters.py`: metadata for the five tables (`alembic check` clean).
+- `src/dnd_ai/domain/authoring_responsibility.py` (new, pure): the operation codes, the disposition codes, the basis constant and their docstrings. **No authorization function in T01.**
+- `src/dnd_ai/domain/data_classification.py`: the new entries.
+- No command, query, API, portal, R01 registry or route change.
+
+### 4.3 Documentation
+
+- `docs/architecture/DATABASE_MODEL.md`: a subsection for the three tables, stating "stored, not consulted until the P15-C13-S02 cutover".
+- `docs/reference/tables.md`: the declared inventory.
+- `docs/api/ACCESS_CONTROL.md`: one note that ADR 0020 decision 6 still governs and the tables confer nothing yet.
+
+### 4.4 Provisional action mapping (OD-C13-2; used by T02 only)
+
+| Delegated operation | Actions it covers |
+|---|---|
+| `identity_edit` | `update` (identity fields) and the private read |
+| `lifecycle_submit` | `submit_for_review`, `return_to_draft` |
+| `lifecycle_publish` | `approve`, `reject`, `publish` |
+| `lifecycle_archive_restore` | `archive`, `restore` |
+| `build_create_campaign_scoped` | creating a `campaign`-scoped build (C14). Prior build-create access is reported, not changed, in C13 (G5). |
+| *(none: stewardship only)* | `supersede`, `delete_draft` |
+
+### 4.5 Acceptance cases
+
+- **A1. Preservation on upgrade.** On a database seeded with PCs, NPCs, legacy controller rows, an assignment, builds and portrayal versions, upgrade to 153:
+  - the three tables are empty;
+  - row counts and UUIDs of `core.entities`, `character.*`, `security.membership_character_relationships` and `character.character_builds` are unchanged.
+- **A2. Seeds.** Exactly the five operation codes and the three disposition codes.
+- **A3. Delegation scope.** A campaign of another world is refused, and so is an unknown operation.
+- **A4. Delegation history.**
+  - UPDATE of any structural column is refused.
+  - Revocation is set once, as a consistent pair, never before the grant.
+  - The reason must be 1–1000 characters.
+- **A5. Live uniqueness.**
+  - A second live row for one (character, campaign, operation) is refused.
+  - After revocation, a new row is accepted.
+- **A6. Exception rules.**
+  - Insert for an NPC-only character is refused.
+  - `disposed_*` must match `pending`.
+  - `kept` → `pending` is refused.
+  - `character_id`, `basis` and `recorded_at` cannot change.
+- **A7. Origin.** UPDATE is refused, and a cross-world campaign is refused.
+- **A8. Not consulted.** A structure test fails if any module under `src/dnd_ai` names a new table, except the persistence metadata, `domain/authoring_responsibility.py` and (from T02) `queries/authoring_manifest.py`.
+- **A9. Compatibility.** The §2.3 tests pass unchanged.
+- **A10. Downgrade** to 152 and upgrade again succeed; the guarded objects are gone after the downgrade.
+
+**Mutation probes** (restore byte-identical afterwards and record the result):
+
+1. Remove the world comparison from the scope trigger: A3/A7 must fail.
+2. Allow a disposition to return to `pending`: A6 must fail.
+3. Add a reference to a new table in `commands/npcs.py`: A8 must fail.
+
+**Permitted test adaptations:**
+
+- registry entries in `tests/database/test_role_grants.py` and `tests/unit/test_persistence_tables_package.py`;
+- data-classification registry entries.
+
+No existing assertion is weakened.
+
+**Commits:**
+
+1. `feat(db): stage authoring delegations, legacy exceptions and origins` (migration, metadata, domain vocabulary, classification, tests, docs).
+2. `docs: record P15-C13-S01-T01` (this plan's §10 and the register).
+
+## 5. T02: per-character manifest and reproducible effective-access diff
+
+### 5.1 Behavior
+
+**One read-only snapshot.** A single `REPEATABLE READ, READ ONLY` transaction. The tool refuses to run unless the database revision equals the code's head.
+
+**Manifest** (canonical JSON, sorted by world, then character ID). It covers every `character.characters` row on every world.
+
+- **Identity.** World, canon status, lifecycle, and markers (`player_character`, `npc`, both, neither). The entity type code is shown beside the markers.
+- **Evidence (cited, never used to decide):**
+  - legacy relationship rows by type, live and historical, listed separately from control assignments; legacy `primary_controller` and `co_controller` rows are listed as ADR §2.10 candidates;
+  - session, encounter and event participations, each with its campaign or timeline;
+  - campaigns sharing each `character_state` timeline, and their ruleset pins;
+  - profiles, revelations and resource grants by campaign;
+  - counts of builds and portrayal versions (T21 preservation counts);
+  - audit row counts by actor and command;
+  - `player_user_id`.
+- **Prior access**, per operation (`update`, the nine lifecycle actions, private read, build create). Principals:
+  - campaigns, each with its lifecycle;
+  - `future_campaigns_on_world`;
+  - users, with each user's campaign `canon.edit` and world authority flags.
+
+  It is computed through the RC-7 resolvers.
+- **What S02 would write:** a `pending` exception for each PC.
+- **Ambiguity flags** (listed and counted, never resolved):
+  - `no_usage_evidence`;
+  - `marker_conflict` (both markers, neither, or a type and marker mismatch);
+  - `cross_world_evidence`;
+  - `draft_or_archived`;
+  - `legacy_controller_without_assignment`.
+- **Content digest.** SHA-256 over the canonical body. It excludes the generation time and the tool version, which are recorded beside it.
+
+**Dispositions file** (owner-authored input; JSON). One entry per character ID: `keep`, `replace` with named campaigns and operations, or `steward_only` (a proposal; storage per OD-C13-3), plus a `reason`. It names the manifest digest it adjudicates.
+
+The tool refuses (exit status 2, every problem listed):
+
+- an NPC or unknown character;
+- a campaign on another world;
+- an unknown operation;
+- a missing or empty reason;
+- duplicate entries;
+- any world-wide, bulk or wildcard form (OD-19);
+- a stale manifest digest;
+- any entry that would **add** a principal (C13 never widens access).
+
+**Diff** (canonical JSON plus a text summary). For each character: prior principals, new principals under the rule of ADR §4.2 and §4.4 (with the provisional §4.4 mapping), and the removed campaigns, symbolic principals and users per operation, with the reason. Characters without an entry stay `pending` and must show no difference.
+
+The diff records the manifest and dispositions digests and names the mapping as provisional until OD-C13-2 is decided. With no dispositions file, the result is "no differences" for every character.
+
+### 5.2 Files
+
+- `src/dnd_ai/domain/authoring_responsibility.py`: the pure post-cutover rule, the dispositions model and validation, and the diff. Unit-testable.
+- `src/dnd_ai/queries/authoring_manifest.py` (new): the snapshot loader and evidence queries; prior access through the production resolvers.
+- `scripts/character_authoring_manifest.py` (new): a thin CLI with `manifest` and `diff` subcommands. The database comes from `DND_AI_DATABASE_URL`/`DATABASE_URL`, as in `scripts/audit_relationship_compatibility.py`. `--output` is required and must lie outside the working tree.
+- `docs/operations/character-authoring-manifest.md` (new) covers:
+  - restoring a copy (DATABASE_RECOVERY);
+  - running read-only;
+  - where output goes;
+  - what the owner adjudicates;
+  - which digests the [character-manifest](work-register.md#character-manifest) record keeps.
+
+  Link it from the documentation hub.
+- `docs/api/ACCESS_CONTROL.md` (pointer); this plan's §10 and the register.
+
+### 5.3 Acceptance cases
+
+- **B1. Coverage.** Every character on every world appears exactly once, with correct markers. A deliberately conflicting fixture is flagged `marker_conflict`.
+- **B2. Evidence.** Each listed source appears for a seeded character with its campaign or timeline. No evidence changes a proposed disposition: every PC's proposal is `pending`.
+- **B3. Prior parity with production.** For a fixture matrix, the manifest's prior verdict for each (user, campaign, operation) equals the real command's outcome, run in a rolled-back savepoint on a separate writable connection. The matrix covers:
+  - PC and NPC;
+  - a GM with and without a world role;
+  - a campaign on another world;
+  - an archived campaign;
+  - an ended membership.
+
+  The commands are `update_character_identity`, one review and one edit lifecycle action, and `create_character_build`.
+- **B4. T26 shape.** PC P is used by campaigns A and B. C on the same world is unrelated, D on the same world is archived, and E is on another world. P's prior identity-edit principals are A, B, C, D (archived), `future_campaigns_on_world` and their `canon.edit` users. E is not among them.
+- **B5. All pending.** No dispositions gives an empty diff for every character, NPCs included (the ADR's "effective capabilities identical" scenario).
+- **B6. Replace.** `replace` for P naming A with all five operations:
+  - removes exactly B, C, D, `future_campaigns_on_world` and the users whose only path was the exception, for the mapped actions;
+  - records the reason;
+  - leaves other characters unchanged.
+
+  `keep` gives an empty diff. `steward_only` removes every non-steward principal.
+- **B7. Validation.** Each refusal in §5.1 has one table-driven case.
+- **B8. Reproducibility.**
+  - Two runs on an unchanged database produce byte-identical bodies and digests.
+  - Changing one evidence row or one role changes the digest.
+  - The diff fails on a dispositions file naming another digest.
+- **B9. Read-only.**
+  - `transaction_read_only` is `on` during the build.
+  - A write attempted inside the builder fails.
+  - Row counts of every touched schema are equal before and after a CLI run.
+  - The revision mismatch is refused.
+- **B10. Privacy.**
+  - The output contains no email, credential, password hash or token column.
+  - An output path inside the working tree is refused.
+
+**Mutation probes:**
+
+1. The new rule ignores a `pending` exception: B5 must fail.
+2. Prior access drops archived campaigns or `future_campaigns_on_world`: B4 must fail.
+3. Validation accepts a world-wide disposition: B7 must fail.
+4. Prior access requires `world.canon.edit` for PC identity edit: B3 must fail.
+
+**Permitted adaptations:** none expected. Extend the A8 allow-list with `queries/authoring_manifest.py` only.
+
+**Commits:**
+
+1. `feat(tooling): per-character authoring manifest` (loader, evidence, prior access, CLI `manifest`, B1–B4, B8–B10).
+2. `feat(tooling): adjudicated dispositions and the effective-access diff` (rule, validation, diff, CLI `diff`, B5–B7, operations doc).
+3. `docs: record P15-C13-S01-T02`.
+
+## 6. Testing policy
+
+This applies [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) and the [rubric](test-grading.md).
+
+- **Implementation.**
+  - Run the new test files, the §2.3 compatibility tests, `test_role_grants.py`, `test_schema_documentation.py`, `test_data_classification_schema.py`, `test_persistence_tables_package.py` and the migration tests for 152 and 153.
+  - Run `ruff format --check`, `ruff check`, `mypy src`, `uv run alembic check`, `git diff --check` and the documentation checker.
+  - Run only the mutation probes listed. **No local full suite.**
+- **Proportion.**
+  - Each case protects a named rule (rubric score 5 or more).
+  - Validation and parity matrices are table-driven, with one database fixture per matrix, not one per row.
+  - S01 has no writer, so **no race test and no harness work**.
+- **Checkpoint.** The C13 PR comes after S02 (§7). It needs complete passing CI on its final head. CI omits these checks, which are run on that head and recorded:
+  - the documentation checker;
+  - `git diff --check`;
+  - `uv lock --check`;
+  - coverage of the changed modules (measured and recorded for the owner; [DEVELOPMENT §11.1](../DEVELOPMENT.md#111-coverage-targets) sets no binding threshold);
+  - the manifest CLI's restored-copy run, which is the [character-manifest](work-register.md#character-manifest) gate's own event.
+- **Separate events.** S01 changes no portal, so there is no browser, AX or zoom check. The restored-copy manifest run, owner adjudication, [actor-c](work-register.md#actor-c) and final Phase 15 acceptance each keep their own gate.
+
+## 7. S02 handoff (gated; not decomposed here)
+
+### 7.1 Required inputs before decomposition
+
+1. S01 independently reviewed (T01, T02 and combined).
+2. **[character-manifest](work-register.md#character-manifest) owner accepted.** This is an operator run of T02's CLI on an owner-provisioned restored copy (never the live database), followed by owner adjudication. The record keeps:
+   - the restored-copy identity (dump date and revision);
+   - the manifest, dispositions and diff digests;
+   - per-character dispositions, each with its reason and affected principals;
+   - the ambiguous rows left `pending`;
+   - the intended differences.
+3. OD-C13-2 decided; OD-C13-3 to OD-C13-5 decided (§7.2).
+
+### 7.2 Material contract gaps for S02
+
+| Gap | Finding | Decision |
+|---|---|---|
+| **G1 / OD-C13-3** | ADR §4.5 offers "steward only"; §4.2 stores only `pending`, `kept` and `replaced`. | (a) Add a `steward_only` disposition code (recommended: auditably distinct). (b) Store it as `replaced` with no delegation. |
+| **G2 / OD-C13-2** | Five delegable operations versus nine lifecycle actions plus edit and private read. | §3.1; mapping in §4.4. |
+| **G3 / OD-C13-4** | OD-19 requires recording the reason and affected principals. The §4.2 exception row has neither column. | (a) An append-only disposition-history table: reason, manifest digest, affected principals, actor (recommended; PostgreSQL is the source of truth). (b) `audit.change_log` reason and changed fields only. |
+| **G4 / OD-C13-5** | ADR §4.3 makes the granter hold `world.canon.review` on W and campaign `canon.edit` on the named campaign. A reviewed apply has no request actor. | (a) Apply through the S02 commands as a named owner account that meets §4.3, one character per transaction (recommended). (b) An administrative apply with an explicit administrative source. |
+| G5 (C14) | Build creation today needs no world check for either kind. ADR §5 makes `world_shared` builds need world authority, which reduces NPC build creation without any legacy exception. | Raise at C14-S01 planning; the C13 manifest reports prior build-create access so C14 can diff it. |
+| G6 | The legacy set includes archived and future campaigns. | Handled by RC-8; the owner sees them in every reduction. |
+| G7 | T81 changes draft visibility: today a PC draft is visible to `canon.edit` holders of any campaign on the world (`queries/entity_lifecycle.py`). | S02 read-path change, with tests. |
+| G8 | Interpretation of "explicit scope". | RC-1. |
+| G9 | Cutover without a rolling deployment: stop the app, write the `pending` exceptions in the migration, start the new code. Otherwise a PC created in the window loses access without a disposition. | S02 operations procedure. |
+| G10 | Marker conflicts and `player_user_id`. | Evidence and flags only; never inferred. |
+| G11 | Delegations have no revocation reason. | Minor. Decide with G3. |
+
+### 7.3 Expected S02 shape (for the decomposition, not authorized)
+
+- **Writers.** Grant and revoke delegation, and dispose an exception, each under ADR §4.3 authority, with the lock order of the R01 regime and history-preserving rows. Delegation grant and revoke ride the R01 manifest.
+- **Cutover.**
+  - Write `pending` exceptions for every PC existing at the cutover (G9).
+  - Remove `player_character` from `CAMPAIGN_ORIGINATED_TYPES`.
+  - Make `record_authoring`, `_identity_world_capability`, the lifecycle capability, the private read and the hidden-ID query per character: stewardship ∪ live delegations ∪ (`pending`/`kept` exception → every campaign on the world).
+  - `item_instance` is unchanged.
+  - A restored-copy rehearsal must reproduce the accepted all-`pending` empty diff before any disposition.
+- **New pending campaign PCs** (ADR §4.4, T81): an origin row when a caller without the world capability creates a PC through a campaign route. Only the origin campaign reads, edits and submits the draft. Publication needs stewardship. **No legacy exception** is written for it.
+- **Pre-existing PCs** (ADR §4.5, T26): a `pending` exception, unchanged access, until an accepted per-character disposition.
+
+  **These two rules stay distinct**: no code path gives a new PC an exception, or a pre-existing PC an origin.
+- **Reviewed apply.**
+  - It consumes the accepted dispositions only.
+  - It recomputes the manifest digest against the live state and refuses on drift.
+  - It is idempotent on retry.
+  - It never performs a bulk or per-world reduction.
+  - A post-apply diff must equal the accepted diff.
+- **Stop-and-ask items:** any reduction not in the accepted manifest; any PC without an exception after the cutover; any adapter (`/npcs`, `/player-characters`) left on the type rule.
+
+## 8. Stop conditions (both tasks)
+
+Stop and report, changing nothing further, if:
+
+- HEAD is not the recorded baseline, or OD-C13-1 is not recorded;
+- any existing test in §2.3 needs an assertion change;
+- the migration would write or alter an existing row, or a downgrade would drop non-empty data in S01;
+- a production command, query or API would need to read a new table;
+- ON DELETE behavior would remove history of a non-draft character;
+- prior parity (B3) cannot be met by reusing the production resolvers;
+- an all-`pending` diff is not empty;
+- the manifest would need data from the owner's live database, or output inside the repository;
+- another migration 153 appears on the target branch before merge: renumber only with the owner's consent and record it.
+
+## 9. Implementation prompts
+
+### 9.1 T01 (Claude Code Sonnet)
+
+> You are implementing **P15-C13-S01-T01** in `C:\Users\nemes\dnd_ai`. Read `AGENTS.md`, `CLAUDE.md`, [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification), [test-grading.md](test-grading.md) and this plan (`docs/delivery/p15-c13-s01-authoring-responsibility-plan.md`), especially §1–§4, §6 and §8. Read [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §4 and §8, DATABASE_CONVENTIONS §5.9, §10–§11, §20, §25 and §34, and migration `151_assign_control_delegations.py` as the pattern.
+>
+> **Gate.** The register must record the owner's **OD-C13-1**. Work only on the branch it names; under (a) create `p15-c13/authoring-responsibility` from the C13 planning commit (`docs: plan P15-C13-S01 authoring responsibility and the manifest`). Verify that the worktree is clean and HEAD is that commit, or stop. Do not push, open a PR or merge unless the owner asks. Preserve untracked files. Never run `uv run --python X` in the main checkout.
+>
+> **Implement §4 exactly:** migration `153_character_authoring_responsibility`, persistence metadata, `domain/authoring_responsibility.py` (vocabulary only), data classification, and the DATABASE_MODEL, tables-reference and ACCESS_CONTROL notes.
+>
+> - Write no data rows other than the lookup seeds.
+> - Add no reader or writer in commands, queries, API or portal.
+> - Change no authorization.
+>
+> **Tests:** acceptance cases A1–A10 in new files (`tests/database/test_character_authoring_responsibility_migration.py`, a schema/constraint file if clearer, and a unit structure test for A8), plus only the permitted registry adaptations. Run §6's implementation checks and the three T01 mutation probes. Restore each file byte-identical and record the result. Do not run a local full suite, and add no harness, sleep or deadline machinery.
+>
+> **Commits:** the two in §4.5. In the records commit, add this plan's §10.1 with:
+>
+> - the baseline and implementation SHAs;
+> - each command run, with pass/fail counts;
+> - each probe result;
+> - any failure or rerun, kept separately;
+> - deviations.
+>
+> Set the register T01 row to "Ready for Luna". Stop on any §8 condition.
+>
+> **Report** the full SHAs, tests and counts, probes, deviations and anything left open.
+
+### 9.2 T02 (Claude Code Sonnet)
+
+> You are implementing **P15-C13-S01-T02** in `C:\Users\nemes\dnd_ai`, on the branch named by OD-C13-1. Start from T01's records commit (this plan's §10.1). Verify that the worktree is clean and HEAD is that commit, or stop. Read the same documents as T01, plus §5, §7.1 and §8 of this plan, `scripts/audit_relationship_compatibility.py` (CLI pattern), `domain/record_authoring.py`, `api/access.py::resolve_record_authoring`, `commands/_content.py::lock_authoring_scope`, `commands/entity_lifecycle.py` and `commands/character_builds.py`.
+>
+> **Implement §5:** the read-only manifest, the dispositions validation and the effective-access diff.
+>
+> - **Prior access** is computed only through the production resolvers (RC-7).
+> - **New access** uses the §4.4 mapping, labelled provisional (OD-C13-2 pending unless the register records it).
+> - **Snapshot:** one `REPEATABLE READ READ ONLY` transaction, with a revision check.
+> - **Output:** canonical, sorted JSON with a SHA-256 content digest. Refuse output paths inside the working tree.
+> - **Data:** no email, credential or token columns.
+> - **Never write** to the database. Never infer a disposition, origin or delegation from creator, kind, first campaign, `player_user_id` or audit.
+> - **Touch nothing live:** do not run the CLI against any database except test databases, and do not touch the owner's data or servers.
+>
+> **Tests:** B1–B10 (B3 against the real commands in rolled-back savepoints on a separate writable connection) and the four probes, restored byte-identical. Run §6's checks. No local full suite and no harness work.
+>
+> **Commits:** the three in §5.3. In the records commit, add this plan's §10.2 with the same evidence fields as T01, and set the register T02 row to "Ready for Luna". Stop on any §8 condition.
+>
+> **Report** the full SHAs, tests and counts, probes, a sample all-`pending` summary from the test fixture (not real data), deviations and open items.
+
+### 9.3 Luna review scope
+
+- **T01.** Check:
+  - the migration against ADR §4.2/§4.4 and RC-4/RC-5;
+  - each constraint's refusal path;
+  - that nothing in `src` consults the tables (A8 and a grep);
+  - downgrade behavior;
+  - the registry adaptations, which must weaken no assertion;
+  - the three probes.
+
+  Run the T01 files and the §2.3 compatibility files.
+- **T02.** Check:
+  - prior-parity coverage (B3), including archived campaigns, ended memberships and world-role variations;
+  - that no evidence path feeds a disposition;
+  - the validation refusals (OD-19: no bulk forms, no widening);
+  - reproducibility and the digest's scope;
+  - the read-only transaction and the output-path refusal;
+  - the absence of personal-data columns;
+  - the four probes.
+
+  Run T02's files.
+- **Combined S01.** T02's allow-list extension is the only A8 change. All-`pending` gives no difference. Nothing authorizes an apply.
+
+  Verdict scale as in earlier slices. A restored-copy run is **not** part of review.
+
+## 10. Records
+
+None yet.
