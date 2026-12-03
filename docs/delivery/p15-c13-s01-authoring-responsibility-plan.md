@@ -15,7 +15,7 @@
 | [adr21](work-register.md#adr21) approved contract | **Met** | Owner accepted the reviewed ADR at `2ca4648` on 2026-11-06. OD-5 and OD-19 were owner approved on 2026-11-03. |
 | [P15-C11](work-register.md#p15-c11) independently reviewed | **Met** | S01 and S02 PASS WITH VERIFICATION LIMITS; merged in PR #80 at `e3a42de1` ([C11 S01 plan §12.15](p15-c11-s01-assignment-storage-plan.md#1215-checkpoint-pr-final-head-ci-and-merge-bookkeeping-2026-12-02)). |
 
-S01 has no slice-specific gate. **T01 may start once the owner records OD-C13-1** (the branch, §3.1). T02 follows T01's records commit.
+S01 has no slice-specific gate. **OD-C13-1 is recorded: option (b)** (§3.1, [§10.0](#100-owner-decision-od-c13-1-2026-12-03)). T01 starts on `phase15/completion` from the OD-C13-1 decision-record commit. T02 follows T01's records commit.
 
 **S02 stays gated** (§7): it needs S01 independently reviewed **and** [character-manifest](work-register.md#character-manifest) owner accepted. Nothing in S01 authorizes a manifest apply, a disposition, a delegation or the cutover.
 
@@ -61,7 +61,7 @@ So the ADR §4.1 author set holds: a PC's identity, lifecycle and private read b
 
 | ID | Question | Options | Recommendation | Needed before |
 |---|---|---|---|---|
-| **OD-C13-1** | Where S01 is committed, given that S02 waits for owner adjudication of unknown length while other Phase 15 work continues. | (a) Dedicated branch `p15-c13/authoring-responsibility` from the C13 planning commit; the C13 PR is cut from it after S02, with `main` merged in first. (b) `phase15/completion`, with nothing else proceeding there until C13 merges (the OD-C12-1 pattern). (c) `phase15/completion`, letting behavior-neutral S01 ride into whichever checkpoint PR is cut next. | **(a).** S01 is behavior-neutral but belongs to the C13 checkpoint. (b) blocks C15 and other eligible work for the whole adjudication. (c) merges C13 storage under another checkpoint's review boundary. Cost of (a): a migration number may need renumbering at integration (§8). | **T01 start** |
+| **OD-C13-1** | Where S01 is committed, given that S02 waits for owner adjudication of unknown length while other Phase 15 work continues. | (a) Dedicated branch `p15-c13/authoring-responsibility` from the C13 planning commit; the C13 PR is cut from it after S02, with `main` merged in first. (b) `phase15/completion`, with nothing else proceeding there until C13 merges (the OD-C12-1 pattern). (c) `phase15/completion`, letting behavior-neutral S01 ride into whichever checkpoint PR is cut next. | **(a).** S01 is behavior-neutral but belongs to the C13 checkpoint. (b) blocks C15 and other eligible work for the whole adjudication. (c) merges C13 storage under another checkpoint's review boundary. Cost of (a): a migration number may need renumbering at integration (§8). **Owner decision (2026-12-03): (b)**; see [§10.0](#100-owner-decision-od-c13-1-2026-12-03). | **T01 start** (decided) |
 | **OD-C13-2** | ADR §4.2 names five delegable operations; the code has nine lifecycle actions plus edit and private read. How they map decides the "new" side of every `replace` diff. | See §4.4's provisional mapping, or a different one. | The §4.4 mapping. | Owner acceptance of [character-manifest](work-register.md#character-manifest) (not T01 or T02) |
 
 T02 implements the §4.4 mapping as **provisional**, named in every diff it writes. Under `pending` and `kept` the mapping changes nothing, so all-`pending` results do not depend on it.
@@ -364,7 +364,7 @@ This applies [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) a
 
 Stop and report, changing nothing further, if:
 
-- HEAD is not the recorded baseline, or OD-C13-1 is not recorded;
+- HEAD is not the recorded baseline (for T01, the OD-C13-1 decision-record commit; for T02, T01's records commit), or OD-C13-1 is not recorded;
 - any existing test in §2.3 needs an assertion change;
 - the migration would write or alter an existing row, or a downgrade would drop non-empty data in S01;
 - a production command, query or API would need to read a new table;
@@ -380,7 +380,7 @@ Stop and report, changing nothing further, if:
 
 > You are implementing **P15-C13-S01-T01** in `C:\Users\nemes\dnd_ai`. Read `AGENTS.md`, `CLAUDE.md`, [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification), [test-grading.md](test-grading.md) and this plan (`docs/delivery/p15-c13-s01-authoring-responsibility-plan.md`), especially §1–§4, §6 and §8. Read [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §4 and §8, DATABASE_CONVENTIONS §5.9, §10–§11, §20, §25 and §34, and migration `151_assign_control_delegations.py` as the pattern.
 >
-> **Gate.** The register must record the owner's **OD-C13-1**. Work only on the branch it names; under (a) create `p15-c13/authoring-responsibility` from the C13 planning commit (`docs: plan P15-C13-S01 authoring responsibility and the manifest`). Verify that the worktree is clean and HEAD is that commit, or stop. Do not push, open a PR or merge unless the owner asks. Preserve untracked files. Never run `uv run --python X` in the main checkout.
+> **Gate.** The register records the owner's **OD-C13-1 = (b)** ([§10.0](#100-owner-decision-od-c13-1-2026-12-03)). Work on the existing branch `phase15/completion`; create no branch. Verify that the worktree is clean and HEAD is the OD-C13-1 decision-record commit (`docs: record owner decision OD-C13-1 (C13 on phase15/completion)`, the child of the C13 planning commit `291fd71d`), or stop. That commit, not `291fd71d`, is T01's baseline. Do not open a PR or merge; push only when the owner asks. Preserve untracked files. Never run `uv run --python X` in the main checkout.
 >
 > **Implement §4 exactly:** migration `153_character_authoring_responsibility`, persistence metadata, `domain/authoring_responsibility.py` (vocabulary only), data classification, and the DATABASE_MODEL, tables-reference and ACCESS_CONTROL notes.
 >
@@ -404,7 +404,7 @@ Stop and report, changing nothing further, if:
 
 ### 9.2 T02 (Claude Code Sonnet)
 
-> You are implementing **P15-C13-S01-T02** in `C:\Users\nemes\dnd_ai`, on the branch named by OD-C13-1. Start from T01's records commit (this plan's §10.1). Verify that the worktree is clean and HEAD is that commit, or stop. Read the same documents as T01, plus §5, §7.1 and §8 of this plan, `scripts/audit_relationship_compatibility.py` (CLI pattern), `domain/record_authoring.py`, `api/access.py::resolve_record_authoring`, `commands/_content.py::lock_authoring_scope`, `commands/entity_lifecycle.py` and `commands/character_builds.py`.
+> You are implementing **P15-C13-S01-T02** in `C:\Users\nemes\dnd_ai`, on `phase15/completion` (OD-C13-1 (b)). Start from T01's records commit (this plan's §10.1). Verify that the worktree is clean and HEAD is that commit, or stop. Read the same documents as T01, plus §5, §7.1 and §8 of this plan, `scripts/audit_relationship_compatibility.py` (CLI pattern), `domain/record_authoring.py`, `api/access.py::resolve_record_authoring`, `commands/_content.py::lock_authoring_scope`, `commands/entity_lifecycle.py` and `commands/character_builds.py`.
 >
 > **Implement §5:** the read-only manifest, the dispositions validation and the effective-access diff.
 >
@@ -449,4 +449,11 @@ Stop and report, changing nothing further, if:
 
 ## 10. Records
 
-None yet.
+### 10.0 Owner decision OD-C13-1 (2026-12-03)
+
+The owner chose **option (b)**: C13 proceeds on `phase15/completion`. **No other checkpoint implementation proceeds on that branch until C13 merges** or the owner changes this arrangement (the OD-C12-1 pattern).
+
+- No dedicated branch is created. The migration-renumbering cost of option (a) does not arise while this holds.
+- The C13 PR is cut from `phase15/completion` after S02, under the §6 checkpoint rules.
+- **T01's actual baseline** is this decision-record commit (`docs: record owner decision OD-C13-1 (C13 on phase15/completion)`), the child of the C13 planning commit `291fd71deece0a4c5ab53f574b75e34f4238756c`. The §9.1 prompt was updated and no longer requires HEAD at `291fd71d`.
+- The owner asked for this decision, the T01 implementation and the T01 records to be committed and pushed separately. No PR, merge, backfill, live-data inventory, manifest application or delegation grant is authorized.
