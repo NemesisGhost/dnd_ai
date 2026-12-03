@@ -115,9 +115,9 @@ def _character(c: Connection, world: uuid.UUID, name: str, kind: str, *, draft: 
 
 
 def quiesce(engine: Engine) -> None:
-    """Analyze the throwaway test database now, as the operator guide asks of a restored copy, so that
-    autovacuum's own analyze (one write transaction per table) does not run during a manifest build
-    and trip its drift check."""
+    """Run ANALYZE as post-seed maintenance in this throwaway database, matching the restored-copy
+    procedure. Earlier drift refusals were suspected to involve background analyze, but that cause
+    was not established; the manifest's snapshot comparison can also react to unrelated XID activity."""
     with engine.connect() as connection:
         connection.execute(text("ANALYZE"))
         connection.commit()

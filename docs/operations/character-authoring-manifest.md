@@ -8,7 +8,7 @@ Run the manifest only against an owner-provisioned **restored copy**, never the 
 
 The copy must be at the code's migration head. The tool refuses any other revision. Record the dump date and the revision.
 
-After the restore, run `ANALYZE` on the copy once and let it finish. Otherwise autovacuum's own analyze, which writes one transaction per table, can run during the manifest and trip its drift check (section 2).
+After the restore, run `ANALYZE` on the copy once and let it finish as standard post-restore maintenance. Earlier intermittent drift refusals were suspected to involve background analyze, but that cause was not established; see the [review record](../delivery/p15-c13-s01-authoring-responsibility-plan.md#104-independent-review-of-t02-and-combined-s01-codex-2026-12-02).
 
 ## 2. Run the manifest
 
@@ -17,7 +17,7 @@ DND_AI_DATABASE_URL=<restored copy> \
   uv run python scripts/character_authoring_manifest.py manifest --output <outside the repository>/manifest.json
 ```
 
-- **Read-only.** The tool reads one `READ COMMITTED, READ ONLY` transaction. The production access resolvers require read committed, so a repeatable-read snapshot cannot use them. To keep the reads consistent, the tool compares `pg_current_snapshot()` at the start and end of each build, and only returns a build during which no write transaction started or ended. A background write, such as autovacuum's analyze, can touch one build, so the tool repeats it, up to three times without waiting. It refuses the run if every attempt saw a change. If that happens, stop whatever is writing to the copy and run it again.
+- **Read-only.** The tool reads one `READ COMMITTED, READ ONLY` transaction. The production access resolvers require read committed, so a repeatable-read snapshot cannot use them. Before and after each build, it compares PostgreSQL's `pg_current_snapshot()` visibility representation (`xmin:xmax:xip`). A transaction gets a top-level transaction ID on its first write. A source-row writer that commits during the multi-statement build changes transaction visibility; that body is discarded. A writer already active at both checks remains invisible to each READ COMMITTED statement until it commits. Equality of the two representations is a bounded visibility check, not proof that no transaction began or ended: read-only transactions need not acquire an ID. Unrelated transaction-ID activity can also conservatively trigger retries or refusal. The tool retries up to three times without waiting, then refuses if every attempt sees a changed representation. If that happens, stop whatever is writing to the copy and run it again.
 - **Output stays out of Git.** Every output path must lie outside the repository's working tree; the tool refuses one inside it. The files contain character, campaign and user names and IDs from the copy. They contain no email, credential or token.
 - **Exit status.** `0` on success. `2` when the run is refused, with every problem listed.
 

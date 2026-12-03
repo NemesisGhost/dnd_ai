@@ -15,14 +15,19 @@ lifecycle, and `future_campaigns_on_world` stands for campaigns not yet created 
 mutating command would succeed *now* additionally needs the world, the campaign and the account to
 be active; the manifest carries those lifecycles so the parity test (B3) can compare.
 
-**The snapshot is one `READ COMMITTED, READ ONLY` transaction with a drift check** (owner decision
-recorded in plan §10.3, replacing the planned `REPEATABLE READ`): the production resolver
-`resolve_access_context` refuses any isolation but `READ COMMITTED` (the R01 final-check guarantee),
-so a repeatable-read snapshot cannot reuse it. `build_manifest` reads `pg_current_snapshot()`
-before and after each build and returns only a build during which no write transaction started or
-ended (repeated up to `DRIFT_ATTEMPTS` times, then refused); on the quiet restored copy the operator
-procedure requires, the reads are then mutually consistent. It also refuses a transaction that is
-not read-only and a database whose revision is not the code's head. No credential, token or email column is selected.
+**The snapshot is one `READ COMMITTED, READ ONLY` transaction with a bounded visibility check**
+(owner decision recorded in plan §10.3, replacing the planned `REPEATABLE READ`): the production
+resolver `resolve_access_context` refuses any isolation but `READ COMMITTED` (the R01 final-check
+guarantee), so a repeatable-read snapshot cannot reuse it. `build_manifest` compares PostgreSQL's
+`xmin:xmax:xip` snapshot representation before and after each build and returns only when that
+representation is unchanged (repeated up to `DRIFT_ATTEMPTS` times, then refused). A source-row
+writer gets a transaction ID when it first writes. If it commits during the build, its transaction
+visibility transition changes the horizon and the body is discarded; a writer already active for
+both checks stays invisible to each READ COMMITTED statement until it commits. This is not a detector
+for every transaction begin/end: read-only transactions need not get a transaction ID, and unrelated
+transaction-ID activity can conservatively trigger a retry or refusal. It also refuses a transaction
+that is not read-only and a database whose revision is not the code's head. No credential, token or
+email column is selected.
 """
 
 import uuid
@@ -102,8 +107,9 @@ def _require_snapshot(connection: Connection) -> None:
 
 
 def _write_horizon(connection: Connection) -> str:
-    """The current snapshot (`xmin:xmax:xip`). A read-only transaction assigns no transaction id, so
-    it changes only when a write transaction starts or ends."""
+    """The current transaction-visibility snapshot (`xmin:xmax:xip`). A source writer's top-level XID
+    is assigned on first write, and active XIDs appear in the snapshot. Equality compares this
+    visibility representation; it does not mean no transaction of any kind began or ended."""
     return str(connection.execute(text("SELECT pg_current_snapshot()::text")).scalar())
 
 
@@ -461,10 +467,10 @@ def build_manifest(connection: Connection) -> dict[str, Any]:
     """The manifest body (canonical once serialized with `canonical_json`). Refuses any transaction
     that is not `READ COMMITTED, READ ONLY` and a database not at the code's head revision.
 
-    The drift check: a body is returned only from a build during which no write transaction started
-    or ended. A background write (autovacuum's analyze assigns a transaction id) can touch one build,
-    so the build is repeated up to `DRIFT_ATTEMPTS` times, without waiting, and refused when every
-    attempt saw a change."""
+    Each attempt is returned only when the before/after `pg_current_snapshot()` representations
+    match. This catches source-writer XID visibility changes during the multi-statement build, but
+    not every transaction begin/end; unrelated XID activity can also cause a conservative retry.
+    The body is rebuilt up to `DRIFT_ATTEMPTS` times without waiting, then refused."""
     _require_snapshot(connection)
     for _attempt in range(DRIFT_ATTEMPTS):
         started = _write_horizon(connection)
