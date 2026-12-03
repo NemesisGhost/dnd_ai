@@ -21,6 +21,11 @@ from sqlalchemy.exc import DBAPIError
 
 import dnd_ai.queries.authoring_manifest as manifest_module
 from dnd_ai.commands.character_builds import create_character_build
+from dnd_ai.commands.character_public_profile import (
+    release_character_public_profile,
+    save_character_public_profile_draft,
+)
+from dnd_ai.commands.character_revelations import create_character_revelation
 from dnd_ai.commands.entity_lifecycle import archive_entity, submit_entity_for_review
 from dnd_ai.commands.npcs import update_character_identity
 from dnd_ai.domain.authoring import (
@@ -184,6 +189,108 @@ def test_b2_each_evidence_source_appears_with_its_campaign_or_timeline(
         character_of(manifest, scene.p)["prior_access"]
         == character_of(manifest, scene.q)["prior_access"]
     )
+
+
+_PROFILE_TEXT = "C13-B2-PUBLIC-PROFILE-TEXT-7f3e"
+_RELEASE_NOTE = "C13-B2-RELEASE-NOTE-7f3e"
+_REVELATION_REASON = "C13-B2-REVELATION-REASON-7f3e"
+
+
+def test_b2_a_public_profile_and_a_revelation_appear_by_campaign_without_their_text(
+    postgres_engine: Engine, scene: Scene
+) -> None:
+    """B2 (Luna §10.4, D-7): one public-profile row and one revelation, written by the production
+    commands in campaign C, are cited under P's evidence by character and campaign, and none of
+    their text reaches the manifest. The rows are never committed: they are written in one
+    transaction that then becomes READ ONLY, the real loader reads it there (read committed sees
+    its own uncommitted rows), and the transaction is rolled back, which removes every fixture row
+    and touches nothing else."""
+    with postgres_engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            owner_membership = connection.execute(
+                text(
+                    "SELECT campaign_membership_id FROM security.campaign_memberships "
+                    "WHERE campaign_id = :c AND user_id = :u"
+                ),
+                {"c": scene.c, "u": scene.owner},
+            ).scalar_one()
+            save_character_public_profile_draft(
+                connection,
+                campaign_id=scene.c,
+                character_id=scene.p,
+                actor_user_id=scene.owner,
+                expected_row_version=None,
+                fields={"public_summary": _PROFILE_TEXT, "public_appearance": _PROFILE_TEXT},
+                plan=fixture_plan(connection, scene.c),
+            )
+            release_character_public_profile(
+                connection,
+                campaign_id=scene.c,
+                character_id=scene.p,
+                actor_membership_id=owner_membership,
+                expected_draft_row_version=1,
+                release_note=_RELEASE_NOTE,
+                plan=fixture_plan(connection, scene.c),
+            )
+            revelation = create_character_revelation(
+                connection,
+                campaign_id=scene.c,
+                character_id=scene.p,
+                actor_membership_id=owner_membership,
+                audience_kind="campaign_current",
+                target_campaign_membership_id=None,
+                target_access_group_id=None,
+                reason=_REVELATION_REASON,
+                reserve=lambda: False,
+                plan=fixture_plan(connection, scene.c),
+            )
+            assert revelation is not None and revelation.created
+            seeded = connection.execute(
+                text("""
+                    SELECT (SELECT count(*) FROM campaign.character_public_profiles
+                            WHERE character_id = :p AND campaign_id = :c),
+                           (SELECT count(*) FROM security.character_revelations
+                            WHERE character_id = :p AND campaign_id = :c)
+                """),
+                {"p": scene.p, "c": scene.c},
+            ).one()
+            assert tuple(seeded) == (1, 1)
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            body = build_manifest(connection)
+        finally:
+            transaction.rollback()
+
+    c = str(scene.c)
+    records = character_of(body, scene.p)["evidence"]["campaign_records"]
+    assert records["public_profiles"] == {c: 1}
+    assert records["revelations"] == {c: 1}
+    # The other per-campaign sources keep their own campaign (A), so the rows are not misfiled.
+    assert records["player_profiles"] == {str(scene.a): 1}
+    assert records["resource_grants"] == {str(scene.a): 1}
+    # No other character is credited with them.
+    for other in (scene.q, scene.n, scene.x):
+        other_records = character_of(body, other)["evidence"]["campaign_records"]
+        assert other_records["public_profiles"] == {} and other_records["revelations"] == {}
+    serialized = canonical_json(body).decode()
+    for excluded in (
+        _PROFILE_TEXT,
+        _RELEASE_NOTE,
+        _REVELATION_REASON,
+        str(revelation.character_revelation_id),
+    ):
+        assert excluded not in serialized, excluded
+    # Rolled back: nothing was committed.
+    with postgres_engine.connect() as connection:
+        left = connection.execute(
+            text("""
+                SELECT (SELECT count(*) FROM campaign.character_public_profiles WHERE character_id = :p)
+                     + (SELECT count(*) FROM campaign.character_public_profile_releases WHERE character_id = :p)
+                     + (SELECT count(*) FROM security.character_revelations WHERE character_id = :p)
+            """),
+            {"p": scene.p},
+        ).scalar_one()
+    assert left == 0
 
 
 # ---------------------------------------------------------------------------
