@@ -117,7 +117,7 @@ Activation refuses a build whose `ruleset_version_id` differs from the **route c
 
 - **Storage.** `npc_portrayal_profiles` is keyed by `character_id` → `character.characters(character_id) ON DELETE CASCADE`. It is append-only as before; a delete is allowed only as the cascade from deleting the character. The table name is kept (§4.3).
 - **Legacy routes** (`…/npcs/{npc_id}/portrayal`, `…/detail-level`): NPC ids only, payloads byte-identical, authority unchanged (two-key).
-- **Character routes** (`GET`/`POST …/authoring/characters/{character_id}/portrayal`): any character entity of the world. The payload is the legacy payload with `character_id` and `kind` in place of `npc_id`, and without `detail_level`/`detail_levels`. The authority is the legacy two-key rule for NPCs and bare characters, and **OD-C14-3** (§4.2) for player characters.
+- **Character routes** (`GET`/`POST …/authoring/characters/{character_id}/portrayal`): any character entity of the world. The payload is the legacy payload with `character_id` and `kind` in place of `npc_id`, and without `detail_level`/`detail_levels`. The authority is the legacy two-key rule for NPCs and bare characters, and **OD-C14-3** (§4.2, **owner-approved 2026-12-03**: the recommendation) for player characters: the read is C13's per-character private read (`read_private`: stewardship by `world.canon.read_private`, any live delegation of the character to the route campaign, or the origin campaign before first publication); the write is C13's `update` decision (stewardship by `world.canon.edit`, a live `identity_edit` delegation to the route campaign, or the origin campaign while the character is a `draft`). Both need the route campaign's `canon.edit`. Controller or player-profile access alone grants nothing, and origin rights end permanently at first publication.
 - **Never** part of a player or character read; never read by the AI context builders (unchanged pins).
 
 ### 3.4 Participants
@@ -137,7 +137,7 @@ OD-C14-1 (§1.1); OD-C13-2 operation mapping (extended only as §3.2 states, for
 | ID | Question | Recommendation | Effect | Alternatives | Needed by |
 |---|---|---|---|---|---|
 | **OD-C14-2** | Which session participation roles may a character take once kind no longer decides? | **Any eligible character may take any of `player_character`, `npc` or `guest`; the GM's choice is recorded and never rewritten.** | A player-controlled NPC or monster can sit in a session as a player character; a GM-run PC can take part as an NPC. Historical rows keep their role. | (b) Derive the allowed role from **current control** in the route campaign when the participant is added (`player_character` only with an in-effect primary controller, `npc` only without one). Ties a historical record to a live fact, and needs a per-character role read that the portal does not have. (c) Keep kind-matched roles and only add the `character` kind: contradicts ADR §1.4. | S03-T01, S03-T02 |
-| **OD-C14-3** | Who may read and write the GM portrayal of a **player character**? | **The same per-character rule as the character's identity.** Read: C13's per-character private read (stewardship, any live delegation to the route campaign with that campaign's authority, or the origin before first publication). Write: the C13 `update` decision (stewardship, a live `identity_edit` delegation, or the origin while `draft`). NPCs and bare characters keep the two-key rule. | One rule decides who authors a player character's definition. A delegated campaign that may rename a PC may also write its GM portrayal. | (b) Stewardship only, for every character: narrower, and a campaign GM without a world role can never write portrayal for their own new PC. | S02-T02 |
+| **OD-C14-3** — **decided 2026-12-03 (owner): the recommendation** (§4.4) | Who may read and write the GM portrayal of a **player character**? | **The same per-character rule as the character's identity.** Read: C13's per-character private read (stewardship, any live delegation to the route campaign with that campaign's authority, or the origin before first publication). Write: the C13 `update` decision (stewardship, a live `identity_edit` delegation, or the origin while `draft`). NPCs and bare characters keep the two-key rule. | One rule decides who authors a player character's definition. A delegated campaign that may rename a PC may also write its GM portrayal. | (b) Stewardship only, for every character: narrower, and a campaign GM without a world role can never write portrayal for their own new PC. | S02-T02 |
 
 ### 4.3 Routine choices (made here; the owner may override)
 
@@ -153,6 +153,14 @@ OD-C14-1 (§1.1); OD-C13-2 operation mapping (extended only as §3.2 states, for
 - **Owner-visible consequences of the accepted ADR, not new decisions:**
   - a campaign GM without a world role can no longer create builds for NPCs or for published PCs without a delegation (ADR §5);
   - campaign-scoped builds can be created in C14 but **not activated until C15 G1** (§1.3).
+
+### 4.4 OD-C14-3 decision record (owner, 2026-12-03)
+
+**Approved:** player-character GM portrayal uses identity-edit authority: stewardship, a live `identity_edit` delegation with the route campaign's authority, or the origin campaign's approved pre-publication rights (OD-C13-7). Controller or profile access alone grants nothing. Existing NPC authority (the legacy two-key rule) and the protected-data boundaries are preserved: portrayal is never part of a player, character, public-profile or player-profile read, and never read by the AI context builders.
+
+**Read clarification (owner, same day):** the read follows C13's per-character private read, as the recommendation stated: stewardship (`world.canon.read_private`), **any** live delegation of the character to the route campaign, or the origin campaign at any never-published status. The write follows C13's `update` decision: stewardship (`world.canon.edit`), a live `identity_edit` delegation, or the origin campaign while `draft`. So a `lifecycle_publish`-only delegation reads and its write is 403 (P3 as planned). Origin rights end permanently at first publication (C13 clarification 2). Both need the route campaign's `canon.edit`. Alternative (b) is not adopted.
+
+**Effect on this plan:** §3.3 and §6.4 apply as written under the recommendation; §6.4's "If OD-C14-3 is (b)" note is struck. OD-C14-2 remains open (S03).
 
 ## 5. Revisions
 
@@ -288,7 +296,7 @@ Order: **S01-T01 → S01-T02 → S02-T01 → S02-T02 → S03-T01 → S03-T02.** 
 
 ### 6.4 S02-T02: character-keyed portrayal routes
 
-- **Decisions needed:** OD-C14-3.
+- **Decisions needed:** OD-C14-3 — **decided 2026-12-03 (owner): the recommendation** (§4.4).
 - **Commits:** implementation, then records.
 - **Files:**
   - `api/npc_portrayal.py`, or a new `api/character_portrayal.py` registered in `api/app.py`;
@@ -309,7 +317,7 @@ Order: **S01-T01 → S01-T02 → S02-T01 → S02-T02 → S03-T01 → S03-T02.** 
   - **P6:** a player (no `canon.edit`) gets 403. The profile is absent from player and character reads for a PC as well; the existing pin is extended.
   - **P7:** the legacy route with a PC id stays 404.
   - **P8:** a delegation revoked before the R01 final check refuses the write, using C13's race helpers unchanged.
-- **If OD-C14-3 is (b):** P3 and P4 become 403 for every non-steward write; the reads follow (b) and are 403 without `world.canon.read_private`.
+- ~~**If OD-C14-3 is (b):** P3 and P4 become 403 for every non-steward write; the reads follow (b) and are 403 without `world.canon.read_private`.~~ *Not applicable: the owner chose the recommendation (§4.4).*
 - **Permitted adaptations:** route-count and registry pins (§2.5), each listed.
 - **Probes:**
   1. An NPC-only type filter on the character route: P2 fails.
