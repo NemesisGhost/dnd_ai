@@ -112,6 +112,9 @@ that policy.
   would violate a supported guarantee.
 - Prioritize correct forward installation, supported retained-data upgrades, and
   runtime integrity over optional reverse migration convenience.
+- Phase 15 (ADR 0021 amendment A-1, 2026-12-03): pre-release data is disposable,
+  so retained-data upgrades of it are not a supported path. Grade fresh
+  installation, authorization, atomicity and recovery instead.
 - Offline initialization has no concurrent application traffic unless evidence
   establishes otherwise. Migration lock availability findings need a credible
   concurrent workload and material operational consequence.

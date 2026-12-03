@@ -57,7 +57,16 @@ S02 converts nothing. At the cutover, a pre-release PC without an origin or dele
 
 ## 2. Reduced owner decisions
 
-**Proposed, none decided.** Each must be recorded in the register before the task that needs it.
+**Decided by the owner, 2026-12-03:** OD-C13-6, OD-C13-8, OD-C13-2, OD-C13-7 and OD-C14-1 are approved as recommended below. The record is §8.2. The owner also set four binding clarifications:
+
+1. **Private read from a delegation** needs a **live** delegation (P, C), and the caller must meet that delegation's campaign authority: current `canon.edit` on C, with C, the world and the account active, an open membership and the R01 final check. A revoked delegation, or a caller without C's authority, gets no private read through it.
+2. **Origin-campaign rights end at first publication**, the first transition to `canon`. A later withdrawal (`return_to_draft` cannot leave `canon`), archive, restore or supersede never recreates them.
+3. **T01 includes the draft-deletion and audit behavior changes:**
+   - a delegation row blocks `delete_draft`, and the delegations FK is `RESTRICT`;
+   - an origin cascades, and `delete_draft`'s audit row records the origin snapshot.
+4. **Task baselines:** each task after T01 starts from the commit recording **Luna's review** of the preceding task.
+
+The table below keeps the recommendations as approved.
 
 | ID | Question | Recommendation | Access effect | Alternatives | Contract | Needed by |
 |---|---|---|---|---|---|---|
@@ -66,7 +75,7 @@ S02 converts nothing. At the cutover, a pre-release PC without an origin or dele
 | **OD-C13-7** | Origin-campaign rights before first publication, beyond read, edit and submit. | Add `return_to_draft` (withdraw) and `delete_draft` of the never-published draft. Origin rights hold only while the canon status has never been `canon` (`draft`, `proposed`, `approved`, `rejected`; the lifecycle never returns `canon` to `draft`). The lifecycle's own status preconditions still apply. | The only campaign that can see a pending draft can withdraw or delete its own mistake without a steward. | Strict §4.4 text: withdraw and delete go to stewards only. | Adds to §4.4 (amendment). | T03 |
 | **OD-C13-8** | Delivery scope of delegation management. | Commands plus API routes. **Player characters only** (NPCs stay stewardship-only). No portal screens in C13; record a portal follow-up for actor-c. | No change to NPC authoring. Delegations are managed through the API until a portal slice exists. | Add a portal panel in C13 (larger slice, browser/AX evidence). Allow NPC delegation (widens NPC authoring beyond today). | Within the ADR (§4.2 says "character"; restricting to PCs is narrower). | T02 |
 
-**C14 input, not a C13 decision.** **OD-C14-1:** may the origin campaign create `campaign`-scoped builds of its own character without a delegation? The withdrawn legacy exception used to cover this for existing PCs. Without it, a campaign GM with no world role cannot build their own new PC until a reviewer delegates.
+**C14 input, not a C13 decision (approved 2026-12-03).** **OD-C14-1:** may the origin campaign create `campaign`-scoped builds of its own character without a delegation? The withdrawn legacy exception used to cover this for existing PCs. Without it, a campaign GM with no world role cannot build their own new PC until a reviewer delegates.
 - Recommendation for C14 planning: yes, `campaign` scope only, for the origin campaign. The build stays visible only in that campaign.
 - This is an ADR §4.4/§5 amendment.
 
@@ -204,7 +213,8 @@ Still no production reader of delegations or origins beyond the lifecycle classi
 - **E2. Mapping matrix.** For each operation, a delegation to A allows exactly its mapped actions for A's `canon.edit` holders, and nothing for B. The private read is allowed by any delegation. `supersede` and `delete_draft` remain steward-only.
 - **E3. Revocation.** After revocation, the next command is refused.
 - **E4. Origin limits.**
-  - Origin rights end at publication.
+  - Origin rights end at publication. Archive, restore or supersede afterwards does not recreate them (clarification 2).
+  - The private read through a revoked delegation, or by a caller without C's current authority, is refused (clarification 1).
   - Withdraw and delete work for the origin campaign only (OD-C13-7).
   - The creator's later loss of `canon.edit` removes their access.
 - **E5. Steward creation.** A steward-created PC has no origin, and only stewards edit it.
@@ -259,9 +269,10 @@ Stop and report, changing nothing further, if:
 >   - T02: OD-C13-8;
 >   - T03: OD-C13-2 and OD-C13-7.
 > - HEAD must equal your baseline:
->   - T01: the commit recording those decisions;
->   - T02: T01's records commit, after Luna's T01 review is recorded;
->   - T03: T02's records commit, after Luna's T02 review is recorded.
+>   - T01: the commit recording those decisions (§8.2);
+>   - T02: the commit recording Luna's T01 review;
+>   - T03: the commit recording Luna's T02 review.
+> - Apply the §2 clarifications 1–4.
 > - Verify that the worktree is clean and HEAD equals `origin/phase15/completion`, or stop.
 > - Preserve untracked files. Never run `uv run --python X` in the main checkout.
 >
@@ -269,7 +280,7 @@ Stop and report, changing nothing further, if:
 > - **Data and databases.** All pre-release data is disposable (A-1): write no conversion, backfill, manifest, restored-copy step or inference. Do not modify merged migrations: schema changes go in revision 154 (T01). Run tests only on per-session or throwaway databases. Never touch the development database, the owner's servers or any other database.
 > - **Tests.** Implement your task's acceptance cases and only the permitted adaptations, listing each adapted assertion with the rule that replaces it. Run §5's checks and your task's probes, restoring each file byte-identical and recording the result. No local full suite, no harness, sleep or deadline machinery.
 > - **Commits.** Make the commits listed for your task and push each to `origin/phase15/completion`. Never open a PR or merge. In the records commit:
->   - add a dated record to §8 of this plan with: the baseline and implementation SHAs; every command with pass/fail counts; each probe result; every failure and rerun, kept separately; deviations; open items;
+>   - add a dated record to §8.3 of this plan with: the baseline and implementation SHAs; every command with pass/fail counts; each probe result; every failure and rerun, kept separately; deviations; open items;
 >   - set the register S02 row to "T0⟨n⟩ ready for Luna".
 >
 > Stop on any §6 condition. **Report** the full SHAs, tests and counts, probes, adaptations, deviations and open items.
@@ -305,6 +316,18 @@ The verdict scale is as in earlier slices.
 - p15-integration's "supported retained-data recovery";
 - §2.10 legacy controller rows.
 
-### 8.2 Records
+### 8.2 Owner decisions and Phase 15 policy (2026-12-03)
+
+- **Decisions.** The owner approved OD-C13-6, OD-C13-8, OD-C13-2, OD-C13-7 and OD-C14-1 as recommended in §2, with the four §2 clarifications.
+  - ADR §4.4 now includes the origin-campaign withdraw and delete rights, and the OD-C14-1 origin-campaign `campaign`-scoped builds. Both are recorded in ADR 0021 §4.9.
+  - T01 is unblocked. T02 and T03 follow Luna's reviews.
+- **Policy.** Disposable pre-release data applies across the remaining Phase 15 plans (ADR 0021 §4.9, "Phase 15-wide application").
+  - Nothing is preserved, converted, inferred or backfilled for existing data.
+  - Required API and client compatibility is kept.
+  - Fresh-schema, authorization, atomicity and recovery checks are kept.
+  - Historical records stay intact, and superseded requirements are marked.
+- **Not authorized:** no database deletion or reset, no T02 or T03 implementation, no PR, deployment or acceptance.
+
+### 8.3 Task records
 
 None yet.
