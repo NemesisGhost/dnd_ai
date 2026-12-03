@@ -20,6 +20,7 @@ from dnd_ai.domain.authoring import (
     AuthoringValidationError,
     ContentNotEditableError,
     StaleWriteError,
+    WorldAuthorityRequiredError,
     normalize_reason,
 )
 from dnd_ai.domain.authorization import AuthorizationPlan
@@ -32,6 +33,7 @@ from dnd_ai.domain.npc_portrayal import (
 from dnd_ai.domain.world_authority import WORLD_CANON_EDIT
 from dnd_ai.queries.character_authoring import PLAYER_CHARACTER, player_character_facts
 from dnd_ai.queries.npc_portrayal import PORTRAYAL_TYPE_CODES, portrayal_character_kind
+from dnd_ai.queries.world_authority import resolve_world_authority
 
 from ._content import (
     ContentWriteResult,
@@ -181,6 +183,17 @@ def save_character_portrayal_profile(
     )
 
 
+def _require_world_capability(
+    connection: Connection, *, actor_user_id: uuid.UUID, world_id: uuid.UUID
+) -> None:
+    """The world-capability refusal `lock_authoring_scope` gives a caller without `world.canon.edit`."""
+    authority = resolve_world_authority(connection, user_id=actor_user_id, world_id=world_id)
+    if authority is None or not authority.has_capability(WORLD_CANON_EDIT):
+        raise WorldAuthorityRequiredError(
+            f"user {actor_user_id} lacks {WORLD_CANON_EDIT} on world {world_id}"
+        )
+
+
 def _save_profile(
     connection: Connection,
     *,
@@ -223,6 +236,11 @@ def _save_profile(
             actor_user_id=actor_user_id,
             facts=replace(facts, canon_status=npc.canon_status),
         )
+    if npc is None and player_character:
+        # Correction F-1 (plan §10.8): the player character was deleted after the unlocked kind lookup, so the scope
+        # above did not ask for the world capability. Answer exactly as the unknown id does (whose scope asks for it):
+        # 403 without `world.canon.edit`, else the 404 below. The status never discloses that the id existed.
+        _require_world_capability(connection, actor_user_id=actor_user_id, world_id=scope.world_id)
     if npc is None or npc.entity_type_code not in type_codes:
         raise EntityNotFoundError(f"character {npc_id} is not in this world")
     blocked = content_edit_blocked_reason(npc.canon_status, npc.lifecycle_status)
