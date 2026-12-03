@@ -455,4 +455,48 @@ Stop and report, changing nothing further, if:
 
 ## 10. Records
 
-None yet.
+### 10.1 S01-T01 implementation (Sonnet, 2026-12-03), ready for Luna
+
+**Status: ready for Luna, not passed.**
+
+- **Baseline:** `21125cd25fe8429e0af6fbc63bdbb046ab330567` (this plan's commit), equal to `origin/phase15/completion`, clean worktree, one writer.
+- **Implementation:** `5a6562a9eb1e266e01ca932d0f9dc1744f092ecd`, pushed. The records commit follows it.
+
+**Change.**
+- `domain/character_builds.py`: `BuildRulesetMismatchError`, safe 400 `build_ruleset_mismatch`.
+- `commands/character_builds.activate_character_build`: the existing build-ownership read now returns the build's `ruleset_version_id`. An unknown or foreign build is still 404 first. A version that differs from the route campaign's pin (the existing `_campaign_ruleset_version` read) is refused before `_lock_state`, so nothing is written. No new lock.
+- New `tests/database/test_character_build_version_guard.py` (A1–A5, the §6.1 fixture: campaign A on the seeded v1 and campaign B on a second ruleset version allowed by the world, both on A's timeline, created through `POST /campaigns`; a published NPC K; the world owner as GM of both).
+- Docs: one sentence under the character-builds table of `docs/api/play-and-integrations.md`; one sentence in DATABASE_MODEL §7.4; the command module docstring.
+- **Unchanged:** authorization, route shapes and payloads, refusal order before the build lookup, Foundry calls, build creation, scope, portrayal and participants. No §2.5 inventory changed: `uv run python -m tests.r01_manifest` regenerated both files with no difference.
+
+**Commands and results (per-session test databases only).**
+
+| Command | Result |
+|---|---|
+| New file on the **baseline source** (before the fix, first version of the file) | 3 failed (A1, A2, A3: the mismatched activation answered 200; A2 asserts the refusal as its precondition), 2 passed (A4, A5) |
+| New file after the fix | 5 passed |
+| Targeted files: the new file; `test_api_character_builds.py`, `test_character_builds.py`, `test_character_build_concurrency.py`, `test_character_timeline_state.py`, `test_ruleset_version_consistency.py`, `test_world_ruleset_dependency_and_concurrency.py`; C13 `tests/unit/test_character_authoring_rule.py`, `test_pc_visibility_policy.py`, `test_authoring_responsibility_not_consulted.py`, `tests/database/test_character_authoring_cutover.py`, `test_character_authoring_delegations.py`, `test_character_authoring_delegation_races.py`, `test_character_visibility_races.py` | 211 passed (before D-1's added assertions; the new file alone afterwards: 5 passed) |
+| `ruff format --check .` | first run: 1 file would be reformatted (the new test file); formatted; then clean |
+| `ruff check .`, `mypy src` (317 files), `uv lock --check`, `git diff --check`, documentation checker | clean |
+
+`alembic check` was not run: there is no revision in this task.
+
+**Probes** (`commands/character_builds.py`, SHA-256 `35b0bd87fade3468317a25d3a5e5b66905f610883a9935befd2a32db2673d452` before and after every run, restored byte-identically):
+
+| Probe | Run | Result |
+|---|---|---|
+| 1. Remove the comparison | before D-1 | 3 failed (A1, A2, A3), 2 passed |
+| 1. Remove the comparison | after D-1 | 3 failed (A1, A2, A3), 2 passed |
+| 2. Move the check after the state update (both the administrative and the event path) | before D-1 | **5 passed: not discriminating** |
+| 2. The same | after D-1 | 1 failed (A1, at the added precedence assertion), 4 passed |
+
+**Deviations.**
+- **D-1, probe 2's planned failure did not occur.** The refusal rolls back the request transaction, so a state write made before it is undone, and A1's unchanged-state assertion cannot observe the placement. The observable form of §3.1's "before the state row lock" is the refusal order. A1 therefore gained two assertions: with no state row, the mismatch answers 400 before 409 `character_state_missing`; with a wrong expected build, it answers 400 before 409 `stale_write`. Both runs of probe 2 are recorded. Nothing else was adapted.
+- **No other adaptation.** No existing test activated a mismatched build.
+
+**Failures and reruns.** Apart from the intended baseline red and the probes, there were no failures. There were no reruns.
+
+**Open items for Luna.**
+- D-1: judge whether the precedence assertions are the right reading of §3.1 and probe 2.
+- The baseline red was taken with the file before D-1. Probe 1 (the comparison removed) also stands in for the baseline with the final file.
+- The portal's build error map (`CharacterBuildPages.tsx`) has no entry for `build_ruleset_mismatch`. The portal can request the refused activation: its build list shows every build of the character, including those of another version, so on a two-version timeline a GM could activate one through the wrong campaign. The page then gets no specific message for the code (`CODE_MESSAGE[...] ?? null`) and falls back to its handling of an unmapped code. The plan makes no portal change, so this is offered as an actor-c follow-up: map the code, and possibly mark builds of another version.
