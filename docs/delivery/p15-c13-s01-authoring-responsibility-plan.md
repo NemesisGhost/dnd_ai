@@ -457,3 +457,54 @@ The owner chose **option (b)**: C13 proceeds on `phase15/completion`. **No other
 - The C13 PR is cut from `phase15/completion` after S02, under the §6 checkpoint rules.
 - **T01's actual baseline** is this decision-record commit (`docs: record owner decision OD-C13-1 (C13 on phase15/completion)`), the child of the C13 planning commit `291fd71deece0a4c5ab53f574b75e34f4238756c`. The §9.1 prompt was updated and no longer requires HEAD at `291fd71d`.
 - The owner asked for this decision, the T01 implementation and the T01 records to be committed and pushed separately. No PR, merge, backfill, live-data inventory, manifest application or delegation grant is authorized.
+
+### 10.1 T01 implementation record (Sonnet, 2026-12-03)
+
+**Ready for Luna.** Not reviewed, not accepted.
+
+- **Baseline:** `d6cc41ab27a2fa3a4f314a9fcb51d9e76650b98e` (the OD-C13-1 decision record, §10.0), on `phase15/completion`, equal to `origin`, worktree clean.
+- **Implementation:** `9e0a03b7e63ccdbd20c7778b5fbe8cfb4ba66689` `feat(db): stage authoring delegations, legacy exceptions and origins`, pushed to `origin/phase15/completion` at the owner's request.
+- **Scope delivered (§4):** migration file `153_character_authoring_responsibility.py` (revision ID `153_authoring_responsibility`, D-4), the five tables and four trigger functions of §4.1, persistence metadata, `domain/authoring_responsibility.py` (codes, basis and docstrings only), data classification, DATABASE_MODEL §7.5, the tables reference and an ACCESS_CONTROL note. No row other than the eight lookup seeds; no reader or writer in commands, queries, API or portal; no authorization change; no backfill, live-data inventory, manifest run or delegation grant.
+
+**Tests added:** `tests/database/test_character_authoring_responsibility_migration.py` (A1 and A10 in one throwaway-database run, including `alembic check`), `tests/database/test_character_authoring_responsibility_schema.py` (A2–A7, plus §4.1's delete behavior, grants and foreign-key indexes; 14 tests) and `tests/unit/test_authoring_responsibility_not_consulted.py` (A8, the vocabulary module's purity and its parity with the migration's seeds; 4 tests). A9 is the compatibility run below.
+
+**Commands run on the implementation tree** (local PostgreSQL 18.4, ephemeral per-session databases; never the developer database):
+
+| Command | Result |
+|---|---|
+| The three new files | 19 passed (final run after the probes) |
+| §2.3 compatibility files (`test_api_player_character_authoring`, `test_player_character_concurrency`, `test_api_npc_authoring`, `test_world_canon_boundary`, `test_authoring_concurrency`, `test_api_character_builds`, `test_character_build_concurrency`, `test_r01_s3_authoring_routes`, `test_scoped_roles_current_surfaces`, `test_api_entity_lifecycle`, `test_entity_lifecycle_commands`) plus the unit files `test_entity_lifecycle_policy`, `test_world_gate_registry` (the `domain/record_authoring` tests) and `test_authoring_policy` | 340 passed, unchanged |
+| `test_role_grants`, `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `test_reporting_role_boundary`, `test_controller_player_profiles_migration` (152) with the new files | 69 passed, 1 failed on the first run (the pinned owned-cascade set, D-1); after the D-1 registry entry `test_entity_reference_classification` passed 4 of 4 |
+| `tests/unit` (whole directory) | 2,066 passed, 2 failed: the known environmental `test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production`, and the intermittent nested-session probe `test_gate_arrival_deadline.py::test_a_nested_session_leaves_its_outer_sessions_hooks_in_place` (see below) |
+| `ruff format --check`, `ruff check` (src, tests, database) | clean |
+| `mypy src` | no issues in 309 files |
+| `uv lock --check` | clean |
+| `uv run alembic check` on a throwaway database at head (`153_authoring_responsibility`) | "No new upgrade operations detected" |
+| `scripts/check_documentation.py`, `git diff --check` | clean |
+
+No local full suite was run (§6).
+
+**Failures and reruns, kept separate:**
+
+1. The first schema run errored in setup: the planned name `153_character_authoring_responsibility` (38 characters) does not fit `core.alembic_version.version_num` (`VARCHAR(32)`). Corrected by D-4; all later runs passed.
+2. One schema assertion compared a timestamp's calendar fields in local time; corrected to compare an aware datetime. Test-only.
+3. The nested-session probe failed in the whole-directory unit run, then passed once and failed once when run alone. It is the intermittent probe already noted in the C12 records (§10 of the C12 plan); T01 changes no harness, conftest or diagnostics code. Recorded, not fixed (no harness work in this task).
+4. `test_config` is the known environmental failure (a developer tunnel origin in the local environment).
+
+**Mutation probes** (each file restored byte-identical, SHA-256 checked):
+
+| Probe | Result |
+|---|---|
+| 1. Scope trigger's world comparison replaced by `false` | A3 and A7 failed (2 failed, 12 passed); restored `f48ce976…` |
+| 2. Return-to-`pending` refusal replaced by `false` | `test_a6_a_disposed_exception_never_returns_to_pending` failed (1 failed, 13 passed); restored `f48ce976…` |
+| 3. A SQL constant naming `character.character_authoring_delegations` appended to `commands/npcs.py` | A8 failed (1 failed, 3 passed); restored `a36e83d4…` |
+
+**Deviations (for Luna and the owner):**
+
+- **D-1. Entity-reference registry.** The plan's character foreign keys are caught by `test_entity_reference_classification.py`, which requires every reference to a deletable definition to be classified in `commands/entity_lifecycle.ENTITY_REFERENCE_CLASSIFICATION`, and pins the reviewed owned-cascade set. The three `character_id` references are classified `OWNED_CASCADE`, and the pinned set lists them. This is data in a command module, not a reader: owned entries are never queried, so `delete_draft` still never reads the new tables (RC-3) and keeps working as §4.1 asks. `BLOCKING` was rejected because it makes `delete_draft` query the tables (a §8 stop). The registry's own comment says access-granting rows normally block; **S02 should decide the delegations' class** once writers exist. The A8 allow-list names this module with an exact mention count, and a test pins that the entries are owned and absent from the blocking list. The added test entries strengthen the pin; no assertion is weakened.
+- **D-2. Lookup classification.** RC-5/§4.1 put the lookups in `REFERENCE_DATA_TABLES`, but that set is pinned to migration 115's reporting allowlist by `test_data_classification.py`. Following the revision-147 catalogs, their text columns are classified `STRUCTURAL` in `COLUMN_CLASSES` instead; `reason` is `GM_ONLY` and `basis` is `STRUCTURAL`. `domain/data_classification.py` therefore names four of the tables (allow-listed in A8 with an exact count).
+- **D-3. Grants.** RC-6 grants `app_read_only` SELECT, but revision 115 makes that reporting role deny-by-default and `test_reporting_role_boundary.py` enforces it. `app_read_write` holds SELECT only; `integration_worker` and `app_read_only` hold nothing (the revision-147 shape). The new tables are in `EXCLUDED_TABLES` of `test_role_grants.py`, asserted in the schema file.
+- **D-4. Revision ID.** The file keeps the planned name; the revision ID is `153_authoring_responsibility`, because Alembic's version column holds 32 characters.
+- **Choices within the plan:** campaign and user foreign keys are `ON DELETE RESTRICT` (history is never cascaded away with a campaign or user; the character foreign keys cascade like the other `character.*` children); the delegation rows carry no `created_at`/`updated_at` (RC-5: columns exactly as ADR §4.2); the downgrade drops the tables without a guard, as §4.1 states, and its docstring says it becomes lossy once S02 writes rows.
+
+**Open:** Luna's T01 review (§9.3); the D-1 delegation classification for S02; the intermittent nested-session probe (pre-existing). T02 has not started.
