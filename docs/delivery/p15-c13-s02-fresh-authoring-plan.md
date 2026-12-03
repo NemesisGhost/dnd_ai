@@ -403,6 +403,141 @@ The verdict scale is as in earlier slices.
 
 **Open items.** None blocking. The delegation and origin table comments still say "Stored, not consulted until the P15-C13-S02 cutover", which is accurate until T03 (revision 154 does not alter comments). No database other than per-session ephemeral and uniquely named throwaway test databases (`dnd_ai_t01_check_*` and the migration tests' `dnd_ai_phase8_upgrade_*`, all dropped) was touched. The development database, the owner's servers and ports 8000/5173 were not used. T02 and T03 were not started.
 
+#### P15-C13-S02-T02 (Sonnet implementation, 2026-12-03): ready for Luna
+
+**Ready for Luna; not reviewed or passed.**
+
+**Baseline.** `1376143f4e17b57882e747335acff2e04f351d9f`, `docs: record the independent review of P15-C13-S02-T01`.
+- At `77d76fafbb3a2f86fed4f0ada32499f706b8bebd` (HEAD = origin, verified after `git fetch`), the only pending changes were Luna's §8.4 review and the register row.
+- They were inspected, the documentation and diff checks passed, and they were committed unchanged and pushed.
+- One implementation session worked in this checkout. HEAD and origin were re-verified at the baseline immediately before the implementation commit.
+
+**Implementation.** `e4db68a58c43e270bb8ec7dbfaadb5d0dc5c1619`, `feat(authoring): grant and revoke character authoring delegations`, pushed. No migration.
+
+**What was done.**
+- **`domain/authoring_delegations.py`** (pure):
+  - the operation-to-world-capability map (`identity_edit`, `lifecycle_submit`, `build_create_campaign_scoped` → `world.canon.edit`; `lifecycle_publish`, `lifecycle_archive_restore` → `world.canon.review`);
+  - the delegation authority (`world.canon.review`);
+  - the required capabilities in a fixed order (review, then edit when any operation needs it);
+  - operation and reason normalization;
+  - the errors: 409 `authoring_delegation_requires_player_character`, and a non-disclosing 404 for an unknown delegation.
+- **`commands/authoring_delegations.py`:** `grant_character_authoring_delegation` and `revoke_character_authoring_delegation`.
+  - Lock order:
+    1. `lock_authoring_scope(world_capability=world.canon.review)` (the R01 authoring prefix, with campaign `canon.edit` and review judged and registered);
+    2. for a grant, `world.canon.edit` when needed, resolved under the same world `FOR SHARE` and registered;
+    3. the character's entity row `FOR UPDATE` (the anchor);
+    4. the player-character check;
+    5. the character's delegation rows to the route campaign `FOR UPDATE`, in id order, with no join in the locking statement;
+    6. the writes.
+  - A live triple is a no-op.
+  - Revoke keeps the row and sets the revocation pair once; a revoked row is a no-op.
+  - Another campaign's delegation, another character's, or an unknown id is the same 404.
+- **`queries/authoring_delegations.py`:** the list. Route `canon.edit` holders see the route campaign's delegations; a `world.canon.review` holder sees every campaign's (`scope: world`).
+- **`api/authoring_delegations.py`:** `GET`/`POST …/characters/{character_id}/authoring-delegations` and `POST …/{character_authoring_delegation_id}/revoke`.
+  - The dependency requires `canon.edit`.
+  - The request vocabulary is a closed `Literal`; an unknown operation is 422.
+  - Every requirement is registered (`require_authoring_decisions`) before `start_campaign_idempotency(plan=plan)`.
+  - Then: the command, one audit row per written row (`created` per delegation; `updated` with `revoked: true` per revocation; the reason in `audit.change_log.reason`), the minimal campaign receipt (ids, flags and the operation codes re-validated against the closed set), and `plan.finalize` as the last statement.
+- **R01.** `_C13S02T02_ROUTES` in `tests/r01_manifest.py` (keyed-optional post-write, authoring-scope family). `tests/r01_route_manifest.json` and `src/dnd_ai/api/r01_pending_routes.py` were regenerated with `python -m tests.r01_manifest`. Both routes are finalized and opted in to the reservation deferral.
+- **Docs:**
+  - catalog section in `docs/api/identity-and-access.md`;
+  - ACCESS_CONTROL §3ab;
+  - `operations.md` count 86 (it said 82 while the file already held 83 rows);
+  - the stale "129" adopter counts in DATABASE_CONVENTIONS §20.3.1 and ACCESS_CONTROL, updated to "129 at O-2, 132 since P15-C12 and P15-C13-S02-T02".
+- **No authorization change.** Nothing reads delegations to decide authoring. No origin is read or written. No portal screen, conversion, backfill or inferred delegation.
+
+**Acceptance cases.**
+- **D1:** `test_d1_the_grant_authority_matrix`, 11 cases.
+  - Refused: a campaign GM without a world role, for their own campaign (403 `world_authority_required`); a world reviewer without route `canon.edit` (403 from the dependency); a reviewer without `world.canon.edit` for each edit-level operation, alone or mixed; a player.
+  - Accepted: a reviewer GM (review operations), an editor-and-reviewer GM (all), and the world owner (all).
+  - Also `test_d1_revoke_needs_review_and_route_canon_edit`.
+- **D2:**
+  - an NPC (409);
+  - an unknown operation, an empty list or an empty reason (422);
+  - a route campaign on another world (the same 404 as an unknown character);
+  - authority judged before the character lookup: NPC, PC and unknown id give one refusal.
+- **D3:**
+  - history: no-op re-grant, revoke kept, revoke twice a no-op, re-grant adds a row;
+  - the same 404 for another campaign's or character's delegation;
+  - `test_d3_two_concurrent_grants_of_one_triple_leave_one_live_row`: the second grant waits on the entity anchor held by the first, then is a no-op; one live row.
+- **D4:** one audit row per written row, with actor, reason, entity, world, campaign and operation. No audit for a no-op.
+- **D5:** `test_d5_a_granter_whose_role_lapses_before_the_final_check_is_refused_and_nothing_persists`, the existing S3 harness unchanged (`run_with_role_expiring_before_final`, the guarded one-connection pool).
+  - The refusal persists no delegation, audit row or receipt and leaves no idle transaction.
+  - The early refusal is the same.
+- **Also:**
+  - the keyed grant replays its minimal receipt with no second row and no second audit; another body under the same key is a 409; a keyed revoke replays;
+  - list scopes, player 403, NPC 409, unknown 404;
+  - the request `Literal` equals `AUTHORING_OPERATIONS`;
+  - the new route-shape test `tests/unit/test_r01_c13_route_shape.py`;
+  - the scenario classification test.
+
+**Commands and results** (per-session and throwaway test databases only):
+
+| Command | Result |
+|---|---|
+| `tests/database/test_character_authoring_delegations.py` | 20 passed (first run) |
+| `tests/database/test_character_authoring_delegation_races.py` | 2 passed (first run) |
+| `tests/unit/test_r01_*.py` (all R01 unit files, including the new C13 shape test) | 485 passed |
+| `tests/unit/test_authoring_responsibility_not_consulted.py` | 6 passed |
+| Route-table pins: `test_api_app`, `test_archived_campaign_route_registry`, `test_cache_control`, `test_cors`, `test_foundry_scope_route_mapping`, `test_privacy_guards`, `test_request_transaction_lifecycle`, `test_world_gate_registry`, the public- and player-profile structure tests, `tests/scenario/test_phase15_acceptance_guards.py` (every guarded sweep), `test_campaign_owner_gate` | 294 passed |
+| S01 §2.3 compatibility set (11 database files, `test_entity_lifecycle_policy`, `test_authoring_policy`) plus `test_role_grants`, `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, the 153 and 154 migration tests, the T01 schema and draft-deletion files, `test_persistence_tables_package`, `test_data_classification` | 404 passed in 214.67 s |
+| `ruff format --check`, `ruff check` (src, tests, scripts, database) | clean (1038 files formatted) |
+| `mypy src` | Success, 313 files |
+| `uv lock --check` | clean |
+| `alembic check` on a throwaway database at `154_fresh_character_authoring` | "No new upgrade operations detected" |
+| `scripts/check_documentation.py`, `git diff --check` | clean |
+
+No local full suite, broad unit rerun or harness change.
+
+**Failures and reruns, kept separate** (all during development, before the recorded runs above):
+1. **First registry run: 15 failed.**
+   - R01 count pins and route sets: finalized 193 → 195; deferred 130 → 132; authoring-scope family 75 → 77; post-write 157 → 159; reviewed families 132 → 134.
+   - The scenario guarded count (256 → 259).
+   - The A8 test and the vocabulary-purity test.
+   - The S2 route-shape test.
+
+   Each was adapted as listed below.
+2. **S2 shape.** The first handlers stored the full response and finalized in a helper. They were rewritten to the C12 pattern (`start_campaign_idempotency`/`finish_campaign_idempotency`, an inline final check), which also adopts the minimal-receipt contract. The S2 test still recognises commands by verb prefix (`grant_` is not among them), so the two routes have their own shape test (T02-D3).
+3. **A8 test.**
+   - The API module names the delegations table as its audit `table_name`, so it was added to the reader/writer list.
+   - A comment naming the vocabulary module was reworded.
+   - A regex written through the shell gained a literal backspace character, which made one assertion vacuous. That line was rewritten as a plain substring check and verified free of control characters.
+4. **No other failure or rerun.** The environmental `test_config` failure and the recurring nested-session probe were not run and keep their separate history.
+
+**Probes** (each file restored byte-identically, SHA-256 compared before and after):
+1. **The matching-capability rule removed at its single source** (`required_world_capabilities` never adds `world.canon.edit`; the route and the command both use it):
+   - D1 failed: 4 of 11 cases failed, every reviewer-only edit-level grant answering 201 instead of 403.
+   - `domain/authoring_delegations.py` was restored (`0ce41cd5ec6cc0e1cfcdbdbeaea794ce091aad233d466b8eaeb3a2794ac89b47`).
+   - Removing only the command's check would not discriminate, because the route registers the requirement for the final check.
+2. **The player-character check disabled** (an NPC accepted):
+   - D2 failed.
+   - `commands/authoring_delegations.py` was restored (`7dc3e089e2ab27bdd2047e4de146fdf583efb72a5c5dae100acab1e01486a26d`).
+
+**Adapted assertions, each with the rule behind it.** T02 lists no permitted adaptations, but its scope requires R01 registration, and these registries pin the route inventory:
+- **R01 counts and sets:** `test_r01_e1_route_shape` and `test_r01_e2_route_shape` (deferred 132, finalized 195), `test_r01_e4_route_shape` (195/0/5), `test_r01_pending_routes` (195; the C13 set is subtracted before the S2 suffix check), `test_r01_s5e6_route_shape` (195), `test_r01_o2_structure` (132 deferred, 134 reviewed, authoring-scope 77), `test_r01_authorization_structure` (159 post-write routes), and `test_r01_pending_call_sites` (the two command plan sites). Rule: the plan's "routes … registered in the R01 manifest".
+- **`test_r01_s2_route_shape`:** the C13 set is excluded and checked by `test_r01_c13_route_shape.py`, with the same assertions plus "registered before the idempotency start".
+- **Scenario:** `phase15_route_manifest.py` classifies the three routes explicitly as Phase 15 GM routes (family "authoring delegation"); `EXPECTED_GUARDED` 256 → 259 and `EXPECTED_PHASE15_GM` 204 → 207, derived from the inventory; a new explicit classification test. Every existing route keeps its classification.
+- **`test_authoring_responsibility_not_consulted.py`:** per S02 plan §1.2 ("only the listed readers and writers name the tables"), the delegation API, command and query modules are listed.
+  - The vocabulary module's only importer is the pure delegation domain module.
+  - A new test pins that the delegation modules never name origins and that only the API imports them.
+- No NPC or `item_instance` assertion changed. No assertion was weakened.
+
+**Deviations and interpretations:**
+- **T02-D1. "The character's entity anchor taken first"** is read as the first lock after the R01 authoring prefix, before the delegation rows. Taking it before the prefix would break the R01 access-management lock order.
+- **T02-D2. Route family.** Keyed-optional post-write authoring-scope plans, like the lifecycle routes, because nothing reads delegations for authority in T02.
+- **T02-D3.** Own route-shape test (the verb-prefix limitation above).
+- **T02-D4. List visibility.** "Readable by the route campaign's `canon.edit` holders and stewards" is implemented as: route `canon.edit` is always required; a `world.canon.review` holder sees every campaign's delegations, anyone else the route campaign's.
+- **T02-D5. Revoke reason.** Required (1–1000 characters) and stored only in the audit row (§2 "Routine").
+- **T02-D6. Lifecycle not restricted.** A grant to a draft or archived player character is not refused; the plan states no lifecycle restriction.
+- **T02-D7. Documentation counts.** The catalog count (82 → 86) and the adopter counts (129 → 132) were stale or changed and were updated.
+
+**Open items:**
+- **T03:** once delegations become an input to authorization, reassess whether grant and revoke must become pre-write access-management routes (as revision 151's delegations are) and whether the authority statement reads them.
+- **OD-C13-8:** the portal follow-up for actor-c (no screens in C13).
+- **Unchanged:** the table comments still say "not consulted until the P15-C13-S02 cutover" (accurate until T03).
+- **Data access:** no development database, owner server or non-test database was used.
+- **Not started:** T03.
+
 ### 8.4 Independent review of P15-C13-S02-T01 (Codex, 2026-12-03)
 
 **T01 verdict: PASS WITH VERIFICATION LIMITS.** No implementation defect was found in the final tree. Migration 154, draft-deletion behavior, the writer grants, and manifest-removal structure satisfy the reviewed T01 contract. This verdict covers T01 only; it is not owner acceptance, database reset, or authorization to begin T02.
