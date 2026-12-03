@@ -16,6 +16,7 @@ from sqlalchemy import Connection, text
 
 from dnd_ai.api.authoring_delegations import Operation
 from dnd_ai.domain.authoring_responsibility import AUTHORING_OPERATIONS
+from dnd_ai.domain.data_classification import replay_body
 from tests.authoring_support import Actor, AuthoringHarness, harness_fixture_factory
 from tests.builders import dnd5e_ids
 from tests.database.test_api_entity_lifecycle import Setup
@@ -382,34 +383,77 @@ def test_d4_each_written_row_has_one_audit_row_with_actor_and_reason(s: Scene) -
 # ---------------------------------------------------------------------------
 
 
-def test_an_idempotency_key_is_ignored_and_a_repeat_is_idempotent_by_state(s: Scene) -> None:
-    """P15-C13-S02-T03 adaptation: the routes became **unkeyed pre-write** plans when delegations became an authority
-    input (they write a table the final-check snapshot reads). A key is ignored and no receipt is stored; repeating a
-    grant or a revoke is idempotent by state, never by replay. (T02 stored keyed receipts here.)"""
+def test_a_keyed_grant_replays_its_minimal_receipt_and_writes_nothing_more(s: Scene) -> None:
     key = s.gm.fresh_key()
     first = s.grant(s.gm, ["identity_edit", "lifecycle_publish"], key=key)
     assert first.status_code == 201
-    again = s.grant(s.gm, ["identity_edit", "lifecycle_publish"], key=key)
-    assert again.status_code == 200 and again.json()["granted"] is False
-    assert (
-        again.json()["character_authoring_delegation_ids"]
-        == (first.json()["character_authoring_delegation_ids"])
-    )
-    assert "reason" not in again.text and "Campaign A runs" not in again.text
+    replay = s.grant(s.gm, ["identity_edit", "lifecycle_publish"], key=key)
+    assert replay.status_code == 201
+    assert replay.json() == {
+        **replay_body(first.json()),
+        "operations": ["identity_edit", "lifecycle_publish"],
+    }
+    assert "reason" not in replay.text and "Campaign A runs" not in replay.text
     assert len(s.rows()) == 2 and len(s.delegation_audit()) == 2
-    other = s.grant(
-        s.gm, ["lifecycle_submit"], key=key
-    )  # the same key, another body: not a conflict
-    assert other.status_code == 201
+    conflict = s.grant(s.gm, ["lifecycle_submit"], key=key)
+    assert conflict.status_code == 409
+    revoke_key = s.gm.fresh_key()
     target = first.json()["created_delegation_ids"][0]
-    assert s.revoke(s.gm, target, key=key).json()["revoked"] is True
-    assert s.revoke(s.gm, target, key=key).json()["revoked"] is False
-    assert len(s.delegation_audit()) == 4
-    stored = s.connection.execute(
-        text("SELECT count(*) FROM security.idempotent_requests WHERE idempotency_key = :k"),
-        {"k": key},
-    ).scalar_one()
-    assert stored == 0
+    assert s.revoke(s.gm, target, key=revoke_key).json()["revoked"] is True
+    assert s.revoke(s.gm, target, key=revoke_key).json()["revoked"] is True  # the stored receipt
+    assert len(s.delegation_audit()) == 3
+
+
+def test_f1_a_keyed_grant_retried_after_another_steward_revoked_it_returns_the_receipt_and_regrants_nothing(
+    s: Scene,
+) -> None:
+    """Review finding F-1 regression: grant with key K commits (its response lost); another authorized steward revokes
+    the delegation; the retry with K returns the original receipt and creates no new delegation or audit row (the
+    pre-write replay runs no effect), so access is not silently restored."""
+    key = s.gm.fresh_key()
+    first = s.grant(s.gm, ["identity_edit"], key=key)
+    assert first.status_code == 201, first.text
+    (delegation,) = first.json()["created_delegation_ids"]
+    revoked = s.revoke(s.editor_reviewer, delegation)
+    assert revoked.status_code == 200 and revoked.json()["revoked"] is True, revoked.text
+    rows, audit = len(s.rows()), len(s.delegation_audit())
+    retry = s.grant(s.gm, ["identity_edit"], key=key)
+    assert retry.status_code == 201, retry.text
+    assert retry.json() == {**replay_body(first.json()), "operations": ["identity_edit"]}
+    assert (len(s.rows()), len(s.delegation_audit())) == (rows, audit) == (1, 2)
+    assert [row.revoked_at is not None for row in s.rows()] == [True]
+
+
+def test_f1_a_replay_is_judged_against_the_callers_current_authority_and_discloses_nothing(
+    s: Scene,
+) -> None:
+    """The requirements are registered before the key is reserved, so a replay is judged at a fresh instant: a
+    reviewer whose world role has ended is refused and the stored receipt does not leave."""
+    key = s.reviewer_gm.fresh_key()
+    first = s.grant(s.reviewer_gm, ["lifecycle_publish"], key=key)
+    assert first.status_code == 201, first.text
+    s.connection.execute(
+        text("""
+            UPDATE security.world_memberships SET ended_at = now()
+            WHERE user_id = :u AND ended_at IS NULL
+        """),
+        {"u": s.reviewer_gm.user_id},
+    )
+    refused = s.grant(s.reviewer_gm, ["lifecycle_publish"], key=key)
+    assert (refused.status_code, error(refused)) == (403, "world_authority_required"), refused.text
+    assert first.json()["created_delegation_ids"][0] not in refused.text
+    assert len(s.rows()) == 1
+
+
+def test_an_unkeyed_repeat_is_idempotent_by_state(s: Scene) -> None:
+    first = s.grant(s.gm, ["identity_edit"])
+    assert first.status_code == 201
+    again = s.grant(s.gm, ["identity_edit"])
+    assert again.status_code == 200 and again.json()["granted"] is False
+    target = first.json()["created_delegation_ids"][0]
+    assert s.revoke(s.gm, target).json()["revoked"] is True
+    assert s.revoke(s.gm, target).json()["revoked"] is False
+    assert len(s.delegation_audit()) == 2
 
 
 def test_the_list_shows_the_route_campaign_or_every_campaign_to_a_steward(s: Scene) -> None:

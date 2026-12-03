@@ -115,6 +115,8 @@ def _grant_on(connection: Any, w: World, character: uuid.UUID) -> tuple[plans.De
         actor_user_id=w.gm_user,
         campaign_id=w.campaign_id,
     )
+    # a keyed-optional route's plan (correction F-1) is bound to its unkeyed declaration first, as the route does
+    plan.bind_unkeyed(connection)
     prepared = plans.prepare_grant(
         connection,
         plan,
@@ -359,9 +361,20 @@ def test_e3_a_delegated_edit_waiting_on_a_revocation_is_refused_once_it_commits(
     assert idle_in_transaction(w.engine) == 0
 
 
-@pytest.mark.parametrize("which", ("GRANT_DECLARATION", "REVOKE_DECLARATION"))
+@pytest.mark.parametrize(
+    "which",
+    (
+        "GRANT_DECLARATION",
+        "REVOKE_DECLARATION",
+        "GRANT_DECLARATIONS.reserved",  # correction F-1: the keyed declarations with the receipt
+        "REVOKE_DECLARATIONS.reserved",
+    ),
+)
 def test_the_declaration_holds_against_the_live_catalogue(which: str, w: World) -> None:
     from tests.r01_pre_write_catalogue import check_declaration
 
+    declaration: object = plans
+    for name in which.split("."):
+        declaration = getattr(declaration, name)
     with w.engine.connect() as connection:
-        assert check_declaration(connection, getattr(plans, which)) == []
+        assert check_declaration(connection, declaration) == []  # type: ignore[arg-type]

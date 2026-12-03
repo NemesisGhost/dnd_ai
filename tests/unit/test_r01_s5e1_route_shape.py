@@ -39,6 +39,7 @@ from dnd_ai.domain.authorization_steps import (
 )
 from tests.r01_manifest import (
     _C11S02_ROUTES,
+    _C13S02T02_ROUTES,
     _S5E1_ROUTES,
     _S5E2_ROUTES,
     _S5E3_ROUTES,
@@ -135,6 +136,7 @@ def test_the_world_routes_and_the_other_access_management_routes_are_untouched()
         - _S5E4_ROUTES
         - _S5E5_ROUTES
         - _C11S02_ROUTES
+        - _C13S02T02_ROUTES  # P15-C13-S02-T03 correction F-1
     ) == {
         ("POST", CAMPAIGN + "/invitations"),
         ("POST", CAMPAIGN + "/invitations/{campaign_invitation_id}/revoke"),

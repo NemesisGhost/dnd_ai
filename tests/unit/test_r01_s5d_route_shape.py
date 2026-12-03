@@ -45,6 +45,7 @@ from dnd_ai.domain.authorization_steps import (
 )
 from tests.r01_manifest import (
     _C11S02_ROUTES,
+    _C13S02T02_ROUTES,
     _S5D_ROUTES,
     _S5E1_ROUTES,
     _S5E2_ROUTES,
@@ -225,6 +226,7 @@ def test_the_registry_names_the_two_invitation_routes_and_s5e1s_three() -> None:
         | _S5E4_ROUTES
         | _S5E5_ROUTES
         | _C11S02_ROUTES  # P15-C11-S02-T01: its three keyed routes
+        | _C13S02T02_ROUTES  # P15-C13-S02-T03 correction F-1: keyed-optional grant and revoke
     )
     assert set(R01_KEYED_PRE_WRITE_ROUTES) <= set(R01_FINALIZED_ROUTES)
     assert R01_KEYED_PRE_WRITE_ROUTES[("POST", CAMPAIGN + "/invitations")] is CREATE_DECLARATIONS

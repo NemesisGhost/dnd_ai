@@ -30,14 +30,10 @@ UUID = "00000000-0000-0000-0000-000000000000"
 def test_the_registry_holds_exactly_the_transfer_route_and_the_two_reveal_delegation_routes() -> (
     None
 ):
-    # P15-C11-S02-T02 added the two assign-control delegation routes (unkeyed pre-write), P15-C13-S02-T03 the two
-    # authoring-delegation routes
-    assert set(R01_UNKEYED_PRE_WRITE_ROUTES) == {
-        TRANSFER,
-        *_S5E6_ROUTES,
-        *_C11S02T02_ROUTES,
-        *_C13S02T02_ROUTES,
-    }
+    # P15-C11-S02-T02 added the two assign-control delegation routes (unkeyed pre-write). P15-C13-S02-T03 briefly added
+    # the two authoring-delegation routes; correction F-1 moved them to the keyed registry (T02's receipts kept).
+    assert set(R01_UNKEYED_PRE_WRITE_ROUTES) == {TRANSFER, *_S5E6_ROUTES, *_C11S02T02_ROUTES}
+    assert not set(_C13S02T02_ROUTES) & set(R01_UNKEYED_PRE_WRITE_ROUTES)
     declaration = R01_UNKEYED_PRE_WRITE_ROUTES[TRANSFER]
     assert declaration is plans.TRANSFER_DECLARATION
     assert isinstance(declaration, PreWriteDeclaration) and not declaration.replay

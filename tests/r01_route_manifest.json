@@ -5115,6 +5115,8 @@
  {
   "audit": false,
   "command_markers": {
+   "dnd_ai.commands._content.register_authoring_requirements": [],
+   "dnd_ai.commands.authoring_delegation_plans.complete_receipt": [],
    "dnd_ai.commands.authoring_delegation_plans.prepare_grant": [
     "reader:access_context",
     "reader:world_authority",
@@ -5128,10 +5130,14 @@
    "scope:authoring"
   ],
   "command_writes": {
+   "dnd_ai.commands._content.register_authoring_requirements": [],
+   "dnd_ai.commands.authoring_delegation_plans.complete_receipt": [],
    "dnd_ai.commands.authoring_delegation_plans.prepare_grant": [],
    "dnd_ai.commands.authoring_delegation_plans.write_grant": []
   },
   "commands": [
+   "dnd_ai.commands._content.register_authoring_requirements",
+   "dnd_ai.commands.authoring_delegation_plans.complete_receipt",
    "dnd_ai.commands.authoring_delegation_plans.prepare_grant",
    "dnd_ai.commands.authoring_delegation_plans.write_grant"
   ],
@@ -5148,16 +5154,22 @@
   "early_commit": false,
   "family": "access_management",
   "handler": "dnd_ai.api.authoring_delegations.grant_authoring_delegation_endpoint",
-  "idempotency": [],
+  "idempotency": [
+   "idempotency:campaign"
+  ],
   "method": "POST",
   "path": "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations",
   "precheck_markers": [],
-  "route_markers": [],
+  "route_markers": [
+   "idempotency:campaign"
+  ],
   "unresolved": []
  },
  {
   "audit": false,
   "command_markers": {
+   "dnd_ai.commands._content.register_authoring_requirements": [],
+   "dnd_ai.commands.authoring_delegation_plans.complete_receipt": [],
    "dnd_ai.commands.authoring_delegation_plans.prepare_revoke": [
     "reader:access_context",
     "reader:world_authority",
@@ -5171,10 +5183,14 @@
    "scope:authoring"
   ],
   "command_writes": {
+   "dnd_ai.commands._content.register_authoring_requirements": [],
+   "dnd_ai.commands.authoring_delegation_plans.complete_receipt": [],
    "dnd_ai.commands.authoring_delegation_plans.prepare_revoke": [],
    "dnd_ai.commands.authoring_delegation_plans.write_revoke": []
   },
   "commands": [
+   "dnd_ai.commands._content.register_authoring_requirements",
+   "dnd_ai.commands.authoring_delegation_plans.complete_receipt",
    "dnd_ai.commands.authoring_delegation_plans.prepare_revoke",
    "dnd_ai.commands.authoring_delegation_plans.write_revoke"
   ],
@@ -5191,11 +5207,15 @@
   "early_commit": false,
   "family": "access_management",
   "handler": "dnd_ai.api.authoring_delegations.revoke_authoring_delegation_endpoint",
-  "idempotency": [],
+  "idempotency": [
+   "idempotency:campaign"
+  ],
   "method": "POST",
   "path": "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/{character_authoring_delegation_id}/revoke",
   "precheck_markers": [],
-  "route_markers": [],
+  "route_markers": [
+   "idempotency:campaign"
+  ],
   "unresolved": []
  },
  {

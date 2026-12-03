@@ -2,9 +2,11 @@
 
 T02 shipped them as keyed-optional post-write authoring-scope routes. At the T03 cutover the final-check snapshot reads
 `character.character_authoring_delegations` (`AUTHORITY_READER_TABLES`), which these routes write, so they are
-**unkeyed pre-write** registrations (`R01_UNKEYED_PRE_WRITE_ROUTES`), with no reviewed post-write exemption: every lock
-and refusal precedes `plan.finalize`, and every write after it is a declared step (`plan.execute`). These checks pin
-that classification, the declarations' lock order and cardinalities, and the handlers' order.
+**pre-write**, with no reviewed post-write exemption: every lock and refusal precedes `plan.finalize`, and every write
+after it is a declared step (`plan.execute`). Correction F-1 keeps T02's receipt contract: they are **keyed-optional**
+(`R01_KEYED_PRE_WRITE_ROUTES`; the reserved declaration completes the receipt, a replay runs no step). These checks pin
+that classification, the declarations' lock order and cardinalities, and the handlers' order (authority registered
+before the key is reserved, a replay returned before any effect).
 """
 
 import ast
@@ -27,6 +29,7 @@ from dnd_ai.api.r01_pre_write_routes import (
 )
 from dnd_ai.commands import authoring_delegation_plans as plans
 from dnd_ai.domain.access import AUTHORITY_READER_TABLES, REVIEWED_POST_WRITE_TABLES
+from dnd_ai.domain.authorization import ReservationDeclarations
 from dnd_ai.domain.authorization_steps import (
     EachLockedRow,
     PerConfirmedRow,
@@ -65,12 +68,21 @@ def _name(call: ast.Call) -> str:
     return ""
 
 
-def test_the_two_routes_are_unkeyed_pre_write_registrations_and_not_deferred() -> None:
+def test_the_two_routes_are_keyed_optional_pre_write_registrations_and_not_deferred() -> None:
     assert {GRANT, REVOKE} == _C13S02T02_ROUTES
     assert set(_handlers()) == {GRANT, REVOKE}
-    assert R01_UNKEYED_PRE_WRITE_ROUTES[GRANT] is plans.GRANT_DECLARATION
-    assert R01_UNKEYED_PRE_WRITE_ROUTES[REVOKE] is plans.REVOKE_DECLARATION
-    assert not {GRANT, REVOKE} & set(R01_KEYED_PRE_WRITE_ROUTES)
+    assert R01_KEYED_PRE_WRITE_ROUTES[GRANT] is plans.GRANT_DECLARATIONS
+    assert R01_KEYED_PRE_WRITE_ROUTES[REVOKE] is plans.REVOKE_DECLARATIONS
+    for declarations, unkeyed in (
+        (plans.GRANT_DECLARATIONS, plans.GRANT_DECLARATION),
+        (plans.REVOKE_DECLARATIONS, plans.REVOKE_DECLARATION),
+    ):
+        assert isinstance(declarations, ReservationDeclarations)
+        assert declarations.unkeyed is unkeyed
+        assert declarations.reserved.locks[-1].name == "receipt_row"
+        assert declarations.reserved.steps[-1].name == "receipt"
+        assert declarations.reserved.steps[:-1] == unkeyed.steps
+    assert not {GRANT, REVOKE} & set(R01_UNKEYED_PRE_WRITE_ROUTES)
     assert frozenset(R01_FINALIZED_ROUTES) >= _C13S02T02_ROUTES
     assert not _C13S02T02_ROUTES & set(R01_DEFERRED_RESERVATION_ROUTES)
     assert not _C13S02T02_ROUTES & set(R01_PENDING_ROUTES)
@@ -117,22 +129,31 @@ def test_the_writes_are_declared_with_lock_evidence_cardinalities() -> None:
 
 
 @pytest.mark.parametrize("route", (GRANT, REVOKE))
-def test_the_handler_prepares_finalizes_then_only_writes(route: tuple[str, str]) -> None:
-    tree = ast.parse(textwrap.dedent(inspect.getsource(_handlers()[route])))
+def test_the_handler_registers_reserves_prepares_finalizes_then_only_writes(
+    route: tuple[str, str],
+) -> None:
+    function_source = inspect.getsource(_handlers()[route])
+    tree = ast.parse(textwrap.dedent(function_source))
     function = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef))
-    assert "plan" in {a.arg for a in function.args.args}
-    assert "idempotency_key" not in {a.arg for a in function.args.args}
-    order = [
-        _name(c)
-        for c in sorted(
-            (n for n in ast.walk(function) if isinstance(n, ast.Call)),
-            key=lambda n: (n.lineno, n.col_offset),
-        )
-        if _name(c)
-        in {"prepare_grant", "prepare_revoke", "finalize", "write_grant", "write_revoke"}
-    ]
+    assert {"plan", "idempotency_key"} <= {a.arg for a in function.args.args}
     verb = "grant" if route == GRANT else "revoke"
-    assert order == [f"prepare_{verb}", "finalize", f"write_{verb}"]
-    source = inspect.getsource(_handlers()[route])
+    names = [
+        "require_authoring_decisions",
+        "_begin_lifecycle_request",
+        f"prepare_{verb}",
+        "finalize",
+        f"write_{verb}",
+        "complete_receipt",
+    ]
+    calls = sorted(
+        (n for n in ast.walk(function) if isinstance(n, ast.Call) and _name(n) in names),
+        key=lambda n: (n.lineno, n.col_offset),
+    )
+    assert [_name(c) for c in calls] == names
+    # the replay is returned before any lock or effect
+    replay_return = min(
+        (n for n in ast.walk(function) if isinstance(n, ast.Return)), key=lambda n: n.lineno
+    )
+    assert replay_return.lineno < next(c.lineno for c in calls if _name(c) == f"prepare_{verb}")
     for forbidden in ("record_change_log", "start_campaign_idempotency", "connection.execute"):
-        assert forbidden not in source, forbidden
+        assert forbidden not in function_source, forbidden

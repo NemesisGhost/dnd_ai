@@ -50,10 +50,10 @@ from dnd_ai.commands.assign_control_delegation_plans import (
     REVOKE_DECLARATION as REVOKE_ASSIGN_CONTROL_DELEGATION_DECLARATION,
 )
 from dnd_ai.commands.authoring_delegation_plans import (
-    GRANT_DECLARATION as GRANT_AUTHORING_DELEGATION_DECLARATION,
+    GRANT_DECLARATIONS as GRANT_AUTHORING_DELEGATION_DECLARATIONS,
 )
 from dnd_ai.commands.authoring_delegation_plans import (
-    REVOKE_DECLARATION as REVOKE_AUTHORING_DELEGATION_DECLARATION,
+    REVOKE_DECLARATIONS as REVOKE_AUTHORING_DELEGATION_DECLARATIONS,
 )
 from dnd_ai.commands.campaign_invitation_plans import CREATE_DECLARATIONS, REVOKE_DECLARATIONS
 from dnd_ai.commands.campaign_lifecycle_plans import (
@@ -92,6 +92,16 @@ from dnd_ai.domain.authorization_steps import PreWriteDeclaration
 R01_KEYED_PRE_WRITE_ROUTES: Final[Mapping[tuple[str, str], ReservationDeclarations]] = (
     MappingProxyType(
         {
+            # P15-C13-S02-T03 correction F-1: keyed-optional pre-write, T02's receipt contract kept
+            (
+                "POST",
+                "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations",
+            ): GRANT_AUTHORING_DELEGATION_DECLARATIONS,
+            (
+                "POST",
+                "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/"
+                "{character_authoring_delegation_id}/revoke",
+            ): REVOKE_AUTHORING_DELEGATION_DECLARATIONS,
             ("POST", "/campaigns/{campaign_id}/invitations"): CREATE_DECLARATIONS,
             (
                 "POST",
@@ -174,15 +184,6 @@ R01_KEYED_PRE_WRITE_ROUTES: Final[Mapping[tuple[str, str], ReservationDeclaratio
 R01_UNKEYED_PRE_WRITE_ROUTES: Final[Mapping[tuple[str, str], PreWriteDeclaration]] = (
     MappingProxyType(
         {
-            (
-                "POST",
-                "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations",
-            ): GRANT_AUTHORING_DELEGATION_DECLARATION,
-            (
-                "POST",
-                "/campaigns/{campaign_id}/characters/{character_id}/authoring-delegations/"
-                "{character_authoring_delegation_id}/revoke",
-            ): REVOKE_AUTHORING_DELEGATION_DECLARATION,
             ("POST", "/campaigns/{campaign_id}/ownership-transfer"): TRANSFER_DECLARATION,
             (
                 "POST",

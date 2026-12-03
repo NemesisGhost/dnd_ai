@@ -54,6 +54,7 @@ _S5D_ADOPTERS = {
     r"\bReservationDeclarations\(": {
         "commands/access_grant_plans.py",
         "commands/access_group_plans.py",
+        "commands/authoring_delegation_plans.py",  # P15-C13-S02-T03 correction F-1: keyed grant and revoke
         "commands/campaign_invitation_plans.py",
         "commands/campaign_lifecycle_plans.py",
         "commands/control_assignment_plans.py",

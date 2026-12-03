@@ -4,9 +4,12 @@ T02 stored delegations through post-write routes. At the T03 cutover the R01 fin
 (`dnd_ai.domain.access.AUTHORITY_READER_TABLES` names `character.character_authoring_delegations`), and a post-write
 route may not write a table its own final check reads (ACCESS_CONTROL, "Authorization timing and the final check").
 So both routes are **pre-write**: every lock and refusal precedes `plan.finalize`, and every write is a declared step
-after it. Both are **unkeyed** (`R01_UNKEYED_PRE_WRITE_ROUTES`), like the assign-control and reveal delegation routes:
-an `Idempotency-Key` header is ignored and nothing is stored as a receipt. Repeating a grant or a revoke is idempotent
-by its own rule (a live triple is a no-op; a revoked row is a no-op), not by replay.
+after it. Both are **keyed-optional** (`R01_KEYED_PRE_WRITE_ROUTES`), keeping T02's receipt contract (correction of
+review finding F-1): a keyed request reserves its key first; a replay is judged by the route's requirements at a fresh
+instant (`finalize`) and then returns the stored minimal receipt **without running any effect**, so a retry after an
+intervening revocation never re-grants; the same key with another body is the idempotency conflict. A reserved request
+completes its receipt as a declared `Exactly(1)` step. An unkeyed request uses the unkeyed declaration and is idempotent
+by state (a live triple is a no-op; a revoked row is a no-op).
 
 ## Authority (unchanged from T02; ADR 0021 §4.3, OD-5)
 
@@ -55,7 +58,7 @@ from dnd_ai.domain.authoring_delegations import (
     normalize_reason,
     required_world_capabilities,
 )
-from dnd_ai.domain.authorization import AuthorizationPlan
+from dnd_ai.domain.authorization import AuthorizationPlan, ReservationDeclarations
 from dnd_ai.domain.authorization_steps import (
     EachLockedRow,
     Event,
@@ -89,7 +92,10 @@ from ._pre_write_steps import (
     CHANGE_LOG_ACTION_FK,
     CHANGE_LOG_ACTOR_FK,
     CHANGE_LOG_UNLOCKED_FK_TARGETS,
+    RECEIPT_LOCK,
+    RECEIPT_STEP,
     fk_of,
+    receipt_params,
 )
 from ._shared import lookup_id
 from .membership_role_plans import _IMMUTABLE, _pin
@@ -304,26 +310,47 @@ REVOKE_AUDIT = WriteStep(
     value_binds=_AUDIT_BINDS,
 )
 
+_GRANT_LOCKS = (
+    CHARACTER_ANCHOR_LOCK,
+    CHARACTER_ROW_LOCK,
+    LIVE_DELEGATIONS_LOCK,
+    OPERATION_LOCK,
+    CAMPAIGN_KEY_SHARE_LOCK,
+)
+_REVOKE_LOCKS = (
+    CHARACTER_ANCHOR_LOCK,
+    CHARACTER_ROW_LOCK,
+    REVOKE_DELEGATION_LOCK,
+    CAMPAIGN_KEY_SHARE_LOCK,
+)
+#: The unkeyed declarations (no receipt).
 GRANT_DECLARATION = PreWriteDeclaration(
-    locks=(
-        CHARACTER_ANCHOR_LOCK,
-        CHARACTER_ROW_LOCK,
-        LIVE_DELEGATIONS_LOCK,
-        OPERATION_LOCK,
-        CAMPAIGN_KEY_SHARE_LOCK,
-    ),
+    locks=_GRANT_LOCKS,
     steps=(INSERT_DELEGATION, GRANT_AUDIT),
     unlocked_fk_targets=CHANGE_LOG_UNLOCKED_FK_TARGETS,
 )
 REVOKE_DECLARATION = PreWriteDeclaration(
-    locks=(
-        CHARACTER_ANCHOR_LOCK,
-        CHARACTER_ROW_LOCK,
-        REVOKE_DELEGATION_LOCK,
-        CAMPAIGN_KEY_SHARE_LOCK,
-    ),
+    locks=_REVOKE_LOCKS,
     steps=(REVOKE_DELEGATION, REVOKE_AUDIT),
     unlocked_fk_targets=CHANGE_LOG_UNLOCKED_FK_TARGETS,
+)
+#: What a keyed-optional route's plan chooses from (`R01_KEYED_PRE_WRITE_ROUTES`): a reserved request also locks its
+#: reservation row last and completes it (`RECEIPT_STEP`, `Exactly(1)`); a replay is `REPLAY_DECLARATION` (no step).
+GRANT_DECLARATIONS = ReservationDeclarations(
+    reserved=PreWriteDeclaration(
+        locks=(*_GRANT_LOCKS, RECEIPT_LOCK),
+        steps=(INSERT_DELEGATION, GRANT_AUDIT, RECEIPT_STEP),
+        unlocked_fk_targets=CHANGE_LOG_UNLOCKED_FK_TARGETS,
+    ),
+    unkeyed=GRANT_DECLARATION,
+)
+REVOKE_DECLARATIONS = ReservationDeclarations(
+    reserved=PreWriteDeclaration(
+        locks=(*_REVOKE_LOCKS, RECEIPT_LOCK),
+        steps=(REVOKE_DELEGATION, REVOKE_AUDIT, RECEIPT_STEP),
+        unlocked_fk_targets=CHANGE_LOG_UNLOCKED_FK_TARGETS,
+    ),
+    unkeyed=REVOKE_DECLARATION,
 )
 
 # -- prepare (every lock, read and refusal, before `finalize`) --------------------------------------------------------
@@ -409,6 +436,7 @@ def prepare_grant(
     actor_user_id: uuid.UUID,
     operations: list[str],
     reason: str,
+    reservation_id: uuid.UUID | None = None,
 ) -> GrantPrepared:
     requested = normalize_operations(operations)
     cleaned = normalize_reason(reason)
@@ -464,6 +492,8 @@ def prepare_grant(
     if not owed:
         plan.lock(connection, OPERATION_LOCK, {"operation": _NO_CANDIDATE})
     plan.lock(connection, CAMPAIGN_KEY_SHARE_LOCK, {"campaign": campaign_id})
+    if reservation_id is not None:
+        plan.lock(connection, RECEIPT_LOCK, {"receipt": reservation_id})
     return GrantPrepared(
         world_id=scope.world_id,
         action_id=lookup_id(connection, "audit", "change_actions", "change_action_id", "created"),
@@ -535,6 +565,7 @@ def prepare_revoke(
     delegation_id: uuid.UUID,
     actor_user_id: uuid.UUID,
     reason: str,
+    reservation_id: uuid.UUID | None = None,
 ) -> RevokePrepared:
     cleaned = normalize_reason(reason)
     scope = lock_authoring_scope(
@@ -563,6 +594,8 @@ def prepare_revoke(
         {"delegation": delegation_id, "character": character_id, "campaign": campaign_id},
     )
     plan.lock(connection, CAMPAIGN_KEY_SHARE_LOCK, {"campaign": campaign_id})
+    if reservation_id is not None:
+        plan.lock(connection, RECEIPT_LOCK, {"receipt": reservation_id})
     return RevokePrepared(
         world_id=scope.world_id,
         action_id=lookup_id(connection, "audit", "change_actions", "change_action_id", "updated"),
@@ -610,3 +643,16 @@ def write_revoke(
         },
     )
     return True
+
+
+def complete_receipt(
+    connection: Connection,
+    plan: AuthorizationPlan,
+    reservation_id: uuid.UUID | None,
+    *,
+    status: int,
+    body: dict[str, Any],
+) -> None:
+    """The declared receipt step of a reserved request (nothing for an unkeyed one). `body` is the minimal receipt."""
+    if reservation_id is not None:
+        plan.execute(connection, RECEIPT_STEP, receipt_params(reservation_id, status, body))
