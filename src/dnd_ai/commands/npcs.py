@@ -31,6 +31,7 @@ from dnd_ai.domain.content_authoring import (
 )
 from dnd_ai.domain.npc_authoring import normalize_npc_fields
 from dnd_ai.domain.world_authority import WORLD_CANON_EDIT
+from dnd_ai.queries.world_authority import resolve_world_authority
 
 from ._content import (
     ContentWriteResult,
@@ -81,6 +82,32 @@ def _identity_world_capability(kind: CharacterKind) -> str | None:
     identity is the explicit D8/E3 exception: it stays campaign-authorized until
     Phase 16 defines player authoring."""
     return None if kind == "player_character" else WORLD_CANON_EDIT
+
+
+def _record_origin(
+    connection: Connection,
+    *,
+    character_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    world_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+) -> bool:
+    """ADR 0021 §4.4: a player character created through a campaign route by a caller without `world.canon.edit` on
+    the world records its immutable origin (the route campaign, the caller) in the same transaction. A caller who holds
+    it creates under stewardship and records nothing. Resolved under the world `FOR SHARE` the scope holds, so a
+    concurrent world-role change serializes against it. Returns whether an origin was written."""
+    authority = resolve_world_authority(connection, user_id=actor_user_id, world_id=world_id)
+    if authority is not None and authority.has_capability(WORLD_CANON_EDIT):
+        return False
+    connection.execute(
+        text("""
+            INSERT INTO character.character_authoring_origins
+                (character_id, origin_campaign_id, created_by_user_id)
+            VALUES (:c, :campaign, :u)
+        """),
+        {"c": character_id, "campaign": campaign_id, "u": actor_user_id},
+    )
+    return True
 
 
 def create_character_identity(
@@ -168,6 +195,14 @@ def create_character_identity(
             "notes": fields.notes,
         },
     )
+    if kind == "player_character":
+        _record_origin(
+            connection,
+            character_id=entity_id,
+            campaign_id=campaign_id,
+            world_id=scope.world_id,
+            actor_user_id=actor_user_id,
+        )
     return ContentWriteResult(
         entity_id=entity_id,
         world_id=scope.world_id,

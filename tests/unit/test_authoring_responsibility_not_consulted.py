@@ -54,6 +54,9 @@ DELEGATION_MODULES = {
     "commands/authoring_delegations.py",
     "queries/authoring_delegations.py",
 }
+# P15-C13-S02-T03 commit 1: the one origin writer (creation of a player character by a caller without the world
+# capability, ADR 0021 §4.4). It writes the row and reads nothing back.
+ORIGIN_WRITER = "commands/npcs.py"
 # Registries (and the one reviewed reader): exactly this many mentions each.
 REGISTRY_MENTIONS = {
     "domain/data_classification.py": 2,  # two COLUMN_CLASSES keys (the lookup, the delegation reason)
@@ -77,7 +80,9 @@ def _mentions() -> dict[str, int]:
 
 def test_a8_no_application_module_names_a_new_table() -> None:
     mentions = _mentions()
-    unexpected = sorted(set(mentions) - ALLOWED - DELEGATION_MODULES - set(REGISTRY_MENTIONS))
+    unexpected = sorted(
+        set(mentions) - ALLOWED - DELEGATION_MODULES - {ORIGIN_WRITER} - set(REGISTRY_MENTIONS)
+    )
     assert not unexpected, (
         "only the persistence metadata, the vocabulary module and the two registries may name the "
         f"authoring-responsibility tables before the P15-C13-S02 cutover; also named in: {unexpected}"
