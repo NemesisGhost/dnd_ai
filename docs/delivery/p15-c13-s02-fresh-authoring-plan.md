@@ -1067,3 +1067,39 @@ The retained controlled ordering begins the request transaction while the role i
 **Prerequisite record.** The stale `character-manifest` prerequisite remains withdrawn by ADR 0021 A-1, with its historical record preserved (§8.14 and the register row). It is not restored or satisfied by this review.
 
 **Next.** Obtain complete CI on the exact final head. This review authorizes no merge, owner-data action, apply, delegation grant, authorization switch, deployment, or acceptance.
+
+### 8.16 Portal CI verification blocker on PR #83: investigation and test-only correction (Sonnet, 2026-12-03): pending focused review
+
+Separate from C13 application behavior: no portal or application production file changed.
+
+**Failed runs, kept as failed.** Final head `e161081830ae734455738e75be906d059ba86ab2`, base `29f76512a5b08dd0561890052c8da7826924ef6e`. CI run `47140744319` tested the synthetic merge `8e9c628325cb927d753f23ef0ad2e1804d97621a`. In both attempts every backend shard and every other job passed; only `Portal tests, lint, and build` failed.
+
+| Attempt | Portal result | Failing test (duration) | Missing condition |
+|---|---|---|---|
+| 1 | 1 of 466 files failed; duration 372.66 s | `QuestProgressPanel.receipts.test.tsx` "C12 keeps this visit's receipts…" (8,533 ms) | "Quests list page" not found after `router.navigate("/app/c1/quests")`. The DOM still showed the quest workspace (truncated dump, so a guard dialog could be neither confirmed nor excluded). |
+| 2 (the one recorded failed-job rerun) | 2 of 466 failed; duration 299.53 s | `App.knowledgeClaim.test.tsx` "reports a confirmed save … saved but behind" (**211 ms**); `App.knowledgeMemberPreview.test.tsx` "resets the character, party and page…" (8,255 ms) | The announcer live region was empty right after the visible notice appeared; "Tom can see this." never appeared. |
+
+Controls: the same portal code passed in runs `47127053511` (377.6 s) and `47133876028` (378.6 s), with the same command (`npm test` → `vitest run`), Node 24 and Vitest 4.1.11. No worker, concurrency or isolation setting differs; they are the Vitest defaults, with `testTimeout` 15 s and `asyncUtilTimeout` 8 s (already raised twice before, in `c73ee20b` and `a14ce9dd`). The failing attempts were not slower overall: attempt 2 was the fastest run. So aggregate resource contention is not supported as the cause. The 211 ms failure is not a timeout at all.
+
+**Cause (evidence-supported).** Each test acts on a DOM condition rendered by one commit, before a **passive effect** of that commit, which the next step depends on, has run:
+- **Knowledge claim:** the "Claim saved. The latest claim could not be loaded" notice renders from the save's state. The live-region text is set by `useKnowledgeSaveReads`' `useEffect` (`announce(SAVED_BUT)`) after that render. The test read the region synchronously.
+- **Member preview:** Tom's list request is sent by an effect after the "Loading what Tom can see" render. The test called `release()`, which the handler assigns only when the request arrives. Called before arrival, it is the initial no-op and the request is never released, giving the 8 s timeout.
+- **Quest receipts:** the "Suspend" button is enabled in the commit that settles the request. The page's departure guard is released only by the effects that follow: the panel's `useUnsavedReport` effect, then the page's re-render, then `useUnsavedChangesGuard`'s layout effect. The test navigated as soon as the button was enabled.
+
+A minimal temporary diagnostic (run then deleted; not committed) confirmed the mechanism. Over 200 iterations, Testing Library's `waitFor` resolved once before the passive effect of the commit that satisfied it. In every iteration, `await act(async () => {})` had flushed the outstanding effect. This is load-sensitive scheduling, not leaked state or a genuine unmet UI condition.
+
+A first diagnostic that delayed `setImmediate` was invalid, recorded as such: React's scheduler runs outside the jsdom VM context, so the patch never applied (0 calls). Two other diagnostic runs from Git Bash failed only through Vitest's known path issue (it needs a `C:\` working directory); they are not evidence.
+
+**Correction** (`b5c854abbf25348047f8b106e9bcae4ee4e6f98c`, test-only, synchronization only: no timeout, assertion, skip, retry, worker-configuration or harness change):
+- `App.knowledgeClaim`: `await waitFor(...)` on the live region's same text, instead of a synchronous read; the negative assertion follows.
+- `App.knowledgeMemberPreview`: a flag set when the request reaches the handler; `release()` only after `waitFor` sees it.
+- `QuestProgressPanel.receipts`: `await act(async () => {})` before the navigation, flushing the effects that release the guard.
+
+**Verification.**
+- The three files: 207 passed. Lint on them is clean, and `tsc -b` is clean.
+- Worker configuration is unchanged, so no complete local portal run was required, and none was made.
+- No backend suite was run.
+
+**Limit.** The load-dependent interleaving cannot be forced deterministically in this environment without harness work, so the fix is supported by the mechanism evidence and the code paths, not by a red-to-green reproduction of the CI timing. Other portal tests may share the pattern; this correction covers the three observed ones only.
+
+**Next.** A focused review of this correction. Then complete CI on the new exact head (the push triggers it). The unchanged failed run is not rerun a third time. No waiver, merge, reset, deployment or acceptance.
