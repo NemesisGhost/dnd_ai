@@ -895,3 +895,79 @@ There is no schema change, so no `alembic` check applies beyond the migration te
 **Independent verification.** The bounded P1–P9 and staging selection `uv run pytest tests/database/test_effect_disclosure.py tests/unit/test_effect_disclosure_staged_only.py -q` passed **15 tests**. The temporary collision diagnostic is a separate, deliberate failing reproduction and is not included in that count. Focused Ruff format/check on the three T02 Python files and mypy on `effect_disclosure.py` passed. T01/T01-K schema and transaction identity evidence was reused unchanged; no compatibility or full-suite rerun was done.
 
 **Implementation evidence and retained failures.** §10.7's first `test_effect_disclosure.py` run failed; the captured output was truncated but showed P7's `UndefinedColumn: ce.name` and P9 selected the same column. The run's pass/fail count was not captured and is not inferred here. The recorded fix changed the test to `canonical_name`; §10.7 keeps the 12-pass rerun, 60-pass targeted set, and four probe outcomes separately. Probe restoration is recorded byte-identically with SHA-256 `0f174aef91c34f9d7529f716d5ccf829b3354e7997e79db51a82d007df05c828`; probes were reviewed, not replayed. The §10.1 combined clock-cause result (383 passed/1 failed) and isolated 20-pass result remain separate and unexplained; neither was rerun. The cross-campaign belief-token exposure remains assigned to S02-T02. No full suite, broad rerun, harness work, development-database access/reset, S02 implementation, PR, cutover, drill, deployment or acceptance occurred. Review edits remain uncommitted.
+
+
+### 10.9 Correction of S01-T02 finding C16-T02-F1 (Sonnet, 2026-12-04): pending Luna's confirmation
+
+**Status.** The correction is implemented and awaits Luna's bounded re-review. **T02 and combined S01 remain CHANGES REQUIRED** until then.
+- §10.8's verdicts and finding stand as recorded: C16-T02-F1, alias collision, Medium 6/10, plus the mixed-event interface requirement.
+- T01 and T01-K keep PASS WITH VERIFICATION LIMITS.
+
+**Ancestry.**
+- Start: HEAD = origin = `db9e711fd277d0ffa0f4ff9f3171664ce15f192f`, with Luna's §10.8 and register edits pending.
+- Those edits passed the documentation checker and `git diff --check`, and were committed unchanged as `6e63bb67c6a66aa7bf4417ed358034c2410ff024`. That commit is the **correction baseline**.
+- Correction: `b24b5c549f91e587b3b3c29104162085355c9271`.
+
+**Audit.** At the baseline every alias the fragments introduced was a fixed name:
+- `r` and `k` in the class lookup, used by every fragment;
+- `attr` in the attribution lookup;
+- `dvx_e`, `dvx_v` (event visibility), `dfx_w` (full visibility), `dwx_e`, `dwx_n` (world) and `dsx_s`, `dsx_n` (shape).
+
+Each correlates with the alias of the scope that encloses it: the caller's alias at the top level, or another internal alias in nested compositions. Any valid caller alias equal to one of them shadowed the reference and turned the correlation into a self-comparison. The tests below show this for all ten names, not only `attr`.
+
+**Strategy: collision-safe derived names.** A fixed internal alias is never used.
+- Every internal alias is derived from the alias it correlates with, as `<alias>__<role>` (for example `ev__vis`, then `ev__vis__attr` and `ev__vis__class__r` inside it).
+- A derived name is strictly longer than the alias it extends, so it can never equal the name it references, at any nesting depth, for any valid caller alias.
+- Every subquery references only its own alias and the alias it was derived from.
+- Caller aliases must still be plain lower-case identifiers (unchanged), and are now capped at `MAX_ALIAS_LENGTH = 40` (`ValueError` beyond). The deepest derived suffix, `__scoped__class__k`, adds 18 characters, so derived names stay at most 58, below PostgreSQL's 63-character limit, and identifier truncation cannot make two names equal.
+- Policy semantics are unchanged.
+
+**Interface contract documented** (module docstring, plus `effect_visible_sql`, `event_visible_sql` and `event_shape_sql`)
+- `event_visible_sql` permits returning the event only: its id and its event-level fields, which are the narrative part (RC7).
+- Every effect row a reader returns, counts, summarizes or derives anything from must pass `effect_visible_sql` independently.
+- "Any effect visible" is never permission to return a hidden sibling. Only `event_fully_visible_sql` says every effect is visible.
+- The shape describes visible effects and permits returning none.
+
+**Tests.** The new file `tests/database/test_effect_disclosure_aliases.py` runs in the per-session rolled-back transaction.
+- **Luna's exact regression.** An effect aliased `attr` with no attribution, beside a sibling attributed to campaign A, is invisible to A; the sibling is visible (positive control).
+- **Reference answers.** The ordinary-alias results for the six events used below are pinned to the policy:
+  - one withheld-only event;
+  - Luna's event, with one attributed and one unattributed effect;
+  - narrative-only, mixed (narrative plus attributed knowledge), attributed-mechanical-only and empty events.
+
+  For each, as visible, fully visible, world-visible and shape, for A and for B.
+- **Equivalence across 16 aliases.** These are the 10 former internal aliases plus 6 derived-shaped names: `e__attr`, `e__class`, `ev__vis`, `ev__vis__attr`, `ev__any` and `x__`. Each gives exactly the ordinary alias's answers for the per-effect fragment over seven effects, and for the event, full, world and shape fragments over the six events, for A and B.
+- **Length.** A 41-character alias is rejected with a message naming the alias; a 40-character one is accepted.
+
+**Discrimination evidence**
+
+| Run | Result |
+|---|---|
+| The new alias file against the **baseline** module (before the correction) | **12 failed, 7 passed**: Luna's regression; the equivalence case for each of the 10 former internal aliases; the length rejection. The reference answers and the 6 derived-shaped names passed. |
+| The same file after the correction | 19 passed |
+
+Restoration probes each mutate the corrected `queries/effect_disclosure.py`, run the alias file, and restore it. SHA-256 `b759a82851e54a80095c99154b98f37622ba4be682a6bf31a0122a04a1eaadfc` before and after, equal every time.
+
+| # | Mutation | Result |
+|---|---|---|
+| 1 | The attribution alias fixed to `attr` again (the reviewed defect) | 2 failed: Luna's regression and the `attr` equivalence |
+| 2 | The class-lookup alias fixed to `r` again | 1 failed: the `r` equivalence |
+| 3 | The event-level effect aliases fixed to the former names again | 5 failed: `dvx_e`, `dvx_v`, `dfx_w`, `dwx_n`, `dsx_s` |
+
+T02's original probes 1–4 (§10.7) were not replayed against the corrected text. P1–P9 pass unchanged.
+
+**Runs** (per-session databases only)
+
+| Command | Result |
+|---|---|
+| `uv run pytest tests/database/test_effect_disclosure.py tests/database/test_effect_disclosure_aliases.py tests/unit/test_effect_disclosure_staged_only.py tests/unit/test_campaign_state_staged_only.py -q` | 36 passed |
+| `ruff format` (2 files reformatted before commit), `ruff format --check`, `ruff check`, `mypy src` (320 files), `uv lock --check`, documentation checker, `git diff --check` | clean |
+
+**Deviations.** None. Choosing derived names over a reserved-name list is the strategy choice the correction prompt allowed. The length cap is the one new refusal, and it is for valid identifiers only.
+
+**Limits and open items**
+- Luna's bounded re-review of this correction.
+- The belief-token exposure (IF-C16-8) remains assigned to S02-T02.
+- DT-2's branch-lineage limit stands.
+- §10.1's combined clock-cause failure stays unexplained and was not rerun.
+- No S02 work, runtime integration, full suite, broad rerun, development-database access or reset, PR, cutover, recovery drill, deployment or acceptance.
