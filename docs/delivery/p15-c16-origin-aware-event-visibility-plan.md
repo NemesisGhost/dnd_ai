@@ -1549,7 +1549,7 @@ Preserved observation:
     1. **`commands/access_grant_plans.py:1590`:** the hidden-event refusal in the R01 plan path's grant-target validator. V8 drives the `access_grants` twin, not this path.
     2. **`persistence/tables/narrative.py:40`:** the `XID8` type's `get_col_spec`, which runs only when DDL is compiled. The migration tests and `alembic check` cover the column.
     3. **`queries/event_authoring.py:199`:** the GM view's `correction = null` when the correcting event is invisible. No test seeds that case.
-    
+
     These are recorded as gaps; no test was added at checkpoint time.
   - **Not measured.** Revisions 159 and 160 run in `alembic` subprocesses outside the coverage process; their evidence is the reviewed migration tests. No portal code changed.
   - **No numeric threshold binds this merge.** The values are recorded for the owner, not claimed as a pass.
