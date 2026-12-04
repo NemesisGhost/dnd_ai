@@ -21,7 +21,7 @@ import type { FieldError } from "../authoring/feedback"
 import { ReferenceCombobox } from "../authoring/ReferenceCombobox"
 import type { ReferenceOption } from "../authoring/ReferenceCombobox"
 import { CODE_MESSAGE } from "./runMessages"
-import { ROLE_LABEL, effectiveRole, rolesForKind } from "./participantRoles"
+import { ROLE_LABEL, rolesForKind, selectedRole } from "./participantRoles"
 
 const CHARACTER_FIELD = "participant-character"
 
@@ -56,7 +56,8 @@ export function ParticipantForm({
     const { reload } = useSession()
     const announce = useAnnounce()
     const [character, setCharacter] = useState<ChosenCharacter | null>(null)
-    const [wantsGuest, setWantsGuest] = useState(false)
+    // The role the GM chose (OD-C14-2), or null for "the first role offered for the character".
+    const [chosenRole, setChosenRole] = useState<string | null>(null)
     const [errors, setErrors] = useState<FieldError[]>([])
     const [attempt, setAttempt] = useState(0)
     // The kind each searched character came from (the search card's entity type), kept by id so
@@ -64,7 +65,7 @@ export function ParticipantForm({
     const kinds = useRef(new Map<string, CharacterKind>())
 
     const roles = rolesForKind(session.participant_role_options, character?.kind ?? null)
-    const role = effectiveRole(roles, wantsGuest)
+    const role = selectedRole(roles, chosenRole)
 
     const add = useAuthoringMutation<AddBody, PlayReceipt>({
         scopeKey: `add-participant:${session.session_id}`,
@@ -82,7 +83,7 @@ export function ParticipantForm({
             ),
         onSuccess: async () => {
             setCharacter(null)
-            setWantsGuest(false)
+            setChosenRole(null)
             setErrors([])
             const outcome = await refetch()
             if (outcome !== "ok") {
@@ -174,11 +175,19 @@ export function ParticipantForm({
                 label="Character"
                 hint="Only published characters can take part."
                 value={character}
-                onChange={(chosen) =>
-                    setCharacter(
-                        chosen === null ? null : { ...chosen, kind: kinds.current.get(chosen.id) ?? "character" },
-                    )
-                }
+                onChange={(chosen) => {
+                    const next =
+                        chosen === null ? null : { ...chosen, kind: kinds.current.get(chosen.id) ?? "character" }
+                    setCharacter(next)
+                    // Keep the chosen role when the new character is offered it; otherwise start again
+                    // from that character's first role.
+                    if (next !== null && chosenRole !== null) {
+                        const offered = rolesForKind(session.participant_role_options, next.kind)
+                        if (!offered.includes(chosenRole)) {
+                            setChosenRole(null)
+                        }
+                    }
+                }}
                 search={searchCharacters}
                 error={errors.find((e) => e.fieldId === CHARACTER_FIELD)?.message ?? null}
                 placeholder="Search characters"
@@ -194,9 +203,9 @@ export function ParticipantForm({
                         ? "Choose a character to see the roles it can take."
                         : roleOptions.length === 0
                           ? "This character cannot take part in a session."
-                          : "Guest is allowed for any character."
+                          : "Choose how this character takes part in the session."
                 }
-                onChange={(value) => setWantsGuest(value === "guest")}
+                onChange={(value) => setChosenRole(value)}
             />
             <FormActions
                 pending={add.status.kind === "pending"}
@@ -204,7 +213,7 @@ export function ParticipantForm({
                 saveDisabled={saveBlocked}
                 onCancel={() => {
                     setCharacter(null)
-                    setWantsGuest(false)
+                    setChosenRole(null)
                 }}
                 cancelLabel="Clear"
             />
