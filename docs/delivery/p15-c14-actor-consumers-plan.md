@@ -1167,3 +1167,51 @@ The portal still requires browser/AX and owner acceptance at their separate gate
 - Reviewed implementation evidence is reused unchanged. No local full suite, broad duplicate run or additional implementation review was done.
 
 **Not done:** no development-database access or reset, no deployment, no owner acceptance. The PR is opened as a draft. Merging needs complete passing CI on its exact head and the owner's merge.
+
+### 10.16 Test-only correction of the PR #84 receipt-guard interference (Sonnet, 2026-12-04): pending bounded review
+
+**Failed run, kept as failed (not rerun).**
+- Draft PR [#84](https://github.com/NemesisGhost/dnd_ai/pull/84): base `4062390804eefdee84e5a32b82eb7ec627367760`, head `0b8371ab5b7526f5fbcea9cd75bd058be5299ab7`.
+- CI run `47243537130`, attempt 1, tested synthetic merge `7c05a10e9f25c212af5679dbdff805a80bcb5de8`. Conclusion: **failure**.
+- **Passed:** shards 2–8; lint and type check; migrations; portal tests, lint and build; Foundry; application image and compose smoke; named volume.
+- **Failed:** shard 1, 1 failed and 1,242 passed. The failing test was `tests/scenario/test_phase15_completion_flow.py::test_a_gm_sets_up_and_runs_a_campaign`. Its 15.2A-4 replay guard rejected a stored receipt holding `changed_fields: ['goals']` beside `character_player_profile_id`.
+
+**Cause (deterministic).**
+- **The guard:** it selected **every** completed receipt in the database (`security.idempotent_requests`), not only the scenario's.
+- **The leftover receipt:** `tests/database/test_player_profile_controller_edit.py` commits C12 controller-edit receipts. Those receipts deliberately hold validated `changed_fields` codes (`player_profile_receipt_codes`), which `replay_body` drops.
+- **Why it survives:** its gate teardown (`test_campaign_owner_gate.drop_gate`) deletes the gate's campaigns with `session_replication_role = replica`, so the receipts' `ON DELETE CASCADE` never fires and they outlive their fixture.
+- **Why only now:** CI deals test files round-robin in sorted order (`tests/conftest.py::_shard_files`). At the base (527 files) the two files fell in shards 1 and 8. C14 brought the count to 536, which put both in shard 1, with the profile file first.
+- **Reproduced locally** with those two files alone, in that order, on a throwaway database: the scenario failed on a leftover `changed_fields: ['personality']`.
+- It is a latent test-isolation defect, not a C14 production regression.
+
+**Correction** (`60c9ee37e00ffdcdb7cb3896893c3cacf5db1d30`, test-only; no production, harness or receipt-validation change).
+- **Scope of the scenario guard.** The guard is now `assert_scenario_receipts_hold_no_prose`, a module function in the scenario file. It selects only the receipts of the scenario's three actors (`s.gm`, `s.player`, `s.stranger`). Each is a freshly created account, so the selection holds nothing from another test.
+- **Ownership is proven, not assumed.**
+  - The three actors' `fresh_key` is wrapped to record every key they issue after setup.
+  - The setup's own world and campaign writes are covered by actor.
+  - Every stored receipt for any recorded key must belong to a scenario actor.
+- **No vacuous pass.** The selection must be nonempty and must contain the key of every successful campaign-scoped `write`. The number checked must be at least that many; 105 receipts were selected locally.
+- **Unchanged.** The no-prose assertion is unchanged for every selected receipt: each body must equal `replay_body(body)`. The audit-row prose check (over `audit.change_log`) is unchanged.
+- **Adaptation found while writing it.** The calendar write (`/worlds/{id}/calendars`) is world-scoped and keeps its receipt in `security.actor_idempotent_requests`, which the guard has never covered. So the expected set is the campaign-scoped writes only. That is the guard's coverage as it was; nothing is narrowed beyond the previous table.
+- **Isolation and discrimination controls,** in `tests/scenario/test_phase15_receipt_guard_isolation.py` (rolled-back connection, synthetic rows):
+  - an unrelated valid C12 player-profile receipt, whose codes are confirmed valid with `player_profile_receipt_codes` and confirmed dropped by `replay_body`, does not affect the guard (1 receipt checked);
+  - a scenario-owned receipt fails the guard when it holds prose, a name without whitespace, a non-UUID `_id`, or player-profile codes (4 cases). No arbitrary strings are allowed, and receipt validation is not relaxed;
+  - an empty selection and a missing expected key each fail the guard.
+- **Profile test cleanup.** `test_player_profile_controller_edit.py`'s autouse teardown `_tidy_assignments` now also deletes `security.idempotent_requests` rows of the campaigns on its own gate's timeline, and nothing else. It runs after each test, so the module's receipt assertions (`receipts(engine, key)` inside each test) are unchanged. The shared `drop_gate` is not changed.
+
+**Results** (throwaway per-session databases; `pr84_matrix.py` in the session scratchpad; each swapped file restored byte-identically and SHA-256 compared):
+
+| Run | Order | Result |
+|---|---|---|
+| A: corrected files | profile file, then scenario | 10 passed |
+| B: both files at the baseline | same | 1 failed (the scenario), 9 passed: the reproduction |
+| C: scoped guard only (profile cleanup reverted) | same | 10 passed |
+| D: profile cleanup only (database-wide guard restored) | same | 10 passed |
+| E: probe, helper scans every receipt again | isolation controls | 1 failed (the unrelated-receipt control), 5 passed |
+
+- Restored hashes: profile file `df60a56965d9d5336e9f5969c7d92f18f1533c3251f753910a28e1a40df3a622`, scenario `ee77f54e8d812f8a757237ecfcaf1fbe8517f2fff03228b9c024085752d83db0`; all matched.
+- **Focused run:** profile file, scenario, isolation controls and `test_phase15_acceptance_guards.py` together: **33 passed**.
+- `ruff format --check tests`, `ruff check tests`, the documentation checker and `git diff --check`: clean.
+- No full suite, shard rerun or CI rerun.
+
+**Next.** Luna: bounded test-only review of `60c9ee37`. Then complete CI on the new exact PR head; run `47243537130` stays failed and is not rerun. No merge, reset, deployment or acceptance.
