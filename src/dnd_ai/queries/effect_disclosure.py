@@ -16,12 +16,26 @@ OD-C16-1 option (a)). For a requesting (route) campaign C:
 - an event's **shape**, over the effects visible to C: `campaign_scoped` (mechanical and/or knowledge only),
   `narrative` (narrative only, or no effects), or `mixed`.
 
-Each function returns a parenthesized boolean (or, for the shape, scalar) SQL expression over a row alias the
-caller's own statement already has, with the campaign bound as `:effect_disclosure_campaign_id`
+**How a reader uses it.** Each function returns a parenthesized boolean (or, for the shape, scalar) SQL expression
+over a row alias the caller's own statement already has, with the campaign bound as `:effect_disclosure_campaign_id`
 (`disclosure_params`). A reader ANDs the expression into its own WHERE clause, so the rule filters inside the
 statement, before `LIMIT`, keyset paging and `count(*)`, and no withheld row is loaded into the process. The
 expressions only narrow: they never replace or relax the reader's own timeline, world, status, deny, knower,
 audience, player-character, tier or build checks.
+
+**Event visibility is not effect permission.** `event_visible_sql` decides only whether the *event* may be returned
+(its id and its event-level fields, which are the narrative part, RC7). It is true when *any* effect is visible, so
+a visible event can still have hidden effects: a mixed event of campaign A is visible to campaign B through its
+narrative effect while its mechanical and knowledge effects stay withheld from B. A reader that returns, counts,
+summarizes or derives anything from effect rows (values, codes, targets, families, labels, links) must filter
+**every** effect row with `effect_visible_sql` independently. "Any effect visible" is never permission to return a
+hidden sibling effect. Only `event_fully_visible_sql` says that every effect is visible.
+
+**Aliases.** The caller's alias must be a plain lower-case identifier of at most 40 characters (`ValueError`
+otherwise). Every alias a fragment introduces internally is derived from the alias it correlates with, as
+`<alias>__<role>`: always strictly longer than that alias, so an internal alias can never equal and shadow it, at any
+nesting depth, whatever valid alias the caller chooses (review finding C16-T02-F1). The length cap keeps every derived
+name below PostgreSQL's 63-character identifier limit, so truncation cannot make two names equal.
 
 Not yet used by any reader: the staging guard (`tests/unit/test_effect_disclosure_staged_only.py`) allows only this
 module to name it until P15-C16-S02-T02 switches the readers. Knowledge *content* (`knowledge.*`,
@@ -41,15 +55,26 @@ SHAPE_CAMPAIGN_SCOPED: Final = "campaign_scoped"
 SHAPE_NARRATIVE: Final = "narrative"
 SHAPE_MIXED: Final = "mixed"
 
+#: The longest caller alias. The deepest derived alias adds 18 characters (`__scoped__class__k`), so at most 58.
+MAX_ALIAS_LENGTH: Final = 40
+
 _ALIAS = re.compile(r"^[a-z_][a-z0-9_]*$")
 _ATTRIBUTED_SQL = ", ".join(f"'{code}'" for code in ATTRIBUTED_CLASSES)
 
 
 def _alias(alias: str) -> str:
-    """The alias is interpolated into SQL, so it must be a plain lower-case identifier."""
+    """The alias is interpolated into SQL, so it must be a plain lower-case identifier, short enough that every
+    alias derived from it stays below PostgreSQL's identifier limit."""
     if not _ALIAS.fullmatch(alias):
         raise ValueError(f"not a SQL alias: {alias!r}")
+    if len(alias) > MAX_ALIAS_LENGTH:
+        raise ValueError(f"alias longer than {MAX_ALIAS_LENGTH} characters: {alias!r}")
     return alias
+
+
+def _inner(alias: str, role: str) -> str:
+    """An internal alias derived from the alias it correlates with; strictly longer, so it never equals it."""
+    return f"{alias}__{role}"
 
 
 def disclosure_params(campaign_id: uuid.UUID) -> dict[str, uuid.UUID]:
@@ -58,61 +83,83 @@ def disclosure_params(campaign_id: uuid.UUID) -> dict[str, uuid.UUID]:
 
 
 def _class_of(effect: str) -> str:
-    """The registered class code of an effect row, or NULL when its code is unregistered."""
+    """The registered class code of the effect row `effect`, or NULL when its code is unregistered."""
+    r = _inner(effect, "class__r")
+    k = _inner(effect, "class__k")
     return f"""(
-        SELECT k.code
-        FROM campaign.effect_component_classes r
-        JOIN campaign.effect_classes k ON k.effect_class_id = r.effect_class_id
-        WHERE r.target_component = {effect}.target_component
+        SELECT {k}.code
+        FROM campaign.effect_component_classes {r}
+        JOIN campaign.effect_classes {k} ON {k}.effect_class_id = {r}.effect_class_id
+        WHERE {r}.target_component = {effect}.target_component
     )"""
 
 
-def effect_visible_sql(effect_alias: str) -> str:
-    """True when the `narrative.event_effects` row `effect_alias` is visible to the bound campaign."""
-    e = _alias(effect_alias)
+def _effect_visible(e: str) -> str:
+    attribution = _inner(e, "attr")
     return f"""(
         COALESCE({_class_of(e)} = '{SHARED_NARRATIVE}', false)
         OR (
             COALESCE({_class_of(e)} IN ({_ATTRIBUTED_SQL}), false)
             AND EXISTS (
-                SELECT 1 FROM campaign.event_effect_attributions attr
-                WHERE attr.event_effect_id = {e}.event_effect_id
-                  AND attr.event_id = {e}.event_id
-                  AND attr.campaign_id = :{CAMPAIGN_PARAM}
+                SELECT 1 FROM campaign.event_effect_attributions {attribution}
+                WHERE {attribution}.event_effect_id = {e}.event_effect_id
+                  AND {attribution}.event_id = {e}.event_id
+                  AND {attribution}.campaign_id = :{CAMPAIGN_PARAM}
             )
         )
     )"""
 
 
-def _effects_of(event: str, alias: str) -> str:
+def effect_visible_sql(effect_alias: str) -> str:
+    """True when the `narrative.event_effects` row `effect_alias` is visible to the bound campaign.
+
+    The per-effect rule: every effect row a reader returns or derives anything from must pass it."""
+    return _effect_visible(_alias(effect_alias))
+
+
+def _effects_of(event: str, role: str) -> tuple[str, str]:
+    """(an alias for the event's effects derived from `event`, the subquery selecting them)."""
+    alias = _inner(event, role)
     return (
-        f"SELECT 1 FROM narrative.event_effects {alias} WHERE {alias}.event_id = {event}.event_id"
+        alias,
+        f"SELECT 1 FROM narrative.event_effects {alias} WHERE {alias}.event_id = {event}.event_id",
     )
 
 
 def event_visible_sql(event_alias: str) -> str:
-    """True when the `narrative.events` row `event_alias` has no effects or one effect visible to the campaign."""
+    """True when the `narrative.events` row `event_alias` has no effects or at least one effect visible to the
+    campaign.
+
+    Permission to return the event only, never its effects: a visible event may have hidden effects, and each
+    effect row must pass `effect_visible_sql` on its own."""
     ev = _alias(event_alias)
+    _any, any_effect = _effects_of(ev, "any")
+    visible, visible_effect = _effects_of(ev, "vis")
     return f"""(
-        NOT EXISTS ({_effects_of(ev, "dvx_e")})
-        OR EXISTS ({_effects_of(ev, "dvx_v")} AND {effect_visible_sql("dvx_v")})
+        NOT EXISTS ({any_effect})
+        OR EXISTS ({visible_effect} AND {_effect_visible(visible)})
     )"""
 
 
 def event_fully_visible_sql(event_alias: str) -> str:
     """True when every effect of the event is visible to the campaign (vacuously true with no effects)."""
     ev = _alias(event_alias)
+    hidden, hidden_effect = _effects_of(ev, "hidden")
     return f"""(
-        NOT EXISTS ({_effects_of(ev, "dfx_w")} AND NOT {effect_visible_sql("dfx_w")})
+        NOT EXISTS ({hidden_effect} AND NOT {_effect_visible(hidden)})
     )"""
 
 
 def event_world_visible_sql(event_alias: str) -> str:
     """World-level visibility, with no campaign: no effects, or one registered `shared_narrative` effect."""
     ev = _alias(event_alias)
+    _any, any_effect = _effects_of(ev, "any")
+    narrative, narrative_effect = _effects_of(ev, "narr")
     return f"""(
-        NOT EXISTS ({_effects_of(ev, "dwx_e")})
-        OR EXISTS ({_effects_of(ev, "dwx_n")} AND COALESCE({_class_of("dwx_n")} = '{SHARED_NARRATIVE}', false))
+        NOT EXISTS ({any_effect})
+        OR EXISTS (
+            {narrative_effect} AND COALESCE({_class_of(narrative)} = '{SHARED_NARRATIVE}', false)
+        )
     )"""
 
 
@@ -120,17 +167,19 @@ def event_shape_sql(event_alias: str) -> str:
     """The event's shape over the effects visible to the campaign: `campaign_scoped`, `narrative` or `mixed`.
 
     Meaningful only for an event that is visible to the campaign (`event_visible_sql`); an event with no visible
-    effects reads `narrative`."""
+    effects reads `narrative`. It describes the visible effects only and permits returning none of them."""
     ev = _alias(event_alias)
-    scoped = (
-        f"EXISTS ({_effects_of(ev, 'dsx_s')} AND {effect_visible_sql('dsx_s')} "
-        f"AND COALESCE({_class_of('dsx_s')} IN ({_ATTRIBUTED_SQL}), false))"
+    scoped, scoped_effect = _effects_of(ev, "scoped")
+    narrative, narrative_effect = _effects_of(ev, "narr")
+    has_scoped = (
+        f"EXISTS ({scoped_effect} AND {_effect_visible(scoped)} "
+        f"AND COALESCE({_class_of(scoped)} IN ({_ATTRIBUTED_SQL}), false))"
     )
-    narrative = f"EXISTS ({_effects_of(ev, 'dsx_n')} AND COALESCE({_class_of('dsx_n')} = '{SHARED_NARRATIVE}', false))"
+    has_narrative = f"EXISTS ({narrative_effect} AND COALESCE({_class_of(narrative)} = '{SHARED_NARRATIVE}', false))"
     return f"""(
         CASE
-            WHEN {scoped} AND {narrative} THEN '{SHAPE_MIXED}'
-            WHEN {scoped} THEN '{SHAPE_CAMPAIGN_SCOPED}'
+            WHEN {has_scoped} AND {has_narrative} THEN '{SHAPE_MIXED}'
+            WHEN {has_scoped} THEN '{SHAPE_CAMPAIGN_SCOPED}'
             ELSE '{SHAPE_NARRATIVE}'
         END
     )"""
