@@ -70,7 +70,7 @@ Read from source at the baseline. "Kind" means `core.entity_types.code` (`npc`, 
 
 | Table / consumer | Recorded semantics | Kind dependence today | C14 disposition |
 |---|---|---|---|
-| `campaign.session_participants.participation_role` (`player_character`, `npc`, `guest`; CHECK only) | The GM's recorded role | `PARTICIPANT_KINDS` and `participant_roles_for_kind`: a character takes its own kind's role or `guest`; bare `character` cannot take part | S03-T01 replaces the kind list (§3.5); S03-T02 lets the portal choose any offered role. |
+| `campaign.session_participants.participation_role` (`player_character`, `npc`, `guest`; CHECK only) | The GM's recorded role | `PARTICIPANT_KINDS` and `participant_roles_for_kind`: a character takes its own kind's role or `guest`; bare `character` cannot take part | S03-T01 replaces the kind list (§3.4; OD-C14-2, §4.5); S03-T02 lets the portal choose any offered role. |
 | `GET …/sessions/{id}` `participant_role_options` (catalog keyed by kind) and the session roster (`character_kind`, `participation_role`) | Catalog for the form; roster shows the recorded role | Catalog is kind-derived | S03-T01 keeps the catalog's shape (kind → roles) and adds the `character` key; the roster stays recorded-role. |
 | `narrative.encounter_participants.side` | Side, initiative, outcome | `PARTICIPANT_TYPE_CODES` includes every character type | Unchanged; covered by S03-T01's control-change test. |
 | `narrative.event_participants` (role lookup), `narrative.quest_participants.participant_role`, party memberships, `world.relationship_participants` | Recorded roles | No NPC/PC distinction | Unchanged; covered by the control-change test. |
@@ -123,7 +123,7 @@ Activation refuses a build whose `ruleset_version_id` differs from the **route c
 ### 3.4 Participants
 
 - **Eligibility** to take part in a session: a character entity of the session's world (`npc`, `player_character`, `character`), `canon` and `active`. This replaces `PARTICIPANT_KINDS`.
-- **Role:** per **OD-C14-2** (§4.2). Under the recommendation, any of the three roles; the catalog keeps the shape `{kind: [roles…]}`, lists all three roles for every kind with the kind's own role first (bare `character`: `npc` first), and adds the `character` key.
+- **Role:** per **OD-C14-2** (§4.2, **owner-approved 2026-12-03**: the recommendation, §4.5). The GM may select any of the three roles for any eligible character; the choice is recorded independently of current control. The catalog keeps the shape `{kind: [roles…]}`, lists all three roles for every kind with the kind's own role first (bare `character`: `npc` first), and adds the `character` key.
 - **Recorded semantics.** A participant row's role, side or relationship role is what was recorded. No command or reader derives it from the character's kind or current control, and no control change creates, replaces or rewrites an actor or a participant row (ADR §1.1, §1.4).
 
 ## 4. Decisions
@@ -136,7 +136,7 @@ OD-C14-1 (§1.1); OD-C13-2 operation mapping (extended only as §3.2 states, for
 
 | ID | Question | Recommendation | Effect | Alternatives | Needed by |
 |---|---|---|---|---|---|
-| **OD-C14-2** | Which session participation roles may a character take once kind no longer decides? | **Any eligible character may take any of `player_character`, `npc` or `guest`; the GM's choice is recorded and never rewritten.** | A player-controlled NPC or monster can sit in a session as a player character; a GM-run PC can take part as an NPC. Historical rows keep their role. | (b) Derive the allowed role from **current control** in the route campaign when the participant is added (`player_character` only with an in-effect primary controller, `npc` only without one). Ties a historical record to a live fact, and needs a per-character role read that the portal does not have. (c) Keep kind-matched roles and only add the `character` kind: contradicts ADR §1.4. | S03-T01, S03-T02 |
+| **OD-C14-2** — **decided 2026-12-03 (owner): the recommendation** (§4.5) | Which session participation roles may a character take once kind no longer decides? | **Any eligible character may take any of `player_character`, `npc` or `guest`; the GM's choice is recorded and never rewritten.** | A player-controlled NPC or monster can sit in a session as a player character; a GM-run PC can take part as an NPC. Historical rows keep their role. | (b) Derive the allowed role from **current control** in the route campaign when the participant is added (`player_character` only with an in-effect primary controller, `npc` only without one). Ties a historical record to a live fact, and needs a per-character role read that the portal does not have. (c) Keep kind-matched roles and only add the `character` kind: contradicts ADR §1.4. | S03-T01, S03-T02 |
 | **OD-C14-3** — **decided 2026-12-03 (owner): the recommendation** (§4.4) | Who may read and write the GM portrayal of a **player character**? | **The same per-character rule as the character's identity.** Read: C13's per-character private read (stewardship, any live delegation to the route campaign with that campaign's authority, or the origin before first publication). Write: the C13 `update` decision (stewardship, a live `identity_edit` delegation, or the origin while `draft`). NPCs and bare characters keep the two-key rule. | One rule decides who authors a player character's definition. A delegated campaign that may rename a PC may also write its GM portrayal. | (b) Stewardship only, for every character: narrower, and a campaign GM without a world role can never write portrayal for their own new PC. | S02-T02 |
 
 ### 4.3 Routine choices (made here; the owner may override)
@@ -160,7 +160,13 @@ OD-C14-1 (§1.1); OD-C13-2 operation mapping (extended only as §3.2 states, for
 
 **Read clarification (owner, same day):** the read follows C13's per-character private read, as the recommendation stated: stewardship (`world.canon.read_private`), **any** live delegation of the character to the route campaign, or the origin campaign at any never-published status. The write follows C13's `update` decision: stewardship (`world.canon.edit`), a live `identity_edit` delegation, or the origin campaign while `draft`. So a `lifecycle_publish`-only delegation reads and its write is 403 (P3 as planned). Origin rights end permanently at first publication (C13 clarification 2). Both need the route campaign's `canon.edit`. Alternative (b) is not adopted.
 
-**Effect on this plan:** §3.3 and §6.4 apply as written under the recommendation; §6.4's "If OD-C14-3 is (b)" note is struck. OD-C14-2 remains open (S03).
+**Effect on this plan:** §3.3 and §6.4 apply as written under the recommendation; §6.4's "If OD-C14-3 is (b)" note is struck. OD-C14-2 remained open at this point (S03); it was decided later the same day (§4.5).
+
+### 4.5 OD-C14-2 decision record (owner, 2026-12-03)
+
+**Approved:** the GM may select `player_character`, `npc` or `guest` as a character's session participation role, whatever the character's kind. The chosen role is recorded independently of current control, and later control changes do not rewrite it. This is the recommendation; alternatives (b) (role derived from current control) and (c) (kind-matched roles) are not adopted.
+
+**Effect on this plan:** §3.4 applies as written: eligibility by lifecycle (any `canon`, `active` character entity of the session's world), any of the three roles, and the catalog shape `{kind: [roles…]}` with all three roles for every kind, the kind's own role first (bare `character`: `npc` first). The recorded-semantics rule is unchanged: no command or reader derives a recorded role from kind or control, and no control change creates, replaces or rewrites an actor or a participant row. §6.5 and §6.6 apply as written; §6.5's "If OD-C14-2 is (b)" note is struck.
 
 ## 5. Revisions
 
@@ -326,7 +332,7 @@ Order: **S01-T01 → S01-T02 → S02-T01 → S02-T02 → S03-T01 → S03-T02.** 
 
 ### 6.5 S03-T01: participant eligibility and recorded semantics (backend)
 
-- **Decisions needed:** OD-C14-2.
+- **Decisions needed:** OD-C14-2 (decided 2026-12-03: the recommendation, §4.5).
 - **Commits:** implementation, then records.
 - **Files:**
   - `domain/session_participation.py` (eligibility; the role catalog keeps its function names and shape);
@@ -354,11 +360,11 @@ Order: **S01-T01 → S01-T02 → S02-T01 → S02-T02 → S03-T01 → S03-T02.** 
   1. Restore the kind-match check: S2 and S3's second-session case fail.
   2. Derive the roster's role from the character's kind at read time: S3's roster assertion fails.
   3. Omit the `character` catalog key: S2's catalog assertion fails.
-- **If OD-C14-2 is (b):** S2 becomes control-derived, the catalog cannot express it, and S03-T02 needs a per-character role read. Re-plan S03 before starting it.
+- ~~**If OD-C14-2 is (b):** S2 becomes control-derived, the catalog cannot express it, and S03-T02 needs a per-character role read. Re-plan S03 before starting it.~~ Struck: OD-C14-2 was decided as the recommendation (§4.5).
 
 ### 6.6 S03-T02: portal role choice
 
-- **Decisions needed:** OD-C14-2 (a).
+- **Decisions needed:** OD-C14-2 (a) (decided 2026-12-03, §4.5).
 - **Commits:** implementation, then records.
 - **Files:**
   - `portal/src/components/sessionRun/participantRoles.ts` and `ParticipantForm.tsx`: the selected role replaces the guest flag; the default is the catalog's first role; changing the character keeps the choice when it is still offered, otherwise resets;
