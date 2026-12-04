@@ -724,3 +724,59 @@ PostgreSQL 18 documents `xid8` as the epoch-extended transaction ID that does no
 **Verification.** `uv run pytest tests/database/test_effect_attribution_transaction_identity.py tests/database/test_effect_classification_migration.py tests/database/test_effect_classification_schema.py tests/database/test_app_read_write_role.py -q`: 31 passed. A temporary, focused actual-app-role stamping-and-attribution probe: 1 passed; its temporary test change was removed. `ruff format --check` and `ruff check` on the migration, metadata and three affected test files passed; `mypy src/dnd_ai/persistence/tables/narrative.py` passed. The migration test's direct catalog assertions and downgrade checks ran within the 31-pass result. The recorded old-mechanism and omission/substitution probes remain as in §10.3; their first contaminated counts remain separate from final relative-count reruns. Source restoration receipts and SHA-256 are preserved there; probes were not replayed in this review.
 
 **Limits retained.** The §10.1 combined compatibility selection remains 383 passed/1 failed, with the whole-database clock-count cause unestablished; the separate isolated 20-pass result remains historical evidence. Neither was rerun. This review does not establish the original hosted failure's cause, perform a recovery drill, resolve OD-C16-1, or cover S01-T02. No development-database access/reset, full suite, broad rerun, PR, cutover, deployment or acceptance occurred. Review edits remain uncommitted.
+
+
+### 10.5 S01-T01-K implementation (Opus, 2026-12-04): ready for Luna
+
+**Status.** Implemented, **not passed**; awaiting Luna's bounded review. S01-T02 stays stopped until that review is recorded.
+
+**Ancestry.** Baseline `320fef58e106e8c3539c017d795633640c663ddc` (Amendment K), equal to `origin/phase15/completion`, clean worktree. Revision 159 is on `phase15/completion` only, not on `main`, so it was corrected in place (§6.1a). Implementation `2788bd9d09dfc7571611a3c005943e9a3cc4caa6`; this record follows it.
+
+**Contract change, deliberately.** Amendment K (§4.4; owner-approved OD-C16-1 option (a)) changes A2: an origin attribution is now accepted for an effect of an **attributed class**, `campaign_mechanical` or `shared_knowledge`. T01's mechanical-only rule (§10.1 deviation D-4) was correct for the contract then in force; its disposition and T01's reviews (§10.2–§10.4) stand unchanged as history. Everything else about attribution applies to knowledge identically and was not touched: campaign equality with the event's non-NULL `campaign_id`, the `authorized_at_write` basis, A3's top-level transaction and cluster identity, the `recorded_at` timestamp rule, append-only for every role, RESTRICT on the attributed effect, and the grants.
+
+**Changes** (no new revision, runtime path, reader, writer or knowledge-content change):
+- `159_effect_classification.py`: `campaign.enforce_event_effect_attribution()` refuses a class outside `('campaign_mechanical', 'shared_knowledge')` (so `shared_narrative` and an unclassified code stay refused); the error text names both classes; the campaign-less error names the effect's class; the function comment and docstring step 4 cite Amendment K. Final SHA-256 `8d8610d468717a115aec94417f6bdde5e94d0d4a97571f381a5bbefdb0553070`.
+- `domain/effect_classes.py`: `ATTRIBUTED_CLASSES = (CAMPAIGN_MECHANICAL, SHARED_KNOWLEDGE)`.
+- `tests/database/test_effect_knowledge_attribution.py` (new): KA1–KA6, append-only and application-role parity.
+- `tests/database/test_effect_classification_schema.py`: the permitted E5 adaptation.
+- DATABASE_MODEL: the attribution paragraph.
+
+**Acceptance.**
+- **KA1** each of the 10 `shared_knowledge` codes, read from the registry and checked against the mirror, is attributable to its event's campaign with basis `authorized_at_write`.
+- **KA2** a knowledge attribution to another campaign, on a campaign-less event, under another event, at a non-transaction `recorded_at`, twice for one effect, in a later committed transaction, or under another cluster's stamp is refused, with the same errors the mechanical cases raise (both are asserted in the same test); same-transaction and same-cluster controls are accepted and rolled back.
+- **KA3** every `shared_narrative` code's attribution is refused ("takes no origin attribution"); an unregistered code cannot be written.
+- **KA4** mechanical attribution is unchanged: E5's remaining cases and all transaction-identity cases pass.
+- **KA5** an unstamped knowledge effect (the pre-159 shape, written with triggers bypassed on a throwaway database) cannot be attributed.
+- **KA6** one attempt per class: the accepted set equals `ATTRIBUTED_CLASSES`.
+- **KA7** the migration round trip (fresh install, downgrade to 158, reinstall, `alembic check`), the registry coverage test and the staging guard pass unchanged.
+- **Parity:** a knowledge attribution's UPDATE and DELETE are refused by the trigger for the migration owner and by privilege for `app_read_write`; TRUNCATE is refused; its effect cannot be deleted (A6). Through the real `app_read_write` login, a knowledge effect is stamped with the current transaction and cluster and its attribution is recorded, and DELETE is refused.
+
+**Adaptation (the only one).** E5's knowledge case changes from refused to accepted, in its own savepoint so the rest of the case is unchanged; the docstring records that T01 refused it under D-4.
+
+**Commands and results** (per-session and throwaway databases only)
+
+| Run | Result |
+|---|---|
+| `uv run pytest tests/database/test_effect_knowledge_attribution.py tests/database/test_effect_classification_schema.py tests/database/test_effect_attribution_transaction_identity.py tests/database/test_effect_classification_migration.py tests/database/test_app_read_write_role.py tests/unit/test_effect_registry_coverage.py tests/unit/test_effect_disclosure_staged_only.py -q` | 45 passed |
+| `ruff format --check` (the four changed Python files), first run | **failed**: 1 file would be reformatted (`test_effect_knowledge_attribution.py`, one signature line wrap) |
+| `ruff format` on that file, then `ruff format --check` (four files) and `ruff check` | 4 files formatted; all checks passed |
+| Rerun of `test_effect_knowledge_attribution.py` after the formatting-only change | 9 passed |
+| `ruff check` (four files) | all checks passed |
+| `mypy src` | no issues, 319 source files |
+| `uv lock --check` | 54 packages resolved |
+| documentation checker; `git diff --check` | clean |
+
+**Probes** (each mutates revision 159, runs the named case on a fresh per-session database, then restores the file; SHA-256 before and after `8d8610d468717a115aec94417f6bdde5e94d0d4a97571f381a5bbefdb0553070`, equal every time)
+
+| Probe | Case | Result |
+|---|---|---|
+| 1 restore the mechanical-only class test | KA1 | failed: the knowledge attribution raised "takes no origin attribution" |
+| 2 accept every class (`IF v_class IS NULL`) | KA3 | failed: DID NOT RAISE (a narrative attribution was accepted) |
+| 3 skip the campaign comparison for knowledge only | KA2 | failed: DID NOT RAISE (a knowledge attribution to campaign B was accepted) |
+
+**Deviations.** None from §6.1a. Note: the campaign-less error text now names the effect's class instead of the literal `campaign_mechanical`; the existing E5 assertion matches on "campaign-less event" and is unchanged.
+
+**Open items**
+- Luna's bounded review of S01-T01-K; S01-T02 starts only from the commit recording it.
+- §10.1's combined clock-cause failure (1 failed, 383 passed) stays unexplained and was not rerun.
+- No T02, runtime integration, knowledge-content change, new migration, full suite, development-database access or reset, PR, cutover or acceptance.
