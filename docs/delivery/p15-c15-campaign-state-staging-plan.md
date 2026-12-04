@@ -426,4 +426,113 @@ Stop and report, changing nothing further, if:
 
 ## 10. Records
 
-None yet.
+### 10.1 S01-T01 implementation (Sonnet, 2026-12-03)
+
+**Status: Ready for Luna's T01 review. Not passed.**
+
+**Commits**
+- Baseline: `a11d7d9eb9b3554f66302df0e7a32e0ec1af87d8` (the planning commit). HEAD and origin were equal and the worktree was clean at start.
+- Implementation: `e7daf13403eabcf89607d711492220cc84a5d389`, pushed.
+- This record follows in its own commit.
+- `d88ab548a3e741b3172c1ecd0836594c6e26e043` is unchanged in the ancestry; no portal file differs from it. Its bounded test-only review is still a C15 PR prerequisite. Neither planning nor the existing green CI counts as that review.
+
+**What was built (§6.1 only)**
+- Revision `157_campaign_character_state` (down revision `156_portrayal_character_key`):
+  - `ux_campaigns_campaign_timeline`;
+  - the lookup `campaign.mechanical_state_origins`, seeded with `initialized`;
+  - the three tables `campaign.campaign_character_state`, `campaign_character_conditions` and `campaign_character_resources`, created empty;
+  - the V2 replacement of `rules.enforce_world_ruleset_still_in_use()`.
+- Metadata in `persistence/tables/campaign.py`, with the package exports.
+- The §2.7 inventories and the §3.4 documentation:
+  - `docs/reference/tables.md`;
+  - DATABASE_MODEL §17;
+  - DATABASE_CONVENTIONS §13.6 (§37 process; ADR 0021 cited as the approval), plus a one-sentence pointer in §13.1.
+- Three new test files, as planned.
+
+**Runtime and data boundaries**
+- No runtime reader or writer, no switch and no activation-guard change.
+- No conversion, backfill, dual-read, fallback or manifest.
+- No route, payload, R01 manifest, scenario manifest or API reference changed.
+
+**Trigger-function reuse (checked against each function's body in the head catalog of a throwaway database)**
+
+| Function | Reads | Reused on |
+|---|---|---|
+| `campaign.enforce_character_state_world()` | `NEW.timeline_id`, `NEW.character_id` | all three tables (W1) |
+| `campaign.enforce_character_state_transformation_world()` | `NEW.character_id`, `NEW.transformed_into_id` | `campaign_character_state` (W1) |
+| `campaign.enforce_character_state_build_character()` | `NEW.character_build_id`, `NEW.character_id` | `campaign_character_state` (B1) |
+| `core.enforce_immutable_columns(...)` | the named columns | all three tables (K2): `campaign_id`, `timeline_id` and the subject key |
+| `core.set_updated_at()` | `updated_at` | `campaign_character_state`, `campaign_character_resources`, the lookup (as legacy) |
+
+**Not reused**
+- **New E1 function** `campaign.enforce_campaign_state_event_campaign()`: the event's `campaign_id` and `timeline_id` must equal the row's. The legacy `enforce_state_event_timeline()` checks the timeline only.
+- **New V1 functions** `campaign.enforce_campaign_condition_pinned_version()` and `..._resource_pinned_version()`: the definition's version must equal `campaigns.ruleset_version_id`. They take no lock, because no command changes a pin (§2.5) and V2 covers an administrative change.
+- **Legacy allowed-for-world functions:** not attached. V1 is strictly stronger, since a campaign's pin is always world-allowed.
+
+**Deviations and clarifications**
+1. **V2 base body.** §3.2 and §5.1 say "revision 037's body". The current body of `rules.enforce_world_ruleset_still_in_use()` was last replaced by revision **068**, which added the check-request and conditional-route checks. Restoring 037 would have dropped them. Revision 157 therefore derives its body from 068's verbatim text, and the downgrade restores 068's body and comment. A1 compares both with the database's own catalog at 156, and they are equal.
+2. **Lookup columns.** §3.1 lists `mechanical_state_origin_id`, `code` and `description`. The lookup uses the §11 standard shape (`_lookup_table`, as `character.build_scopes`), which adds `display_name`, `sort_order`, `is_active` and the timestamps. The column `origin_id` keeps the plan's name.
+3. **Fixture reuse.** A5 and A7 reuse the C14 two-version fixture (`w` and `TwoVersions` from `test_character_build_version_guard.py`) unchanged. It pins campaign A to v1 and B to v2 on one timeline. A7 therefore moves **B's** pin (the plan says A's), because B's former family is the one that is not the world default.
+4. **Stale inventory text corrected.** `tables.md` said "232 tables" at head `154_…`, but metadata already held 233 tables at 156. It now says 237 at `157_campaign_character_state`.
+5. **Entity-lifecycle classification.** The four new `BLOCKING` entries mean `delete_draft_entity` also runs an existence check against the new tables. The plan permits this (§3.5 allows `commands/entity_lifecycle.py`); the tables are always empty, so the result is unchanged.
+
+**Permitted adaptations (additions only; no assertion weakened or removed)**
+- `test_role_grants.py`: three tables added to `MANAGED_TABLES`, and the lookup added to `EXCLUDED_TABLES` with its read-only reason.
+- `test_persistence_tables_package.py`: four names added.
+- `test_scripts_no_authored_content_direct_inserts.py`: the three tables added to the guard.
+- `data_classification.COLUMN_CLASSES`: `campaign_character_conditions.source_description` as `GM-only`, and the lookup's `code`, `display_name` and `description` as structural (the `build_scopes` precedent).
+- `entity_lifecycle.ENTITY_REFERENCE_CLASSIFICATION`: `character_id` in all three tables and `transformed_into_id`, all `BLOCKING`.
+
+**Commands and results**
+
+All runs used throwaway or per-session databases on the local PostgreSQL 18 server.
+
+| Command | Result |
+|---|---|
+| `pytest tests/unit/test_campaign_state_staged_only.py tests/unit/test_persistence_tables_package.py tests/unit/test_scripts_no_authored_content_direct_inserts.py` | 25 passed |
+| `pytest` on the new schema and migration files (first run) | 7 passed, 1 failed (see Failures and reruns) |
+| `pytest tests/database/test_campaign_character_state_schema.py` (after the fix) | 6 passed |
+| A8: `test_role_grants`, `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `test_reporting_role_boundary` and the three unit files | 79 passed |
+| A9: `test_character_timeline_state`, `test_api_character_builds`, `test_character_build_version_guard`, `test_build_scope_migration`, `test_world_ruleset_dependency_and_concurrency`, `test_character_build_scope` (including the campaign-build activation refusal), `test_api_characters`, `test_api_character_sheet`, `test_api_character_state` (`/hit-points`, `/conditions`, `/resources`) | 150 passed, all unchanged |
+| The new schema, migration and staging-guard files, after `ruff format` reformatted them | 10 passed |
+| `ruff format --check .` | 1074 files already formatted (after formatting the five new or changed files) |
+| `ruff check .` | clean (after one C402 fix in the new migration test) |
+| `mypy src` | no issues in 318 files |
+| `uv lock --check` | resolved, unchanged |
+| `alembic check` on a throwaway database at head | clean (inside A1) |
+| `scripts/check_documentation.py` | links, operation coverage and declared table names agree |
+| `git diff --check` | clean |
+
+A1's run covered the following on one throwaway database:
+- the fresh install to 156 with a legacy `character_state` row, which stays unchanged while the new tables stay empty;
+- the upgrade to 157, then downgrade to 156 and re-upgrade;
+- the downgrade refusal for each table, naming it;
+- the upgrade to head and `alembic check`.
+
+No local full suite, broad rerun or harness change was made.
+
+**Failures and reruns (kept separate)**
+- **First run of the new database files: 1 failed.** In A3, the character-delete check asserted "violates foreign key constraint", but PostgreSQL reports a RESTRICT violation as "violates RESTRICT setting". This was the test's own expected text, not a product defect. The assertion now names the referencing table (`is referenced from table "campaign_character_`), and the file passed on its single rerun (6 passed).
+- **Probe script, first pass.** Probes 1–3 completed. Probe 4's test failed as intended, but the script then crashed printing a non-cp1252 character, after the file was already restored: `git hash-object` matched HEAD, `a38c2a2f…`. Probes 4 and 5 were rerun once with `PYTHONIOENCODING=utf-8`. Results are below.
+
+**Probes** (each edits one file, runs only the case that must catch it, then restores the file byte-identically; SHA-256 compared)
+
+| # | Mutation | Caught by | Result | Restored file, SHA-256 |
+|---|---|---|---|---|
+| 1 | V1 triggers removed from the revision (both tables) | A5 | 1 failed (`DID NOT RAISE`) | revision 157, `9555ec335d2cad0b3d51bef7937c55c70909ea8fd2d3aa6a3d1ace229fd52104`, equal |
+| 2 | K1 composite keys replaced by plain `campaign_id` keys | A3 (timeline case) | 1 failed (`DID NOT RAISE`) | revision 157, same hash, equal |
+| 3 | E1 relaxed to the legacy timeline check | A6 (same-timeline other-campaign event) | 1 failed (`DID NOT RAISE`) | revision 157, same hash, equal |
+| 4 | `queries/character.py` gains a query naming `campaign.campaign_character_state` | staging guard | 1 failed, 1 passed (the non-vacuity check) | `src/dnd_ai/queries/character.py`, `e87eab742573f84769b768dd63cbfd4905243b01ad79562768e9c96af66ebe75`, equal |
+| 5 | V2 `EXISTS` checks omitted | A7 | 1 failed (`DID NOT RAISE`) | revision 157, same hash, equal |
+
+**Backup-tool inspection (§8.2)**
+- `scripts/operations/database_recovery.py` runs `pg_dump -U … -d … -Fc` and `pg_restore -U … -d …` with no `-n` or `-t` selection. Whole-database dump and restore therefore cover the new tables with no change.
+- No owner-data backup, restore or drill was performed.
+
+**Open items and limits**
+- Luna's T01 review.
+- T02 (revision 158) starts from the commit recording that review.
+- The bounded review of `d88ab548` is still required before the C15 PR.
+- No CI runs for this task until the checkpoint PR.
+- The development database was not accessed or reset.
+- No PR, cutover, deployment or acceptance.
