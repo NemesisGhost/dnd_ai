@@ -794,3 +794,88 @@ PostgreSQL 18 documents `xid8` as the epoch-extended transaction ID that does no
 **Independent verification.** I ran the bounded §6.1a selection: `uv run pytest tests/database/test_effect_knowledge_attribution.py tests/database/test_effect_classification_schema.py tests/database/test_effect_attribution_transaction_identity.py tests/database/test_effect_classification_migration.py tests/database/test_app_read_write_role.py tests/unit/test_effect_registry_coverage.py tests/unit/test_effect_disclosure_staged_only.py -q` — **45 passed**. Focused Ruff format/check on the four changed Python files and mypy on `effect_classes.py` passed. This independently confirms the current source; it does not repeat the implementation record's full `mypy src`, lock, throwaway Alembic round-trip or probes. T01 transaction-identity evidence is reused unchanged as permitted.
 
 **Limits and preserved failures.** The §10.1 combined clock-cause result remains **383 passed/1 failed** with cause unestablished; the separate isolated 20-pass result remains distinct. Neither was rerun. The formatting failure/rerun and contaminated first probe outcomes remain historical implementation evidence, not failures in this independent selection. No full suite, broad rerun, harness work, development-database access/reset, T02, PR, cutover, recovery drill, deployment or acceptance occurred. Review edits remain uncommitted.
+
+
+### 10.7 S01-T02 implementation (Sonnet, 2026-12-04): T02 and combined S01 ready for Luna
+
+**Status.** T02 is implemented, **not passed**, and awaits Luna's T02 and combined-S01 review.
+
+**Ancestry.**
+- Start: HEAD = origin = `78a2e54f6f75492efdf3a50111f881bca94f487d`, with Luna's §10.6 T01-K review and register edits pending.
+- Those edits passed the documentation checker and `git diff --check`, and were committed unchanged as `4fe0fb27d0c21ee83f8d2ebe03451d258ba14a77`. That commit is **T02's actual baseline**.
+- Implementation: `3597871bc1e6122e2ff7441b4f17759bd7d70d67`. One active writer.
+
+**What it implements** (§3.3 as amended by Amendment K, option (a))
+
+`src/dnd_ai/queries/effect_disclosure.py` provides SQL fragments, each one parenthesized expression over the caller's own row alias. The campaign is bound as `:effect_disclosure_campaign_id` by `disclosure_params(campaign_id)`.
+
+| Fragment | Rule |
+|---|---|
+| `effect_visible_sql(e)` | The code is registered and its class is `shared_narrative`, or its class is in `ATTRIBUTED_CLASSES` (`campaign_mechanical`, `shared_knowledge`) and it has an attribution to the bound campaign for the same (effect, event). Unregistered or unattributed effects are withheld from everyone, a GM included. |
+| `event_visible_sql(ev)` | No effects (RC6), or at least one visible effect |
+| `event_fully_visible_sql(ev)` | No effect that is not visible (the correction gate; vacuously true with no effects) |
+| `event_world_visible_sql(ev)` | No effects, or a registered `shared_narrative` effect. Mechanical and knowledge effects never count (Amendment K). |
+| `event_shape_sql(ev)` | Over the effects visible to the campaign: `campaign_scoped`, `narrative` (including no effects) or `mixed`. Meaningful only for a visible event. |
+
+- **Filtering happens inside the reader's statement.** A reader ANDs a fragment into its own WHERE clause, so filtering happens before `LIMIT`, keyset paging and `count(*)`, and no withheld row is loaded. No earlier authorization result is computed for later queries to trust.
+- **The fragments only narrow.** They don't replace the reader's timeline, world, status, deny, knower, audience, player-character, tier or build checks.
+- **Aliases** are validated as plain lower-case identifiers before interpolation.
+- **Not wired, as staged:** no reader, writer, route, correction or payload uses the module.
+  - The staging guard `tests/unit/test_effect_disclosure_staged_only.py` gains a check that the scan reads the module and that no other `src` or `scripts` file names `effect_disclosure`.
+  - No C15 state table and no campaign-build activation are involved.
+  - Knowledge content (`knowledge.*`, `campaign.party_knowledge`) is outside the rule.
+- **The belief-token exposure (IF-C16-8) is not changed or claimed resolved.** It stays assigned to the reader review (S02-T02).
+
+**Acceptance.** `tests/database/test_effect_disclosure.py` runs in the rolled-back per-session transaction. It uses campaigns A and B on one timeline and C on a branch. Attributions are recorded in the same transaction. Retained unregistered rows are inserted with triggers bypassed.
+
+| Case | Covered |
+|---|---|
+| P1 | For mechanical, knowledge and narrative codes: unattributed, attributed to A on A's event, attributed to B on B's event, each seen by A, B and C. Narrative is visible to all three without attribution; mechanical and knowledge only to the attributed campaign; the branch campaign C sees neither A's nor B's. |
+| P2 | An unregistered code is withheld from A, B and C; its event is visible to no one and not world-visible |
+| P3 | An unattributed mechanical effect is withheld from everyone, on A's event and on a campaign-less event |
+| P4 | No effects: all three see it, shape `narrative`. Mechanical-only and knowledge-only: A only, shape `campaign_scoped`. Narrative plus knowledge: all three, shape `mixed` for A and `narrative` for B. Mixed mechanical plus narrative: the same. All withheld (unattributed mechanical, unattributed knowledge, unregistered): no one. |
+| P5 | Full visibility is true only for A on A's mixed event and false for B and C. With one unattributed mechanical effect, or an unregistered one, it is false even for A, though the event is visible to A. An empty event is true for all. |
+| P6 | World-level: empty and narrative-bearing events are visible; mechanical-only is not |
+| P7 | Six events, the first two (by name) withheld from B. The fragment inside an `ORDER BY … LIMIT 2` statement returns `e3, e5`; filtering after `LIMIT` would return nothing. `count(*)` returns 3. A sees all six. |
+| P8 | Option (a): unattributed knowledge is withheld from A and B; knowledge attributed to A is visible to A only (not B or C); a knowledge-only event is not world-visible |
+| P9 | Inside a statement that already excludes a draft event and a denied event, neither comes back under any event fragment, although both carry A-visible effects. `WHERE false AND <fragment>` counts zero for every fragment, so each one is a single expression and AND-ing it cannot change the statement's precedence. |
+| Alias validation | Five malformed aliases raise `ValueError` |
+
+**Runs** (per-session and throwaway databases only)
+
+| Command | Result |
+|---|---|
+| `uv run pytest tests/database/test_effect_disclosure.py`, first run | **Failed.** The truncated output showed P7's `UndefinedColumn: ce.name`; P9 selected the same column. The entity column is `canonical_name` (a test-authoring error), fixed in the test. The run's pass/fail count was not captured. |
+| The same file, rerun after the fix | 12 passed |
+| `uv run pytest tests/unit/test_effect_disclosure_staged_only.py` (extended) | 3 passed |
+| Targeted set: `test_effect_disclosure`, both staging guards, `test_effect_knowledge_attribution`, `test_effect_classification_schema`, `test_effect_attribution_transaction_identity`, `test_effect_classification_migration`, `test_effect_registry_coverage`, `test_app_read_write_role` | 60 passed |
+| `ruff format` (2 files reformatted before commit), `ruff format --check`, `ruff check`, `mypy src` (320 files), `uv lock --check`, documentation checker, `git diff --check` | clean |
+
+There is no schema change, so no `alembic` check applies beyond the migration test in the targeted set, which includes the round trip.
+
+**Probes** (each mutates `queries/effect_disclosure.py`, runs the named case, and restores the file; SHA-256 `0f174aef91c34f9d7529f716d5ccf829b3354e7997e79db51a82d007df05c828` before and after, equal every time)
+
+| # | Mutation | Caught by |
+|---|---|---|
+| 1 | The attribution campaign comparison dropped | P1 (mechanical and knowledge): `{'A','B','C'} == {'A'}` |
+| 2 | An unregistered code treated as narrative (`COALESCE(..., true)`) | P2: `{'A','B','C'} == set()` |
+| 3 | An event with no effects withheld | P4: `set() == {'A','B','C'}` |
+| 4 | Full visibility computed with "any" | P5: `assert not True` |
+
+**Adaptations.** None to existing tests. The staging-guard extension is planned (§3.8).
+
+**Deviations**
+- **DT-1. An added shape fragment.** §6.2 lists files and the P cases but no shape-specific case. §3.3 defines shape, so `event_shape_sql` is included and asserted inside P4. No reader uses it yet.
+- **DT-2. The branch campaign is a caller, not a reader.** It tests the predicate only, not which events a branch reader includes. Effective-history inclusion stays each reader's own rule.
+
+**Combined S01**
+- **T01:** revision 159, with the F1 correction and Amendment K's knowledge attributions. Reviewed: §10.2, CHANGES REQUIRED; §10.4, PASS WITH VERIFICATION LIMITS after the correction; §10.6, T01-K PASS WITH VERIFICATION LIMITS.
+- **T02:** this predicate over that schema.
+- **What S01 changes:** together they stage the registry, attributions and the disclosure rule. The only runtime behavior S01 changes is that a new effect must carry a registered code and gets a transaction stamp.
+
+**Limits and open items**
+- Luna's T02 and combined-S01 review.
+- S02 (writers, readers, corrections) is not started.
+- The belief-token exposure (IF-C16-8) is open for S02-T02.
+- §10.1's combined clock-cause failure stays unexplained and was not rerun.
+- No full suite, broad rerun, harness work, development-database access or reset, PR, cutover, recovery drill, deployment or acceptance.
