@@ -59,13 +59,23 @@ COMMAND = "edit_character_player_profile"
 @pytest.fixture(autouse=True)
 def _tidy_assignments(postgres_engine: Engine, g: Gate) -> Iterator[None]:
     """`drop_gate` deletes with triggers off, so a control assignment this module made (a dated one names world times)
-    would outlive its campaign and its world and break a later test that updates every relationship row."""
+    would outlive its campaign and its world and break a later test that updates every relationship row. For the same
+    reason the campaign receipts this module's edits stored (`security.idempotent_requests`, whose `ON DELETE CASCADE`
+    does not fire with triggers off) would outlive their campaigns: they are deleted here, only those of campaigns on
+    this gate's timeline (PR #84 CI run 47243537130, where one reached the completion scenario's receipt guard)."""
     yield
     with postgres_engine.begin() as cleanup:
         cleanup.execute(text("SET LOCAL session_replication_role = replica"))
         cleanup.execute(
             text("DELETE FROM security.membership_character_relationships WHERE campaign_id = :c"),
             {"c": g.campaign_id},
+        )
+        cleanup.execute(
+            text(
+                "DELETE FROM security.idempotent_requests WHERE campaign_id IN "
+                "(SELECT campaign_id FROM campaign.campaigns WHERE timeline_id = :t)"
+            ),
+            {"t": g.timeline_id},
         )
 
 
