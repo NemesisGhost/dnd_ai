@@ -1367,3 +1367,93 @@ The raw UUID does not grant event access and no other event metadata is returned
 **Scores and dispositions.** The two §10.14 observations remain real approved exposures, not “no disclosure” findings. On the issue rubric, the chronology-bound exposure scores **3/10 (Low):** supported-path exposure 1 (a world timeline manager choosing `latest`), impact 1 (a bounded ordering threshold only), triggerability 1 (a deliberate branch operation), detection/recovery 0, blast radius 0; **accepted within OD-C16-2's exact boundary**, with no further correction required. The raw UUID token scores **3/10 (Low):** supported-path exposure 1 (the GM-authorized shared-knowledge audience read), impact 1 (an identifier without event access/content), triggerability 1 (a deliberate audience read), detection/recovery 0, blast radius 0; **accepted within OD-C16-3's exact boundary**. Replacing it with an opaque token remains a separate nonblocking follow-up. No new finding is open from this bounded review.
 
 **Verification.** In PowerShell from the repository root, the two reconciled tests (`test_latest_branch_exposes_only_the_approved_chronology_bound` and V11) plus V7 branch-point validation and V13 mixed-event filtering passed: **4 passed**, with one existing Starlette/httpx deprecation warning. The reconciled test assertions were reviewed directly. No broad suite or database reset was run; test fixtures use the existing disposable per-test database setup. This review does not reopen the historical 2,978-pass/1-config-failure result or probe outcomes in §10.14. S02-T01 and T01-K passes carry forward. No S02-T03, PR, merge, cutover, deployment, or acceptance occurred. The dated review record and register update are committed and pushed; no production files are part of the review change.
+
+### 10.17 S02-T03 implementation (Sonnet, 2026-12-04): T03 and combined S02 ready for Luna
+
+**Status.** S02-T03 is implemented, and T03 plus combined S02 are ready for Luna's review; neither is passed.
+
+**Ancestry**
+
+| Step | Commit |
+|---|---|
+| Baseline | `e2922698a32bfacceedf430dc3077681cb14725d`. HEAD equalled `origin/phase15/completion` and the worktree was clean. It records §10.14 (S02-T02 CHANGES REQUIRED), §4.5 and §10.15 (OD-C16-2, OD-C16-3) and §10.16 (S02-T02 PASS). |
+| Implementation | `135f778fd6ba7fbac6ed10353aab22de61f91861` |
+
+One active writer throughout.
+
+**The gate** (`commands/event_corrections._locked_event`, used by `assess_event` for the preview and by `_apply` for void and correct)
+1. The event row is located on the route timeline. For void and correct it is locked `FOR UPDATE OF e`, the unchanged lock order after the operation scope.
+2. Then `event_fully_visible_sql` is evaluated for the route campaign, which is now a required `campaign_id` on `assess_event`. The preview route passes `access.campaign_id`; `_apply` passes the authorized `campaign_id`.
+3. Only a fully visible event goes on to the status, type, name and effect reads, the reversibility assessment and the 409s.
+4. Otherwise the existing `EventNotFoundError` is raised. That is the API's `NotFoundError`, the same response as a missing id, and nothing is written.
+
+**Rules that follow from the gate**
+- **Full visibility.** Every effect must be visible to the route campaign, so every mechanical or knowledge effect needs that campaign's attribution. A mixed event seen through its narrative sibling alone is refused (probe 2).
+- **Knowledge.** A knowledge event is correctable only by the campaign its knowledge effects are attributed to: X7, Amendment K.
+- **Withheld effects.** An event with any withheld effect (unattributed history or an unregistered code) is refused to everyone, the origin campaign's GM included: X2.
+- **Narrative-only events.** These remain fully visible and stay correctable by any campaign on the timeline, as before. This is the authorized control.
+
+**Unchanged by the gate**
+- **Post-wait judgement.** The gate runs after the row lock, so a void that waited judges the state it acts on. Attributions are immutable (A4) and the registry changes only by migration, so nothing the gate reads can change before commit. Status re-reads after the wait are unchanged.
+- **Ordering, replay and audit.** Authorization, lock order and the R01 final check are untouched. Idempotent replay still returns the stored receipt before the command runs. Audit rows are still written in the request transaction, and only on success.
+- **Attribution.** Compensating mechanical and knowledge effects are still attributed by S02-T01's helper to the correcting campaign and acting user, and the originals are untouched: X3, X7.
+
+**OD-C16-2/3 unchanged.** No branch or knowledge-audience code was touched. The two bounded exceptions stay exactly as approved.
+
+**X cases.** The new file `tests/database/test_event_origin_corrections.py` has 10 tests. It reuses the A/B fixture of `test_event_origin_visibility`, and retained-shape effects are seeded with triggers bypassed, as in T02.
+
+| Case | What it checks |
+|---|---|
+| X1 | B's preview, void and correct of A's mechanical-only and mixed events give exactly the missing-event answers (status and body, correlation id aside) and change nothing durable: status, corrections, events, effects, attributions and audit counts. A still reaches the preview. |
+| X1/X5 | A's voided HP event answers A's second void with 409 `event_already_corrected` and B with the 404, never the 409. |
+| X2 × 3 codes | Mechanical, knowledge and unregistered retained effects, alone and beside a narrative effect: 404 to A's GM and to B, with nothing durable. |
+| X3 | B is refused first; then A voids its real item award. The correcting event's mechanical compensations are attributed to A and A's GM, `item_ownership` gets none, and the original attributions are unchanged. |
+| X4 | A's award after an equip is still 409 `correction_not_reversible`, with nothing durable. |
+| X7 | B is refused on A's knowledge-only learning and on a narrative-plus-knowledge event. A voids its learning: the shared `entity_knowledge` row is removed, and the compensating `knowledge_learned` effect is attributed to A. |
+| Controls | A previews B's narrative-only event (200). A replayed void returns the identical receipt, and nothing more is written. |
+
+X6 (lock order) is carried by the existing `test_event_correction_concurrency.py` in the compatibility run.
+
+**Written before the gate.** The implementation edits were made first, then stashed so the tests were written and run against the baseline; they were restored only after that run. **Baseline run: 7 failed, 3 passed.**
+- The failures were X1, X1/X5, X2 × 3, X3 and X7: each got the 200 diagnostics or the 409 instead of the 404.
+- The passes were X4, the narrative-only control and replay, as expected.
+- Gate restored: **10 passed**.
+
+**Probes.** Run with `s02t03_probes.py` (scratchpad), on `commands/event_corrections.py`. The restored SHA-256 was `bebd477129eba9ca61ddad9379efd0fca263422131687a58f70e239dd3f55a98`, equal before and after both probes.
+
+| # | Mutation | Result |
+|---|---|---|
+| 1 | A 409 status check placed ahead of the gate | 1 failed: X1/X5 (B got the 409) |
+| 2 | Gate on `event_visible_sql` instead of full visibility | 6 failed: X1, X2 × 3, X3 (B reached the void), X7 |
+
+**Runs** (per-session databases only)
+
+| # | Command | Result |
+|---|---|---|
+| 1 | `test_event_origin_corrections.py` at the baseline (implementation stashed) | 7 failed, 3 passed; then a Ruff F811 fix (the shared fixture name) |
+| 2 | The same with the gate | 10 passed |
+| 3 | Targeted run: the new file; `test_event_origin_visibility`, `test_api_event_corrections`, `test_api_item_corrections`, `test_event_correction_concurrency`, `test_api_knowledge_runtime`, `test_knowledge_runtime_concurrency`, `test_api_event_explanations`, `test_api_campaign_clock`, `test_api_clock_cause`, `test_api_dungeon_authoring`, `test_api_organization_members`, `test_api_quest_runtime`, `test_api_sessions_query`, `test_api_world_explorer`, `test_control_assignment_clock_routes`, `test_r01_s4_operation_routes`, `test_r01_s4b_routes`, `test_effect_attribution_writers`, `test_effect_disclosure`, `test_effect_disclosure_aliases`, `test_api_timelines`; `tests/scenario/test_phase15_completion_flow.py`; unit `test_r01_authorization_structure`, `test_r01_pending_call_sites`, `test_effect_attribution_producers`, `test_effect_registry_coverage`, `test_campaign_state_staged_only` | **467 passed, 1 failed** (601 s): `test_api_clock_cause::test_an_identical_retry_replays_and_a_changed_input_conflicts` (`details` count 8, expected 2) |
+| 4 | `test_api_clock_cause.py` alone (its single rerun) | 20 passed. This is §10.1's combined-run class: `counts()` reads `narrative.clock_advance_details` across the whole session database, so other files' committed rows change it. Not repaired (out of scope). |
+| 5 | Probes 1–2 | Both discriminate; restored |
+| 6 | `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --cached --check` (`cr-at-eol`) | clean |
+
+**Adaptations.** None. No existing test needed a change; every correction route caller is a test of the routes.
+
+**Deviations**
+- **D-1. The gate is a separate statement after the row lock**, not a predicate inside the locking `SELECT`. This keeps §3.6's order (lock, then visibility check, then diagnostics). A hidden event's row is therefore locked briefly before the refusal rolls the transaction back. That is the same as a refused missing-status check today, and is invisible to the caller.
+- **D-2. The X cases have no separate concurrency test of a void racing a new write.** X6 relies on the existing concurrency file passing unchanged, as §6.5 states. The gate itself reads only immutable inputs after the lock.
+
+**Docs.** ENTITY_LIFECYCLE §8.2 (the origin-aware corrections paragraph), ACCESS_CONTROL §3ae (corrections and tests), the play-and-integrations event-corrections note, and the `effect_disclosure` module docstring.
+
+**Combined S02** (T01 §10.11/§10.12 PASS WITH VERIFICATION LIMITS; T02 §10.13/§10.14/§10.16 PASS; T03 here)
+- **Writers.** Every producer attributes its protected effects to the route campaign, and revision 160 refuses unattributed protected effects at commit.
+- **Readers.** Every inventoried reader applies the disclosure rule in SQL. The only exceptions are OD-C16-2 (the `latest` chronology bound) and OD-C16-3 (`knowers[].last_event_id`).
+- **Corrections.** These are now gated by full visibility before any diagnostic.
+- **Still open for the checkpoint:** g4-live (§8.3) and the single C16 PR with exact-head CI. The opaque belief token stays the nonblocking `belief-token` follow-up.
+
+**Limits**
+- The clock-cause combined-run contamination is recorded, not fixed.
+- Revision 159's "staged" comments still need a later revision.
+- RC10's branch-build consequence stands (transitional, until C17).
+- Portal component tests were not run, as no portal code changed.
+- Not done: a C15 state-family switch, campaign-build activation, full suite, broad rerun, harness work, development-database access or reset, PR, live cutover, recovery drill, deployment or acceptance.
