@@ -1163,3 +1163,127 @@ The probe restoration evidence is intact: current SHA-256 values for `character_
 | Ruff format/check on the three edited test files and diff whitespace check | clean (the AI test file is tracked CRLF; `core.whitespace=cr-at-eol` was used for `git diff --check`) |
 
 The earlier implementation run's **134-pass** result and historical failures remain separate. The combined compatibility run's unexplained clock-cause failure and isolated 20-pass run are preserved; this review neither repeats nor attributes that failure. Probe mutations were not replayed. Orphan residue, absence of a dedicated independent application-role privilege rerun, and reuse of prior S01 schema/privilege checks are verification limits. No full suite, broad rerun, harness work, development-database access/reset, S02-T02/T03, PR, cutover, recovery drill, deployment or acceptance occurred. Review edits remain uncommitted.
+
+### 10.13 S02-T02 implementation (Sonnet, 2026-12-04): ready for Luna
+
+**Status.** Implemented and ready for Luna's review; not passed.
+
+**Ancestry**
+
+| Step | Commit |
+|---|---|
+| Start | HEAD = origin = `3c7b310577e36f0cfc6d54b8b4fcf2bd84319504`, with Luna's §10.12, the register row and her three test additions pending |
+| **Baseline** | Committed unchanged as `bf89100f185ff32aad94e43d5d7a288a4cf5de5b` after checks (below) |
+| Implementation | `bc328bbdfba5acd26dfeab5ee5678a99b8759018` |
+
+**Baseline check.** The pending diff matched the reported review scope:
+- plan §10.12 and the S02-T01 register row;
+- exact attribution assertions added to `test_api_character_state.py` (resource adjustment), `test_foundry_sync_commands.py` (combat sync) and `test_ai_npc.py` (auto-approval and review).
+
+The checks were:
+- those three files' focused cases: **42 passed**;
+- Ruff format and check on them;
+- the documentation checker;
+- `git diff --check` with `core.whitespace=cr-at-eol`.
+
+Luna's register row contains literal `?` characters where `§` and `–` were expected ("plan ?10.12"); it was preserved unchanged.
+
+**Per-consumer coverage.** Each reader embeds the S01-T02 fragments for its route campaign inside its own statement, before `LIMIT`, keyset paging and `count(*)`. Each row below names the test that covers it.
+
+| Consumer (§2.2–§2.3) | Change | Covered by |
+|---|---|---|
+| Summary recent events (`queries/summary`) | `event_visible_sql` in the WHERE before `LIMIT` | V1, V3, V4 (probe 2) |
+| Session activity (`queries/session`) | `event_visible_sql` | V14 |
+| Session travel (`queries/session_travel`) | `effect_visible_sql` on every `current_location_id` effect; campaign from the visibility bundle | the explanation travel path; existing session-travel tests |
+| World Explorer search and counts (`_VISIBLE_ENTITIES_SQL`, `_search_params`) | `event_visible_sql` in the event branch; the campaign comes from `CharacterVisibility.campaign_id`, which the API sets to `access.campaign_id` | V1, V3, V4, V11 (probe 1) |
+| World Explorer event detail (`get_event_view`) | `event_visible_sql`: the existing 404 | V1, V3, V11 |
+| Discoverability (`_entity_discoverable_expr`, `discoverable_entity_ids` and `_names`, `all_participants_discoverable_sql`) | `event_visible_sql` in the event branch | V12 (probe 6) |
+| Relationship participants (`list_world_relationships`, `queries/character_relationships`), knowledge `source_event_id` redaction (`api/knowledge`), explanation names | No code change; all go through discoverability and its parameter builder | V12 (`source_event_id`); relationships by the shared builder (no dedicated relationship case) |
+| Explanations (`queries/event_explanations`) | Events filtered by `event_visible_sql`; effects by `effect_visible_sql` (family, subject, party, build, time); relation targets the campaign can't see are omitted (RC9); `_event_refs` is filtered; `advance_origin` counts only world-visible causes, and is `None` when the only causes are hidden (RC8) | V5 ×2 (probe 3), the V2 subject test |
+| GM event view (`queries/event_authoring`) | Takes the route campaign: `event_visible_sql` (404); effects through `effect_visible_sql`; correction, correcting and replacement links to invisible events become `null` | V1, V2, V3, V11, V13 (probe 5) |
+| Clock causes (`ELIGIBLE_CAUSE_FROM_SQL`: picker and command eligibility) | `event_visible_sql` AND `event_world_visible_sql`, so "visible to C and not campaign-scoped-only" | V6 |
+| Branch points (`queries/timelines.list_branch_points`, `commands/timelines._resolve_existing_branch_point`) | `event_world_visible_sql` on `effective_events` | V7 |
+| Grant event targets (`access_grants._validate_resource_grant_target`, `access_grant_plans._validate_grant_target`) | An invisible event raises `TargetNotInCampaignWorldError`; a visible campaign-less event stays a valid target | V8 |
+| Build resolution (`queries/character_build_resolution`, callers `character_sheet` and `character_builds`, the sheet API) | Required `campaign_id`; steps 2 and 3 use `effect_visible_sql` (RC10) | V9 (probe 4) |
+| Knowledge readers | Unchanged, apart from redaction through discoverability (V12) | V11 (shared content still readable by B) |
+
+**Branch lineage preserved.**
+- `effective_events()` still bounds ancestry for build resolution and branch points. The origin filter is added on top of it, never in place of it. V9 runs on a real branch; the adapted lineage tests in `test_query_character_sheet` and `test_api_character_builds` pass.
+- `_effective_history_bounds`, which places a "latest" branch point, is deliberately not filtered. It discloses no event, and filtering it would cut hidden later history out of a "latest" branch.
+
+**Hidden history.** Retained-shape effects (no attribution, NULL stamp, including an unregistered code) are withheld from every audience, A's GM included: V3 and V15 for mechanical, knowledge and unregistered codes, alone, campaign-less and mixed.
+
+**IF-C16-8 (belief tokens).** The exact surface is `GET /campaigns/{campaign_id}/knowledge/{knowledge_item_id}/audience`: a `canon.edit` read whose `knowers[].last_event_id` is the concurrency token for `POST …/knowledge/knowers/{entity_knowledge_id}/belief`.
+- **Remaining exposure.** It can name another campaign's knowledge event id. It carries no content.
+- **Every other surface answers that id as a missing event.** V11 asserts both: B's audience row still carries the token, and the same event is absent and 404 everywhere else for B.
+- **No widening.** The exception is documented in ACCESS_CONTROL §3ae and the `effect_disclosure` docstring as not permitting any other event content or metadata.
+- **Other ids.** The G1–G3 state tokens (IF-C16-5) are unchanged, as planned.
+
+**API shapes.** No route, payload, status or error code changed. The GM view's `correction` (already nullable) is `null` when its correcting event is invisible, so that response stays valid.
+
+**Docs.** ACCESS_CONTROL §3ae (new), the CHARACTER_SHEET §2.1 RC10 paragraph, a portal-behavior §5.4 note, play-and-integrations notes (event view, summary), DATABASE_MODEL (readers switched, guard retired), and the `effect_disclosure` module docstring. ENTITY_LIFECYCLE corrections belong to S02-T03.
+
+**Staging guard.** `tests/unit/test_effect_disclosure_staged_only.py` was deleted: its write half was lifted in S02-T01 and its read half now (plan §3.8).
+
+**Regressions written before integration.** `tests/database/test_event_origin_visibility.py`, 17 tests:
+- V1, V2, V13;
+- V3/V15 × 3 codes;
+- V4;
+- V5 × 2;
+- V6, V7, V8, V9, V11, V12, V14;
+- the V2 explanation-subject test.
+
+Setup and pre-integration results:
+- **Setup.** Campaigns A and B share one timeline (B has its own GM), and V9 adds a branch campaign. Attributed effects use the production helper. Retained-shape effects are written with triggers bypassed for the one statement, the real shape of a pre-159 row; this was needed because the authoring harness flushes deferred constraints after every request.
+- **First run before integration: 15 failed, 1 passed.** Each failure was a disclosure (B saw A's events and effects, history was visible, or links leaked) or V9's missing `campaign_id` parameter.
+- **Test-side problems in that run:** an `event_causes` UPDATE refused as append-only, and post-response 500s. The 500s were the harness's per-request `SET CONSTRAINTS … IMMEDIATE` refusing my unattributed seeds, diagnosed with a temporary, uncommitted traceback spy.
+- **After fixing both, 16 failed, 1 passed.** The pass was a family check that could not discriminate; I replaced it with the subject-leak test, which also failed before integration (17 failed in total).
+- **After integration, 16 passed and V12 failed for both campaigns.** That was test construction: the GM's `known` view returns the canonical projection. V12 now uses `character_private`. Then 17 passed.
+
+**Adaptations.** Each keeps its test's purpose.
+1. **`tests/database/test_query_character_sheet.py`.** All 24 calls pass the new required `campaign_id`: `None` where no event matters. The two event-lineage tests (the parent change after the branch, and multi-level cutoffs) record their activations for a pending campaign, attribute them, and read as that campaign. The plan permits attributing seeded effects.
+2. **`tests/database/test_api_character_builds.py::test_a_branch_made_before_a_later_activation…`.** Both resolutions read as the campaign that recorded the activations.
+3. **`tests/database/test_setup_phase13c_dev_data.py`.** Two calls pass `campaign_id=None` (local state row, step 1).
+
+**Probes.** Run with `s02t02_probes.py` (scratchpad). Each mutates one reader, runs the regression file and restores the file; the SHA-256 was equal every time.
+
+| # | Mutation | Result | Restored file SHA-256 |
+|---|---|---|---|
+| 1 | Remove the event predicate from World Explorer counts only | 1 failed: V4 (counts ≠ rows) | `world_explorer.py` `9d7c866d3e0cef1c175ed02bb073c292328c71905c949473d7f7dbcad97ceeb6` |
+| 2 | Summary filter applied after `LIMIT` | 1 failed: V4 | `summary.py` `b4b2968dca08b12cd867a5c387e54895b7b0460a745c72a3675593878876ac6b` |
+| 3 | Hidden relation rendered `unavailable` | 1 failed: V5 relations | `event_explanations.py` `db0f57f6797dfbac1e99d1ae066e77da8f6f8a47b5b6e8de4c85440c3d3e74fd` |
+| 4 | Campaign filter dropped from branch build resolution | 1 failed: V9 | `character_build_resolution.py` `23d3926a8cecc80a98876497cb57217eefad1e8de8e4709782723b4537d53194` |
+| 5 | GM view lists every effect of a visible event | 5 failed: V2, V13, V3/V15 × 3 | `event_authoring.py` `18bdce1713169d77b9aedd90099ae9bd95cdf47bbb56d7c4a91736c961cdd94d` |
+| 6 | Event predicate removed from discoverability | 1 failed: V12 | `world_explorer.py` (same hash as probe 1) |
+
+Probes 1–4 are §6.4's; 5–6 are added for this task's per-effect and link rules. Probe 1 is narrower than §6.4 expects: V1's count assertion did not fail, because V1 compares B's count before and after A's event and both read the same mutated query. V4's counts-equal-rows check caught it.
+
+**Runs** (per-session databases only)
+
+| # | Command | Result |
+|---|---|---|
+| 1 | Baseline checks (above) | 42 passed; clean |
+| 2–5 | `test_event_origin_visibility.py`, pre- and post-integration iterations (above) | 15/1 → 16/1 → 17 failed → 16/1 → **17 passed** |
+| 6 | `test_query_character_sheet.py` after adaptation | 26 passed |
+| 7 | Targeted compatibility selection: 41 `tests/database` files covering every reader and §7 file (`test_api_access_grants`, `test_api_campaign_clock`, `test_api_character_builds`, `test_api_character_sheet`, `test_api_characters`, `test_api_clock_cause`, `test_api_event_corrections`, `test_api_event_explanations`, `test_api_events`, `test_api_item_corrections`, `test_api_knowledge*` ×5, `test_api_relationships`, `test_api_relationships_query`, `test_api_routes_travel`, `test_api_session*` ×7, `test_api_summary`, `test_api_timelines`, `test_api_world_explorer`, `test_effect_attribution_writers`, `test_effect_disclosure`, `test_effect_disclosure_aliases`, `test_event_correction_concurrency`, `test_event_origin_visibility`, `test_event_state_atomicity`, `test_narrative_events`, `test_query_character_sheet`, `test_resource_grant_concurrency`, `test_resource_grant_target_column`, `test_setup_phase13c_dev_data`, `test_timeline_branch_commands`, `test_timeline_branch_event`, `test_world_explorer_canon_visibility`), plus `test_r01_s5d_foundry_routes.py` and the `tests/unit` layer (route manifests, count pins, the C15 staging guard, producer inventory) | **2978 passed, 1 failed** (600 s). The failure is `tests/unit/test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production`. |
+| 8 | That unit test alone (its single rerun) | Failed identically. Cause: the local `.env` adds a `trycloudflare.com` origin that the test does not expect. Environmental and unrelated: C16 touches no configuration. Not repaired; `.env` untouched. |
+| 9 | Probes 1–6 | All discriminate; all restored (above) |
+| 10 | `test_event_origin_visibility.py` after a Ruff reformat of the V12 line | 17 passed |
+| 11 | `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --cached --check` (`cr-at-eol`) | clean |
+
+**Deviations**
+
+- **D-1. GM-view correction links.** When the correcting event is invisible, the whole `correction` is `null`, because its `correcting_event_id` field is non-null in the response shape. `corrects_event_id` and `replacement_event_id` are nulled individually. This is RC9 applied without a shape change.
+- **D-2. `_effective_history_bounds` is unfiltered.** The reasons are above (no disclosure; lineage preserved).
+- **D-3. Two consumer tests added beyond §6.4.** The explanation-subject leak test (the subject came from the first targeted effect, which could be hidden) and probes 5–6.
+- **D-4. The route campaign travels in `CharacterVisibility.campaign_id`** for World Explorer, discoverability and session travel; no new field was added. A world-level reader without a campaign (`api/world_canon`) binds NULL, so its events are world-visible only.
+
+**Limits and open items**
+
+- **RC10 consequence.** A branch campaign no longer inherits a build that another campaign activated by event on the parent timeline: it falls back to an administrative baseline or reads no active build. This is planned and transitional (P15-C17), and documented in CHARACTER_SHEET §2.1.
+- **No dedicated relationship-list case.** Relationship participants are covered by the shared discoverability expression and parameter builder, which probe 6 shows V12 discriminates; there is no relationship-list event case.
+- **Portal component tests were not run.** No portal code changed, and API shapes are unchanged.
+- **V10** rests on the 41-file compatibility run.
+- Revision 159's "staged" comments still need a later revision.
+- §10.1's clock-cause class did not recur in this run.
+- Not done: S02-T03 correction-route changes, a C15 state-family switch, campaign-build activation, full suite, broad rerun, harness work, development-database access or reset, PR, cutover, recovery drill, deployment or acceptance.
