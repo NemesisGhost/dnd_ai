@@ -554,3 +554,122 @@ No local full suite, broad rerun or harness change was made.
 **Targeted verification.** Independent runs used disposable/per-session local PostgreSQL databases: migration/schema/staging guard, 10 passed; grants/schema documentation/classification/entity-reference/reporting-boundary and persistence/staging guards, 79 passed; affected timeline/build/API/activation compatibility selection, 150 passed. Existing Starlette/httpx deprecation warnings were non-failing. The runs did not include a full suite. The implementation's initial wrong PostgreSQL error-message assertion and its one corrected rerun remain separately recorded in §10.1; likewise, the first probe-script encoding crash occurred after restoration and remains distinct from the valid UTF-8 probe reruns. The five recorded mutations each failed at their intended assertion, and the restored migration and `src/dnd_ai/queries/character.py` SHA-256 values match the recorded values. No implementation file was changed by this review.
 
 **Limits and follow-up.** The backup utility inspection confirms its custom-format whole-database `pg_dump`/`pg_restore` path has no schema/table selection that would omit these tables. No backup, restore, owner-data access or recovery drill was performed, so recovery remains unverified. The separate bounded review of `d88ab548a3e741b3172c1ecd0836594c6e26e043` remains required before the C15 PR. T02 may start only from the commit preserving this review. No CI, full suite, development-database access/reset, cutover, deployment or acceptance is established here.
+
+### 10.3 S01-T02 implementation (Sonnet, 2026-12-03)
+
+**Status: T02 and combined S01 Ready for Luna's review. Not passed.**
+
+**Commits**
+- `ef13ffb77b6cf9d1f3c76f9ee0835b131c2a5eea` commits Luna's T01 review (§10.2 and the T01 register row) **unchanged**. It is T02's actual baseline. Before committing it, I ran the documentation checker and `git diff --check`; both passed. Observation, left unchanged as instructed: the T01 register row in that commit lacks its trailing ` |`. The table still renders and the checker passes.
+- Implementation: `8cc935944c8366e1b97b22db6358735e5f3a0cb6`, pushed.
+- This record follows in its own commit.
+- `d88ab548a3e741b3172c1ecd0836594c6e26e043` is unchanged in the ancestry. Its bounded test-only review is still outstanding before the C15 PR.
+
+**What was built (§6.2 only)**
+- Revision `158_campaign_item_state` (down revision `157_campaign_character_state`) creates three tables empty:
+  - `campaign.campaign_item_state`;
+  - `campaign.campaign_inventory_entries`;
+  - `campaign.campaign_item_attunements`.
+- Metadata in `persistence/tables/items.py`, which imports revision 157's scope helpers from `campaign.py`, plus the package exports.
+- The §2.7 inventories.
+- The staging guard gains family G3.
+- Documentation: `docs/reference/tables.md` (240 tables, head 158), DATABASE_MODEL §17 and the DATABASE_CONVENTIONS §13.6 validation line.
+- Two new test files: `tests/database/test_campaign_item_state_schema.py` (B2–B6) and `tests/database/test_campaign_item_state_migration.py` (B1, B7).
+
+**Runtime and data boundaries**
+- No runtime reader or writer, no switch, and no change to the activation guard or to any route, payload, manifest or API reference.
+- No conversion, fallback, backfill or manifest.
+- `item_ownership` and `character_location_history` are unchanged: B7 compares their columns, constraints, indexes and triggers at 157, at 158 and after the downgrade.
+- V2 is untouched, because no ruleset-bound column was added.
+- Revision 157's objects are intact at 158 and after its downgrade (asserted in B1).
+
+**Keys and integrity**
+
+| Rule | Item state | Possession | Attunement |
+|---|---|---|---|
+| Surrogate PK | `campaign_item_state_id` | `campaign_inventory_entry_id` | `campaign_item_attunement_id` |
+| Uniqueness | `ux_campaign_item_state_campaign_item` (campaign, item) | `ux_campaign_inventory_entries_campaign_item` (campaign, item) | `ux_campaign_item_attunements_open_per_item` (campaign, item) WHERE `broken_world_time_id IS NULL` |
+| K1 | `fk_campaign_item_state_campaign_timeline` | `fk_campaign_inventory_entries_campaign_timeline` | `fk_campaign_item_attunements_campaign_timeline` |
+| K2 immutable | campaign, timeline, item | campaign, timeline, item | campaign, timeline, item, **character** |
+| Mirrored checks | charges range | at most one place; container is not the item itself | broken requires attuned; strictly after (trigger) |
+
+Every reference is `ON DELETE RESTRICT` except `last_event_id` (`SET NULL`), and every foreign key is indexed. The attunements also have `ix_campaign_item_attunements_campaign_character` (campaign, character), for the future per-(campaign, character) limit query (U1 stays a command rule).
+
+**Trigger-function reuse** (checked against each body in the head catalog of a throwaway database)
+
+| Function | Reads | Decision |
+|---|---|---|
+| `campaign.enforce_item_state_world()` | `NEW.timeline_id`, `NEW.item_instance_id` | reused on `campaign_item_state` |
+| `campaign.enforce_inventory_entry_world()` | `NEW.timeline_id`, `NEW.item_instance_id`, `NEW.holder_entity_id`, `NEW.container_id`, `NEW.location_id` | reused on `campaign_inventory_entries` |
+| `campaign.enforce_item_attunement_world()` | the above, plus `NEW.character_id`, both world times **and `NEW.item_attunement_id`** in its ordering error | **not reused**. The new table's key is `campaign_item_attunement_id`, so the ordering branch would fail with "record new has no field". New function `campaign.enforce_campaign_item_attunement_world()` is the same body with the new key name. |
+| `campaign.enforce_campaign_state_event_campaign()` (revision 157) | `NEW.last_event_id`, `NEW.campaign_id`, `NEW.timeline_id` | reused on all three (E1) |
+| `core.enforce_immutable_columns(...)`, `core.set_updated_at()` | named columns / `updated_at` | reused on all three |
+
+**Deviations and clarifications**
+1. **Attunement world function.** A new function replaces reuse, for the reason in the table above. Its body and error texts otherwise match the legacy function.
+2. **Attunement `character_id` is immutable.** §3.2 K2 names "the subject key (`character_id`, `item_instance_id` …)". For an attunement, the character is part of what the row is, so a changed character must be a new row.
+3. **Surrogate key names** follow the conventions' `<table>_id` rule rather than reusing the legacy column names.
+4. **Probe 1's mutation.** I turned `CREATE UNIQUE INDEX` into a plain `CREATE INDEX` rather than deleting the statement. The FK-index inventory then still holds, and only the uniqueness is removed.
+5. **Probe 2's mutation.** "Relax E1" attaches the legacy `campaign.enforce_state_event_timeline()` in place of revision 157's E1 function, because revision 158 defines no E1 function of its own.
+
+**Permitted adaptations (additions only; no assertion weakened or removed)**
+- `test_role_grants.py`: three tables added to `MANAGED_TABLES`.
+- `test_persistence_tables_package.py`: three names added to the `items` module list.
+- `test_scripts_no_authored_content_direct_inserts.py`: three tables added.
+- `entity_lifecycle.ENTITY_REFERENCE_CLASSIFICATION`, all `BLOCKING` as legacy: `item_instance_id` in all three tables, `holder_entity_id` and `location_id` in possession, and `character_id` in attunements.
+  - `container_id` references `world.item_containers` and is unclassified, as legacy; the classification test agrees.
+  - As in T01, draft deletion now also checks these always-empty tables.
+- `test_campaign_state_staged_only.py`: the G3 family, and the docstring updated for revision 158.
+- `data_classification.py` needed nothing, because the new tables have no TEXT or JSONB column.
+
+**Commands and results**
+
+All runs used throwaway or per-session local PostgreSQL 18 databases.
+
+| Command | Result |
+|---|---|
+| Unit staging guard, package and scripts guard | 25 passed |
+| New T02 files, plus the T01 schema and migration files (head moved to 158) | 15 passed on first run, no failure |
+| Inventories: `test_role_grants`, `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `test_reporting_role_boundary` and the three unit files | 79 passed |
+| B8 compatibility: `test_api_items`, `test_api_item_runtime` (including party inventory), `test_item_domain`, `test_api_characters_inventory`, `test_api_characters_inventory_only`, `test_api_world_explorer`, `test_api_item_corrections`, `test_api_event_corrections` | 173 passed, all unchanged |
+| New T02 files and staging guard, after `ruff format` | 9 passed |
+| `ruff format --check .` | 1077 files already formatted (after formatting the new files) |
+| `ruff check .` | clean |
+| `mypy src` | no issues in 318 files |
+| `uv lock --check` | resolved, unchanged |
+| `alembic check` at head 158 | clean (inside B1) |
+| `scripts/check_documentation.py` | links, operation coverage and declared table names agree |
+| `git diff --check` | clean |
+
+B1's run, on one throwaway database:
+- upgrade to 157 with a legacy `item_state` row;
+- upgrade to 158: the legacy row is unchanged and the new tables are empty;
+- downgrade to 157 and re-upgrade;
+- a downgrade refusal for each table, naming it;
+- upgrade to head and `alembic check`.
+
+**Failures and reruns.** None. No test failed and nothing was rerun because of a failure. The post-format confirmation runs are separate evidence, not reruns.
+
+**Probes** (each edits one file, runs only the case that must catch it, then restores the file byte-identically; SHA-256 compared)
+
+| # | Mutation | Caught by | Result | Restored file, SHA-256 |
+|---|---|---|---|---|
+| 1 | open-attunement index made non-unique | B4 | 1 failed (`DID NOT RAISE`) | revision 158, `f6ee919b1207ccb73e1e316cb0d6629a53563c3535b4527b9ed2d0c8fd08ece3`, equal |
+| 2 | E1 relaxed to the legacy timeline function | B5 | 1 failed (`DID NOT RAISE`) | revision 158, same hash, equal |
+| 3 | possession uniqueness dropped | B2 duplicate case | 1 failed (`DID NOT RAISE`) | revision 158, same hash, equal |
+| 4 | `queries/inventory.py` names `campaign.campaign_item_state` | staging guard | 1 failed, 1 passed (non-vacuity) | `src/dnd_ai/queries/inventory.py`, `1d4cc95094394bfcc02a4b23924114f1b69faaf80cffee49bd9e37adf2de7ac9`, equal |
+
+**Combined S01 (T01 and T02)**
+- Revisions 157 and 158 stage all six planned tables and the lookup empty.
+- The staging guard covers G1, G2 and G3.
+- The T01 migration and schema tests still pass with head at 158.
+- `tables.md` reports 240 tables at head 158.
+- No S01 task switches a reader or writer.
+
+**Backup-tool inspection (§8.2):** unchanged from §10.1. The whole-database `pg_dump -Fc` and `pg_restore` have no schema or table selection, so the item tables are covered. No backup, restore or drill was performed.
+
+**Limits and open items**
+- Luna's T02 and combined-S01 review.
+- The bounded review of `d88ab548` before the C15 PR.
+- The two item race-harness files (`test_item_runtime_concurrency.py`, `test_event_correction_concurrency.py`) were not run. No runtime path changed, and checkpoint CI covers them.
+- No full suite, CI, recovery drill, development-database access or reset, PR, cutover, deployment or acceptance.
