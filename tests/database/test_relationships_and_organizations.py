@@ -769,7 +769,13 @@ def test_relationship_state_must_share_its_timelines_world(
 def test_an_event_effect_can_target_a_relationship(db_connection: Connection, f: Fixture) -> None:
     relationship_id = make_relationship(db_connection, f.world_id)
     event_id = make_event(db_connection, f.world_id, f.timeline_id, f.t0)
-    make_event_effect(db_connection, event_id, target_relationship_id=relationship_id)
+    # A registered code (revision 159's registry key refuses the factory's placeholder default).
+    make_event_effect(
+        db_connection,
+        event_id,
+        target_relationship_id=relationship_id,
+        target_component="relationship_status_id",
+    )
 
 
 def test_an_event_effect_cannot_target_a_relationship_and_an_entity_at_once(

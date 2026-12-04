@@ -255,7 +255,13 @@ def _assert_new_relationship_columns_are_usable(
         t0 = make_world_time(conn, world, K0 + 1)
 
         event = make_event(conn, world, timeline, t0)
-        event_effect_id = make_event_effect(conn, event, target_relationship_id=relationship)
+        # At head: a registered code (revision 159's registry key refuses the factory's placeholder default).
+        event_effect_id = make_event_effect(
+            conn,
+            event,
+            target_relationship_id=relationship,
+            target_component="relationship_status_id",
+        )
 
         interaction = make_interaction(conn, timeline, t0)
         consequence_id = make_consequence(

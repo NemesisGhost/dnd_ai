@@ -344,6 +344,24 @@ EXCLUDED_TABLES: dict[tuple[str, str], str] = {
         "app_read_write holds SELECT only and the other roles hold nothing - asserted in "
         "test_campaign_character_state_migration.py"
     ),
+    ("campaign", "effect_classes"): (
+        "P15-C16-S01-T01 effect-class lookup (revision 159), granted as campaign.mechanical_state_origins: "
+        "app_read_write holds SELECT only and the other roles hold nothing - asserted in "
+        "test_effect_classification_migration.py"
+    ),
+    ("campaign", "effect_attribution_bases"): (
+        "P15-C16-S01-T01 attribution-basis lookup (revision 159), granted as campaign.effect_classes - "
+        "asserted in test_effect_classification_migration.py"
+    ),
+    ("campaign", "effect_component_classes"): (
+        "P15-C16-S01-T01 effect-code registry (revision 159), closed and append-only: app_read_write holds "
+        "SELECT only and the other roles hold nothing - asserted in test_effect_classification_migration.py"
+    ),
+    ("campaign", "event_effect_attributions"): (
+        "P15-C16-S01-T01 origin attributions (revision 159), append-only: app_read_write holds SELECT and "
+        "INSERT only, never UPDATE, DELETE or TRUNCATE, and the other roles hold nothing - asserted in "
+        "test_effect_classification_migration.py"
+    ),
     ("character", "character_authoring_delegations"): (
         "P15-C13 authoring responsibility (revisions 153-154), stored and not consulted: "
         "app_read_write holds SELECT, INSERT and UPDATE of the revocation pair only, never DELETE "

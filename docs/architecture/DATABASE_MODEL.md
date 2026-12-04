@@ -661,6 +661,17 @@ An event belongs to a timeline and may reference a campaign and session when pro
 
 Effects (`narrative.event_effects`) identify a target, affected component, old value, new value, effective world time, and application status (`pending`/`applied`/`failed`/`skipped`); common effects should also update typed state tables in the same transaction (rule 6). The target is at most one of `target_entity_id` or one of the four dungeon-domain non-entity columns (`target_area_connection_id`/`_feature_id`/`_hazard_id`/`_interactable_id`) — the same single-typed-target pattern `knowledge.knowledge_items` established in Phase 5, reused rather than reinvented; zero targets is allowed for an effect with no single typed target. `previous_value`/`new_value` are `JSONB`.
 
+**Effect classification and origin attribution (revision 159, P15-C16-S01-T01; [C16 plan](../delivery/p15-c16-origin-aware-event-visibility-plan.md) §3.1–§3.2; ADR 0021 §3.3).**
+- **Registry.** `campaign.effect_component_classes` is the closed effect-code registry. It maps each of the 35 `target_component` codes the commands emit to exactly one class in the lookup `campaign.effect_classes`: 8 `campaign_mechanical`, 17 `shared_narrative`, 10 `shared_knowledge`. `dnd_ai.domain.effect_classes.EFFECT_COMPONENT_CLASSES` mirrors it, and a source scan keeps the two equal in both directions.
+- **Foreign key.** `narrative.event_effects.target_component` references the registry through `fk_event_effects_target_component`, which is `NOT VALID` and never validated. A new or re-keyed effect must carry a registered code. A row written before revision 159 is history: it is not re-checked when an update keeps its code, and a retained unregistered code is unclassified and withheld. `unclassified` is not a stored class, only the absence of a registry row.
+- **Attributions.** `campaign.event_effect_attributions` records at most one origin campaign per campaign-mechanical effect, keyed `(event_effect_id, event_id)` against the new `ux_event_effects_effect_event`. A trigger requires:
+  - the effect's class to be `campaign_mechanical`;
+  - the attribution's campaign to equal the event's non-NULL `campaign_id`;
+  - the basis to be `authorized_at_write`, the only one under A-1;
+  - the effect and the attribution to be written in the same transaction, so no path can attribute an existing effect.
+- **Append-only.** The registry and the attributions are append-only for every role. The only permitted change is the authorizing user's `ON DELETE SET NULL`. An attributed effect cannot be deleted.
+- **Staged.** No command or query writes or reads the attributions until P15-C16-S02. A staging guard keeps it that way.
+
 `narrative.event_causes` links an event to exactly one of: a prior event (`cause_event_id`), a recorded interaction (`cause_interaction_id`, added by revision 062 once `interaction.interactions` existed — see §16, §27), or a free-text `cause_description` for undocumented decisions/conditions (a GM ruling, an ambient world condition) — the same placeholder pattern Phase 5 used for `knowledge.entity_knowledge.learned_source`, now narrowed to only the genuinely undocumented case.
 
 Not every attack roll needs a permanent world event — high-volume tactical actions live in interaction and encounter logs (§16, §13) instead. Promote meaningful outcomes to narrative events: a character is killed, a ward is disabled, a room is flooded, an artifact is destroyed, an NPC is rescued, a faction becomes hostile, a quest stage is completed.

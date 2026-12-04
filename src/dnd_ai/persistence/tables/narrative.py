@@ -10,6 +10,7 @@ exactly.
 from sqlalchemy import (
     Column,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     Table,
@@ -403,6 +404,17 @@ event_effects = Table(
             "the fact concerns rather than the fact itself."
         ),
     ),
+    # Added by revision 159 (P15-C16-S01-T01): the attribution key's target, and the registry key. The registry key
+    # is NOT VALID by design: rows written before revision 159 are never validated (DATABASE_CONVENTIONS §14.6).
+    UniqueConstraint("event_effect_id", "event_id", name="ux_event_effects_effect_event"),
+    ForeignKeyConstraint(
+        ["target_component"],
+        ["campaign.effect_component_classes.target_component"],
+        onupdate="RESTRICT",
+        ondelete="RESTRICT",
+        name="fk_event_effects_target_component",
+        postgresql_not_valid=True,
+    ),
     schema="narrative",
     comment=(
         "A change caused by an event: target, affected component, old/new "
@@ -413,6 +425,8 @@ event_effects = Table(
 )
 
 Index("ix_event_effects_event_id", event_effects.c.event_id)
+# Revision 159: the registry key's supporting index (DATABASE_CONVENTIONS §19.1).
+Index("ix_event_effects_target_component", event_effects.c.target_component)
 Index(
     "ix_event_effects_target_entity_id",
     event_effects.c.target_entity_id,
