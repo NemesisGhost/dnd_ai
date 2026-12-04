@@ -942,3 +942,69 @@ The retained regression is meaningful: it establishes the write reached the char
 **C13 analogous ordering.** A bounded source inspection of `commands/npcs.py::_require_player_character_update` shows that after the locked facts lookup returns no PC, it independently checks current `world.canon.edit` and returns `WorldAuthorityRequiredError` before the subsequent missing-target refusal. Therefore the analogous deleted-PC ordering is already covered by a fail-closed branch; this review found no corresponding concrete C13 defect and opened no general audit or follow-up.
 
 **Limits and handoff.** The correction was reviewed with its retained targeted evidence and the focused selection above; migration evidence and other previously accepted review evidence are reused. T02 and combined S02 now pass with verification limits. This record does not authorize S03, PR, deployment or acceptance.
+
+### 10.11 S03-T01 implementation (Sonnet, 2026-12-03), ready for Luna
+
+**Status: S03-T01 ready for Luna, not passed.**
+
+**Ancestry.**
+- Start: HEAD = origin = `761b1d279df94e6029c4edb8ee34136b789ce9e1`, with Luna's §10.10 re-review and register edits pending.
+- Those edits were committed unchanged, after the documentation checker and `git diff --check` passed: `3fe8c6b04b4d66f22fbef1b64e9fa2bc21d50772`.
+- OD-C14-2 decision record (§4.5; §3.4, §4.2, §4.4, §6.5, §6.6 and the register reconciled; the stale "§3.5" reference in §2.3 corrected to §3.4): `6d87b256ec723249696fd7d1feb1926f0babd919`. **This is T01's baseline.**
+- Implementation: `56ec29ca985307173f8fb650df84c892160ef5b0`.
+
+**Change.**
+- `domain/session_participation.py`: `PARTICIPANT_KINDS` gains the bare `character`. `participant_roles_for_kind` returns every participation role for every character kind, the kind's own role first (`npc` first for a bare `character`), and nothing for a non-character kind. The catalog keeps its shape and gains the `character` key.
+- `commands/session_play.py` is unchanged. Its lock still requires `canon` and `active` on the character of the session's world, and its role check now passes any role for a usable character. `session_participant_role_mismatch` remains a defined code but is no longer reachable for a valid role.
+- No change to visibility, campaign isolation, authorization (route `canon.edit`, R01 plan), duplicate handling, audit, receipts or the transaction. No route, payload or status of the read model changes; the catalog's values change as §3.4 specifies.
+- Docs: the DOMAIN_MODEL participation-role paragraph; the add-participant handler docstring (the `play-and-integrations.md` reference links to it; its generated operation table is unchanged); the catalog comment in `api/sessions.py`.
+
+**Tests (written first).** New file `tests/database/test_participant_semantics_control_change.py`:
+- **S1 + S2 + S4:**
+  - a published PC as `npc`, a published NPC as `player_character`, each kind as `guest`, and a canon, active bare `character` as `npc` are recorded as chosen (roster and audit);
+  - the catalog lists all three roles for each of the three kinds, its own first;
+  - a member gets no catalog;
+  - a draft, an archived and another world's character are each refused with `session_participant_invalid` for every role, with no participant or version change.
+- **S3:**
+  - NPC K is a session participant (`npc`), an encounter participant (`enemy`, prepare route), a session-log event participant (`actor`), a quest participant and a party member;
+  - primary control is assigned to the player through the C11 route (confirmed by the control read), then revoked through the C11 revoke route;
+  - after each step, every participant row of K is unchanged (all columns), as are its id and kind and the entity and character row counts, and the roster, encounter view and authoring event view report the same roles;
+  - K then joins a second session as `player_character`, and the first session's row and roster still record `npc`.
+
+**Baseline red (test-first, at `6d87b256`).**
+- Two harness corrections to the new file came first, as setup errors, not evidence: UUID coercion of the setup's ids, and the C11 role code `primary_controller`.
+- Then both tests failed at the intended points. S1/S2 failed at the PC-as-`npc` add (400 `session_participant_role_mismatch`). S3 passed its control-change assertions (already true on the baseline) and failed at the second session's `player_character` add (400).
+- After the implementation, one assertion assumed insertion order while the roster is ordered by name. It now compares sorted rows; this is a test defect, not a regression.
+
+**Permitted adaptations (§6.5).**
+- `tests/unit/test_session_participation_policy.py`: the kind-matched pins become the OD-C14-2 rule (every role for each of the three kinds, own role first; non-character kinds none; catalog keys = the three kinds).
+- `test_api_session_play.py::test_participants_are_published_characters_with_a_matching_role`:
+  - the mismatch case is removed, since cross-kind roles are now accepted; that is covered by S2 in the new file;
+  - the catalog pin becomes the three-kind catalog;
+  - **D-1:** the `Bare` refusal is also removed from the invalid-character loop. §6.5 lists only "the mismatch case", but acceptance case S1 requires a canon, active bare `character` to take part, so the old assertion contradicts the planned contract. The draft and foreign-world refusals remain.
+  - The test name is kept, so the plan's reference stays valid.
+
+**Probes** (file `probes_c14_s03_t01.py` in the session scratchpad; each file restored byte-identically and SHA-256 compared):
+
+| Probe | Mutation | Result | Restored hash |
+|---|---|---|---|
+| 1 | Restore the kind-match check (own role or `guest`; bare none) | 2 failed: S1/S2 at the PC-as-`npc` add (`session_participant_role_mismatch`); S3 at the second session's `player_character` add | `session_participation.py` `a3cb07c51dd17cab90dc6eb4a4cd8e22e9f48533b1750278bf0e59c19f1a2279`, matched |
+| 2 | Roster role derived from the entity kind at read time | 2 failed: S1/S2 roster; S3's second-session roster (`npc` ≠ `player_character`) | `queries/session.py` `f120a4b4ed458f9968709121df0b25b21e251c6c2f5ccb75e6da0a7148f7ed88`, matched |
+| 3 | Omit the `character` catalog key | 1 failed (S2 catalog), 1 passed (S3) | `session_participation.py` `a3cb07c5…2279`, matched |
+
+**Checks.**
+- New, adapted and §7 participant files (`test_session_participation_policy.py`, the new file, `test_api_session_play.py`, `test_session_play_concurrency.py`, `test_api_session_member_roster.py`, `test_api_encounter_preparation.py`, `test_character_revelations_surfaces_http.py`): **67 passed**.
+- `tests/scenario/test_phase15_completion_flow.py` and `test_phase15_acceptance_guards.py`: **18 passed**.
+- `tests/unit/test_r01_pending_call_sites.py`, `test_r01_authorization_structure.py`, `test_world_gate_registry.py`: **26 passed**.
+- `ruff format --check`, `ruff check`, `mypy src` (318 files), `uv lock --check`, the documentation checker and `git diff --check`: clean.
+- `uv run python -m tests.r01_manifest` regenerated both manifests with no drift; no route was added.
+- No failures beyond the test-setup corrections above and no reruns. No local full suite, broad rerun, harness work, development-database access, reset or migration; no revision in this task.
+
+**Open items.**
+- **Interim portal behavior until S03-T02:**
+  - the unchanged `ParticipantForm` now lists all three roles from the catalog, but submits only Guest or the first role, as before;
+  - choosing the cross-kind role snaps the control back to the kind's own role, so nothing unexpected is submitted;
+  - a bare `character` can now be added as `npc` or `guest`;
+  - `docs/reference/portal-behavior.md` still describes the kind-matched list. S03-T02 owns the form and that description.
+- `session_participant_role_mismatch` is kept as a defined code, and the portal still has its message; retiring it is not in this task.
+- No S03-T02, portal change, PR, deployment, reset or acceptance.
