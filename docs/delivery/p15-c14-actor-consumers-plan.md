@@ -1029,3 +1029,64 @@ For the test-grading rubric, the replacement positive API evidence scores 2 expo
 Focused reruns: participant policy/API/control-change and affected reader files **67 passed**; the two completion/acceptance scenarios **18 passed**; R01 call-site, authorization-structure and world-gate checks **26 passed**. The first two runs had the existing Starlette/httpx deprecation warning. No full suite, broad unit rerun, harness work, portal work, development-database access or reset occurred. Earlier formatting, typing, manifest and documentation evidence remains implementation evidence and was not repeated.
 
 **Limits and handoff.** The unchanged portal only supports guest/first-role selection until S03-T02 and its behavior documentation is stale; both remain assigned to T02. The unused `session_participant_role_mismatch` code does not need cleanup for this review. This T01 verdict does not pass S03-T02 or the combined S03 and does not authorize PR, deployment or acceptance.
+
+### 10.13 S03-T02 implementation (Sonnet, 2026-12-03), ready for Luna
+
+**Status: S03-T02 and combined S03 ready for Luna, not passed.**
+
+**Ancestry.**
+- Start: HEAD = origin = `f8f35962ab354102b94342b211557b419ba04890`, with Luna's §10.12 review and register edits pending.
+- Those edits were committed unchanged, after the documentation checker and `git diff --check` passed: `45ff64eff97fa9b5bcf5007b304a78f9d9eccfb5`. **This is T02's baseline.**
+- Implementation: `d1994cc01ba9608bfb71e21fd143a7662d625c4a`.
+
+**Change (portal only; no backend, authorization or API change).**
+- `participantRoles.ts`:
+  - `effectiveRole(roles, wantsGuest)`, which submitted Guest or the kind's first role, is replaced by `selectedRole(roles, chosen)`;
+  - `selectedRole` returns the GM's chosen role whenever the catalog offers it for the character, else the first offered role, else nothing;
+  - `rolesForKind` is unchanged: it reads the server catalog, never control.
+- `ParticipantForm.tsx`:
+  - the selection is the chosen role (`chosenRole`), replacing the guest flag; the default is the catalog's first role for the character;
+  - on a character change, the choice is kept when the new character is offered it, and otherwise reset;
+  - **Clear** and a successful add reset it;
+  - the role hint now reads "Choose how this character takes part in the session.";
+  - loading, validation, the empty-role refusal, pending, retry (the captured request), the stale and refresh-failed handling, the duplicate re-read, error messages and the no-catalog disabled state are unchanged.
+- `docs/reference/portal-behavior.md`: the Run Session participant description replaces the kind-matched role list.
+- Recorded roles are read as before; the roster is unchanged.
+
+**Tests (written first).**
+- `ParticipantForm.test.tsx`, new describe block, using the three-kind catalog and a player character, an NPC and a plain character from search:
+  - each kind lists all three roles, its own first by default;
+  - U1 (5 cases): a PC as `npc`, an NPC as `player_character`, a plain character as `player_character` and as `guest`, and an NPC as `guest`. Each shows the chosen value and submits exactly `{expected_row_version, character_id, participation_role}`;
+  - U2: a choice is kept when the next character is offered it. With a partial catalog, it resets to the next character's first role, and returning does not restore it; the submission carries the reset role;
+  - Clear resets the choice and sends nothing;
+  - U3: no catalog means no roles, a disabled control, and nothing sent.
+- `participantRoles.test.ts`: the catalog cases now use the three-kind catalog (plus a partial catalog lacking `character`), and `selectedRole` cases replace the removed `effectiveRole` cases.
+- `SessionRoster.test.tsx`, U4: cross-kind recorded roles are shown as recorded beside the character's own kind ("Player character; role: NPC", "NPC; role: Player character", "Character; role: NPC").
+
+**Baseline red (at `45ff64ef`).**
+- 4 failed: the three cross-kind U1 cases (the control snapped back to the kind's role, value mismatch) and the `selectedRole` unit case (not yet a function).
+- The guest U1 cases, U2, Clear, U3 and U4 passed on the baseline. They are controls for behavior the change must keep; U2's discrimination is shown by probe 2.
+
+**Adaptations.**
+- `participantRoles.test.ts` (a §6.6 file): the `effectiveRole` cases are removed with the function and replaced by `selectedRole` cases. The catalog fixture becomes the three-kind catalog, and the "unknown kind has none" check now uses a partial catalog, since the current catalog lists `character`.
+- No other existing test changed. `App.sessionRun.test.tsx` and `App.sessionNavigation.test.tsx` still use the older two-kind catalog fixture and pass unmodified, which shows the form still follows whatever catalog the server sends.
+
+**Probes** (file `probes_c14_s03_t02.py` in the session scratchpad; Vitest from a `C:\` working directory; each file restored byte-identically and SHA-256 compared):
+
+| Probe | Mutation | Result | Restored hash |
+|---|---|---|---|
+| 1 | Restore kind-derived submission (`selectedRole` returns Guest when chosen, else the first role) | 4 failed, 9 passed: the three cross-kind U1 cases and the `selectedRole` unit case | `participantRoles.ts` `01c65a3268e0ea35374f438706629e499fccafca433b268f7ec3c30e9f7c6739`, matched |
+| 2 | Never reset the choice on a character change | 1 failed (U2), 12 passed | `ParticipantForm.tsx` `8bb042b85e59b4e32b76a5b52943d21ed054e8e38c2de626e6cfcdce36bcaf18`, matched |
+
+**Checks** (from PowerShell, working directory `C:\Users\nemes\dnd_ai\portal`):
+- `npx vitest run src/components/sessionRun src/App.sessionRun.test.tsx src/App.sessionNavigation.test.tsx`: **7 files, 139 passed**.
+- `npm run lint`, `npx tsc -b` and `npm run build`: clean; the build's existing chunk-size advisory only.
+- Documentation checker and `git diff --check`: clean.
+- No failures or reruns beyond the baseline red above. No full portal or backend suite, harness change, backend change, development-database access, reset, browser or AX evidence.
+
+**Deviations:** none.
+
+**Open items.**
+- `session_participant_role_mismatch` and its portal message ("Choose the matching role, or Guest.") remain. The backend no longer returns the code for a valid role (§10.12), so the stale message wording is unreachable; retiring it is not in this task.
+- Browser and assistive-technology evidence stays at the browser and AX tiers.
+- The C14 checkpoint PR waits for Luna's T02 and combined-S03 review; no PR, deployment or acceptance.
