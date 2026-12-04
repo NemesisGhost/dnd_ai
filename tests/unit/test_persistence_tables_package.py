@@ -72,6 +72,9 @@ EXPECTED_TABLES = {
     "campaign": [
         "campaign.area_connection_state",
         "campaign.area_feature_state",
+        "campaign.campaign_character_conditions",
+        "campaign.campaign_character_resources",
+        "campaign.campaign_character_state",
         "campaign.campaign_parties",
         "campaign.campaigns",
         "campaign.character_conditions",
@@ -88,6 +91,7 @@ EXPECTED_TABLES = {
         "campaign.interactable_state",
         "campaign.interactable_statuses",
         "campaign.location_state",
+        "campaign.mechanical_state_origins",
         "campaign.objective_state",
         "campaign.objective_statuses",
         "campaign.organization_state",

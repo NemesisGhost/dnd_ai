@@ -1,6 +1,6 @@
 # PostgreSQL table inventory
 
-The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) declares 232 tables in 12 populated schemas at the revision head below. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `154_fresh_character_authoring` (file `154_fresh_character_authoring.py`). This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
+The imported [SQLAlchemy metadata](../../src/dnd_ai/persistence/tables/__init__.py) declares 237 tables in 12 populated schemas at the revision head below. Bootstrap also creates the reserved `import` schema. Alembic defines roles, triggers, functions, grants and revision history in addition to tables. The revision head is `157_campaign_character_state` (file `157_campaign_character_state.py`). This is a source inventory. Compare a particular installation with Alembic on that database. [Logical model and invariants](../architecture/DATABASE_MODEL.md) · [Migrations](../../database/migrations/versions/)
 
 ## Declared tables
 
@@ -16,7 +16,7 @@ Names below are qualified by the schema in each heading.
 
 ### campaign
 
-`area_connection_state`, `area_feature_state`, `campaign_parties`, `campaigns`, `character_conditions`, `character_location_history`, `character_player_profile_versions`, `character_player_profiles`, `character_public_profile_releases`, `character_public_profiles`, `character_resources`, `character_state`, `connection_statuses`, `hazard_state`, `hazard_statuses`, `interactable_state`, `interactable_statuses`, `inventory_entries`, `item_attunements`, `item_ownership`, `item_state`, `location_state`, `objective_state`, `objective_statuses`, `organization_state`, `organization_statuses`, `parties`, `party_knowledge`, `party_memberships`, `player_profile_fields`, `public_profile_field_origins`, `quest_state`, `quest_statuses`, `relationship_state`, `relationship_statuses`, `session_participants`, `sessions`, `timeline_clocks`, `timelines`.
+`area_connection_state`, `area_feature_state`, `campaign_character_conditions`, `campaign_character_resources`, `campaign_character_state`, `campaign_parties`, `campaigns`, `character_conditions`, `character_location_history`, `character_player_profile_versions`, `character_player_profiles`, `character_public_profile_releases`, `character_public_profiles`, `character_resources`, `character_state`, `connection_statuses`, `hazard_state`, `hazard_statuses`, `interactable_state`, `interactable_statuses`, `inventory_entries`, `item_attunements`, `item_ownership`, `item_state`, `location_state`, `mechanical_state_origins`, `objective_state`, `objective_statuses`, `organization_state`, `organization_statuses`, `parties`, `party_knowledge`, `party_memberships`, `player_profile_fields`, `public_profile_field_origins`, `quest_state`, `quest_statuses`, `relationship_state`, `relationship_statuses`, `session_participants`, `sessions`, `timeline_clocks`, `timelines`.
 
 ### character
 

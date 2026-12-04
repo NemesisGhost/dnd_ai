@@ -50,6 +50,10 @@ _TABLES = (
     "character.character_known_spells",
     "character.character_prepared_spells",
     "campaign.character_state",
+    # P15-C15-S01-T01 campaign-keyed character state (revision 157).
+    "campaign.campaign_character_state",
+    "campaign.campaign_character_conditions",
+    "campaign.campaign_character_resources",
     # Phase 15.2C-1 party definitions.
     "campaign.parties",
     "campaign.campaign_parties",
