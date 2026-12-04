@@ -1,5 +1,7 @@
 # P15-C16 plan: enforce origin-aware event visibility
 
+**Amended 2026-12-04 (Opus, Amendment K):** the owner approved OD-C16-1 option (a). Knowledge effects need an origin-campaign attribution and are visible only within that campaign ([§4.4](#44-amendment-k-od-c16-1-decided-option-a-owner-2026-12-04)). A new task, S01-T01-K, reconciles revision 159 before S01-T02 ([§6.1a](#61a-s01-t01-k-reconcile-revision-159-with-od-c16-1)). Superseded text below is struck, not deleted.
+
 **Status:** Opus plan, 2026-12-04. Planning only. No code, schema or data change, database access or reset, PR, cutover, deployment or acceptance.
 
 **Baseline:** `phase15/completion` at `b562b548e8a1d1f81af173f5523ddc9965c6c0a1`: the C15 merge `a8e3911ef461c23a879be57affa293f3ea96aadc` plus the C15 merge bookkeeping, equal to `origin`. Migration head: `158_campaign_item_state`.
@@ -123,6 +125,8 @@ Every write goes through raw SQL `INSERT INTO narrative.event_effects`: **25 sit
 - **IF-C16-4. Grant targets confirm a withheld event's existence.** A campaign-less event is accepted as a resource-grant target where a missing one is refused.
 - **IF-C16-5. Legacy state tokens.** G1–G3 legacy rows carry `last_event_id` (and item reads `expected_last_event_id`) shared across campaigns on a timeline. That is an event id with no effect content; C17–C19 make the tokens campaign-local. Not changed in C16.
 - **IF-C16-6. Raw-insert tests use the placeholder code `'x'`** to exercise other constraints; the registry foreign key refuses it first. Permitted adaptation (§6.1).
+- **IF-C16-8. Belief tokens (Amendment K).** `queries/knowledge_audience` returns a belief's `last_event_id`, the concurrency token for the next belief change on shared knowledge state. After Amendment K that id can name another campaign's knowledge event. It is an id with no effect content, and that event is the 404 for other campaigns. It stays as is: knowledge content is shared, so every campaign needs the token, and an opaque token is out of C16's scope.
+- **IF-C16-9. Revision 159 accepts mechanical attributions only** (§10.1 D-4). Amendment K needs knowledge attributions too; S01-T01-K corrects unmerged revision 159 in place before S01-T02 ([§6.1a](#61a-s01-t01-k-reconcile-revision-159-with-od-c16-1)).
 - **IF-C16-7. Stale `migration_reviewed` wording** in rules foundations T48, T71, T74, T77, ED-16 and the attribution policy rows. Reconciled in this planning commit (§8.1), originals kept visible.
 
 ## 3. Contracts
@@ -149,10 +153,10 @@ Every write goes through raw SQL `INSERT INTO narrative.event_effects`: **25 sit
 | Rule | Mechanism |
 |---|---|
 | **A1** Closed registry | Registry rows change only by migration: the application role has `SELECT` only; a `BEFORE UPDATE OR DELETE` trigger refuses changes to a seeded code's class (adding a code is an `INSERT` in a migration). |
-| **A2** Attribution consistency | `BEFORE INSERT` trigger on `event_effect_attributions`: the effect's class is one that needs an attribution (`campaign_mechanical`; knowledge only under OD-C16-1 option (a)); the attribution's `campaign_id` equals the event's `campaign_id`, which is not NULL; the basis is `authorized_at_write`. |
-| **A3** Written in the same transaction | The same trigger requires the effect row to be created in the current transaction (`event_effects.created_at = now()`; both default to the transaction timestamp). No application path can attribute a historical effect, which enforces A-1 in the database. The implementer confirms no writer sets `created_at` explicitly (stop condition otherwise). |
+| **A2** Attribution consistency | `BEFORE INSERT` trigger on `event_effect_attributions`: the effect's class is one that needs an attribution: ~~(`campaign_mechanical`; knowledge only under OD-C16-1 option (a))~~ an **attributed class**, `campaign_mechanical` or `shared_knowledge` (Amendment K; implemented by S01-T01-K); the attribution's `campaign_id` equals the event's `campaign_id`, which is not NULL; the basis is `authorized_at_write`. |
+| **A3** Written in the same transaction | The same trigger requires the effect row to be created in the current transaction (`event_effects.created_at = now()`; both default to the transaction timestamp). No application path can attribute a historical effect, which enforces A-1 in the database. The implementer confirms no writer sets `created_at` explicitly (stop condition otherwise). *(Superseded by the C16-T01-F1 correction, §10.3–§10.4: A3 now compares the effect's database-stamped `created_transaction_id` (`xid8`) and `created_system_identifier` with the current transaction's; `recorded_at = now()` stays as a separate timestamp rule.)* |
 | **A4** Immutable | No `UPDATE` or `DELETE` grant; a `BEFORE UPDATE OR DELETE` trigger refuses both for every role. Corrections, voids, edits and replays never touch an attribution (ADR §3.3 item 7). |
-| **A5** Authoring rule (revision 160) | `AFTER INSERT` **deferred constraint trigger** on `narrative.event_effects`: a new effect whose class needs an attribution commits only with an event `campaign_id` and exactly one attribution for that effect with the same campaign. Unregistered codes never get here (A1's foreign key refuses them at once). |
+| **A5** Authoring rule (revision 160) | `AFTER INSERT` **deferred constraint trigger** on `narrative.event_effects`: a new effect of an attributed class (`campaign_mechanical` or `shared_knowledge`, Amendment K) commits only with an event `campaign_id` and exactly one attribution for that effect with the same campaign. Unregistered codes never get here (A1's foreign key refuses them at once). |
 | **A6** History kept | `event_effect_attributions` → `event_effects` is RESTRICT, so an attributed effect, and its event, cannot be physically deleted. Events are archived history; `entity_lifecycle` classifies the references as `BLOCKING`. |
 | **A7** Downgrade | 159's downgrade refuses while `event_effect_attributions` has rows (RC5) and drops the foreign key, the unique key, the tables and the functions it added. 160's downgrade drops its trigger only. |
 
@@ -162,13 +166,15 @@ One module, `src/dnd_ai/queries/effect_disclosure.py`, owns the rule as SQL frag
 
 - **Effect visible to C:** its code is in the registry and either
   - its class is `shared_narrative`; or
-  - its class is `shared_knowledge` (released on classification under the recommended OD-C16-1 default; see §4.2); or
-  - its class is `campaign_mechanical` and it has an attribution whose `campaign_id` is C.
-- **Withheld** means visible to nobody: unregistered, or mechanical without attribution.
+  - ~~its class is `shared_knowledge` (released on classification under the recommended OD-C16-1 default; see §4.2); or~~
+  - ~~its class is `campaign_mechanical` and it has an attribution whose `campaign_id` is C.~~
+  - its class is an **attributed class** (`campaign_mechanical` or `shared_knowledge`, Amendment K) and it has an attribution whose `campaign_id` is C.
+- **Withheld** means visible to nobody: unregistered, or an attributed class without attribution (every mechanical or knowledge effect written before S02-T01).
 - **Event visible to C:** it has no effects (a narrative event, RC6), or at least one effect visible to C.
 - **Event fully visible to C:** every effect is visible to C. This is the correction gate.
-- **World-level visibility** (no campaign, used only for branch points): the event has no effects or at least one `shared_narrative` / `shared_knowledge` effect.
-- **Shape** (computed over visible effects only): mechanical, narrative/knowledge, mixed.
+- **World-level visibility** (no campaign, used only for branch points): the event has no effects or at least one `shared_narrative` ~~/ `shared_knowledge`~~ effect (Amendment K).
+- **Campaign-scoped-only event** (Amendment K): every effect is of an attributed class. It is visible only to its origin campaign.
+- **Shape** (computed over visible effects only): ~~mechanical, narrative/knowledge, mixed~~ campaign-scoped (mechanical and/or knowledge), narrative, mixed.
 
 These fragments compose with the existing rules; they never widen them. Every reader keeps its own timeline, world, draft/voided, deny, player-character gate, tier and `may_read_build` checks, and adds the event and effect predicates.
 
@@ -184,11 +190,12 @@ These fragments compose with the existing rules; they never widen them. Every re
 | Calculation inputs | Build resolution's step 2 and step 3 read only `character_build_id` effects attributed to C (RC10). |
 | Branch points and branch validation (world level) | Only world-visible events contribute a world time; listing and validation use the same predicate, so validation is not an oracle (RC11). |
 | Resource-grant event targets | An event not visible to the route campaign is refused with the existing `TargetNotInCampaignWorldError`, like a missing one (RC14). |
-| Clock causes | The picker lists, and eligibility accepts, only events visible to C that are not mechanical-only (RC8). |
+| Clock causes | The picker lists, and eligibility accepts, only events visible to C that are not ~~mechanical-only~~ campaign-scoped-only (RC8, Amendment K). |
+| Knowledge readers (`queries/knowledge*`, knowledge API) | Unchanged: knowledge content stays shared timeline state under the knowledge-domain rules. A list's `source_event_id` is redacted to `null` when that event is not visible to C, through `discoverable_entity_ids` (Amendment K). Belief tokens stay (IF-C16-8). |
 
 ### 3.5 Writes, transactions and lock order (S02-T01)
 
-- A new helper, `commands/_effect_attribution.record_effect_attributions(connection, *, event_id, campaign_id, actor_user_id)`, inserts one `authorized_at_write` attribution for each effect of `event_id` whose class needs one and that has none yet, in one `INSERT … SELECT`. Every effect-writing command calls it once per event it creates, after its effects and before returning, with the **route campaign whose authorization it has just checked** (never the event's `campaign_id` read back).
+- A new helper, `commands/_effect_attribution.record_effect_attributions(connection, *, event_id, campaign_id, actor_user_id)`, inserts one `authorized_at_write` attribution for each effect of `event_id` of an attributed class (mechanical or knowledge, Amendment K) that has none yet, in one `INSERT … SELECT`. Every effect-writing command calls it once per event it creates, after its effects and before returning, with the **route campaign whose authorization it has just checked** (never the event's `campaign_id` read back).
 - **Lock order unchanged.** The helper takes no locks: it inserts after the effect rows in the same transaction. The deferred trigger (A5) and the attribution trigger (A2/A3) read only rows the same transaction wrote. No new lock is added before or between existing ones.
 - **Atomic.** A command whose effect lacks an attribution fails at commit and rolls back its event, effects and state writes together. A concurrent reader never sees a mechanical effect without its attribution.
 - **Campaign-less mechanical writes** fail at commit through A5; only the unscoped encounter mode can reach that, and the explicit refusal of campaign-less encounter damage stays C17's (C15 §8.3).
@@ -232,6 +239,8 @@ ADR §3.3 says a knowledge effect is disclosed "under the knowledge-domain audie
 
 Without a recorded decision, S01-T02 does not start. If the owner accepts (b), A2 and A5 apply to `campaign_mechanical` only.
 
+**Decided 2026-12-04: option (a)** (owner). The recommendation (b) was not taken. Consequences: [§4.4](#44-amendment-k-od-c16-1-decided-option-a-owner-2026-12-04).
+
 ### 4.3 Routine choices (made here; the owner may override)
 
 - **RC1. Per-effect attribution**, keyed by `event_effect_id`, not per event: effects are mutable rows (revision 065 deliberately leaves them out of recorded-event immutability), so per effect keeps a later insert from inheriting a release.
@@ -241,13 +250,43 @@ Without a recorded decision, S01-T02 does not start. If the owner accepts (b), A
 - **RC5. 159's downgrade refuses** while attributions exist, as C15's revisions do.
 - **RC6. An event with no effects is narrative**, never withheld (the vacuous "every effect withheld" does not apply). This keeps the generic events, sessions and encounter completions.
 - **RC7. Event-level fields of a visible mixed event are its narrative part.** Item event names are fixed generic strings (`domain/item_runtime.OPERATION_EVENTS`); `details` is the GM's note under existing rules.
-- **RC8. Clock causes.** A mechanical-only event cannot be a clock cause; the picker and eligibility use "visible to C and not mechanical-only". `advance_origin` is computed only from causes that every campaign on the timeline could see; when a legacy advance's only causes are withheld, it is `null` (the existing "no marker" value), never `manual` or `event_cause`.
+- **RC8. Clock causes.** A ~~mechanical-only~~ campaign-scoped-only event (Amendment K) cannot be a clock cause; the picker and eligibility use "visible to C and not ~~mechanical-only~~ campaign-scoped-only". `advance_origin` is computed only from causes that every campaign on the timeline could see; when a legacy advance's only causes are withheld, it is `null` (the existing "no marker" value), never `manual` or `event_cause`.
 - **RC9. Effect-invisible link targets are omitted**, not shown as `unavailable`, because `unavailable` would disclose existence.
 - **RC10. Build resolution filters to the route campaign** now (ADR §3.3 visibility table), transitionally until C17 replaces the resolver. On branch timelines, retained build effects no longer count (acceptable under A-1).
-- **RC11. World-level readers** see only events with a shared effect or none (§3.3).
+- **RC11. World-level readers** see only events with a ~~shared~~ `shared_narrative` effect or none (§3.3, Amendment K).
 - **RC12. The Foundry integration HP read-back** of its own just-written effect is unchanged.
 - **RC13. Legacy state tokens** stay until C17–C19 (IF-C16-5).
 - **RC14. Grant targets:** an event not visible to the route campaign is a missing one.
+
+### 4.4 Amendment K: OD-C16-1 decided, option (a) (owner, 2026-12-04)
+
+> Approve OD-C16-1(a): knowledge effects require origin-campaign attribution and are visible only within that campaign, subject to existing audience, knower and entity restrictions. This does not make underlying shared knowledge content campaign-owned.
+
+**Codes that need attribution.** All 10 `shared_knowledge` codes, in addition to the 8 `campaign_mechanical` codes, so **18 attributed codes**. The 17 `shared_narrative` codes are unchanged.
+
+| Knowledge code | Writer (route campaign stamped on the event) |
+|---|---|
+| `party_discovered`, `awareness_level` | `commands/knowledge.reveal_knowledge_to_party` |
+| `knowledge_learned` | `commands/knowledge_runtime.reveal_knowledge_to_party`, `record_character_knowledge`, `record_knowledge_transfer` |
+| `belief_awareness_level`, `belief_confidence`, `belief_interpretation`, `belief_willing_to_share` | `commands/knowledge_runtime.change_belief` |
+| `knowledge_public` | `commands/knowledge_runtime.make_knowledge_public` |
+| `discovered` | `commands/interactions` check resolution (`_maybe_discover_target`), in events that can also carry narrative status effects |
+| `identification_level` | `commands/items.identify_item` |
+
+Every one of these events is stamped with the route campaign (`campaign_id=campaign_id` or the interaction context's campaign, which equals the route campaign on every route; a campaign-less interaction is the same 404). Only unscoped administrative or test calls can produce a campaign-less knowledge event, and A5 refuses it at commit.
+
+**Rules, extended consistently.**
+- **Schema (A2, revision 159).** The attribution trigger accepts an attributed class: `campaign_mechanical` or `shared_knowledge`. `shared_narrative` and unregistered codes are still refused. Campaign equality, the `authorized_at_write` basis, the A3 transaction identity and append-only rules are unchanged. Revision 159 is not merged, so S01-T01-K corrects it in place ([§6.1a](#61a-s01-t01-k-reconcile-revision-159-with-od-c16-1)). Deviation D-4 (mechanical only) is thereby superseded, not rewritten.
+- **Authoring (A5, revision 160).** A new effect of an attributed class commits only with an event `campaign_id` and one attribution to that campaign.
+- **Writers (S02-T01).** The helper attributes both classes. Every knowledge command in the table calls it, as the mechanical commands do. Corrections attribute their compensating knowledge effects to the same campaign.
+- **Visibility (§3.3).** A knowledge effect is visible to C only when it is attributed to C. That gate is **in addition to** every existing restriction (audience, knower, entity deny, player-character gate, tier, draft/voided, discoverability) and never widens them. Knowledge *values* stay on the `canon.edit` surfaces (GM event view, preview, correction); member surfaces gain none (explanations have no knowledge adapter).
+- **Content stays shared.** Knowledge state (`knowledge.*`, `campaign.party_knowledge`) and its readers are unchanged; every campaign on the timeline still reads shared knowledge through the knowledge-domain rules. Only event-effect rows, event existence, counts and links are origin-gated. A knowledge list's `source_event_id` becomes `null` where the event is invisible (through discoverability); belief tokens stay (IF-C16-8).
+- **Events.** A knowledge-only event of A is visible to A only. A narrative-plus-knowledge event (an interaction discovering a target while changing a status) shows B its narrative part only. World-level readers and clock causes treat knowledge like mechanical effects (§3.3, RC8, RC11).
+- **Corrections.** A knowledge or mixed event is correctable only by its origin campaign; for B it is the single 404. A's correction reverses the shared knowledge rows as today, under A's authority, and attributes its compensating knowledge effects to A.
+- **History (A-1).** Every knowledge effect written before S02-T01 has no attribution and no transaction stamp, so it can never be attributed and stays withheld from every audience, including its own campaign. Knowledge-only historical events disappear from every surface; mixed historical events keep their narrative part. No backfill, review or inference.
+- **Narrative unchanged.** Narrative effects are released by classification, as before.
+
+**Tests added by this amendment:** S01-T01-K (KA1–KA7), P4/P8/P9 in S01-T02, W1/W2/W3 knowledge cases in S02-T01, V11–V15 in S02-T02, X7 in S02-T03.
 
 ## 5. Revisions
 
@@ -261,7 +300,7 @@ Creates the A5 deferred constraint trigger function and trigger. Downgrade drops
 
 ## 6. Tasks
 
-Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T03 → checkpoint PR.** Each task is one implementation commit and one records commit, then Luna's review. The S01 slice review is Luna's combined review at S01-T02, as in C15.
+Order: **S01-T01 → S01-T01-K (Amendment K) → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T03 → checkpoint PR.** Each task is one implementation commit and one records commit, then Luna's review. The S01 slice review is Luna's combined review at S01-T02, as in C15.
 
 ### 6.1 S01-T01: registry, attribution table and coverage checks
 
@@ -280,20 +319,39 @@ Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T0
 - **Permitted adaptations:** additions to §2.6 inventories; in `test_narrative_events.py`, replace the placeholder `'x'` with a registered narrative code where the test exercises another constraint, keeping its assertion. List each.
 - **Probes:** (1) drop one code from the seed → E2 fails; (2) change one emitted literal in a command → E3 fails; (3) make the foreign key validated → E4's upgrade fails; (4) remove the A3 check → E6 fails; (5) grant `UPDATE` on attributions → E7 fails. Restore each byte-identically and record its SHA-256.
 
+### 6.1a S01-T01-K: reconcile revision 159 with OD-C16-1
+
+- **Baseline:** the Amendment K planning commit.
+- **Scope:** revision 159's A2 only, corrected in place (revision 159 is on `phase15/completion`, not on `main`; the F1 correction set the precedent). No new revision, no runtime path, no writer or reader, no T02 work.
+- **Files:** `database/migrations/versions/159_effect_classification.py` (the A2 function `campaign.enforce_event_effect_attribution()`, its error text and comment, and the docstring's step 4); `src/dnd_ai/domain/effect_classes.py` (`ATTRIBUTED_CLASSES = (CAMPAIGN_MECHANICAL, SHARED_KNOWLEDGE)`); `tests/database/test_effect_classification_schema.py` (E5); a new `tests/database/test_effect_knowledge_attribution.py`; DATABASE_MODEL's attribution paragraph.
+- **Acceptance:**
+  - **KA1** For each of the 10 `shared_knowledge` codes (read from the registry, not a literal list), an effect on an event of A, attributed to A in the same transaction, is accepted.
+  - **KA2** A knowledge attribution to B for A's event, on a campaign-less event, in a later transaction, or under a stamped-elsewhere effect is refused, with the same errors as for a mechanical effect.
+  - **KA3** A `shared_narrative` effect's attribution is still refused ("takes no origin attribution"); an unregistered code still cannot be written.
+  - **KA4** Mechanical attribution is unchanged (E5's remaining cases and the transaction-identity tests pass).
+  - **KA5** A pre-159-shaped knowledge effect (NULL transaction stamp) cannot be attributed.
+  - **KA6** The trigger's accepted classes equal `ATTRIBUTED_CLASSES`: one attempt per class proves exactly those two are accepted.
+  - **KA7** E1 round trip (fresh install, downgrade to 158, reinstall, `alembic check`), the registry coverage test and the staging guard pass unchanged.
+- **Permitted adaptations:** E5's knowledge case changes from refused to accepted (forced by the decision; record it). Nothing else.
+- **Probes:** (1) restore the mechanical-only class test → KA1 fails; (2) accept every class → KA3 fails; (3) skip the campaign comparison for knowledge only → KA2 fails. Restore byte-identically and record SHA-256.
+- **Checks:** the task's files and `test_effect_classification_migration.py`, `test_effect_attribution_transaction_identity.py`, `test_effect_registry_coverage.py`, `test_effect_disclosure_staged_only.py`; ruff, mypy, `uv lock --check`, `alembic check` on a throwaway database, `git diff --check`, documentation checker.
+- **Stop** if the change needs a new revision, touches another contract, or revision 159 has reached `main`.
+
 ### 6.2 S01-T02: the disclosure predicate
 
-- **Baseline:** the commit recording Luna's S01-T01 review, with OD-C16-1 recorded.
+- **Baseline:** ~~the commit recording Luna's S01-T01 review, with OD-C16-1 recorded~~ the commit recording Luna's S01-T01-K review (Amendment K).
 - **Files:** `src/dnd_ai/queries/effect_disclosure.py`; `tests/database/test_effect_disclosure.py`; the staging guard.
 - **Scope:** §3.3 only, as SQL fragments and their parameter builder; no surface imports it yet.
 - **Acceptance** on synthetic rows (direct inserts plus attributions in the same transaction), campaigns A and B on one timeline, a third campaign on a branch:
-  - **P1** Effect visibility for every class × attribution (none, A, B) × caller (A, B).
+  - **P1** Effect visibility for every class × attribution (none, A, B) × caller (A, B); narrative needs no attribution, mechanical and knowledge need A's to be visible to A.
   - **P2** An unregistered retained code is withheld from A and B (T70 at predicate level).
   - **P3** A mechanical effect without attribution, on an event with A's `campaign_id` and on a campaign-less event, is withheld from both (T71, T75).
-  - **P4** Event visibility: no effects (visible to all), mechanical-only of A (A only), mixed (both), all withheld (none).
+  - **P4** Event visibility: no effects (visible to all), mechanical-only of A (A only), knowledge-only of A (A only), narrative-plus-knowledge of A (both; B through the narrative part), mixed (both), all withheld (none).
   - **P5** Full visibility: true only for A on A's mixed event; false for B; false for everyone when any effect is withheld (T72).
   - **P6** World-level visibility (§3.3).
   - **P7** The fragments embed in a statement with `LIMIT` and `count(*)` and filter before both.
-  - **P8** Knowledge effects follow the recorded OD-C16-1 option.
+  - **P8** ~~Knowledge effects follow the recorded OD-C16-1 option.~~ Knowledge effects follow option (a): an unattributed knowledge effect is withheld from A and B; one attributed to A is visible to A only; world-level visibility ignores knowledge effects.
+  - **P9** The predicate only narrows: embedded in a statement that already excludes a row (deny, draft), it never brings that row back.
 - **Probes:** (1) drop the attribution campaign comparison → P1 fails; (2) treat unregistered as narrative → P2 fails; (3) make "no effects" withheld → P4 fails; (4) compute full visibility with "any" → P5 fails.
 
 ### 6.3 S02-T01: writers and the authoring rule
@@ -302,8 +360,10 @@ Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T0
 - **Files:** `160_mechanical_effect_attribution.py`; `commands/_effect_attribution.py`; the 17 command modules of §2.1 (one helper call per created event); `event_corrections` for compensating effects; `tests/factories.make_event_effect` (optional `attribute_to_campaign_id`); new `tests/database/test_effect_attribution_writers.py`; the staging guard (write half removed).
 - **Acceptance:**
   - **W1** Each mechanical command path writes exactly one `authorized_at_write` attribution per mechanical effect, to the route campaign, with the acting user: HP adjust, condition apply and remove, resource adjust, build activation, encounter damage through the route and through Foundry `combat-sync`, item award (mixed), transfer, equip, unequip, consume, damage, repair, destroy, attune and end attunement.
-  - **W2** Narrative and knowledge commands write none (under OD-C16-1 (b)).
-  - **W3** Corrections of an HP, build and item event write attributions to the same campaign for the compensating mechanical effects (T77 write half).
+  - ~~**W2** Narrative and knowledge commands write none (under OD-C16-1 (b)).~~
+  - **W1a** (Amendment K) Each knowledge command path writes one attribution per knowledge effect to the route campaign: party reveal (both `knowledge` and `knowledge_runtime`), character knowledge, knowledge transfer, belief change, make public, item identification, and interaction discovery (whose narrative status effects in the same event get none).
+  - **W2** Narrative commands write none.
+  - **W3** Corrections of an HP, build, item and knowledge event write attributions to the same campaign for the compensating mechanical effects (T77 write half).
   - **W4** A5: a mechanical effect without attribution, or on a campaign-less event (unscoped encounter mode), fails at commit and nothing from the transaction remains.
   - **W5** Idempotent replay of a mechanical command returns the stored receipt and writes no attribution (T77).
   - **W6** Existing command, concurrency and atomicity tests of these modules pass unchanged apart from listed adaptations.
@@ -324,6 +384,11 @@ Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T0
   - **V7** Branch points and branch validation exclude world times contributed only by mechanical or withheld events; validation accepts exactly the listed times.
   - **V8** Grant targets: a withheld event and B's mechanical-only event are refused like a missing id.
   - **V9** Build resolution on a branch: a build effect attributed to A counts for A and not for B; a retained unattributed one counts for neither.
+  - **V11** (Amendment K) A's knowledge-only event (a party reveal): absent from B's lists, counts, links, World Explorer and GM view (404); visible to A's GM. B's members and GM still read the revealed knowledge itself through the knowledge readers exactly as before.
+  - **V12** A knowledge list item whose source is A's knowledge event shows `source_event_id` to A (when otherwise discoverable) and `null` to B.
+  - **V13** A narrative-plus-knowledge interaction event of A: B sees the narrative part only; its GM view lists only the narrative effects.
+  - **V14** Within A, the origin gate never widens: a member without the knowledge-domain or entity access sees no more than before (no knowledge values on member surfaces; denied entities stay unavailable).
+  - **V15** Historical knowledge effects (no attribution) are withheld from A's GM too; a historical knowledge-only event is absent everywhere. Belief tokens are unchanged (IF-C16-8).
   - **V10** Compatibility: response shapes, status codes and error codes unchanged; existing API tests of these surfaces pass; portal event-page component tests pass.
 - **Permitted adaptations:** existing tests whose fixtures seed mechanical effects directly and assert their visibility add an attribution to the campaign that should see them. List each.
 - **Probes:** (1) remove the event predicate from World Explorer counts only → V1/V4 count assertion fails; (2) apply the summary filter after `LIMIT` → V4 fails; (3) render an omitted relation as `unavailable` → V5 fails; (4) drop the campaign argument in build resolution → V9 fails.
@@ -338,6 +403,7 @@ Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T0
   - **X3** A corrects its mixed award atomically: narrative and mechanical reversals in one correcting event, mechanical compensations attributed to A, attribution of the original unchanged (T47, T77).
   - **X4** One irreversible part means nothing is reversed (unchanged rule).
   - **X5** An already-corrected event of A still returns 409 to A; the same event returns 404 to B.
+  - **X7** (Amendment K) B's preview, void and correct of A's knowledge-only and narrative-plus-knowledge events return the 404; A corrects its knowledge reveal, the shared knowledge rows are reversed as today, and the compensating knowledge effects are attributed to A.
   - **X6** Lock order: existing correction concurrency tests pass; a void racing a new write of the same state behaves as before.
 - **Probes:** (1) check visibility after status → X1's 409-before-404 case fails; (2) gate on "event visible" instead of "fully visible" → X2 fails.
 
@@ -366,7 +432,7 @@ Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T0
 - **Reader and correction checks:** at the merged `main` head, run the C16 acceptance files (V1–V10, X1–X6, W1–W5) once and record the counts.
 - **Recovery check on synthetic disposable data.** Backup-tool inspection does not satisfy it; nor does CI.
   1. A disposable Compose project with its own name, ports and volumes, following [DATABASE_RECOVERY](../operations/DATABASE_RECOVERY.md#isolated-restore-drill) ("Isolated restore drill"). Never the owner's stack, ports 8000/5173 or the development database.
-  2. Install fresh at the merged head. Create synthetic data through the application API: campaigns A and B on one timeline; in A an HP change, a condition, a mixed item award and a narrative event; in B a narrative event; then one retained-shape row (a mechanical effect without attribution) inserted by the migration owner in that disposable database, with triggers bypassed for that one statement (`SET LOCAL session_replication_role = replica`), as a pre-C16 row would exist.
+  2. Install fresh at the merged head. Create synthetic data through the application API: campaigns A and B on one timeline; in A an HP change, a condition, a mixed item award, a knowledge reveal to a party (Amendment K) and a narrative event; in B a narrative event; then one retained-shape row (a mechanical effect without attribution) inserted by the migration owner in that disposable database, with triggers bypassed for that one statement (`SET LOCAL session_replication_role = replica`), as a pre-C16 row would exist.
   3. Record the disclosure matrix through the API for A's GM, B's GM and A's player: visible event ids, counts, the GM view's effect components and the correction answers.
   4. `database_recovery.py backup`; record the dump's SHA-256. Restore into a fresh cluster in a second disposable project (`restore --mode fresh`), then `verify` with `--check` queries: 35 registry rows (8/17/10), the attribution count from step 2, the registry foreign key present and not validated, the A5 trigger present and deferred.
   5. Repeat step 3 against the restored stack: the matrix must be identical. Then a new HP change in A gets its attribution, A corrects it, and B's correction attempt is the 404.
@@ -376,7 +442,7 @@ Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T0
 ### 8.4 Handoffs
 
 - **C17–C19:** each family switch reads and writes campaign rows and keeps writing effects through the helper; C17 replaces `resolve_effective_character_build_id` (RC10 lapses), refuses campaign-less encounter damage explicitly and makes the G1 tokens campaign-local; C19 the item tokens (IF-C16-5).
-- **OD-C16-1 (a) or (c), if chosen,** extends A2/A5 and S02-T02 accordingly before S01-T02 starts.
+- ~~**OD-C16-1 (a) or (c), if chosen,** extends A2/A5 and S02-T02 accordingly before S01-T02 starts.~~ Done: option (a) decided; Amendment K (§4.4) and S01-T01-K.
 - **Phase 17:** T62/T69 restore preservation of the registry and attributions joins the existing backup scope (whole-schema dump; nothing to add to the tool).
 
 ### 8.5 Stop conditions (every task)
@@ -389,7 +455,8 @@ Stop and report, changing nothing further, if:
 - a writer sets `created_at` explicitly, or the same-transaction rule (A3) cannot be enforced as specified;
 - a reader would need to filter in Python after loading withheld rows, or apply a limit before the predicate;
 - a merged migration would change, or another revision 159 or 160 appears (renumber only with owner consent);
-- S01-T02 would start without a recorded OD-C16-1;
+- S01-T02 would start ~~without a recorded OD-C16-1~~ before Luna's S01-T01-K review is recorded;
+- the work would make knowledge content campaign-owned, or change a knowledge reader beyond `source_event_id` redaction (Amendment K);
 - harness work would be needed;
 - the work would touch the development database, the owner's servers or any non-test database.
 
