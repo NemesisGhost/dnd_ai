@@ -1,4 +1,5 @@
-"""Staging guard: no runtime path writes origin attributions or applies the disclosure rule yet (P15-C16, plan §3.8).
+"""Staging guard: no runtime path writes origin attributions or applies the disclosure rule yet (P15-C16, plan §3.8;
+extended in S01-T02).
 
 Revision 159 stages `campaign.event_effect_attributions` (and the registry) for P15-C16-S01. Until the switch, no
 command, query, route or script writes an attribution or imports the disclosure predicate. This test scans
@@ -70,3 +71,18 @@ def test_the_scan_sees_the_attribution_table_in_the_metadata() -> None:
         if _ATTRIBUTIONS.search(line)
     ]
     assert metadata_hits
+
+
+def test_the_scan_sees_the_disclosure_module_and_nothing_imports_it() -> None:
+    """S01-T02: the predicate module exists, the scan reads it (it names the attribution table), and no runtime
+    file names `effect_disclosure`; the read half lifts in P15-C16-S02-T02 with the reader switch."""
+    module = _ROOT / "src" / "dnd_ai" / "queries" / "effect_disclosure.py"
+    references = _references()
+    assert module in references
+    assert any(_ATTRIBUTIONS.search(line) for line in references[module])
+    importers = sorted(
+        str(path.relative_to(_ROOT))
+        for path, hits in references.items()
+        if path != module and any(_DISCLOSURE_IMPORT.search(line) for line in hits)
+    )
+    assert importers == []
