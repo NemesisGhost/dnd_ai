@@ -62,6 +62,8 @@ from sqlalchemy import Connection, text
 
 from dnd_ai.domain.world_time import full_display_text
 
+from .effect_disclosure import disclosure_params, event_visible_sql
+
 # A fixed, deterministic bound rather than a client-tunable parameter —
 # pagination is a separate concern this first cut does not need.
 _RECENT_EVENTS_LIMIT = 20
@@ -154,8 +156,10 @@ def get_campaign_summary_view(
         {"campaign": campaign_id},
     ).scalar()
 
+    # P15-C16-S02-T02: only events visible to this campaign under the origin-aware disclosure rule, filtered here
+    # before LIMIT so a withheld event never takes a slot (plan §3.4).
     event_rows = connection.execute(
-        text("""
+        text(f"""
             SELECT e.event_id, ce.canonical_name AS name, ce.summary, et.code AS event_type_code,
                    es.code AS event_status_code, e.world_time_id, e.details,
                    wt.label AS time_label, wt.year AS time_year, wt.day AS time_day,
@@ -171,6 +175,7 @@ def get_campaign_summary_view(
             LEFT JOIN core.calendar_months cm
               ON cm.calendar_id = wt.calendar_id AND cm.month_number = wt.month_number
             WHERE e.campaign_id = :campaign
+              AND {event_visible_sql("e")}
               AND es.code != 'voided'
               AND (
                     es.code != 'draft'
@@ -191,6 +196,7 @@ def get_campaign_summary_view(
             "denied_draft_events": list(denied_draft_event_ids),
             "allowed_draft_events": list(allowed_draft_event_ids),
             "event_limit": _RECENT_EVENTS_LIMIT,
+            **disclosure_params(campaign_id),
         },
     ).mappings()
     recent_events = tuple(

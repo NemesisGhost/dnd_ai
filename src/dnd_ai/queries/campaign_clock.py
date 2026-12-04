@@ -14,6 +14,8 @@ from sqlalchemy import Connection, text
 
 from dnd_ai.domain.world_time import display_text, full_display_text
 
+from .effect_disclosure import CAMPAIGN_PARAM, event_visible_sql, event_world_visible_sql
+
 _ROW_SQL = """
     SELECT wt.world_time_id, wt.sort_key, wt.label, wt.year, wt.day,
            cm.name AS month_name, c.epoch_label
@@ -40,7 +42,10 @@ _FULL_ROW_SQL = """
 # the clock's own chain and not the bookkeeping event of a correction, and not one the acting
 # editor may not read (`:denied`: the caller's `campaign.view` denies, entity or event targeted,
 # from `resolve_world_entity_visibility`). Binds :t timeline, :w world, :c campaign, :denied.
-ELIGIBLE_CAUSE_FROM_SQL = """
+# P15-C16-S02-T02 (RC8): a cause must also be visible to the campaign (bound as `CAMPAIGN_PARAM`) and visible to every
+# campaign on the timeline (world-visible: no effects or a shared-narrative one), so a campaign-scoped-only or withheld
+# event is never offered or accepted. Callers bind `CAMPAIGN_PARAM` to the route campaign.
+ELIGIBLE_CAUSE_FROM_SQL = f"""
     FROM narrative.events ev
     JOIN core.entities ce ON ce.entity_id = ev.event_id
     JOIN narrative.event_types et ON et.event_type_id = ev.event_type_id
@@ -49,6 +54,8 @@ ELIGIBLE_CAUSE_FROM_SQL = """
     WHERE ev.timeline_id = :t AND ce.world_id = :w
       AND (ev.campaign_id = :c OR ev.campaign_id IS NULL)
       AND es.code = 'recorded'
+      AND {event_visible_sql("ev")}
+      AND {event_world_visible_sql("ev")}
       AND NOT (ev.event_id = ANY(CAST(:denied AS uuid[])))
       AND et.code NOT IN ('time_advanced', 'time_corrected')
       AND NOT EXISTS (
@@ -83,6 +90,7 @@ def list_clock_cause_choices(
         "t": timeline_id,
         "w": world_id,
         "c": campaign_id,
+        CAMPAIGN_PARAM: campaign_id,
         "denied": list(denied_event_ids),
         "limit": CAUSE_CHOICE_LIMIT,
     }

@@ -91,7 +91,12 @@ def _explanation(access: AccessContext, connection: Connection, event_id: uuid.U
 
 @router.get(_BASE)
 def get_event_endpoint(event_id: uuid.UUID, access: _Edit, connection: _Conn) -> dict[str, Any]:
-    view = get_event_authoring_view(connection, timeline_id=access.timeline_id, event_id=event_id)
+    view = get_event_authoring_view(
+        connection,
+        timeline_id=access.timeline_id,
+        campaign_id=access.campaign_id,
+        event_id=event_id,
+    )
     if view is None:
         raise NotFoundError()
     return {

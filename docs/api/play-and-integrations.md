@@ -121,6 +121,8 @@ Activation refuses a build of another ruleset version than the route campaign's 
 | `GET /campaigns/{campaign_id}/events/{event_id}` | — → 200 object | canon.edit |
 | `POST /campaigns/{campaign_id}/events/{event_id}/correct` | CorrectEventRequest → 200 response | canon.edit · campaign receipt |
 | `GET /campaigns/{campaign_id}/events/{event_id}/correction-preview` | — → 200 object | canon.edit |
+
+The event view lists only the effects visible to the route campaign, and answers 404 for an event that is not ([ACCESS_CONTROL §3ae](ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02)). The preview, void and correct routes change in P15-C16-S02-T03.
 | `POST /campaigns/{campaign_id}/events/{event_id}/void` | VoidEventRequest → 200 response | canon.edit · campaign receipt |
 
 ## Events
@@ -320,6 +322,8 @@ Activation refuses a build of another ruleset version than the route campaign's 
 | Method and API path | Request → success | Entry checks / receipt |
 |---|---|---|
 | `GET /campaigns/{campaign_id}/summary` | — → 200 CampaignSummaryResponse | campaign.view |
+
+Recent events, like session activity, exclude events not visible to the campaign before the limit applies ([ACCESS_CONTROL §3ae](ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02)).
 
 ## Travel
 

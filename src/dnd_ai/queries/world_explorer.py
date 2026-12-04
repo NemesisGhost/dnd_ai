@@ -100,6 +100,7 @@ from sqlalchemy import Connection, text
 from dnd_ai.domain.errors import DomainAuthorizationError
 
 from .campaign_clock import world_time_point
+from .effect_disclosure import CAMPAIGN_PARAM, event_visible_sql
 from .pc_visibility import PcGate, pc_gate_params, pc_gate_sql
 
 # ---------------------------------------------------------------------------
@@ -305,6 +306,7 @@ WHERE e.world_id = :world_id
       WHEN et.code = 'event' THEN
         ev.event_id IS NOT NULL
         AND ev.timeline_id = :timeline_id
+        AND {event_visible_sql("ev")}
         AND es.code <> 'voided'
         AND (
           es.code <> 'draft'
@@ -353,6 +355,8 @@ def _search_params(
         "draft_allowed": list(draft_event_allowed_ids),
         "draft_denied": list(draft_event_denied_ids),
         "canon_statuses": list(canon_status_codes) if canon_status_codes else None,
+        # P15-C16-S02-T02: events are filtered by the origin-aware disclosure rule for the route campaign.
+        CAMPAIGN_PARAM: character_visibility.campaign_id,
     }
 
 
@@ -543,6 +547,7 @@ def _entity_discoverable_expr(*, e: str, et: str, ev: str, es: str) -> str:
             WHEN {et}.code = 'event' THEN
               {ev}.event_id IS NOT NULL
               AND {ev}.timeline_id = :disc_timeline_id
+              AND {event_visible_sql(ev)}
               AND {es}.code <> 'voided'
               AND (
                 {es}.code <> 'draft'
@@ -576,6 +581,8 @@ def _entity_visibility_params(
         "disc_include_draft": visibility.include_draft_events,
         "disc_draft_allowed": list(visibility.draft_event_allowed_ids),
         "disc_draft_denied": list(visibility.draft_event_denied_ids),
+        # P15-C16-S02-T02: an event is discoverable only when it is visible to the route campaign.
+        CAMPAIGN_PARAM: visibility.character_visibility.campaign_id,
     }
 
 
@@ -1445,7 +1452,7 @@ def get_event_view(
         raise WorldResourceNotFoundError(f"event {event_id} denied to caller")
     row = (
         connection.execute(
-            text("""
+            text(f"""
                 SELECT ev.event_id, e.world_id, e.canonical_name, e.summary,
                        et.code AS event_type_code, es.code AS event_status_code,
                        ev.timeline_id, ev.world_time_id, ev.details, ev.session_id
@@ -1454,8 +1461,10 @@ def get_event_view(
                 JOIN narrative.event_types et ON et.event_type_id = ev.event_type_id
                 JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
                 WHERE ev.event_id = :event
+                  AND {event_visible_sql("ev")}
             """),
-            {"event": event_id},
+            # P15-C16-S02-T02: an event not visible to the route campaign is the same 404 as a missing one.
+            {"event": event_id, CAMPAIGN_PARAM: character_visibility.campaign_id},
         )
         .mappings()
         .one_or_none()

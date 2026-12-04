@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection, text
 
+from .effect_disclosure import event_world_visible_sql
+
 
 @dataclass(frozen=True)
 class BranchPointSummary:
@@ -111,14 +113,18 @@ def list_branch_points(
     name or ID, because event content belongs to campaigns the world owner may
     not be a member of. Times earlier than the parent's own branch point are
     excluded (a branch cannot precede its parent's branch point). Fetches
-    `limit + 1` rows for keyset paging."""
+    `limit + 1` rows for keyset paging.
+
+    P15-C16-S02-T02 (RC11): only world-visible events contribute a time (no effects, or a shared-narrative one), so a
+    campaign-scoped or withheld event's time is never offered; `commands.timelines` validates with the same rule."""
     rows = connection.execute(
-        text("""
+        text(f"""
             SELECT DISTINCT wt.world_time_id, wt.label, wt.year, wt.month_number, wt.day,
                             wt.sort_key
             FROM campaign.effective_events(:p) e
             JOIN core.world_times wt ON wt.world_time_id = e.world_time_id
-            WHERE wt.sort_key >= COALESCE(
+            WHERE {event_world_visible_sql("e")}
+              AND wt.sort_key >= COALESCE(
                     (SELECT bwt.sort_key FROM campaign.timelines t
                      JOIN core.world_times bwt ON bwt.world_time_id = t.branch_world_time_id
                      WHERE t.timeline_id = :p),

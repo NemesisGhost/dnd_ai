@@ -62,6 +62,7 @@ from dnd_ai.domain.authoring_policy import (
 )
 from dnd_ai.domain.data_classification import audit_change
 from dnd_ai.domain.world_authority import TIMELINE_MANAGE
+from dnd_ai.queries.effect_disclosure import event_world_visible_sql
 from dnd_ai.queries.timelines import timeline_has_blocking_campaigns
 from dnd_ai.queries.world_authority import resolve_world_authority
 
@@ -322,7 +323,11 @@ def _effective_history_bounds(
     connection: Connection, *, parent_timeline_id: uuid.UUID
 ) -> int | None:
     """The largest world-time sort key among recorded events in the parent's
-    effective history, or `None` when it has none."""
+    effective history, or `None` when it has none.
+
+    Deliberately not filtered by world visibility (P15-C16-S02-T02): it discloses no event or time, only places a new,
+    caller-labelled world time after the whole effective history, so a "latest" branch keeps every campaign's
+    history up to it (branch lineage preserved)."""
     value = connection.execute(
         text("""
             SELECT max(wt.sort_key)
@@ -341,14 +346,17 @@ def _resolve_existing_branch_point(
     parent: _LockedTimeline,
     world_time_id: uuid.UUID,
 ) -> uuid.UUID:
+    # P15-C16-S02-T02 (RC11): the same world-visibility rule the branch-point list applies, so validation is no
+    # oracle for a campaign-scoped or withheld event's time.
     row = connection.execute(
-        text("""
+        text(f"""
             SELECT wt.sort_key
             FROM core.world_times wt
             WHERE wt.world_time_id = :wt AND wt.world_id = :w
               AND EXISTS (
                   SELECT 1 FROM campaign.effective_events(:p) e
                   WHERE e.world_time_id = wt.world_time_id
+                    AND {event_world_visible_sql("e")}
               )
         """),
         {"wt": world_time_id, "w": world_id, "p": parent.timeline_id},

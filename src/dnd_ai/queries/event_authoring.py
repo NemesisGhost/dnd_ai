@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from sqlalchemy import Connection, text
 
 from .campaign_clock import world_time_point
+from .effect_disclosure import disclosure_params, effect_visible_sql, event_visible_sql
 
 _LOCATION_COMPONENT = "current_location_id"
 
@@ -70,10 +71,15 @@ class EventAuthoringView:
 
 
 def get_event_authoring_view(
-    connection: Connection, *, timeline_id: uuid.UUID, event_id: uuid.UUID
+    connection: Connection, *, timeline_id: uuid.UUID, campaign_id: uuid.UUID, event_id: uuid.UUID
 ) -> EventAuthoringView | None:
+    """The GM's view of one event of the campaign's timeline, under the origin-aware disclosure rule (P15-C16-S02-T02,
+    plan §3.4): an event not visible to `campaign_id` (the route campaign) is `None`, the same 404 as a missing one;
+    only the effects visible to that campaign are listed, each judged on its own; and a correction, correcting or
+    replacement link to an event the campaign cannot see is left out (RC9)."""
+    disclosure = disclosure_params(campaign_id)
     row = connection.execute(
-        text("""
+        text(f"""
             SELECT e.event_id, ce.canonical_name, et.code AS type_code, es.code AS status_code,
                    e.world_time_id, e.session_id, e.details, ce.world_id
             FROM narrative.events e
@@ -81,8 +87,9 @@ def get_event_authoring_view(
             JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
             JOIN narrative.event_statuses es ON es.event_status_id = e.event_status_id
             WHERE e.event_id = :e AND e.timeline_id = :t
+              AND {event_visible_sql("e")}
         """),
-        {"e": event_id, "t": timeline_id},
+        {"e": event_id, "t": timeline_id, **disclosure},
     ).one_or_none()
     if row is None:
         return None
@@ -102,12 +109,14 @@ def get_event_authoring_view(
         )
     ]
     effect_rows = connection.execute(
-        text(
-            "SELECT target_component, target_entity_id, previous_value, new_value, "
-            "application_status FROM narrative.event_effects WHERE event_id = :e "
-            "ORDER BY created_at, event_effect_id"
-        ),
-        {"e": event_id},
+        text(f"""
+            SELECT ee.target_component, ee.target_entity_id, ee.previous_value, ee.new_value,
+                   ee.application_status
+            FROM narrative.event_effects ee
+            WHERE ee.event_id = :e AND {effect_visible_sql("ee")}
+            ORDER BY ee.created_at, ee.event_effect_id
+        """),
+        {"e": event_id, **disclosure},
     ).all()
     location_ids: set[uuid.UUID] = set()
     for f in effect_rows:
@@ -162,6 +171,32 @@ def get_event_authoring_view(
         ),
         {"e": event_id},
     ).scalar()
+    linked = {
+        i
+        for i in (
+            corrects,
+            None if correction_row is None else correction_row.correcting_event_id,
+            None if correction_row is None else correction_row.replacement_event_id,
+        )
+        if i is not None
+    }
+    visible_links: set[uuid.UUID] = set()
+    if linked:
+        visible_links = set(
+            connection.execute(
+                text(f"""
+                    SELECT ev.event_id FROM narrative.events ev
+                    WHERE ev.event_id = ANY(CAST(:ids AS uuid[])) AND {event_visible_sql("ev")}
+                """),
+                {"ids": sorted(linked), **disclosure},
+            ).scalars()
+        )
+    if corrects not in visible_links:
+        corrects = None
+    if correction_row is not None and correction_row.correcting_event_id not in visible_links:
+        # The correcting event names this one; when the campaign cannot see it the link is left out entirely
+        # (`correction` is nullable; the event's own status still says it was corrected).
+        correction_row = None
     return EventAuthoringView(
         event_id=event_id,
         name=str(row.canonical_name),
@@ -180,7 +215,11 @@ def get_event_authoring_view(
                 kind=str(correction_row.correction_kind),
                 reason=str(correction_row.reason),
                 correcting_event_id=correction_row.correcting_event_id,
-                replacement_event_id=correction_row.replacement_event_id,
+                replacement_event_id=(
+                    correction_row.replacement_event_id
+                    if correction_row.replacement_event_id in visible_links
+                    else None
+                ),
             )
         ),
         corrects_event_id=corrects,

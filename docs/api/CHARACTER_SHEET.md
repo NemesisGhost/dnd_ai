@@ -136,6 +136,8 @@ order:
    directly can never do.
 3. **Baseline fallback.** Walk ancestors when no local state or branch-effective build event exists. A row with `last_event_id IS NULL` supplies the administrative baseline. If an ancestor later activated a build by event, recover the baseline from the `previous_value` of its earliest build effect. Checkpoint 15.2B-2 implemented `activate_character_build`: the first activation on untouched state is administrative; subsequent activations atomically record `character_build_activated`, previous/new values, and state. The fallback does not make arbitrary later event-less rewrites branch-safe.
 
+**Origin-aware build effects (P15-C16-S02-T02).** Steps 2 and 3 read `character_build_id` effects, which are campaign-mechanical, so only effects attributed to the route campaign count ([ACCESS_CONTROL §3ae](ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02), RC10). A retained effect without attribution counts for nobody. A branch campaign no longer inherits a build that another campaign activated by event on the parent timeline; it falls back to an administrative baseline or reads no active build. This is transitional: P15-C17 replaces the resolver with campaign-keyed state.
+
 Proven at `tests/database/test_query_character_sheet.py`:
 `test_branch_child_with_no_local_state_inherits_the_parents_administrative_build`,
 `test_branch_child_does_not_see_a_parent_build_change_made_after_the_branch`,

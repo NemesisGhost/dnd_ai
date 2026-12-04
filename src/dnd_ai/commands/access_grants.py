@@ -229,6 +229,7 @@ from sqlalchemy import Connection, text
 from dnd_ai.commands.memberships import CampaignNotActiveError
 from dnd_ai.domain.access import RESOURCE_GRANT_CAPABILITY_CATALOG
 from dnd_ai.domain.errors import DomainAuthorizationError, SafeMessageError
+from dnd_ai.queries.effect_disclosure import disclosure_params, event_visible_sql
 
 from ._shared import lookup_id, validate_session_campaign
 
@@ -1240,13 +1241,23 @@ def _validate_resource_grant_target(
             )
 
     if event_id is not None:
-        event_campaign_id = connection.execute(
-            text("SELECT campaign_id FROM narrative.events WHERE event_id = :event"),
-            {"event": event_id},
-        ).scalar()
+        # P15-C16-S02-T02 (RC14): an event not visible to the route campaign (another campaign's campaign-scoped event,
+        # or one with a withheld effect only) is refused exactly like one of another campaign.
+        event_row = connection.execute(
+            text(f"""
+                SELECT ev.campaign_id, {event_visible_sql("ev")} AS visible
+                FROM narrative.events ev WHERE ev.event_id = :event
+            """),
+            {"event": event_id, **disclosure_params(campaign_id)},
+        ).one_or_none()
+        event_campaign_id = None if event_row is None else event_row.campaign_id
         if event_campaign_id is not None and event_campaign_id != campaign_id:
             raise TargetNotInCampaignWorldError(
                 f"event {event_id} belongs to campaign {event_campaign_id}, not {campaign_id}"
+            )
+        if event_row is not None and not event_row.visible:
+            raise TargetNotInCampaignWorldError(
+                f"event {event_id} is not visible to campaign {campaign_id}"
             )
 
     if session_id is not None:

@@ -372,6 +372,8 @@ def test_character_a_and_b_sheets_match_the_documented_fixture(db_connection: Co
         character_id=character_a_id,
         timeline_id=timeline_a_id,
         expected_world_id=world_id,
+        # P15-C16-S02-T02 adaptation: the sheet takes the route campaign; this local-row case needs none.
+        campaign_id=None,
     )
     assert sheet_a.character_build_id is not None
     assert sheet_a.ruleset_code == "dnd5e"
@@ -419,6 +421,8 @@ def test_character_a_and_b_sheets_match_the_documented_fixture(db_connection: Co
         character_id=character_b_id,
         timeline_id=timeline_a_id,
         expected_world_id=world_id,
+        # P15-C16-S02-T02 adaptation: the sheet takes the route campaign; this local-row case needs none.
+        campaign_id=None,
     )
     assert sheet_b.character_build_id is not None
     assert sheet_b.total_level == 1

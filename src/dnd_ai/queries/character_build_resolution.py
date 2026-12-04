@@ -40,6 +40,12 @@ Resolution, in order:
    than rewriting an ancestor's administrative row after branching. See
    docs/api/CHARACTER_SHEET.md for the contract.
 
+**Origin-aware (P15-C16-S02-T02, RC10).** Steps 2 and 3 read build effects, which are campaign-mechanical calculation
+inputs: only effects attributed to `campaign_id`, the route campaign, count. A retained effect without attribution
+counts for nobody, and another campaign's build change on a shared or parent timeline never decides this campaign's
+build (ADR 0021 §3.3 visibility table). The branch lineage itself is unchanged: `effective_events()` still bounds the
+ancestry. This is transitional; P15-C17 replaces the resolver.
+
 Steps 2 and 3 only ever run when step 1 finds no local row at all, and step
 3 only runs when step 2's bounded event search finds nothing — an ancestor
 with event-linked history for this component is always resolved through the
@@ -50,9 +56,15 @@ import uuid
 
 from sqlalchemy import Connection, text
 
+from .effect_disclosure import CAMPAIGN_PARAM, effect_visible_sql
+
 
 def resolve_effective_character_build_id(
-    connection: Connection, *, character_id: uuid.UUID, timeline_id: uuid.UUID
+    connection: Connection,
+    *,
+    character_id: uuid.UUID,
+    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID | None,
 ) -> uuid.UUID | None:
     """The active `character.character_builds.character_build_id` for
     `character_id` as of `timeline_id`, resolved per this module's own
@@ -73,18 +85,21 @@ def resolve_effective_character_build_id(
         build_id = local_row["character_build_id"]
         return uuid.UUID(str(build_id)) if build_id is not None else None
 
+    # No campaign binds NULL: then no attributed effect matches, so no build effect counts.
+    disclosure = {CAMPAIGN_PARAM: campaign_id}
     event_value = connection.execute(
-        text("""
+        text(f"""
             SELECT ee.new_value
             FROM campaign.effective_events(:timeline) e
             JOIN narrative.event_effects ee ON ee.event_id = e.event_id
             JOIN core.world_times wt ON wt.world_time_id = e.world_time_id
             WHERE ee.target_entity_id = :character
               AND ee.target_component = 'character_build_id'
+              AND {effect_visible_sql("ee")}
             ORDER BY wt.sort_key DESC, e.created_at DESC
             LIMIT 1
         """),
-        {"timeline": timeline_id, "character": character_id},
+        {"timeline": timeline_id, "character": character_id, **disclosure},
     ).scalar()
     if event_value is not None:
         return uuid.UUID(event_value)
@@ -118,7 +133,7 @@ def resolve_effective_character_build_id(
         # (Checkpoint 15.2B-2: `activate_character_build` records that previous
         # value on every event activation.)
         earliest = connection.execute(
-            text("""
+            text(f"""
                 SELECT ee.previous_value
                 FROM narrative.events e
                 JOIN narrative.event_effects ee ON ee.event_id = e.event_id
@@ -126,10 +141,11 @@ def resolve_effective_character_build_id(
                 WHERE e.timeline_id = :timeline
                   AND ee.target_entity_id = :character
                   AND ee.target_component = 'character_build_id'
+                  AND {effect_visible_sql("ee")}
                 ORDER BY wt.sort_key ASC, e.created_at ASC
                 LIMIT 1
             """),
-            {"timeline": parent_timeline_id, "character": character_id},
+            {"timeline": parent_timeline_id, "character": character_id, **disclosure},
         ).one_or_none()
         if earliest is not None:
             return uuid.UUID(earliest[0]) if earliest[0] is not None else None

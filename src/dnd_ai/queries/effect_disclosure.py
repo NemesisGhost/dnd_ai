@@ -37,9 +37,14 @@ otherwise). Every alias a fragment introduces internally is derived from the ali
 nesting depth, whatever valid alias the caller chooses (review finding C16-T02-F1). The length cap keeps every derived
 name below PostgreSQL's 63-character identifier limit, so truncation cannot make two names equal.
 
-Not yet used by any reader: the staging guard (`tests/unit/test_effect_disclosure_staged_only.py`) allows only this
-module to name it until P15-C16-S02-T02 switches the readers. Knowledge *content* (`knowledge.*`,
-`campaign.party_knowledge`) is outside this rule; the belief-token exposure (IF-C16-8) is left to that reader review.
+**Readers (P15-C16-S02-T02).** Every event reader embeds these fragments for its route campaign: the summary and
+session lists, World Explorer search, counts, event detail and discoverability (and so relationship participants and
+knowledge `source_event_id` redaction), the explanations, the GM event view, the clock-cause picker and eligibility,
+grant event targets and branch-effective build resolution; branch points use `event_world_visible_sql` alone. Knowledge
+*content* (`knowledge.*`, `campaign.party_knowledge`) is outside this rule and stays shared. The one remaining
+reference to an event not visible to the campaign is the belief concurrency token (IF-C16-8): the `canon.edit`
+knowledge audience read returns `knowers[].last_event_id`, an opaque id with no event content, which that event's own
+reads answer as a missing event.
 """
 
 import re
