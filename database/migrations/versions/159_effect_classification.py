@@ -35,8 +35,9 @@ Forward migration:
        - (event_effect_id, event_id) references narrative.event_effects ON DELETE RESTRICT, so an attributed
          effect, and its event, cannot be physically deleted (A6);
        - campaign, basis and authorizing user references (RESTRICT, RESTRICT, SET NULL);
-       - A2/A3 (new function): the effect is campaign_mechanical, its event names a campaign equal to the
-         attribution's, the basis is authorized_at_write, and the effect was created by this transaction: its
+       - A2/A3 (new function): the effect is of an attributed class, campaign_mechanical or shared_knowledge
+         (OD-C16-1 option (a), owner-approved 2026-12-04; plan section 4.4, Amendment K), its event names a
+         campaign equal to the attribution's, the basis is authorized_at_write, and the effect was created by this transaction: its
          stamp equals (pg_current_xact_id(), this cluster's system_identifier). Timestamps are not identity: a
          separate rule only requires recorded_at to be the transaction timestamp. No application path can
          attribute a historical effect (A-1).
@@ -480,17 +481,20 @@ def upgrade() -> None:
             JOIN campaign.effect_classes c ON c.effect_class_id = r.effect_class_id
             WHERE r.target_component = v_component;
 
-            IF v_class IS DISTINCT FROM 'campaign_mechanical' THEN
+            -- The attributed classes (OD-C16-1 option (a)): mechanical and knowledge effects need an origin
+            -- campaign; shared_narrative effects are released by classification and take none.
+            IF v_class IS NULL OR v_class NOT IN ('campaign_mechanical', 'shared_knowledge') THEN
                 RAISE EXCEPTION
                     'event effect % (component %, class %) takes no origin attribution: only campaign_mechanical '
-                    'effects do', NEW.event_effect_id, v_component, COALESCE(v_class, 'unclassified')
+                    'and shared_knowledge effects do', NEW.event_effect_id, v_component,
+                    COALESCE(v_class, 'unclassified')
                     USING ERRCODE = 'integrity_constraint_violation';
             END IF;
 
             IF v_event_campaign IS NULL THEN
                 RAISE EXCEPTION
-                    'event effect % belongs to a campaign-less event: a campaign_mechanical effect is attributed '
-                    'only to its event''s campaign', NEW.event_effect_id
+                    'event effect % belongs to a campaign-less event: a % effect is attributed only to its '
+                    'event''s campaign', NEW.event_effect_id, v_class
                     USING ERRCODE = 'integrity_constraint_violation';
             END IF;
 
@@ -534,7 +538,8 @@ def upgrade() -> None:
     """)
     op.execute(f"""
         COMMENT ON FUNCTION campaign.enforce_event_effect_attribution() IS
-        'A2 and A3 (P15-C16): an origin attribution names a campaign_mechanical effect of an event whose '
+        'A2 and A3 (P15-C16): an origin attribution names a campaign_mechanical or shared_knowledge effect '
+        '(OD-C16-1 option (a)) of an event whose '
         'campaign_id equals the attribution''s, with basis authorized_at_write, and is inserted by the top-level '
         'transaction that created the effect (narrative.event_effects.created_transaction_id equals '
         'pg_current_xact_id() and created_system_identifier this cluster''s). recorded_at must be the transaction '

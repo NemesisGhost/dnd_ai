@@ -11,8 +11,10 @@ downgrade (E8) need committed rows and run on a throwaway database in test_effec
   the basis lookup only `authorized_at_write`.
 - E4: a new effect row with an unregistered code is refused by the registry foreign key; a registered one is
   accepted.
-- E5 (A2): an attribution for a narrative or knowledge effect, for a campaign other than the event's, or on a
-  campaign-less event is refused; a mechanical effect of the attribution's own campaign is accepted.
+- E5 (A2): an attribution for a narrative effect, for a campaign other than the event's, or on a campaign-less
+  event is refused; a mechanical effect of the attribution's own campaign is accepted. Since Amendment K
+  (OD-C16-1 option (a), S01-T01-K) a knowledge effect of the attribution's own campaign is accepted too; it was
+  refused at T01 (deviation D-4). The knowledge cases are in test_effect_knowledge_attribution.py.
 - E7 (A1, A4): updating or deleting an attribution or a registry row is refused for the migration owner (trigger)
   and the application role (privilege); the application role cannot insert a registry row. An attributed effect
   cannot be deleted (A6). The authorizing user's deletion is the one permitted change (ON DELETE SET NULL).
@@ -213,9 +215,11 @@ def test_e5_attribution_consistency(db_connection: Connection, s: Setting) -> No
     _refused(
         c, "takes no origin attribution", lambda c: _attribute(c, s.narrative_a, s.event_a, s.a)
     )
-    _refused(
-        c, "takes no origin attribution", lambda c: _attribute(c, s.knowledge_a, s.event_a, s.a)
-    )
+    # Amendment K (OD-C16-1 option (a), S01-T01-K): T01 refused this knowledge attribution (D-4); it is now
+    # accepted for the event's own campaign, in its own savepoint so the rest of the case is unchanged.
+    savepoint = c.begin_nested()
+    _attribute(c, s.knowledge_a, s.event_a, s.a)
+    savepoint.rollback()
     _refused(c, "not campaign", lambda c: _attribute(c, s.hp_a, s.event_a, s.b))
     _refused(c, "campaign-less event", lambda c: _attribute(c, s.hp_none, s.event_none, s.a))
     # The composite key proves the (effect, event) pair: an effect cannot be attributed under another event.

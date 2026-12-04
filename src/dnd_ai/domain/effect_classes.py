@@ -24,6 +24,11 @@ UNCLASSIFIED: Final = "unclassified"
 
 EFFECT_CLASSES: Final = (CAMPAIGN_MECHANICAL, SHARED_NARRATIVE, SHARED_KNOWLEDGE)
 
+#: The classes whose effects need an origin-campaign attribution and are visible only within that campaign: OD-C16-1
+#: option (a) (owner-approved 2026-12-04, plan §4.4, Amendment K) adds knowledge to mechanical. Revision 159's
+#: attribution trigger accepts exactly these; `shared_narrative` is released by classification and takes none.
+ATTRIBUTED_CLASSES: Final = (CAMPAIGN_MECHANICAL, SHARED_KNOWLEDGE)
+
 #: The only attribution basis under ADR 0021 A-1 (`migration_reviewed` is withdrawn).
 AUTHORIZED_AT_WRITE: Final = "authorized_at_write"
 
