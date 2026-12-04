@@ -167,6 +167,9 @@ from .interaction import (
     targets,
 )
 from .items import (
+    campaign_inventory_entries,
+    campaign_item_attunements,
+    campaign_item_state,
     inventory_entries,
     item_attunements,
     item_categories,
@@ -334,6 +337,9 @@ __all__ = [
     "campaign_character_conditions",
     "campaign_character_resources",
     "campaign_character_state",
+    "campaign_inventory_entries",
+    "campaign_item_attunements",
+    "campaign_item_state",
     "campaign_parties",
     "campaigns",
     "canon_statuses",

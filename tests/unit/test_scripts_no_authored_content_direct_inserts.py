@@ -117,6 +117,10 @@ _TABLES = (
     "campaign.item_ownership",
     "campaign.inventory_entries",
     "campaign.item_attunements",
+    # P15-C15-S01-T02 campaign-keyed item state (revision 158).
+    "campaign.campaign_item_state",
+    "campaign.campaign_inventory_entries",
+    "campaign.campaign_item_attunements",
     "narrative.objective_dependencies",
     "knowledge.knowledge_items",
 )

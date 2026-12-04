@@ -184,6 +184,9 @@ EXPECTED_TABLES = {
         "interaction.targets",
     ],
     "items": [
+        "campaign.campaign_inventory_entries",
+        "campaign.campaign_item_attunements",
+        "campaign.campaign_item_state",
         "campaign.inventory_entries",
         "campaign.item_attunements",
         "campaign.item_ownership",

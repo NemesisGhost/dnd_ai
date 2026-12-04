@@ -1,7 +1,8 @@
 """Staging guard: no runtime path uses the campaign-keyed state tables yet (P15-C15, plan §3.5).
 
-Revision 157 stages the campaign-keyed character-state tables EMPTY. Until a family's cutover (G1 in P15-C17, G2 in
-P15-C18, G3 in P15-C19) every command, query, route and script keeps reading and writing the legacy timeline tables.
+Revisions 157 and 158 stage the campaign-keyed character- and item-state tables EMPTY. Until a family's cutover (G1 in
+P15-C17, G2 in P15-C18, G3 in P15-C19) every command, query, route and script keeps reading and writing the legacy
+timeline tables.
 This test scans `src/dnd_ai` and `scripts/` for the new table names, schema-qualified SQL text and SQLAlchemy
 identifiers alike (a bare word match covers both), and allows them only in the metadata package, the data
 classification and the entity-reference classification. Each cutover removes its family from `_STAGED` in the same
@@ -15,10 +16,11 @@ _ROOT = Path(__file__).resolve().parents[2]
 _SCANNED = (_ROOT / "src" / "dnd_ai", _ROOT / "scripts")
 _SUFFIXES = {".py", ".sql", ".sh", ".ps1", ".toml", ".json", ".yaml", ".yml", ".md", ".txt"}
 
-# Family -> the staged tables it switches. C17 removes G1, C18 removes G2.
+# Family -> the staged tables it switches. C17 removes G1, C18 removes G2, C19 removes G3.
 _STAGED: dict[str, tuple[str, ...]] = {
     "G1": ("campaign_character_state", "mechanical_state_origins"),
     "G2": ("campaign_character_conditions", "campaign_character_resources"),
+    "G3": ("campaign_item_state", "campaign_inventory_entries", "campaign_item_attunements"),
 }
 _TABLES = tuple(table for tables in _STAGED.values() for table in tables)
 _PATTERN = re.compile(r"\b(" + "|".join(_TABLES) + r")\b")

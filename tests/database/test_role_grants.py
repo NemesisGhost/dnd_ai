@@ -197,6 +197,11 @@ MANAGED_TABLES = [
     ("campaign", "item_ownership"),
     ("campaign", "inventory_entries"),
     ("campaign", "item_attunements"),
+    # P15-C15-S01-T02 (revision 158): campaign-keyed item state, staged empty, with the campaign
+    # schema's default grants.
+    ("campaign", "campaign_item_state"),
+    ("campaign", "campaign_inventory_entries"),
+    ("campaign", "campaign_item_attunements"),
     ("knowledge", "item_identification"),
     # Phase 9 — encounter domain
     ("narrative", "encounters"),

@@ -36,6 +36,12 @@ from ._shared import (
     _uuid_pk,
     metadata,
 )
+from .campaign import (
+    _CAMPAIGN_STATE_STAGED,
+    _campaign_state_last_event,
+    _campaign_state_scope,
+    _campaign_timeline_key,
+)
 
 # ---------------------------------------------------------------------------
 # rules — item_categories, item_definitions
@@ -484,6 +490,169 @@ Index(
     unique=True,
     postgresql_where=item_attunements.c.broken_world_time_id.is_(None),
 )
+
+# ---------------------------------------------------------------------------
+# campaign — campaign-keyed item state (revision 158, P15-C15-S01-T02)
+#
+# ADR 0021 OD-1: item mechanical state, possession and attunement are per
+# campaign; ownership and location history stay timeline narrative (OD-20).
+# Staged EMPTY: nothing reads or writes these tables until the G3 cutover
+# (P15-C19; tests/unit/test_campaign_state_staged_only.py). Checks, the world,
+# event-campaign and immutability triggers live in the migration.
+# ---------------------------------------------------------------------------
+
+campaign_item_state = Table(
+    "campaign_item_state",
+    metadata,
+    _uuid_pk("campaign_item_state_id"),
+    *_campaign_state_scope(),
+    Column(
+        "item_instance_id",
+        UUID(),
+        ForeignKey("world.item_instances.item_instance_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("quantity", NONNEGATIVE_INTEGER, nullable=False, server_default=text("1")),
+    Column("condition_percentage", PERCENTAGE_0_100),
+    Column("charges_current", NONNEGATIVE_INTEGER),
+    Column("charges_maximum", NONNEGATIVE_INTEGER),
+    Column("is_equipped", Boolean(), nullable=False, server_default=text("false")),
+    Column("is_destroyed", Boolean(), nullable=False, server_default=text("false")),
+    _campaign_state_last_event(),
+    *_timestamps(),
+    UniqueConstraint(
+        "campaign_id", "item_instance_id", name="ux_campaign_item_state_campaign_item"
+    ),
+    _campaign_timeline_key("campaign_item_state"),
+    schema="campaign",
+    comment=(
+        "An item instance's mechanical state in one campaign (ADR 0021 OD-1): quantity, condition, "
+        "charges, equipped and destroyed. One row per (campaign, item instance); no row means the "
+        "definition's defaults in that campaign. " + _CAMPAIGN_STATE_STAGED
+    ),
+)
+
+Index("ix_campaign_item_state_item_instance_id", campaign_item_state.c.item_instance_id)
+Index(
+    "ix_campaign_item_state_last_event_id",
+    campaign_item_state.c.last_event_id,
+    postgresql_where=campaign_item_state.c.last_event_id.isnot(None),
+)
+
+campaign_inventory_entries = Table(
+    "campaign_inventory_entries",
+    metadata,
+    _uuid_pk("campaign_inventory_entry_id"),
+    *_campaign_state_scope(),
+    Column(
+        "item_instance_id",
+        UUID(),
+        ForeignKey("world.item_instances.item_instance_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "holder_entity_id",
+        UUID(),
+        ForeignKey("core.entities.entity_id", ondelete="RESTRICT"),
+    ),
+    Column(
+        "container_id",
+        UUID(),
+        ForeignKey("world.item_containers.container_id", ondelete="RESTRICT"),
+    ),
+    Column(
+        "location_id",
+        UUID(),
+        ForeignKey("world.locations.location_id", ondelete="RESTRICT"),
+    ),
+    _campaign_state_last_event(),
+    *_timestamps(),
+    UniqueConstraint(
+        "campaign_id", "item_instance_id", name="ux_campaign_inventory_entries_campaign_item"
+    ),
+    _campaign_timeline_key("campaign_inventory_entries"),
+    schema="campaign",
+    comment=(
+        "Who or what possesses an item instance in one campaign (ADR 0021 OD-1, OD-22). At most one of "
+        "holder_entity_id, container_id and location_id is set. One row per (campaign, item instance); "
+        "no row means unheld, with no recorded place in that campaign. Legal ownership stays shared "
+        "timeline narrative (campaign.item_ownership, OD-20). " + _CAMPAIGN_STATE_STAGED
+    ),
+)
+
+Index(
+    "ix_campaign_inventory_entries_item_instance_id",
+    campaign_inventory_entries.c.item_instance_id,
+)
+for _column in ("holder_entity_id", "container_id", "location_id", "last_event_id"):
+    Index(
+        f"ix_campaign_inventory_entries_{_column}",
+        campaign_inventory_entries.c[_column],
+        postgresql_where=campaign_inventory_entries.c[_column].isnot(None),
+    )
+
+campaign_item_attunements = Table(
+    "campaign_item_attunements",
+    metadata,
+    _uuid_pk("campaign_item_attunement_id"),
+    *_campaign_state_scope(),
+    Column(
+        "item_instance_id",
+        UUID(),
+        ForeignKey("world.item_instances.item_instance_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "character_id",
+        UUID(),
+        ForeignKey("character.characters.character_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "attuned_world_time_id",
+        UUID(),
+        ForeignKey("core.world_times.world_time_id", ondelete="RESTRICT"),
+    ),
+    Column(
+        "broken_world_time_id",
+        UUID(),
+        ForeignKey("core.world_times.world_time_id", ondelete="RESTRICT"),
+    ),
+    _campaign_state_last_event(),
+    *_timestamps(),
+    _campaign_timeline_key("campaign_item_attunements"),
+    schema="campaign",
+    comment=(
+        "A character's attunement to an item instance in one campaign (ADR 0021 OD-1). "
+        "broken_world_time_id NULL means the attunement is open; at most one open attunement per "
+        "(campaign, item instance). The per-(campaign, character) limit is a command rule. "
+        + _CAMPAIGN_STATE_STAGED
+    ),
+)
+
+Index(
+    "ux_campaign_item_attunements_open_per_item",
+    campaign_item_attunements.c.campaign_id,
+    campaign_item_attunements.c.item_instance_id,
+    unique=True,
+    postgresql_where=campaign_item_attunements.c.broken_world_time_id.is_(None),
+)
+Index(
+    "ix_campaign_item_attunements_campaign_character",
+    campaign_item_attunements.c.campaign_id,
+    campaign_item_attunements.c.character_id,
+)
+Index(
+    "ix_campaign_item_attunements_item_instance_id",
+    campaign_item_attunements.c.item_instance_id,
+)
+Index("ix_campaign_item_attunements_character_id", campaign_item_attunements.c.character_id)
+for _column in ("attuned_world_time_id", "broken_world_time_id", "last_event_id"):
+    Index(
+        f"ix_campaign_item_attunements_{_column}",
+        campaign_item_attunements.c[_column],
+        postgresql_where=campaign_item_attunements.c[_column].isnot(None),
+    )
 
 # ---------------------------------------------------------------------------
 # knowledge — item_identification
