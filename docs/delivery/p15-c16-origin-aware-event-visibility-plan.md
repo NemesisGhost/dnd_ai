@@ -989,3 +989,151 @@ T02's original probes 1–4 (§10.7) were not replayed against the corrected tex
 **Independent verification.** The §10.9 bounded selection passed unchanged: `uv run pytest tests/database/test_effect_disclosure.py tests/database/test_effect_disclosure_aliases.py tests/unit/test_effect_disclosure_staged_only.py tests/unit/test_campaign_state_staged_only.py -q` — **36 passed**. Focused Ruff format/check on the module and alias test, and mypy on the module, passed. A separate temporary max-alias SQL execution across all five public fragments passed. Its first combined byte-limit diagnostic failed only because my temporary assertion compared PostgreSQL's string result `'63'` to integer `63`; after correcting that assertion, the diagnostic passed, confirming 58-byte maximum generated names and successful A/B fragment execution. The temporary test was removed. The original P1–P9/schema evidence is reused unchanged; the implementation record's first setup/test failure and unknown count, later rerun, and prior probe outcomes remain separately recorded.
 
 **Limits retained.** Branch campaign C was tested as a predicate caller, not as a branch reader; parent-event lineage remains the responsibility of later readers (DT-2). IF-C16-8 belief-token exposure remains assigned to S02-T02. The unexplained §10.1 clock-cause failure remains separate and was not rerun. No runtime integration, S02 work, full suite, broad rerun, harness work, development-database access/reset, PR, cutover, drill, deployment or acceptance occurred. Review edits remain uncommitted.
+
+### 10.11 S02-T01 implementation (Sonnet, 2026-12-04): ready for Luna
+
+**Status.** Implemented and ready for Luna's review; not passed.
+
+**Ancestry**
+
+| Step | Commit |
+|---|---|
+| Start | HEAD = origin = `1055e9c648e0544b935df956270cab9a229617bb`, with Luna's §10.10 and register edits pending |
+| **Baseline** | Those edits passed the documentation checker and `git diff --check` and were committed unchanged as `596c8540b246f96e3599104209fb7b1414cc9367` |
+| Implementation | `374cc19cad5dd6b9717f9d1bf2ca73ef88ec7025` |
+
+**What changed**
+
+- **Writer helper.** `commands/_effect_attribution.record_effect_attributions(connection, *, event_id, campaign_id, actor_user_id)`, as §3.5 specifies:
+  - one `INSERT … SELECT` of an `authorized_at_write` attribution for each not-yet-attributed effect of the event whose registered class is in `ATTRIBUTED_CLASSES`;
+  - the campaign is the route campaign the caller passes, never the event's campaign read back;
+  - `campaign_id=None` (an unscoped call) writes nothing, so A5 refuses the commit;
+  - no locks; it reads only rows the transaction wrote plus the migration-owned registry.
+- **Revision 160, `160_effect_authoring_rule`.** It adds the function `narrative.enforce_effect_origin_attribution()` and the constraint trigger `tr_event_effects_require_origin_attribution`.
+  - The trigger is `AFTER INSERT`, `DEFERRABLE INITIALLY DEFERRED`, `FOR EACH ROW`.
+  - At commit it re-reads the effect as it stands. A `campaign_mechanical` or `shared_knowledge` effect needs an event `campaign_id` and an attribution to that campaign; otherwise it raises `integrity_constraint_violation`.
+  - It skips narrative effects, and skips an effect deleted later in its own transaction.
+  - Comments are added; the downgrade drops the trigger and the function.
+- **Acting user.** `actor_user_id` is threaded from the API (`access.user_id`) through the commands that lacked it: `character_state` (4), `encounters`, `items` (transfer, identify), `item_operations` (the `_Context`), `knowledge`, `interactions` and `ai_proposals._apply_proposal`. Foundry combat-sync passes its existing `actor_user_id`.
+- **Staging guard.** The write half is lifted for `commands/_effect_attribution.py` only; the read half and the `effect_disclosure` import ban stay until S02-T02.
+- **Documentation.** DATABASE_MODEL (attributions written at write, the A5 paragraph, read side still staged), `tables.md` (the head), and the `domain/effect_classes` docstring.
+
+**Producer coverage.** These are the 25 insert sites in the 17 modules of §2.1, re-verified at the baseline; the unit guard pins this inventory.
+
+| Module (sites) | Where the helper is called | Route campaign and user |
+|---|---|---|
+| `character_state` (4) | after each effect | `campaign_id`, `actor_user_id` (new kwarg; API passes `access.user_id`) |
+| `character_builds` (1) | after the activation effect | `campaign_id`, `actor_user_id` |
+| `encounters` (1) | after the damage effect | `campaign_id` (= `expected_campaign_id`), `actor_user_id` |
+| `item_operations` (1, `_effect`) | after every effect | `ctx.campaign_id`, `ctx.actor_user_id` (set in `_begin`) |
+| `items` (1 identify; transfer via `item_operations`) | after the effect | `campaign_id`, `actor_user_id` |
+| `event_corrections` (1) | once for the correcting event, after the compensation loop | `campaign_id`, `actor_user_id` |
+| `knowledge` (2) | once, after both effects | `campaign_id`, `actor_user_id` |
+| `knowledge_runtime` (1, `_effect`) | after every effect | `campaign_id`, `actor_user_id` (required kwargs) |
+| `interactions` (4) | after the discovery effect; once after the narrative check event | `expected_campaign_id`, `actor_user_id` |
+| `party_members`, `quest_runtime` (1 each, `_effect`) | after every effect | `campaign_id`, `actor_user_id` |
+| `travel`, `dungeon_state` (1 each, loops) | once after the loop | `campaign_id`, `actor_user_id` |
+| `movement`, `quests`, `relationships` (1, 1, 2) | after each effect | `campaign_id`, user `None` (narrative only; the user is not in scope) |
+| `campaign_clock` (1) | after the effect | `scope.campaign_id`, user `None` (narrative only) |
+
+Indirect paths reach these sites:
+- Foundry `combat-sync` reaches `encounters` (campaign and user required);
+- the AI proposal review reaches `knowledge` (reviewer) and so does AI auto-approval (`ai_npc`, with the requesting user, and an assignment bound to the route campaign); **neither is in the §2.1 table**;
+- `knowledge_runtime.reveal_knowledge_to_party` reaches `knowledge`;
+- `items._transfer_item_possession_impl` reaches `item_operations`.
+
+Narrative modules call the helper as §6.3 plans (one call per created event). It writes nothing for them.
+
+**Acceptance tests.** All of these are new.
+
+`tests/database/test_effect_attribution_writers.py`, 16 tests:
+- **Setup.** The API cases run in the per-test rolled-back transaction. Every protected effect is checked for exactly one `authorized_at_write` attribution to the route campaign, with the acting user and its own event; every narrative effect is checked for none.
+- **Commit-time check.** The fixture's teardown runs `SET CONSTRAINTS ALL IMMEDIATE`, which is the commit-time A5 check over everything the test wrote. It runs at teardown rather than between requests because the R01 statement guard refuses a session `SET` between requests (an `AuthorizationPlanViolationError` was observed).
+- **W1.** Hit points, condition apply and remove, build activation, encounter damage through the route, and the item path: award (mixed: `item_ownership` unattributed), equip, unequip, damage, repair, attune, end attunement, transfer (mixed), consume and destroy.
+- **W1a.**
+  - `knowledge_runtime` learn, transfer, belief change (two codes), make public and reveal-to-party;
+  - the AI proposal reveal through `_apply_proposal`, attributed to its reviewer;
+  - item identification through the route;
+  - interaction discovery through the route.
+- **W2.** The clock event writes none, and the attribution count is unchanged. The ownership effects in W1 cover the mixed case.
+- **W3.** Voiding a hit-point event, a build activation, an item award and a knowledge reveal: the correcting event's protected effects are attributed to the correcting campaign and user, narrative ones are not, and the original attributions are byte-for-byte unchanged.
+- **W4.** These commit for real on per-session rows, with cleanup.
+  - A protected effect without attribution (mechanical and knowledge) is refused at commit, and neither the event nor the effect remains.
+  - A protected effect on a campaign-less event is refused.
+  - An unscoped `resolve_combat_turn` with damage is refused at commit for a campaign-less **and** a campaign-owned encounter: hit points are unchanged and no turn remains.
+  - A valid attributed write commits whole, and an unattributed narrative effect beside it commits.
+  - A rolled-back transaction leaves no effect or attribution.
+- **W5.** A replayed hit-point request returns the identical receipt and writes no effect and no attribution.
+
+`tests/database/test_effect_authoring_rule_migration.py`, 2 tests, on a throwaway database:
+- install to 159 and commit an unattributed protected effect;
+- upgrade to 160: the trigger is deferrable and initially deferred; the retained effect is untouched and unattributed; a later narrative write to the same event commits;
+- downgrade to 159 drops exactly the trigger and the function and keeps the effect;
+- reinstall to head, and `alembic check` is clean;
+- the revision is unique, follows 159, and its ID fits 32 characters.
+
+`tests/unit/test_effect_attribution_producers.py`, 2 tests: the producer inventory equals §2.1 (17 modules, 25 sites), and every producer module calls the helper.
+
+**Adaptations.** Each keeps its test's purpose.
+
+1. **`tests/scenario/test_encounter_commands.py`, five tests.**
+   - `test_a_damaging_combat_turn_updates_persistent_character_state`: the encounter and turn name the fixture campaign.
+   - The campaign-less reparent race, the omitted-campaign provenance test, the campaign-less unscoped test and the omitted-campaign session test: the turn is a non-damaging hit. Provenance is asserted on the interaction rows, and assertions on the damage event are removed (the two `end_encounter` tests still check unscoped event provenance).
+   - **Reason:** A5 refuses unscoped and campaign-less hit-point damage.
+2. **`tests/scenario/test_item_commands.py`.** The fixture gains a pending campaign that every `transfer_item_possession`/`identify_item` call names (9 calls). Cleanup deletes that campaign's attributions and the campaign.
+3. **`tests/scenario/test_dungeon_mechanics.py`.**
+   - The fixture gains a pending campaign: hazard checks and the converse interaction belong to it, and the six resolutions with a `party_id` pass it as `expected_campaign_id`.
+   - Cleanup deletes the campaign's attributions and the campaign.
+4. **S01 later-transaction tests.**
+   - `test_effect_attribution_transaction_identity._committed_effect`, used by three tests, and `test_effect_knowledge_attribution`'s KA2 later-transaction test now commit their earlier stamped effect with triggers bypassed and the stamp written explicitly. This matches the existing `_restored_shape_effect` precedent. Each asserts the stamp equals that transaction's identity before committing.
+   - **Reason:** A5 now refuses to commit an unattributed protected effect.
+5. **`test_effect_classification_schema` E7.**
+   - `TRUNCATE effect_component_classes CASCADE` moves to its own test, in a clean transaction that is rolled back, with the same assertion ("is append-only").
+   - **Reason:** inside a transaction that has written effects, PostgreSQL now refuses the cascade into `event_effects` itself, because of pending deferred trigger events, before any trigger runs.
+6. **`tests/factories.make_event_effect`.** It gains `attribute_to_campaign_id`, which calls the same helper. This is the planned permitted adaptation; no existing caller needed it, because the factory callers' effects roll back or are narrative.
+
+**Probes.** Run with `s02t01_probes.py` (scratchpad). Each mutates one file, runs `test_effect_attribution_writers.py` and restores the file; the SHA-256 was equal before and after every time.
+
+| # | Mutation | Result | Restored file SHA-256 |
+|---|---|---|---|
+| 1 | Skip the helper in `_adjust_hit_points_impl` | 3 failed: the W1 hit-point test, W3 and W5 | `character_state.py` `91e31935237901f842ab65e789f2ea36b415a3c39d41258b352160a8ecac12ca` |
+| 2 | The helper attributes to the event's campaign read back (no early return) instead of the route campaign | 1 failed: W4 unscoped encounter (the campaign-owned case committed) | `_effect_attribution.py` `31e84cee28764501958e93524fec189468465d1d797feb5c96264047419379bc` |
+| 3 | A5 returns at once (rule removed, in the migration the session database is built from) | 4 failed: W4 × 2 codes, the campaign-less case, the unscoped encounter | `160_effect_authoring_rule.py` `7494f8fe8e232789d20ea49a2e6c996d07c2425d51fc11137bd541b4a0d1804a` |
+
+Probe 2 differs from §6.3's wording ("a test-only double … caught by A2"). It mutates the production helper instead, which is the "never read back" rule this task actually relies on. A2's campaign-mismatch refusal is already covered by S01's E5 and KA2.
+
+**Runs** (per-session or throwaway databases only)
+
+| # | Command | Result |
+|---|---|---|
+| 1 | `uv run pytest` on the committing producer files (`tests/scenario/test_encounter_commands.py`, `test_foundry_sync_commands.py`, `test_item_commands.py`, `test_dungeon_mechanics.py`, `test_resolve_conditional_route_check.py`, `tests/database/test_api_character_state.py`, `test_api_encounters.py`, `test_api_items.py`, `test_api_interactions.py`, `test_knowledge_runtime_concurrency.py`, `test_character_build_concurrency.py`) before adaptation | **13 failed, 131 passed**: 5 encounter, 5 item, 3 discovery, all A5 refusals of unscoped or campaign-less protected writes (adaptations 1–3) |
+| 2 | The three adapted scenario files | 47 passed |
+| 3 | Targeted compatibility selection, 39 files: the §7 files the writers touch (events, explanations, corrections, item corrections, correction concurrency, summary, clock, clock cause, character sheet, narrative events, atomicity), the producers' API, concurrency and idempotency files, Foundry and conditional-route scenarios, AI objective proposals, quests, relationships, all S01 effect files, and the §2.6 inventories (`test_role_grants`, `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `test_persistence_tables_package`) | **6 failed, 598 passed** (247 s): E7 TRUNCATE (adaptation 5); 4 S01 later-transaction tests (adaptation 4); `test_api_clock_cause::test_an_identical_retry_replays_and_a_changed_input_conflicts` (`clock_advance_details` count 4, expected 2) |
+| 4 | The three S01 files after adaptations 4–5 | 25 passed |
+| 5 | `tests/database/test_api_clock_cause.py` alone (its single rerun) | 20 passed. The failure counts `narrative.clock_advance_details` globally, so other files' committed rows in the same session database change it. It is the same unexplained combined-run clock-cause class as §10.1; it was not repaired (out of scope). |
+| 6 | New `test_effect_attribution_writers.py`, first run | **8 failed, 8 passed**, all test-construction errors: runtime routes addressed under `/authoring/`, a `UUID` passed to `uuid.UUID()`, the R01 guard refusing a mid-test `SET CONSTRAINTS` (moved to teardown), and the transfer response's token field. Then 15 passed and 1 failed (the token field); then 16 passed |
+| 7 | New `test_effect_authoring_rule_migration.py`, first run | 1 failed, 1 passed: the test updated a recorded event, which is immutable; the later write became a narrative effect. Then 2 passed |
+| 8 | Final targeted run: the two new database files, the 6 S01 effect and disclosure files, the 3 adapted scenario files, and 4 unit guards (producers, disclosure staging, registry coverage, C15 staging) | **134 passed** |
+| 9 | The unit guards after the guard edit | 11 passed |
+| 10 | `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --check` | clean |
+
+`alembic check` on a throwaway database at head passed inside run 8 (the migration test and S01's E1).
+
+**Deviations**
+
+- **D-1. Revision name.** It is `160_effect_authoring_rule`, not `160_mechanical_effect_attribution`: that name is 33 characters, and `core.alembic_version.version_num` holds 32 (existing IDs top out at 32). Same number; no renumbering.
+- **D-2. Indirect producers missing from §2.1.** `ai_proposals._apply_proposal` and `ai_npc`'s auto-approval reach `knowledge._reveal_knowledge_to_party_impl`. They are covered: the reviewer, or the requesting user with an assignment bound to the route campaign, is recorded.
+- **D-3. Unscoped encounter turns on a campaign-owned encounter are refused too.**
+  - §3.5 anticipated only campaign-less encounter damage. Because the helper never reads the event's campaign back, as §3.5 requires, an unscoped damaging turn on a campaign-owned encounter is refused at commit as well.
+  - No route uses unscoped mode: the encounter route and Foundry combat-sync pass the route campaign. Only direct administrative or test calls are affected (adaptation 1).
+- **D-4. Narrative modules without the user in scope** (`movement`, `quests`, `relationships`, `campaign_clock`) pass `actor_user_id=None`. They write no attribution.
+
+**Limits and open items**
+
+- **Resource adjustment (`current_amount`) and Foundry combat-sync have no dedicated W1 attribution assertion.** Their existing committing tests pass under A5 (`test_api_character_state` resource cases, `test_foundry_sync_commands`, `test_r01_s5d_foundry_routes`), which proves an attribution to the event's campaign exists; the acting user is not asserted there.
+- **A5 fires on `INSERT` only, as planned.** An `UPDATE` that re-keys an existing effect to a protected code is not checked. No application path updates effects, and such a row has no attribution and stays withheld by the S02-T02 readers.
+- **Stale comments.** Revision 159's table and function comments still say "staged … until P15-C16-S02"; correcting them needs a later revision (for example with S02-T02's reader switch).
+- **Orphan attributions.** Existing committing API fixtures that clean up with `session_replication_role = replica` (for example `test_api_encounters`, `test_api_interactions`) now leave orphan attribution rows in the throwaway per-session database. No persistent store is affected.
+- §10.1's unexplained clock-cause failure recurred in the combined run (run 3) and passed alone (run 5).
+- IF-C16-8 remains assigned to S02-T02. DT-2's branch-lineage limit stands.
+- Not done: S02-T02 or T03 work, reader or correction integration, a C15 state-table switch, campaign-build activation, full suite, broad rerun, harness work, development-database access or reset, PR, cutover, recovery drill, deployment or acceptance.
