@@ -1,5 +1,7 @@
 # P15-C15 plan: stage empty campaign-keyed mechanical state
 
+**Current status:** **Merged** as PR #85 at `a8e3911ef461c23a879be57affa293f3ea96aadc` (2026-12-04T14:33:21Z), after exact-head CI run `47350085214` ([§10.9](#109-exact-head-ci-and-merge-bookkeeping-opus-2026-12-04)). Merged is not accepted. C15 staged empty tables only; no reader or writer switched and campaign-build activation stays refused. The cutover recovery checks (g1/g2/g3-live), Phase 17 restore drills, deployment and acceptance are still pending. The original status line below is kept as history.
+
 **Status:** Opus plan, 2026-12-03. Planning only. No code, schema or data change, database reset, cutover, PR, deployment or acceptance.
 
 **Baseline:** `phase15/completion` at `b4388739bdc19bbaf24d52afb36de06a4c1e8d26`: the C14 merge `d64602445b504cc08248496e0e945776c6b88586`, the test-only portal commit `d88ab548a3e741b3172c1ecd0836594c6e26e043` (not in PR #84, review pending; [C14 plan §10.18](p15-c14-actor-consumers-plan.md#1018-exact-head-ci-and-merge-bookkeeping-opus-2026-12-03)) and the C14 merge bookkeeping, equal to `origin`. Migration head: `156_portrayal_character_key`.
@@ -737,6 +739,8 @@ The `vi.waitFor` wrapper addresses the cited focus test because Testing Library'
 
 ### 10.7 PR #85 CI failure and test-only correction (Sonnet, 2026-12-04): pending bounded review
 
+*Status update (bookkeeping, 2026-12-04): the bounded review is recorded in [§10.8](#108-bounded-review-of-pr-85-migration-test-correction-codex-2026-12-04) (PASS WITH VERIFICATION LIMITS) and C15 merged ([§10.9](#109-exact-head-ci-and-merge-bookkeeping-opus-2026-12-04)). The heading's "pending bounded review" is kept as written so existing links resolve; this record is otherwise unchanged.*
+
 **The failed run.** Draft PR [#85](https://github.com/NemesisGhost/dnd_ai/pull/85) (head `203a30aaad6ccd955baa63b217953cd5d021c71a`, base `main` at `d64602445b504cc08248496e0e945776c6b88586`). CI run `47344372373` (`pull_request`, attempt 1, synthetic merge `0ed67b83ff5d9ccc55e9ee5a382d97eb49380c95`) **failed**: 3 of 14 jobs failed, the other 11 passed. It was not rerun, because both failures are deterministic and reproduced locally.
 
 | Job | Outcome | Failing test |
@@ -789,7 +793,7 @@ The CI "Seed idempotency" step's `DATABASE_URL` is the disposable superuser URL,
 
 ### 10.8 Bounded review of PR #85 migration-test correction (Codex, 2026-12-04)
 
-**Verdict: PASS WITH VERIFICATION LIMITS.** Reviewed baseline `203a30aaad6ccd955baa63b217953cd5d021c71a`, correction `e8a59a8157c71c5b4f07f365ab14ddc02ecaf089` (direct parent is the baseline), and records HEAD `eb593bf2d29161db02440c554bdda7a982701319`. Baseline and correction are ancestors of records HEAD; `HEAD` matched `origin/phase15/completion`. The starting worktree was clean. The correction changes only the two database test files named in ?10.7; there is no production-code, migration or schema change.
+**Verdict: PASS WITH VERIFICATION LIMITS.** Reviewed baseline `203a30aaad6ccd955baa63b217953cd5d021c71a`, correction `e8a59a8157c71c5b4f07f365ab14ddc02ecaf089` (direct parent is the baseline), and records HEAD `eb593bf2d29161db02440c554bdda7a982701319`. Baseline and correction are ancestors of records HEAD; `HEAD` matched `origin/phase15/completion`. The starting worktree was clean. The correction changes only the two database test files named in §10.7; there is no production-code, migration or schema change.
 
 **Findings.** The seed-idempotency test now creates a uniquely named disposable database, applies Alembic through `022_seed_ruleset`, and checks that revision before exercising the revision's actual `upgrade()` twice via `Operations.context`, each call inside its own committed `engine.begin()` transaction. All fourteen original table counts and their equality assertion remain; a nonempty-count guard prevents equality of empty results from passing. The seed `ON CONFLICT` and frozen-content protections elsewhere in the file remain. Cleanup disposes the engine and drops only the generated database in nested `finally` blocks; the test uses no out-of-order downgrade, `CASCADE`, suppressed errors, trigger deletion or production-function copy.
 
@@ -799,4 +803,26 @@ The portrayal test's revision-156 setup, append-only/refusal checks, downgrade g
 
 **Verification in this review.** `uv run pytest tests/database/test_seed_idempotency.py tests/database/test_portrayal_character_key_migration.py -q`: 50 passed. The narrowly needed 157/158 compatibility selection, `uv run pytest tests/database/test_campaign_character_state_schema.py tests/database/test_campaign_character_state_migration.py tests/database/test_campaign_item_state_schema.py tests/database/test_campaign_item_state_migration.py tests/unit/test_campaign_state_staged_only.py -q`: 17 passed, with one existing Starlette/httpx deprecation warning. No broader suite or harness work was run.
 
-**Preserved failures and limits.** The baseline reproductions in ?10.7 and PR #85 CI run `47344372373` remain recorded as failed; this review did not rerun CI or relabel that result. Passing corrected tests do not erase those historical failures. The correction resolves the test setup defects: it does not indicate a production/schema defect. No development-database access/reset, PR merge, cutover, deployment or acceptance occurred. The prior C15 implementation and review evidence is reused unchanged. Review edits are uncommitted.
+**Preserved failures and limits.** The baseline reproductions in §10.7 and PR #85 CI run `47344372373` remain recorded as failed; this review did not rerun CI or relabel that result. Passing corrected tests do not erase those historical failures. The correction resolves the test setup defects: it does not indicate a production/schema defect. No development-database access/reset, PR merge, cutover, deployment or acceptance occurred. The prior C15 implementation and review evidence is reused unchanged. Review edits are uncommitted.
+
+*Bookkeeping correction (2026-12-04): the two `§10.7` references in this subsection were committed as `?10.7` (a character-encoding slip). Only those two characters were corrected; the review text is otherwise unchanged.*
+
+
+### 10.9 Exact-head CI and merge (bookkeeping, Opus, 2026-12-04)
+
+**Exact-head CI run `47350085214`** (`pull_request`, attempt 1) tested the reviewed final head `54c32607c50ea98f5094aba5bd23256c52962f0a` (the §10.8 review record) through synthetic merge `ff4775801afe9cb733ad52e3dec994e65a8bb7ff`. **All 14 jobs passed on attempt 1**; there was no rerun. The earlier run `47344372373` on `203a30aa` (§10.7) stays failed and was not rerun; its test-only correction and the bounded review of it (§10.8) stand unchanged.
+
+**Merge.** The owner merged [PR #85](https://github.com/NemesisGhost/dnd_ai/pull/85) as `a8e3911ef461c23a879be57affa293f3ea96aadc` at 2026-12-04T14:33:21Z.
+- **Parents:** `d64602445b504cc08248496e0e945776c6b88586` (the C14 merge on `main`) and the reviewed head `54c32607`. The tested synthetic merge `ff477580` has the same two parents (checked through the GitHub API; it is not fetchable locally).
+- **Trees:** the reviewed head, the tested merge and the actual merge all have tree `c05c6470cc051c77bf89c8568b953c02ecbcaad4`. `main` therefore contains exactly the bytes CI tested and the reviews covered, including the test-only portal commit `d88ab548` and its bounded review (§10.5).
+- **Branch:** `phase15/completion` was fast-forwarded from `54c32607` to the merge. No history was rewritten.
+
+**`main` push CI run `47355196671`** on `a8e3911e` concluded `success` on attempt 1, 14 of 14 jobs.
+
+**History kept.** Unchanged: the failed run `47344372373` and its two deterministic test-setup causes, the correction `e8a59a81` and its probes (§10.7); every verdict with its verification limits, deviations, probe substitutions and the implementation-time failures and reruns (§10.1–§10.5, §10.8); the readiness record and the checks CI omits, including the 39/39 changed-statement coverage over targeted evidence (§10.6); and the `d88ab548` attribution limit (the hosted portal failures' cause is not independently established).
+
+**What the merge does not do.**
+- **Acceptance.** Merged is not accepted.
+- **Runtime.** No reader or writer uses the staged tables; the staging guard enforces that until each family's switch (C17–C19). Campaign-build activation stays refused (409 `campaign_build_activation_requires_isolation`) until the G1 writer cutover in P15-C17.
+- **Recovery.** No backup, restore or drill occurred. The backup tool was inspected only; that inspection does not satisfy any cutover recovery check.
+- **Database reset and deployment.** Neither occurred. The development database was not accessed; C14's revision-155 reset prerequisite is unchanged.
