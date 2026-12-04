@@ -28,9 +28,15 @@ from types import ModuleType
 import pytest
 from alembic.operations import Operations
 from alembic.runtime.migration import MigrationContext
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, create_engine, text
 
 from dnd_ai.persistence.seeds import load_seed_data, seed_statements
+from tests.database.test_phase8_populated_upgrade import (
+    _alembic_upgrade,
+    _connect_args,
+    _drop_database,
+    _provision_database,
+)
 
 pytestmark = pytest.mark.database
 
@@ -187,46 +193,41 @@ def _load_migration_module(revision_filename: str) -> ModuleType:
 
 
 SEED_RULESET_MODULE = _load_migration_module("022_seed_initial_ruleset.py")
-# Two later revisions changed things 022's hardcoded upgrade() relies on, in
-# ways that would otherwise confound a direct re-invocation against a
-# HEAD-migrated connection (every later revision already applied) — not
-# because 022 is non-idempotent, but because later revisions changed what it
-# writes into or against:
-#   - 024 renamed the seeded ruleset's own code ('dnd5e_2024' -> 'dnd5e'),
-#     which is 022's ON CONFLICT target for rules.rulesets. Re-running 022
-#     against the renamed row would miss the conflict entirely and insert a
-#     second ruleset (and, transitively, duplicate every content row under
-#     it) — not a bug in 022, a consequence of the rename it can't see.
-#   - 029 added rules.proficiency_types.target_kind NOT NULL with no default
-#     (deliberately — see that revision's docstring), which 022's bare
-#     INSERT INTO proficiency_types does not populate.
-# Real Alembic never replays 022 out of sequence like this — each revision
-# fires exactly once, tracked by alembic_version — so the faithful way to
-# test 022's own idempotency is to first undo both later changes, using
-# their own downgrade() functions, re-run 022, then redo them (everything
-# here runs inside db_connection's rolled-back transaction, so nothing
-# outlives the test).
-RULESET_VERSION_PIN_MODULE = _load_migration_module("024_campaign_ruleset_version.py")
-PROFICIENCY_TARGET_KIND_MODULE = _load_migration_module("029_character_state_corrections.py")
+# Later revisions changed things 022's hardcoded upgrade() relies on, so it cannot be re-run against a
+# head-migrated database: 024 renamed the seeded ruleset's code ('dnd5e_2024' -> 'dnd5e'), 022's ON CONFLICT
+# target, and 029 added rules.proficiency_types.target_kind NOT NULL, which 022's INSERT does not populate.
+# Real Alembic never replays 022 out of sequence. The test therefore migrates a throwaway database to 022
+# itself, the shape 022 was written against, and re-applies 022's own upgrade() there. (Until PR #85 it
+# instead ran 029's and 024's downgrade() at head, out of order; that broke once revision 157 attached a
+# trigger to a function 029's downgrade drops.)
+_SEED_RULESET_REVISION = "022_seed_ruleset"
 
 
 def _rerun_seed_migration(connection: Connection) -> None:
-    """Invoke revision 022's actual upgrade() function again, in-process, at
-    the table/data shape it was originally written against — not a
-    hand-written approximation of its logic. Operations.context() is the
-    documented mechanism for exercising a migration module's
-    `from alembic import op` calls outside of a real alembic upgrade run."""
+    """Invoke revision 022's actual upgrade() function again, in-process, against a database at
+    revision 022 — not a hand-written approximation of its logic. Operations.context() is the
+    documented mechanism for exercising a migration module's `from alembic import op` calls outside
+    of a real alembic upgrade run."""
     context = MigrationContext.configure(connection)
     operations = Operations(context)
     with Operations.context(operations):
-        PROFICIENCY_TARGET_KIND_MODULE.downgrade()
-        RULESET_VERSION_PIN_MODULE.downgrade()
         SEED_RULESET_MODULE.upgrade()
-        RULESET_VERSION_PIN_MODULE.upgrade()
-        PROFICIENCY_TARGET_KIND_MODULE.upgrade()
 
 
-def test_rerunning_the_seed_migration_does_not_duplicate_rows(db_connection: Connection) -> None:
+def test_rerunning_the_seed_migration_does_not_duplicate_rows() -> None:
+    admin_url, test_url = _provision_database()
+    try:
+        _alembic_upgrade(test_url, _SEED_RULESET_REVISION)
+        engine = create_engine(test_url, connect_args=_connect_args())
+        try:
+            _assert_seed_migration_reruns_without_duplicates(engine)
+        finally:
+            engine.dispose()
+    finally:
+        _drop_database(admin_url, test_url)
+
+
+def _assert_seed_migration_reruns_without_duplicates(engine: Engine) -> None:
     tables = (
         "abilities",
         "species",
@@ -243,20 +244,29 @@ def test_rerunning_the_seed_migration_does_not_duplicate_rows(db_connection: Con
         "spells",
         "features",
     )
-    counts_before = {
-        t: db_connection.execute(text(f"SELECT count(*) FROM rules.{t}")).scalar() for t in tables
-    }
+    with engine.connect() as connection:
+        assert (
+            connection.execute(text("SELECT version_num FROM core.alembic_version")).scalar_one()
+            == _SEED_RULESET_REVISION
+        )
+        counts_before = {
+            t: connection.execute(text(f"SELECT count(*) FROM rules.{t}")).scalar() for t in tables
+        }
+    # Non-vacuous: 022 seeded every table, so an equal-count comparison is over real rows.
+    assert all(counts_before.values()), counts_before
 
-    # Run it twice in a row: idempotency must hold on the second re-run too,
-    # not just the first (a bug that only manifests on a third application —
-    # e.g. an accidental UPSERT that increments something — would slip past
-    # a single re-run).
-    _rerun_seed_migration(db_connection)
-    _rerun_seed_migration(db_connection)
+    # Run it twice in a row, each application committed as a real migration's would be:
+    # idempotency must hold on the second re-run too, not just the first (a bug that only
+    # manifests on a third application — e.g. an accidental UPSERT that increments something —
+    # would slip past a single re-run).
+    for _ in range(2):
+        with engine.begin() as connection:
+            _rerun_seed_migration(connection)
 
-    counts_after = {
-        t: db_connection.execute(text(f"SELECT count(*) FROM rules.{t}")).scalar() for t in tables
-    }
+    with engine.connect() as connection:
+        counts_after = {
+            t: connection.execute(text(f"SELECT count(*) FROM rules.{t}")).scalar() for t in tables
+        }
     assert counts_after == counts_before, (
         "Re-running revision 022's upgrade() changed row counts — the seed migration is not "
         "idempotent."
