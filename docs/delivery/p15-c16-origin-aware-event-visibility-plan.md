@@ -539,3 +539,105 @@ Rubric score: exposure 1 (requires a later attribution path plus a rare timestam
 **Verification in this review.** The corrected targeted command (the initial invocation used the wrong directory for one unit-test path and exited before collecting tests) was `uv run pytest tests/database/test_effect_classification_schema.py tests/database/test_effect_classification_migration.py tests/unit/test_effect_registry_coverage.py tests/unit/test_effect_disclosure_staged_only.py tests/database/test_role_grants.py tests/database/test_schema_documentation.py tests/database/test_data_classification_schema.py tests/database/test_entity_reference_classification.py tests/unit/test_persistence_tables_package.py tests/database/test_reporting_role_boundary.py tests/database/test_app_read_write_role.py tests/unit/test_scripts_no_authored_content_direct_inserts.py tests/unit/test_campaign_state_staged_only.py -q`: 104 passed. The recorded five probes were reviewed; current SHA-256 values match restoration receipts for `159_effect_classification.py` (`0457c8f1bb65b4b47626a59b18b5f14e0ea5b855d8ad9e30f95e5c971b1a06a7`) and `commands/interactions.py` (`46d06d54db11bd893cfa8fcf1f3fa441a4f9390e7b6a7f65ebd8821ad926c3f8`). Probe receipts show each mutation reached its stated assertion; they were not replayed in this review. Unchanged C15 157/158 compatibility evidence is reused from ?10.1, not claimed as a new run.
 
 **Failure and limits, kept separate.** The implementation's combined compatibility selection remains **1 failed, 383 passed**. Its `test_api_clock_cause` whole-database count is a suspected isolation issue, but the contaminating source was not established. The separate isolated `test_api_clock_cause.py` run remains **20 passed**; it does not erase or resolve the combined failure. I did not rerun either selection. No full suite, broad rerun, harness work, development-database access/reset, S01-T02, OD-C16-1 decision, PR, cutover, drill, deployment or acceptance occurred. The reused Opus draft is part of the implementation record, not independent evidence. Review edits remain uncommitted.
+
+
+### 10.3 Correction of S01-T01 finding C16-T01-F1 (Sonnet, 2026-12-04): pending Luna's confirmation
+
+**Status.** The correction is implemented and awaits Luna's bounded re-review. S01-T01 remains **CHANGES REQUIRED** until then.
+- §10.2's finding stands as recorded: C16-T01-F1, "transaction timestamp is not a transaction identity", scored 6/10, Medium.
+- The deviations D-1 to D-4 and the earlier runs keep their recorded dispositions and results, including §10.1's combined 1-failed/383-passed run and the isolated clock-cause run (20 passed).
+
+**Ancestry.**
+- Start: HEAD = origin = `a66cdf10a7a03f6276a908b0d47e259f2cc1ad50`, with Luna's §10.2 and register edits pending.
+- Those edits passed the documentation checker and `git diff --check`, and were committed unchanged as `2f9a0111b26c44147bc87dbe53db92049b1aea7a`. That commit is the **correction baseline**.
+- Correction: `6ff7d9f9d52d9d28f268dbee851d9e169b66ff1b`.
+
+**Where the change lives.** Revision 159 is unmerged, so it is corrected in place. §8.5 forbids changing only merged migrations, and no database outside tests holds 159.
+
+**Mechanism**
+1. **The stamp.** `narrative.event_effects` gains two nullable columns with no default, so existing rows are neither rewritten nor stamped:
+   - `created_transaction_id xid8`;
+   - `created_system_identifier bigint`.
+2. **The stamping trigger.** `tr_event_effects_stamp_transaction` (BEFORE INSERT OR UPDATE) runs `narrative.stamp_event_effect_transaction()`.
+   - **On INSERT** it sets the two columns to `pg_current_xact_id()` and `pg_control_system().system_identifier`, overwriting anything the writer supplied.
+   - **On UPDATE** it refuses any change to either column, including NULL to a value. The generic `core.enforce_immutable_columns()` permits that transition (revision 033), which would let a later transaction stamp a historical effect and then attribute it, so it is not reused.
+3. **A3.** In `campaign.enforce_event_effect_attribution()` the effect's stamp must equal `(pg_current_xact_id(), this cluster's system_identifier)`. A NULL stamp never matches.
+4. **Timestamps stay timestamps.** A separate rule still requires `recorded_at = now()`, with its own message. Timestamps play no part in identity.
+5. **Unchanged:** the class, campaign and basis checks (A2); append-only history (A1/A4); exact privileges; the composite key; and no attribution, stamping or other change to historical rows.
+6. **Precedent.** `api/idempotency.py` already identifies a transaction by `pg_current_xact_id()`.
+
+**Supported boundaries.** The facts below were established on PostgreSQL 18.4 with a throwaway database before the change, and the tests confirm them.
+- **Savepoints.** `pg_current_xact_id()` returns the top-level ID inside a savepoint: 3605851 both outside and inside one. A row inserted in a savepoint has the subtransaction's `xmin` (3605852), which is why `xmin` is not used.
+  - An effect written in a released savepoint and attributed outside it, or written outside and attributed inside one, is the same transaction.
+  - An effect in a rolled-back savepoint no longer exists.
+- **Mutable row metadata avoided.** `xmin` also changes when a later transaction updates the row, and effects are updatable. The stamp is written once and is immutable.
+- **Transaction-ID lifetime.**
+  - `xid8` is the 64-bit epoch-extended ID and does not wrap. Freezing rewrites `xmin`, not a stored value.
+  - The counter is per cluster: a dump restored into a newly initialized cluster (the g4-live `restore --mode fresh` case) restarts it, so a stored ID can recur. The stamp therefore carries the cluster's `system_identifier`, and a restored row from another cluster no longer matches. That keeps it withheld, as A-1 intends.
+  - Restoring into another database of the same cluster cannot collide, because that cluster's counter is already past every stored ID.
+  - Rewinding a cluster's counter (`pg_resetwal`) is outside the guarantee.
+- **Triggers disabled.** Rows written with triggers disabled (`session_replication_role = replica`, superuser only) get no stamp and are never attributable.
+- **Privileges.** `app_read_write` can execute `pg_current_xact_id()` and `pg_control_system()`. No grant changed.
+- **Drift-check limit.** `alembic check` cannot reflect `xid8`, so it does not detect a wrong metadata type for that column. Shown by a probe: the metadata type was changed to `BIGINT`, `alembic check` stayed clean, and `narrative.py` was restored, SHA-256 `baed6876c3a63445d3626801d363c7a82334b11c7b6ebb9264ab20f0cd76b251`. The migration test therefore asserts the database types (`xid8`, `bigint`) directly.
+
+**E6, strengthened.** The new file `tests/database/test_effect_attribution_transaction_identity.py` has 11 cases on one throwaway database; accepted attributions are rolled back.
+
+| Case | Expectation |
+|---|---|
+| Same transaction | Accepted; the stored stamp equals this transaction's |
+| Later transaction | Refused |
+| **Controlled equal timestamps:** the later transaction sets the effect's `created_at` to its own `now()`, records the attribution at `now()`, and asserts the timestamps are equal | Refused |
+| Unequal timestamps in one transaction (`created_at` set a day earlier) | Accepted |
+| Effect in a released savepoint, attributed outside it; the stamp equals the top-level ID and differs from the row's `xmin` | Accepted |
+| Attribution inside a savepoint of the effect's transaction | Accepted |
+| Effect in a rolled-back savepoint | Refused (composite key) |
+| A supplied stamp (`'1'::xid8`, `1`) | Overwritten by the real stamp |
+| UPDATE setting a committed effect's stamp to the current ID | Refused |
+| Unstamped effect (triggers disabled): stamping it later | Refused; attributing it also refused |
+| **Controlled cross-cluster collision:** stamped ID equal to the current transaction's, but another cluster's identity | Refused; the control with this cluster's identity is accepted |
+
+`test_effect_classification_migration.py` adds:
+- a `current_hit_points` effect written at 158, whose stamp is NULL after the upgrade, cannot be stamped, and cannot be attributed;
+- the stamp columns' types;
+- the downgrade's restoration of `event_effects`' columns, alongside its constraints, indexes and triggers.
+
+`test_effect_classification_schema.py`'s `recorded_at` case now expects the timestamp rule's own message.
+
+**Discrimination evidence.** Each probe edited revision 159 and was restored byte-identically; SHA-256 `b46bd42c18f32f85cdfb3df6dbca0b3a168b23320138e78c3a55cd8d3f19a156` before and after each.
+
+| Probe | Mutation | Result |
+|---|---|---|
+| O | The old timestamp-equality A3 from `e8736f2e` | 3 failed: equal timestamps accepted; unequal timestamps in one transaction refused; cross-cluster collision accepted |
+| M | Identity check omitted (`IF false`) | 5 failed: later transaction, equal timestamps, unstamped effect, cross-cluster collision, and the migration test's pre-159 effect |
+| C | Cluster identity omitted (transaction ID only) | 1 failed: cross-cluster collision |
+| S | Supplied stamp trusted (`COALESCE`) | 1 failed: supplied stamp |
+| N | NULL-to-value stamping allowed (the generic immutability rule) | 2 failed: unstamped effect, and the migration test |
+
+**Failures and reruns, kept separate.**
+- The first runs of O and M also failed three or four cases that the mutations did not target. Once a refused case was wrongly accepted, it committed an attribution, and later cases' absolute count of 1 then failed.
+- I changed the accepted-case helper to count relative to its own transaction's start, then reran O and M (the results above) and reran C, S and N on the final test file (unchanged results: 1, 1 and 2 failed).
+- No other failure.
+
+**Targeted runs** (throwaway and per-session databases only, on the correction tree)
+
+| Scope | Result |
+|---|---|
+| Identity, schema, migration, coverage and staging files; the inventories (`test_role_grants`, `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `test_persistence_tables_package`, `test_reporting_role_boundary`, `test_app_read_write_role`, the scripts guard, C15's staging guard); and the effect-insert files `test_narrative_events` and `test_event_state_atomicity` | 163 passed |
+| Migration test, after adding the type assertion | 2 passed |
+| Throwaway install to head, `alembic check`, downgrade to 158, reinstall, `alembic check` | all clean |
+| `ruff format --check`, `ruff check`, `mypy src` (319 files), `uv lock --check`, documentation checker, `git diff --check` | clean |
+
+No broad compatibility rerun, full suite, harness work or clock-test repair.
+
+**Deviations**
+- **DC-1.** The correction adds two columns and a trigger to the existing `narrative.event_effects`, which plan §3.1–§3.2 did not name. A3 needs a stored, immutable identity, and the plan's own A3 mechanism (timestamps) was the defect.
+  - Metadata and documentation are updated: `narrative.py`, with an `XID8` user-defined type, and the DATABASE_MODEL §12 paragraph.
+  - Classification is unaffected, because the new columns are not TEXT or JSONB.
+  - `tables.md` is unchanged, because no table was added.
+- **DC-2.** The `recorded_at = now()` rule is kept as a separate timestamp rule, so no existing protection is weakened.
+
+**Open items**
+- Luna's bounded re-review of this correction.
+- OD-C16-1 before S01-T02.
+- The §10.1 combined clock-cause failure stays unexplained and was not rerun.
+- No T02, knowledge-policy decision, PR, cutover, development-database access or reset, deployment or acceptance.
