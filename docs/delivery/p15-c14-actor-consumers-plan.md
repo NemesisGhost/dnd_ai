@@ -1,5 +1,7 @@
 # P15-C14 plan: move subtype consumers behind compatible actor contracts
 
+**Current status:** **Merged** as PR #84 at `d64602445b504cc08248496e0e945776c6b88586` (2026-12-04T03:15:00Z), after exact-head CI run `47250734869` ([§10.18](#1018-exact-head-ci-and-merge-bookkeeping-opus-2026-12-03)). Merged is not accepted. The development-database reset, actor-c acceptance and its portal follow-ups, browser/AX evidence, deployment and broader acceptance are still pending. The original status line below is kept as history.
+
 **Status:** Opus plan, 2026-12-03. Planning only. No code, schema or data change, database reset, PR, deployment or acceptance.
 
 **Baseline:** `phase15/completion` at `e2d7903c4de87ce01ea6bbe72f899d7660387516` (C13 merge `4062390804eefdee84e5a32b82eb7ec627367760` plus its bookkeeping, [C13 S02 plan §8.18](p15-c13-s02-fresh-authoring-plan.md#818-exact-head-ci-and-merge-bookkeeping-opus-2026-12-03)), equal to `origin`. Migration head: `154_fresh_character_authoring`.
@@ -1234,3 +1236,41 @@ The isolation controls use a valid unrelated C12 profile receipt whose `changed_
 CI run `47243537130` remains **FAILED** on its recorded synthetic merge and is not rerun or reclassified. No full suite, shard rerun, broad refactor or CI rerun was performed. The existing CI already triggered on reviewed bytes may be assessed after this review; if review records are committed, complete CI must cover that resulting final head.
 
 **Limits and handoff.** This is bounded verification of the receipt-isolation correction, not a fresh C14 implementation review or PR acceptance. Verdict: PASS WITH VERIFICATION LIMITS. No merge, development-database access/reset, deployment or acceptance is authorized by this record.
+
+
+### 10.18 Exact-head CI and merge (bookkeeping, Opus, 2026-12-03)
+
+Recorded on 2026-12-03 local time (UTC-6); the run and merge times below are UTC.
+
+**Exact-head CI run `47250734869`** (`pull_request`) tested reviewed head `71c6b46d9885634283e0fa7aac5cceaa19faaa37`, the §10.17 review record, through synthetic merge `9cb75ce57fa914f126aaaae33b066b2f8f35099d`. The portal job log shows the checkout `HEAD is now at 9cb75ce Merge 71c6b46d… into 40623908…`. The failed run `47243537130` (§10.16) stays failed and was not rerun.
+
+- **Attempt 1** (2026-12-04, 02:19–02:41 UTC): 13 of 14 jobs passed, including all eight backend shards, migrations, lint and type check, Foundry, image smoke and named volume.
+- **Portal tests, lint and build failed on attempt 1** (job `144765506165`): 1 of 6,064 tests, in 1 of 466 files. The test was `src/pages/CharacterPublicProfilePage.test.tsx` › "CharacterPublicProfilePage: F2, focus survives a write or a refusal › a refused release returns focus to a usable place, not the body" (1,056 ms).
+  - This is the same F2 focus group as the **known, still-undiagnosed C02 portal focus symptom** (first recorded at CI run `44951144761`; C13's attempt-1 failure, [C13 S02 plan §8.18](p15-c13-s02-fresh-authoring-plan.md#818-exact-head-ci-and-merge-bookkeeping-opus-2026-12-03), was "Cancel still returns focus to Release" in the same group). It is a different test of that group. Nothing in C14 diagnoses it.
+- **One recorded rerun** (attempt 2, portal job only, job `144775264717`, 02:41–02:50 UTC) passed: 466 of 466 files, 6,064 of 6,064 tests. The run concluded `success`. The other 13 jobs carried over from attempt 1 (their start times are attempt 1's) and were not re-executed.
+
+**Merge.** The owner merged [PR #84](https://github.com/NemesisGhost/dnd_ai/pull/84) as `d64602445b504cc08248496e0e945776c6b88586` at 2026-12-04T03:15:00Z.
+- **Parents:** `4062390804eefdee84e5a32b82eb7ec627367760` (the C13 merge on `main`) and the reviewed head `71c6b46d`. The tested synthetic merge `9cb75ce5` has the same two parents (checked through the GitHub API; the synthetic merge ref is no longer fetchable).
+- **Trees:** the reviewed head, the tested merge and the actual merge all have tree `cefb31e7b33bdc239f817d6cb550e9cd99936d95`. `main` therefore contains exactly the bytes that CI tested and the reviews covered.
+- **Branch:** `phase15/completion` already contained the merge when this record began (see below). No history was rewritten.
+
+**`main` push CI run `47257741216`** on `d6460244` concluded `success`, but only on its second attempt:
+- **Attempt 1** (03:15–03:35 UTC) failed. 13 of 14 jobs passed. Portal tests, lint and build (job `144789226617`) failed 2 of 6,064 tests, in 2 of 466 files:
+  - `src/App.characterShell.test.tsx` › "direct entry, history and malformed task state › gives the defaults after a direct entry and carries no task into the section links";
+  - `src/components/world/WorldRecordWorkspace.runtime.test.tsx` › "an organization's members and status › shows a recorded status in Details too" (`Unable to find an accessible element with the role "combobox" and name "When"`).
+  These are different tests from the PR run's failure, on a byte-identical tree.
+- **One recorded rerun** (attempt 2, portal job only, job `144797801161`, 03:35–03:45 UTC) passed 6,064 of 6,064. The other 13 jobs carried over from attempt 1.
+- The failure and the rerun are separate results. The green rerun does not replace the attempt-1 failure.
+
+**Commit after the merge.** `phase15/completion` was already at `d88ab548a3e741b3172c1ecd0836594c6e26e043` (pushed, equal to `origin`), one commit beyond `main`. It is a test-only portal change (three files: `App.characterShell.test.tsx`, `WorldRecordWorkspace.runtime.test.tsx`, `test/setup.ts`) that targets the main-run failures above and the PR run's 1.05 s `vi.waitFor` timeout. Its message records the races as reproduced by widening their timing gaps. It is **not part of PR #84**, and this record found no independent review or CI result for it. It reaches `main` only with the next checkpoint PR; until then it needs a bounded test-only review ([DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification)). Nothing here claims that it resolves the C02 focus symptom.
+
+**History kept.** The following stand unchanged:
+- the failed run `47243537130` (§10.16), both attempt-1 failures above, and the test-isolation correction and its bounded review (§10.16–§10.17);
+- every slice and task verdict with its verification limits, findings, corrections, adaptations and process deviations (§10.2–§10.14, §8.4);
+- the readiness record and the checks CI omits (§10.15), including the 288/291 changed-statement coverage over targeted evidence.
+
+**What the merge does not do.**
+- **Acceptance.** Merged is not accepted. [actor-c](work-register.md#actor-c) now has both entry merges (C13, C14) and still needs the owner's verification and its deferred portal follow-ups.
+- **Database reset.** The [development-database reset](../operations/reset-development-database.md) has not been run. Revision 155 refuses a database holding builds; the owner's development database was not inspected.
+- **Browser/AX evidence and deployment.** Neither exists for C14. There is no deployment to the owner's host.
+- **Campaign-build activation** stays refused (409 `campaign_build_activation_requires_isolation`) until the G1 writer cutover.

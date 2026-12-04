@@ -115,6 +115,8 @@ def _table(prefix: str, columns: Mapping[str, DataClass]) -> dict[str, DataClass
 COLUMN_CLASSES: dict[str, DataClass] = {
     **_table("campaign.area_feature_state", {"condition_notes": _G}),
     **_table("campaign.campaigns", {"description": _C, "name": _C}),
+    # P15-C15-S01-T01 (revision 157): the campaign-keyed copy of the legacy column, classified alike.
+    **_table("campaign.campaign_character_conditions", {"source_description": _G}),
     **_table("campaign.character_conditions", {"source_description": _G}),
     # A5 (D17): player-authored profile text is character-visible content. The class describes
     # the content and grants no permission; every reader passes an explicit rule (D15).
@@ -178,6 +180,11 @@ COLUMN_CLASSES: dict[str, DataClass] = {
     **_table("character.character_authoring_delegations", {"reason": _G}),
     # P15-C14-S01-T02 (revision 155): the build-scope lookup, classified like the revision 153 lookup.
     **_table("character.build_scopes", {"code": _S, "description": _S, "display_name": _S}),
+    # P15-C15-S01-T01 (revision 157): the mechanical-state origin lookup, classified like build_scopes.
+    **_table(
+        "campaign.mechanical_state_origins",
+        {"code": _S, "description": _S, "display_name": _S},
+    ),
     **_table("character.character_builds", {"label": _H}),
     **_table("character.character_descriptions", {"appearance": _C, "background": _C, "notes": _G}),
     **_table("character.character_movements", {"movement_type": _S}),

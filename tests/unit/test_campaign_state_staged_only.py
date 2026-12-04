@@ -1,0 +1,77 @@
+"""Staging guard: no runtime path uses the campaign-keyed state tables yet (P15-C15, plan §3.5).
+
+Revisions 157 and 158 stage the campaign-keyed character- and item-state tables EMPTY. Until a family's cutover (G1 in
+P15-C17, G2 in P15-C18, G3 in P15-C19) every command, query, route and script keeps reading and writing the legacy
+timeline tables.
+This test scans `src/dnd_ai` and `scripts/` for the new table names, schema-qualified SQL text and SQLAlchemy
+identifiers alike (a bare word match covers both), and allows them only in the metadata package, the data
+classification and the entity-reference classification. Each cutover removes its family from `_STAGED` in the same
+change that switches its readers and writers.
+"""
+
+import re
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[2]
+_SCANNED = (_ROOT / "src" / "dnd_ai", _ROOT / "scripts")
+_SUFFIXES = {".py", ".sql", ".sh", ".ps1", ".toml", ".json", ".yaml", ".yml", ".md", ".txt"}
+
+# Family -> the staged tables it switches. C17 removes G1, C18 removes G2, C19 removes G3.
+_STAGED: dict[str, tuple[str, ...]] = {
+    "G1": ("campaign_character_state", "mechanical_state_origins"),
+    "G2": ("campaign_character_conditions", "campaign_character_resources"),
+    "G3": ("campaign_item_state", "campaign_inventory_entries", "campaign_item_attunements"),
+}
+_TABLES = tuple(table for tables in _STAGED.values() for table in tables)
+_PATTERN = re.compile(r"\b(" + "|".join(_TABLES) + r")\b")
+
+_ALLOWED_DIR = _ROOT / "src" / "dnd_ai" / "persistence" / "tables"
+_ALLOWED_FILES = {
+    _ROOT / "src" / "dnd_ai" / "domain" / "data_classification.py",
+    _ROOT / "src" / "dnd_ai" / "commands" / "entity_lifecycle.py",
+}
+
+
+def _allowed(path: Path) -> bool:
+    return path in _ALLOWED_FILES or _ALLOWED_DIR in path.parents
+
+
+def _references() -> dict[Path, list[str]]:
+    found: dict[Path, list[str]] = {}
+    for base in _SCANNED:
+        for path in sorted(base.rglob("*")):
+            if not path.is_file() or path.suffix not in _SUFFIXES or "__pycache__" in path.parts:
+                continue
+            hits = [
+                f"{number}: {line.strip()}"
+                for number, line in enumerate(
+                    path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1
+                )
+                if _PATTERN.search(line)
+            ]
+            if hits:
+                found[path] = hits
+    return found
+
+
+def test_no_runtime_path_names_a_staged_campaign_state_table() -> None:
+    offending = {
+        str(path.relative_to(_ROOT)): hits
+        for path, hits in _references().items()
+        if not _allowed(path)
+    }
+    assert not offending, (
+        "a runtime path names a staged campaign-keyed state table before its family's cutover "
+        f"(P15-C15 plan §3.5): {offending}"
+    )
+
+
+def test_the_scan_sees_the_staged_tables_where_they_are_allowed() -> None:
+    """The guard is not vacuous: the metadata names every staged table, and the classifications name theirs."""
+    references = _references()
+    metadata_text = "\n".join(
+        line for path, hits in references.items() if _ALLOWED_DIR in path.parents for line in hits
+    )
+    for table in _TABLES:
+        assert re.search(rf"\b{table}\b", metadata_text), table
+    assert set(references) & _ALLOWED_FILES == _ALLOWED_FILES

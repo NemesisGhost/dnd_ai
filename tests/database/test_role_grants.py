@@ -83,6 +83,11 @@ MANAGED_TABLES = [
     ("campaign", "character_state"),
     ("campaign", "character_conditions"),
     ("campaign", "character_resources"),
+    # P15-C15-S01-T01 (revision 157): campaign-keyed character state, staged empty, with the
+    # campaign schema's default grants.
+    ("campaign", "campaign_character_state"),
+    ("campaign", "campaign_character_conditions"),
+    ("campaign", "campaign_character_resources"),
     # Phase 5 — locations and dungeon structure
     ("world", "locations"),
     ("world", "settlements"),
@@ -192,6 +197,11 @@ MANAGED_TABLES = [
     ("campaign", "item_ownership"),
     ("campaign", "inventory_entries"),
     ("campaign", "item_attunements"),
+    # P15-C15-S01-T02 (revision 158): campaign-keyed item state, staged empty, with the campaign
+    # schema's default grants.
+    ("campaign", "campaign_item_state"),
+    ("campaign", "campaign_inventory_entries"),
+    ("campaign", "campaign_item_attunements"),
     ("knowledge", "item_identification"),
     # Phase 9 — encounter domain
     ("narrative", "encounters"),
@@ -328,6 +338,11 @@ EXCLUDED_TABLES: dict[tuple[str, str], str] = {
         "P15-C14-S01-T02 build-scope lookup (revision 155), granted as character.authoring_operations: "
         "app_read_write holds SELECT only and the other roles hold nothing - asserted in "
         "test_build_scope_migration.py"
+    ),
+    ("campaign", "mechanical_state_origins"): (
+        "P15-C15-S01-T01 mechanical-state origin lookup (revision 157), granted as character.build_scopes: "
+        "app_read_write holds SELECT only and the other roles hold nothing - asserted in "
+        "test_campaign_character_state_migration.py"
     ),
     ("character", "character_authoring_delegations"): (
         "P15-C13 authoring responsibility (revisions 153-154), stored and not consulted: "

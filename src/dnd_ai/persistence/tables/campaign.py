@@ -375,6 +375,9 @@ campaigns = Table(
             "expected_row_version to equal it under a row lock and reject a stale write."
         ),
     ),
+    # Added by revision 157 (P15-C15-S01-T01): the target of the campaign-keyed state tables' composite
+    # (campaign_id, timeline_id) foreign keys.
+    UniqueConstraint("campaign_id", "timeline_id", name="ux_campaigns_campaign_timeline"),
     schema="campaign",
     comment=(
         "A single game's run on a timeline. Several campaigns may share one timeline. "
@@ -752,6 +755,241 @@ Index(
     "ix_character_resources_last_event_id",
     character_resources.c.last_event_id,
     postgresql_where=character_resources.c.last_event_id.isnot(None),
+)
+
+# ---------------------------------------------------------------------------
+# campaign — campaign-keyed character state (revision 157, P15-C15-S01-T01)
+#
+# ADR 0021 OD-1: mechanical state is per campaign. Staged EMPTY: no command,
+# query, route or script reads or writes these tables until the G1 (P15-C17)
+# and G2 (P15-C18) cutovers (tests/unit/test_campaign_state_staged_only.py).
+# The world, build, pinned-version, event-campaign and immutability triggers
+# live in the migration (alembic check does not compare triggers).
+# ---------------------------------------------------------------------------
+
+_CAMPAIGN_STATE_STAGED = (
+    "Staged (P15-C15); not read or written by the application until the G1/G2/G3 cutover."
+)
+_CAMPAIGN_STATE_TIMELINE_COMMENT = (
+    "Denormalized from the campaign: always equal to campaign.campaigns.timeline_id (the composite "
+    "foreign key on (campaign_id, timeline_id))."
+)
+_CAMPAIGN_STATE_LAST_EVENT_COMMENT = (
+    "The event of this campaign that produced this row's current values, when there was one "
+    "(conventions §13.4 and §13.6). NULL for administrative changes with no causing event."
+)
+
+
+def _campaign_timeline_key(table: str) -> ForeignKeyConstraint:
+    return ForeignKeyConstraint(
+        ["campaign_id", "timeline_id"],
+        ["campaign.campaigns.campaign_id", "campaign.campaigns.timeline_id"],
+        ondelete="RESTRICT",
+        name=f"fk_{table}_campaign_timeline",
+    )
+
+
+def _campaign_state_scope() -> tuple[Column, Column]:  # type: ignore[type-arg]
+    return (
+        Column("campaign_id", UUID(), nullable=False),
+        Column("timeline_id", UUID(), nullable=False, comment=_CAMPAIGN_STATE_TIMELINE_COMMENT),
+    )
+
+
+def _campaign_state_last_event() -> Column:  # type: ignore[type-arg]
+    return Column(
+        "last_event_id",
+        UUID(),
+        ForeignKey("narrative.events.event_id", ondelete="SET NULL"),
+        comment=_CAMPAIGN_STATE_LAST_EVENT_COMMENT,
+    )
+
+
+mechanical_state_origins = _lookup_table(
+    "campaign",
+    "mechanical_state_origins",
+    "mechanical_state_origin_id",
+    "How a campaign-keyed mechanical state row came to exist (ADR 0021 section 3.2, P15-C15). Seeded with "
+    "initialized only; the OD-21 lineage and copy origins arrive with transfer enablement.",
+)
+
+campaign_character_state = Table(
+    "campaign_character_state",
+    metadata,
+    *_campaign_state_scope(),
+    Column(
+        "character_id",
+        UUID(),
+        ForeignKey("character.characters.character_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("current_hit_points", Integer(), nullable=False),
+    Column("maximum_hit_points", NONNEGATIVE_INTEGER, nullable=False),
+    Column("temporary_hit_points", NONNEGATIVE_INTEGER, nullable=False, server_default=text("0")),
+    Column("exhaustion_level", NONNEGATIVE_INTEGER, nullable=False, server_default=text("0")),
+    Column("death_save_successes", NONNEGATIVE_INTEGER, nullable=False, server_default=text("0")),
+    Column("death_save_failures", NONNEGATIVE_INTEGER, nullable=False, server_default=text("0")),
+    Column(
+        "initiative",
+        Integer(),
+        comment="Set only while the character is in an encounter. NULL otherwise.",
+    ),
+    Column(
+        "transformed_into_id",
+        UUID(),
+        ForeignKey("character.characters.character_id", ondelete="RESTRICT"),
+        comment=(
+            "The character sheet currently used instead of this one's own (a polymorph or similar "
+            "transformation) in this campaign. NULL means no transformation is active."
+        ),
+    ),
+    Column(
+        "character_build_id",
+        UUID(),
+        ForeignKey("character.character_builds.character_build_id", ondelete="RESTRICT"),
+        comment=(
+            "The build the character sheet is assembled from in this campaign. NULL means explicitly no "
+            "active build. Must belong to this same character (enforced by trigger)."
+        ),
+    ),
+    Column(
+        "origin_id",
+        UUID(),
+        ForeignKey(
+            "campaign.mechanical_state_origins.mechanical_state_origin_id", ondelete="RESTRICT"
+        ),
+        nullable=False,
+        comment="How this row came to exist (campaign.mechanical_state_origins).",
+    ),
+    *_timestamps(),
+    _campaign_state_last_event(),
+    PrimaryKeyConstraint("campaign_id", "character_id", name="pk_campaign_character_state"),
+    _campaign_timeline_key("campaign_character_state"),
+    CheckConstraint(
+        "current_hit_points <= maximum_hit_points",
+        name="ck_campaign_character_state_current_within_max",
+    ),
+    CheckConstraint("current_hit_points >= 0", name="ck_campaign_character_state_hp_nonnegative"),
+    CheckConstraint(
+        "death_save_successes <= 3 AND death_save_failures <= 3",
+        name="ck_campaign_character_state_death_saves",
+    ),
+    CheckConstraint(
+        "transformed_into_id IS DISTINCT FROM character_id",
+        name="ck_campaign_character_state_not_own_transformation",
+    ),
+    schema="campaign",
+    comment=(
+        "Current combat/vitals state for a character in one campaign (ADR 0021 OD-1): HP, exhaustion, "
+        "death saves, initiative, the transformed form and the active build. One row per (campaign, "
+        "character); no row means uninitialized in that campaign. " + _CAMPAIGN_STATE_STAGED
+    ),
+)
+
+Index("ix_campaign_character_state_character_id", campaign_character_state.c.character_id)
+Index(
+    "ix_campaign_character_state_transformed_into_id",
+    campaign_character_state.c.transformed_into_id,
+    postgresql_where=campaign_character_state.c.transformed_into_id.isnot(None),
+)
+Index(
+    "ix_campaign_character_state_character_build_id",
+    campaign_character_state.c.character_build_id,
+    postgresql_where=campaign_character_state.c.character_build_id.isnot(None),
+)
+Index("ix_campaign_character_state_origin_id", campaign_character_state.c.origin_id)
+Index(
+    "ix_campaign_character_state_last_event_id",
+    campaign_character_state.c.last_event_id,
+    postgresql_where=campaign_character_state.c.last_event_id.isnot(None),
+)
+
+campaign_character_conditions = Table(
+    "campaign_character_conditions",
+    metadata,
+    *_campaign_state_scope(),
+    Column(
+        "character_id",
+        UUID(),
+        ForeignKey("character.characters.character_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "condition_id",
+        UUID(),
+        ForeignKey("rules.conditions.condition_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("source_description", Text()),
+    Column("applied_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    _campaign_state_last_event(),
+    PrimaryKeyConstraint(
+        "campaign_id", "character_id", "condition_id", name="pk_campaign_character_conditions"
+    ),
+    _campaign_timeline_key("campaign_character_conditions"),
+    schema="campaign",
+    comment=(
+        "A condition currently active on a character in one campaign (ADR 0021 OD-1). The row set for "
+        "(campaign, character) is authoritative; no rows means no conditions. "
+        + _CAMPAIGN_STATE_STAGED
+    ),
+)
+
+Index("ix_campaign_character_conditions_character_id", campaign_character_conditions.c.character_id)
+Index("ix_campaign_character_conditions_condition_id", campaign_character_conditions.c.condition_id)
+Index(
+    "ix_campaign_character_conditions_last_event_id",
+    campaign_character_conditions.c.last_event_id,
+    postgresql_where=campaign_character_conditions.c.last_event_id.isnot(None),
+)
+
+campaign_character_resources = Table(
+    "campaign_character_resources",
+    metadata,
+    *_campaign_state_scope(),
+    Column(
+        "character_id",
+        UUID(),
+        ForeignKey("character.characters.character_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "resource_definition_id",
+        UUID(),
+        ForeignKey("rules.resource_definitions.resource_definition_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("current_amount", NONNEGATIVE_INTEGER, nullable=False),
+    Column("maximum_amount", NONNEGATIVE_INTEGER, nullable=False),
+    Column("updated_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    _campaign_state_last_event(),
+    PrimaryKeyConstraint(
+        "campaign_id",
+        "character_id",
+        "resource_definition_id",
+        name="pk_campaign_character_resources",
+    ),
+    _campaign_timeline_key("campaign_character_resources"),
+    CheckConstraint(
+        "current_amount <= maximum_amount",
+        name="ck_campaign_character_resources_current_within_max",
+    ),
+    schema="campaign",
+    comment=(
+        "Current and maximum amount of a tracked resource for a character in one campaign (ADR 0021 "
+        "OD-1). No row means not tracked. " + _CAMPAIGN_STATE_STAGED
+    ),
+)
+
+Index("ix_campaign_character_resources_character_id", campaign_character_resources.c.character_id)
+Index(
+    "ix_campaign_character_resources_resource_definition_id",
+    campaign_character_resources.c.resource_definition_id,
+)
+Index(
+    "ix_campaign_character_resources_last_event_id",
+    campaign_character_resources.c.last_event_id,
+    postgresql_where=campaign_character_resources.c.last_event_id.isnot(None),
 )
 
 # ---------------------------------------------------------------------------

@@ -745,7 +745,7 @@ Real membership changes create or close periods. Editing an existing elapsed per
 
 Mutable world state references a `timeline_id`.
 
-Campaign IDs may also be recorded for provenance, but campaign ownership must not replace timeline scope when effects are shared.
+Campaign IDs may also be recorded for provenance, but campaign ownership must not replace timeline scope when effects are shared. A character's mechanical state is the approved exception, where effects are deliberately not shared (§13.6).
 
 ### 13.2 Typed state
 
@@ -801,6 +801,19 @@ Generic overrides must contain:
 - validation metadata
 
 Properties promoted to frequent use should be migrated to typed state tables.
+
+### 13.6 Campaign-keyed mechanical state
+
+*Convention change under §37 (P15-C15-S01-T01, migration `157_campaign_character_state`). Approval: [ADR 0021](adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) OD-1, §3.2 and §3.4.*
+
+- **Reason.** §13.1 keeps mutable state on the timeline and says campaign ownership must not replace timeline scope "when effects are shared". Characters' mechanical state is the approved exception, because there the effects are deliberately **not** shared. Two campaigns on one timeline track a character's hit points, conditions, resources, item state, possession and attunement separately (OD-1). Ownership and location stay timeline narrative (OD-20).
+- **Rule K1 (scope).** A campaign-keyed state table carries `campaign_id` and a denormalized `timeline_id`, both NOT NULL. The composite foreign key `(campaign_id, timeline_id)` → `campaign.campaigns (campaign_id, timeline_id)` (`ux_campaigns_campaign_timeline`) keeps them equal. `campaigns.timeline_id` is immutable, so the copy never drifts. It exists so that timeline-based world and time checks can be reused.
+- **Rule K2 (identity).** `campaign_id`, `timeline_id` and the subject key are immutable (`core.enforce_immutable_columns`). The key starts with `campaign_id`, never `timeline_id`.
+- **Rule V1 (version).** A ruleset-bound reference must belong to the campaign's pinned ruleset version, not merely to a version the world allows. `rules.enforce_world_ruleset_still_in_use()` also counts these rows (V2).
+- **Rule E1 (provenance).** A non-NULL `last_event_id` must name an event whose `campaign_id` and `timeline_id` equal the row's. This is stricter than §13.4's same-timeline rule: a campaign-less event, or another campaign's event on the same timeline, is refused. Administrative rows keep `last_event_id` NULL.
+- **Initialization is per family and per campaign.** Character core is initialized by its own row; no row means uninitialized, with the same answer for every caller. For conditions, no rows means none. For resources, no row means not tracked. For item state, no row means the definition's defaults; for possession, unheld; for attunement, not attuned. Nothing initializes a campaign's state implicitly (campaign creation, activation, a read), and no reader falls back to a legacy timeline row, another campaign's row or an ancestor timeline's row (ADR 0021 §3.4, A-1).
+- **Impact and migration.** New tables only: revisions 157 (character core, conditions, resources) and 158 (item families) create them empty. The legacy timeline tables keep their §13.1 shape until each family's cutover switches readers and writers together (P15-C16 to P15-C19). Retained rows are not converted (A-1). Each revision's downgrade refuses while its tables hold a row.
+- **Validation.** `tests/database/test_campaign_character_state_schema.py` covers K1, K2, W1, B1, V1, E1 and V2 for the character families. `tests/database/test_campaign_item_state_schema.py` covers K1, K2, W1, E1, possession and open-attunement uniqueness for the item families. `tests/unit/test_campaign_state_staged_only.py` fails if a runtime path names a table before its family's cutover.
 
 ---
 

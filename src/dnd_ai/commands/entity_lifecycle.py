@@ -137,6 +137,7 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("world", "religious_organizations", "religious_organization_id"): OWNED_CASCADE,
     # --- blocking: references to core.entities -------------------------------
     ("ai", "agent_assignments", "entity_id"): BLOCKING,
+    ("campaign", "campaign_inventory_entries", "holder_entity_id"): BLOCKING,
     ("campaign", "inventory_entries", "holder_entity_id"): BLOCKING,
     ("campaign", "item_ownership", "owner_entity_id"): BLOCKING,
     ("campaign", "party_memberships", "member_entity_id"): BLOCKING,
@@ -174,6 +175,11 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("campaign", "item_attunements", "item_instance_id"): BLOCKING,
     ("campaign", "item_ownership", "item_instance_id"): BLOCKING,
     ("campaign", "item_state", "item_instance_id"): BLOCKING,
+    # Campaign-keyed item state (revision 158, P15-C15-S01-T02), staged empty: classified like the
+    # legacy tables. Its foreign keys are RESTRICT as well.
+    ("campaign", "campaign_inventory_entries", "item_instance_id"): BLOCKING,
+    ("campaign", "campaign_item_attunements", "item_instance_id"): BLOCKING,
+    ("campaign", "campaign_item_state", "item_instance_id"): BLOCKING,
     ("interaction", "combat_actions", "item_instance_id"): BLOCKING,
     ("knowledge", "item_identification", "item_instance_id"): BLOCKING,
     ("security", "resource_grants", "entity_id"): BLOCKING,
@@ -187,6 +193,7 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("core", "entities", "superseded_by_entity_id"): BLOCKING,
     # --- blocking: references to eligible subtype tables ---------------------
     ("campaign", "character_location_history", "location_id"): BLOCKING,
+    ("campaign", "campaign_inventory_entries", "location_id"): BLOCKING,
     ("campaign", "inventory_entries", "location_id"): BLOCKING,
     ("campaign", "location_state", "location_id"): BLOCKING,
     ("character", "characters", "origin_location_id"): BLOCKING,
@@ -238,6 +245,13 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("campaign", "character_resources", "character_id"): BLOCKING,
     ("campaign", "character_state", "character_id"): BLOCKING,
     ("campaign", "character_state", "transformed_into_id"): BLOCKING,
+    # Campaign-keyed character state (revision 157, P15-C15-S01-T01), staged empty: classified like
+    # the legacy tables. Its foreign keys are RESTRICT as well.
+    ("campaign", "campaign_character_conditions", "character_id"): BLOCKING,
+    ("campaign", "campaign_character_resources", "character_id"): BLOCKING,
+    ("campaign", "campaign_character_state", "character_id"): BLOCKING,
+    ("campaign", "campaign_character_state", "transformed_into_id"): BLOCKING,
+    ("campaign", "campaign_item_attunements", "character_id"): BLOCKING,
     ("campaign", "item_attunements", "character_id"): BLOCKING,
     ("character", "character_builds", "character_id"): BLOCKING,
     ("character", "character_religious_affiliations", "character_id"): BLOCKING,

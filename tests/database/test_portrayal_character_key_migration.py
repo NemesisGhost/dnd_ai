@@ -183,6 +183,9 @@ def test_r1_r2_r3_profiles_survive_the_round_trip_stay_append_only_and_the_downg
         _alembic_upgrade(test_url, _REVISION)
         with engine.begin() as connection:
             assert _profiles(connection, "character_id", npc) == before
+        # The drift check compares the metadata with the head schema, so bring the database to head
+        # first (later revisions, from 157 on, follow 156).
+        _alembic_upgrade(test_url, "head")
         checked = _alembic(test_url, "check")
         assert checked.returncode == 0, checked.stdout + checked.stderr
         engine.dispose()
