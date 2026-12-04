@@ -45,6 +45,8 @@ from tests.factories import (
     make_character,
     make_event,
     make_event_effect,
+    make_relationship,
+    make_relationship_participant,
     make_session,
     make_timeline,
     make_world_time,
@@ -544,6 +546,24 @@ def test_v12_a_knowledge_lists_source_event_is_redacted_for_b(x: Two) -> None:
 
     assert source(x.a_gm, x.a) == event
     assert source(x.b_gm, x.b) is None
+
+
+def test_relationship_list_suppresses_a_campaign_invisible_event_participant(x: Two) -> None:
+    """The relationship projection uses the shared discoverability gate for event participants too."""
+    event = x.event("A's private event", (("current_hit_points", True),))
+    relationship = make_relationship(
+        x.c, x.s.world_id, description="A relationship that names an event"
+    )
+    make_relationship_participant(x.c, relationship, uuid.UUID(event))
+    make_relationship_participant(x.c, relationship, x.subject, role_code="object")
+
+    def listed(actor: Actor, campaign: str) -> set[str]:
+        response = actor.get(f"/campaigns/{campaign}/world/relationships", limit=100)
+        assert response.status_code == 200, response.text
+        return {row["relationship_id"] for row in response.json()["items"]}
+
+    assert str(relationship) in listed(x.a_gm, x.a)
+    assert str(relationship) not in listed(x.b_gm, x.b)
 
 
 # --- V14: within A the gate never widens ---------------------------------------------------------------

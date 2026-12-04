@@ -8,7 +8,13 @@ from sqlalchemy import Connection, text
 
 from tests.authoring_support import Actor, AuthoringHarness, harness_fixture_factory
 from tests.builders import dnd5e_ids
-from tests.factories import make_event, make_world_time
+from tests.factories import (
+    make_campaign,
+    make_character,
+    make_event,
+    make_event_effect,
+    make_world_time,
+)
 
 pytestmark = pytest.mark.database
 
@@ -147,6 +153,48 @@ def test_branch_points_list_world_times_only_never_event_identity(s: Setup) -> N
     assert [i["world_time_id"] for i in items] == [newer, older]
     assert set(items[0]) == {"world_time_id", "label", "year", "month_number", "day", "sort_key"}
     assert "Betrayal" not in response.text and "Secret" not in response.text
+
+
+def test_latest_branch_world_time_is_derived_from_hidden_campaign_history(s: Setup) -> None:
+    """The point is synthetic and carries no direct event reference, but its sort key reflects hidden history."""
+    public_time = s.event(s.primary, 100, name="Public event")
+    campaign = make_campaign(s.connection, uuid.UUID(s.primary), lifecycle_status_code="pending")
+    hidden_time = make_world_time(s.connection, uuid.UUID(s.world_id), 900)
+    subject = make_character(s.connection, uuid.UUID(s.world_id), name="Private subject")
+    hidden_event = make_event(
+        s.connection,
+        uuid.UUID(s.world_id),
+        uuid.UUID(s.primary),
+        hidden_time,
+        campaign_id=campaign,
+        name="Private event",
+    )
+    make_event_effect(
+        s.connection,
+        hidden_event,
+        target_entity_id=subject,
+        target_component="current_hit_points",
+        attribute_to_campaign_id=campaign,
+    )
+
+    listed = s.gm.get(s.tl(f"/{s.primary}/branch-points")).json()["items"]
+    assert [item["world_time_id"] for item in listed] == [public_time]
+
+    created = s.gm.post(
+        s.tl(f"/{s.primary}/branches"),
+        {
+            "name": "Latest branch",
+            "description": None,
+            "branch_point": {"kind": "latest", "label": "Now"},
+        },
+        key=s.gm.fresh_key(),
+    )
+    assert created.status_code == 201, created.text
+    detail = s.gm.get(s.tl(f"/{created.json()['timeline_id']}")).json()
+    assert detail["branch_point"]["sort_key"] == 901
+    assert str(hidden_event) not in created.text + detail.__str__()
+    assert str(hidden_time) not in created.text + detail.__str__()
+    assert "Private event" not in created.text + detail.__str__()
 
 
 def test_branch_points_paginate(s: Setup) -> None:
