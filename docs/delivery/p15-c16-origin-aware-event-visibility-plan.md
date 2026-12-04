@@ -425,4 +425,100 @@ Stop and report, changing nothing further, if:
 
 ## 10. Records
 
-None yet.
+### 10.1 S01-T01 implementation (Sonnet, 2026-12-04): ready for Luna
+
+**Ancestry.**
+- Baseline: the planning commit `e98e7470e23e6f22b0215af47a2979a5859e15d8`. HEAD and origin agreed.
+- Implementation: `e8736f2e88fbc714d870625e15e265e535d03ad6`, pushed.
+- **Starting worktree, not clean.** It held an uncommitted partial T01, which an Opus session had started minutes after the planning commit and then stopped:
+  - the untracked revision 159 and `domain/effect_classes.py`;
+  - edits to `data_classification.py`, the metadata `__init__.py`, `campaign.py` and `narrative.py`, `test_role_grants.py` and `test_persistence_tables_package.py`.
+
+  I stopped on finding it. The owner directed: "Another agent (Opus) started the work, but was stopped. Use what it started."
+- **What I kept and what I added.** I reviewed the partial work against §3.1–§3.2 and kept it unchanged apart from formatting. I added the tests, the adaptations, the documentation and this record.
+- One active writer from then on.
+
+**What revision 159 does** (§3.1, §3.2, §5.1)
+
+| Item | Implementation |
+|---|---|
+| Lookups | `campaign.effect_classes` (3 codes) and `campaign.effect_attribution_bases` (`authorized_at_write` only), in the project's lookup shape, seeded idempotently. `unclassified` is not a row (RC2). |
+| Registry | `campaign.effect_component_classes`: 35 rows, 8/17/10, unique `target_component`, class FK RESTRICT. Mirrored by `domain/effect_classes.EFFECT_COMPONENT_CLASSES`. |
+| Registry key | `fk_event_effects_target_component`, `NOT VALID`, ON UPDATE/DELETE RESTRICT, with supporting index `ix_event_effects_target_component`. Plus `ux_event_effects_effect_event (event_effect_id, event_id)`. |
+| Attributions | `campaign.event_effect_attributions`: unique `event_effect_id`; composite FK to `event_effects` RESTRICT; campaign and basis RESTRICT; authorizing user SET NULL; `recorded_at` defaults to `now()`; every FK indexed. |
+| A1 / A4 | One function, `campaign.enforce_effect_history_append_only()`, on the registry and the attributions, BEFORE UPDATE/DELETE per row and BEFORE TRUNCATE per statement, for every role. The only UPDATE it permits is the authorizing user's ON DELETE SET NULL with every other column unchanged. |
+| A2 / A3 | `campaign.enforce_event_effect_attribution()`, BEFORE INSERT. The effect's class must be `campaign_mechanical`. The event's `campaign_id` must be non-NULL and equal the attribution's. The basis must be `authorized_at_write`. The effect's `created_at` and the attribution's `recorded_at` must both equal `now()`. No writer sets `event_effects.created_at` explicitly (source search; §8.5). |
+| Grants (§3.7) | Lookups and registry: `app_read_write` SELECT only. Attributions: SELECT, INSERT. `integration_worker` and `app_read_only` hold nothing. |
+| A7 | The downgrade refuses while attributions exist, naming the table. Otherwise it drops the attribution table, the key, the unique constraint, the index, the registry, the functions and the lookups. |
+| Staged | No command, query, route or script names the attribution table or imports `effect_disclosure` (guard: `tests/unit/test_effect_disclosure_staged_only.py`). No C15 `campaign_*` table, route, payload or activation change. |
+
+**Acceptance** (throwaway and per-session databases only)
+
+| Case | Test | Result |
+|---|---|---|
+| E1 | `test_effect_classification_migration.py`: install 158 → 159, downgrade to 158, reinstall, `alembic check` at head | pass |
+| E2 | `test_effect_classification_schema.py::test_e2…`: registry = mirror, 35 rows, 8/17/10; 3 classes; 1 basis | pass |
+| E3 | `tests/unit/test_effect_registry_coverage.py`: the AST scan of `src/dnd_ai/commands` (SQL literals in effect inserts, `component=` literals, `_Field` specs, imported `*COMPONENT*` domain constants) equals the mirror both ways. A non-vacuity check requires every source kind plus 25 insert sites in 17 modules. A writer that binds its code outside the eight known modules fails | 3 passed |
+| E4 | Schema: unregistered codes refused on insert and on re-key; a registered code accepted. Migration: a code inserted at 158 survives the upgrade unchanged; the key is `convalidated = false`; an update that keeps the code is not re-validated; re-keying it is refused; nothing attributes or changes it | pass |
+| E5 | Narrative and knowledge effects, another campaign, a campaign-less event, an (effect, event) mismatch, a non-transaction `recorded_at` and a second attribution are all refused; a same-campaign mechanical attribution is accepted | pass |
+| E6 | Migration: an effect committed in one transaction cannot be attributed in a later one | pass |
+| E7 | Schema: as the migration owner, UPDATE, DELETE and TRUNCATE of attributions and registry are refused by the trigger. As `app_read_write`, UPDATE and DELETE of both, INSERT into the registry and changes to the lookups are permission-denied. An attributed effect cannot be deleted (A6). Deleting the authorizing user nulls only that column. Migration: exact grants | pass |
+| E8 | The downgrade succeeds with no attribution and restores `narrative.event_effects`' constraints, indexes and triggers exactly; with one attribution it refuses, naming the table, and stays at 159 | pass |
+| E9 | Staging guard (2 passed) and the §7 files below | see runs |
+
+**Runs** (on the implementation tree, after formatting)
+
+| Command scope | Result |
+|---|---|
+| New files plus the inventories: the four T01 files, `test_role_grants`, `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `test_persistence_tables_package`, `test_reporting_role_boundary`, `test_app_read_write_role`, `test_scripts_no_authored_content_direct_inserts`, C15's `test_campaign_state_staged_only` | 104 passed |
+| §7 files plus the adapted files: `test_api_events`, `test_api_event_explanations`, `test_api_event_corrections`, `test_api_item_corrections`, `test_event_correction_concurrency`, `test_api_summary`, `test_api_world_explorer`, `test_world_explorer_canon_visibility`, `test_api_campaign_clock`, `test_api_clock_cause`, `test_timeline_branch_commands`, `test_resource_grant_target_column`, `test_query_character_sheet`, `test_narrative_events`, `test_event_state_atomicity`, `test_quest_domain`, `test_relationships_and_organizations`, `test_phase8_populated_upgrade` | **1 failed, 383 passed** (see failure F-1) |
+| Rerun of `test_api_clock_cause.py` alone (the single permitted rerun) | 20 passed |
+| Migration compatibility: C15's 157/158 migration and schema files, `test_seed_idempotency`, `test_portrayal_character_key_migration` | 65 passed |
+| `ruff format --check`, `ruff check`, `mypy src` (319 files), `uv lock --check`, documentation checker, `git diff --check` | clean |
+| `alembic check` on a throwaway database at head | clean (in E1; also a separate install, downgrade to 158, reinstall and check before the tests) |
+
+**Failures and reruns, kept separate**
+- **F-1.** `test_api_clock_cause.py::test_an_identical_retry_replays_and_a_changed_input_conflicts` failed in the combined §7 run with `assert 4 == 2` at line 365. The assertion is `counts(s)["details"] == 2`, and `counts()` counts `narrative.clock_advance_details` across the whole per-session database rather than the test's own campaign. Run alone, the file passed (20). T01 writes no clock advance. The failure fits rows committed by files earlier in the same run inflating that unscoped count. I didn't identify the committing file or check the same combination at the baseline, so the cause is not established.
+- **Before the final runs:**
+  - my migration test failed twice on its own setup: committing an active campaign needs an access manager, so the seed now uses a `pending` campaign as C15's tests do; and a constraint/index union double-counted the unique key, so it now uses `UNION`;
+  - three existing tests failed on the registry key (see the adaptations).
+
+  Each was corrected before the runs above.
+
+**Probes** (each restored byte-identically; SHA-256 equal before and after)
+
+| # | Mutation | Caught by | File SHA-256 |
+|---|---|---|---|
+| 1 | `hazard_status_id` dropped from the 159 seed | E2: registry ≠ mirror | `0457c8f1bb65b4b47626a59b18b5f14e0ea5b855d8ad9e30f95e5c971b1a06a7` (revision 159) |
+| 2 | `interactions.py`'s literal `'hazard_status_id'` changed to `'hazard_status'` | E3: unclassified emitted code | `46d06d54db11bd893cfa8fcf1f3fa441a4f9390e7b6a7f65ebd8821ad926c3f8` (`commands/interactions.py`) |
+| 3 | `NOT VALID` removed from the registry key | E4: the upgrade over the retained code fails (`alembic upgrade` error) | revision 159, as above |
+| 4 | The A3 condition replaced by `IF false` | E6: `DID NOT RAISE` at line 266 | revision 159, as above |
+| 5 | `UPDATE` left granted on attributions | E7: grants differ (`…SELECT,UPDATE`), and `app_read_write`'s UPDATE reaches the trigger instead of a permission refusal | revision 159, as above |
+
+Probe 4 was run a second time with fuller output, only to show where it failed; its result was the same.
+
+**Adaptations**
+1. **Permitted (§6.1).** In `test_narrative_events.py`, the placeholder `'x'` became a registered narrative code in three refusal tests (`hazard_status_id` twice, `location_is_searched` once). Each assertion is unchanged. They had still passed with `'x'`, because CHECK constraints and BEFORE triggers fire before the key; the replacement removes that ordering dependence.
+2. **Inventory additions (§2.6):**
+   - `test_role_grants.EXCLUDED_TABLES` gains the four tables, with grants asserted in the migration test;
+   - `test_persistence_tables_package` gains the four tables;
+   - `COLUMN_CLASSES` gains the lookups' and registry's TEXT columns as structural (the attribution table has none);
+   - `tables.md` now lists 244 tables at head 159;
+   - DATABASE_MODEL §12 gains the paragraph.
+
+**Deviations**
+- **D-1. Three unlisted test adaptations.** At head, three positive inserts used `make_event_effect`'s placeholder default `"status"`, which the registry key now refuses:
+  - `test_quest_domain.py::test_an_event_effect_can_target_a_quest_objective`;
+  - `test_relationships_and_organizations.py::test_an_event_effect_can_target_a_relationship`;
+  - `test_phase8_populated_upgrade.py::_assert_new_relationship_columns_are_usable`.
+
+  Each now passes the code the real command writes for that target (`objective_status_id`, `relationship_status_id`). This is the same class as the permitted IF-C16-6 adaptation, in files §2.1 did not list. The factory's default is unchanged. Each test's own assertion is unchanged.
+- **D-2. No entity-reference entry.** §3.7 says the entity-reference map gains the attribution's `event_id` reference. `test_entity_reference_classification` requires the map to equal exactly the foreign keys that reference `core.entities` or an eligible subtype table, and it fails on any extra entry. The attribution table's keys reference `narrative.event_effects`, `campaign.campaigns`, `security.users` and the basis lookup, none of which qualifies. Adding the entry would fail that check, so it was not added. A6 (RESTRICT from the attribution to the effect) blocks physical deletion of an attributed effect directly.
+- **D-3. A stricter A1.** §3.2 asks A1 to refuse changes to a seeded code's class. The implementation refuses every UPDATE, DELETE and TRUNCATE of registry rows for every role, so adding a code is a migration INSERT. The lookups are SELECT-only to the application but carry no trigger, like `mechanical_state_origins`.
+- **D-4. A2 attributes mechanical effects only.** A knowledge effect's attribution is refused today. This matches OD-C16-1's recommended option (b) and the handoff in §8.4. If the owner chooses (a), A2 must be extended before S01-T02, and this deviation names that dependency rather than deciding the policy. No disclosure or knowledge-release logic is implemented.
+
+**Open items**
+- OD-C16-1 must be recorded before S01-T02.
+- F-1's cause, an unscoped count in `test_api_clock_cause`, is not established.
+- The C16 PR, CI, g4-live and its recovery check remain.
+- No local full suite, development-database access or reset, PR, cutover, recovery drill, deployment or acceptance.
