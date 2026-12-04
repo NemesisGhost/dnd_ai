@@ -919,3 +919,20 @@ There were no intermittent failures and no reruns.
 - **Confirm F-1.**
 - **Same pattern in C13:** the identity update (`update_character_identity` with `_require_player_character_update`) follows the unlocked-kind pattern §10.7 named. It was not examined or changed here, being outside this finding's scope.
 - **No other actions:** no S03 work, PR, reset, deployment or acceptance.
+
+
+### 10.10 Independent re-review of S02-T02 finding F-1 (Codex, 2026-12-03)
+
+**Verdict: F-1 RESOLVED; S02-T02 PASS WITH VERIFICATION LIMITS; combined S02 PASS WITH VERIFICATION LIMITS.** The original finding and CHANGES REQUIRED verdict remain intact in §10.8; the correction history remains in §10.9. Earlier S02-T01 PASS carries forward. No concrete regression was found.
+
+**Checkout.** The review began at `761b1d279df94e6029c4edb8ee34136b789ce9e1`, equal to `origin/phase15/completion`; the starting worktree was clean. The stated correction baseline `ac10329c5bf45b76f17a9ae5a56030ddffd626e5`, correction `2c062c6526b85b05d9ce0d3658a58b3cbfc1122e` and records HEAD are in ancestry order. The baseline preserves the prior review and correction record.
+
+**F-1 disposition.** The correction's missing-row branch runs after the character lock. It checks current world `canon.edit` only to choose the same refusal as the unknown-target scope; it does not authorize based on the earlier cached kind. Without capability, a deleted PC now gets 403 `world_authority_required`; a world-capable steward retains 404. Present PCs still take the locked C13 `UPDATE` decision, and NPC/bare-character handling, scope and lock order are unchanged. The locked authorization and final check remain in place.
+
+The retained regression is meaningful: it establishes the write reached the character `FOR UPDATE` lock after kind lookup, commits physical draft deletion through the real delete-draft route before releasing the request, then compares the raced response exactly with both the random-unknown and unchanged-hidden-target controls (status, code and message). It checks that secret text, target name and identifier are absent and that the refusal leaves no profile version, caller audit row or idempotency receipt. The unchanged-target control confirms those effects are absent while its steward-created fixture remains. The final idle-in-transaction check covers cleanup.
+
+**Evidence.** §10.9 records the regression failing on the correction baseline with the old 404 answer, and the omission probe failing again when the new check was disabled; the initial gate assertion setup failure is preserved separately and is not treated as regression evidence. Those baseline and mutation results were reviewed and reused, not rerun. The focused new regression/refusal/replay/legacy/C13 cutover/R01 selection passed **56 tests** with one existing Starlette deprecation warning. No full suite, broad rerun, harness work, database reset or development-database access occurred.
+
+**C13 analogous ordering.** A bounded source inspection of `commands/npcs.py::_require_player_character_update` shows that after the locked facts lookup returns no PC, it independently checks current `world.canon.edit` and returns `WorldAuthorityRequiredError` before the subsequent missing-target refusal. Therefore the analogous deleted-PC ordering is already covered by a fail-closed branch; this review found no corresponding concrete C13 defect and opened no general audit or follow-up.
+
+**Limits and handoff.** The correction was reviewed with its retained targeted evidence and the focused selection above; migration evidence and other previously accepted review evidence are reused. T02 and combined S02 now pass with verification limits. This record does not authorize S03, PR, deployment or acceptance.
