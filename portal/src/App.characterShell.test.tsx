@@ -296,7 +296,9 @@ describe("direct entry, history and malformed task state", () => {
     it("gives the defaults after a direct entry and carries no task into the section links", async () => {
         const app = openApp(`${base}/characters/pc-1`, ["campaign.view"], NO_PERSPECTIVE)
         await ready()
-        expect(trail()).toEqual(["Characters", "Aldric"])
+        // The name is registered by an effect after the record renders, so the trail can still show the generic
+        // noun when the section navigation first appears.
+        await waitFor(() => expect(trail()).toEqual(["Characters", "Aldric"]))
         expect(trailLinks()).toEqual([`${base}/characters/all`])
         fireEvent.click(sections().getByRole("link", { name: "Inventory" }))
         await screen.findByRole("link", { name: "Longsword" })

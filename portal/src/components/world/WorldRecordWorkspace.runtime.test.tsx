@@ -388,7 +388,8 @@ describe("an organization's members and status", () => {
         await opened("The Guild")
         const form = await screen.findByRole("form", { name: "Organization status" })
         fireEvent.change(within(form).getByRole("combobox", { name: "New status" }), { target: { value: "dissolved" } })
-        fireEvent.change(within(form).getByRole("combobox", { name: "When" }), { target: { value: "t1" } })
+        // The time picker renders once its world-times and calendars reads answer, after the form itself.
+        fireEvent.change(await within(form).findByRole("combobox", { name: "When" }), { target: { value: "t1" } })
         fireEvent.click(within(form).getByRole("button", { name: "Set status" }))
         await waitFor(() => expect(server.callsTo("POST", `/campaigns/${C}/organizations/o1/status`)).toHaveLength(1))
         await screen.findByText("Now: dissolved")
@@ -423,7 +424,8 @@ describe("an organization's members and status", () => {
         fireEvent.click(screen.getByRole("link", { name: "3. Use in play" }))
         const form = await screen.findByRole("form", { name: "Organization status" })
         fireEvent.change(within(form).getByRole("combobox", { name: "New status" }), { target: { value: "dissolved" } })
-        fireEvent.change(within(form).getByRole("combobox", { name: "When" }), { target: { value: "t1" } })
+        // The time picker renders once its world-times and calendars reads answer, after the form itself.
+        fireEvent.change(await within(form).findByRole("combobox", { name: "When" }), { target: { value: "t1" } })
         fireEvent.click(within(form).getByRole("button", { name: "Set status" }))
         await waitFor(() => expect(server.callsTo("POST", `/campaigns/${C}/organizations/o1/status`)).toHaveLength(1))
         const members = within(screen.getByRole("heading", { level: 2, name: "Members and offices" }).closest("section")!)
