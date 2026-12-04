@@ -198,7 +198,11 @@ def test_create_build_writes_the_whole_snapshot_atomically_without_events(s: Con
     assert "Level 1" not in str(audit.changed_fields)
 
 
-def test_an_npc_can_have_a_build_but_a_bare_or_foreign_character_cannot(s: ContentSetup) -> None:
+def test_an_npc_and_a_bare_character_can_have_a_build_but_a_foreign_character_cannot(
+    s: ContentSetup,
+) -> None:
+    """P15-C14-S01-T02 adaptation (plan §6.2): capability eligibility replaced the NPC/PC kind list, so the bare
+    `character` entity's refusal became acceptance (B9); the foreign and unknown cases are kept."""
     species = s.gm.get(s.url("npcs/options")).json()["species"][0]["species_id"]
     npc = s.gm.post(
         s.url("npcs"),
@@ -209,12 +213,21 @@ def test_an_npc_can_have_a_build_but_a_bare_or_foreign_character_cannot(s: Conte
     from tests.factories import make_character
 
     bare = make_character(s.connection, s.world_id, name="Bare")
-    refused = s.gm.post_raw(builds_url(s, str(bare)), full_body(s), key=s.gm.fresh_key())
+    accepted = s.gm.post_raw(builds_url(s, str(bare)), full_body(s), key=s.gm.fresh_key())
+    assert accepted.status_code == 201, accepted.text
+    assert s.gm.get(builds_url(s, str(bare))).status_code == 200
+    unknown = s.gm.post_raw(builds_url(s, str(uuid.uuid4())), full_body(s), key=s.gm.fresh_key())
+    assert (
+        unknown.status_code == 400 and unknown.json()["error"]["code"] == "build_character_invalid"
+    )
+    assert s.gm.get(builds_url(s, str(uuid.uuid4()))).status_code == 404
+    # a character of another world is foreign: the same answers as an unknown id
+    foreign = make_character(s.connection, s.other_world_id, name="Foreign")
+    assert s.gm.get(builds_url(s, str(foreign))).status_code == 404
+    refused = s.gm.post_raw(builds_url(s, str(foreign)), full_body(s), key=s.gm.fresh_key())
     assert (
         refused.status_code == 400 and refused.json()["error"]["code"] == "build_character_invalid"
     )
-    assert s.gm.get(builds_url(s, str(bare))).status_code == 404
-    assert s.gm.get(builds_url(s, str(uuid.uuid4()))).status_code == 404
 
 
 @pytest.mark.parametrize(

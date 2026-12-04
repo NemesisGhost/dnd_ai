@@ -62,6 +62,7 @@ from .campaign_clock import router as campaign_clock_router
 from .campaign_invitations import router as campaign_invitations_router
 from .campaigns import router as campaigns_router
 from .character_builds import router as character_builds_router
+from .character_portrayal import router as character_portrayal_router
 from .character_public_profile import router as character_public_profile_router
 from .character_reveal import router as character_reveal_router
 from .character_revelations import router as character_revelations_router
@@ -250,6 +251,7 @@ def create_app() -> FastAPI:
     app.include_router(item_authoring_router)
     app.include_router(item_definition_authoring_router)
     app.include_router(npc_portrayal_router)
+    app.include_router(character_portrayal_router)
     app.include_router(summary_router)
     app.include_router(timelines_router)
     app.include_router(user_preferences_router)

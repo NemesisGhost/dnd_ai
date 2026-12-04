@@ -116,8 +116,8 @@ def test_versions_cannot_be_changed_or_deleted(s: ContentSetup) -> None:
     created = npc(s)
     save(s, created["npc_id"], 0, voice="Soft")
     for statement in (
-        "UPDATE character.npc_portrayal_profiles SET voice = 'Loud' WHERE npc_id = :n",
-        "DELETE FROM character.npc_portrayal_profiles WHERE npc_id = :n",
+        "UPDATE character.npc_portrayal_profiles SET voice = 'Loud' WHERE character_id = :n",
+        "DELETE FROM character.npc_portrayal_profiles WHERE character_id = :n",
     ):
         savepoint = s.connection.begin_nested()
         with pytest.raises(DBAPIError):
@@ -125,7 +125,7 @@ def test_versions_cannot_be_changed_or_deleted(s: ContentSetup) -> None:
         savepoint.rollback()
     assert (
         s.connection.execute(
-            text("SELECT voice FROM character.npc_portrayal_profiles WHERE npc_id = :n"),
+            text("SELECT voice FROM character.npc_portrayal_profiles WHERE character_id = :n"),
             {"n": created["npc_id"]},
         ).scalar()
         == "Soft"
@@ -143,7 +143,7 @@ def test_deleting_a_draft_npc_removes_its_profile(s: ContentSetup) -> None:
     assert deleted.status_code == 200, deleted.text
     assert s.count("character.npc_portrayal_profiles") == 0 or (
         s.connection.execute(
-            text("SELECT count(*) FROM character.npc_portrayal_profiles WHERE npc_id = :n"),
+            text("SELECT count(*) FROM character.npc_portrayal_profiles WHERE character_id = :n"),
             {"n": created["npc_id"]},
         ).scalar()
         == 0

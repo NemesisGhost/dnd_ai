@@ -908,6 +908,8 @@ All application data that exists before release is disposable test data. Nothing
 
 P03-C adds `build_scope` (`world_shared` | `campaign` | `legacy_unscoped`), `origin_campaign_id` (required for `campaign`, immutable) and `created_by_user_id` to `character.character_builds`. Existing builds are backfilled `legacy_unscoped`, which behaves exactly like today. *[Withdrawn by A-1, §4.9: no `legacy_unscoped` value and no backfill.]*
 
+*Implementation note (P15-C14-S01-T02, revision `155_build_scope`):* the scope is the lookup `character.build_scopes` (`world_shared`, `campaign`), and the revision refuses a database that holds any build. Creation follows the C13 per-character rule for player characters (stewardship, a `build_create_campaign_scoped` delegation, or the origin campaign before first publication under OD-C14-1) and stewardship for NPCs and bare characters. Activation of a `campaign` build is refused until campaign-keyed state (P15-C15 G1). See [ACCESS_CONTROL §3ac](../api/ACCESS_CONTROL.md#3ac-character-builds-scope-and-authority-p15-c14-s01-t02).
+
 | Operation | Authority |
 |---|---|
 | Create a `world_shared` build | World `world.canon.edit` + route-campaign `canon.edit` (stewardship) |

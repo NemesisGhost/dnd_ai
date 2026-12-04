@@ -6,8 +6,9 @@ export const ROLE_LABEL: Readonly<Record<string, string>> = {
     guest: "Guest",
 }
 
-// The compatible roles for a character, from the server's catalog (never from this file): the
-// matching role first, then Guest. A kind the catalog doesn't list has none.
+// The roles a character may take, from the server's catalog (never from this file): since
+// P15-C14 (OD-C14-2) every character kind is offered every role, its own first. A kind the
+// catalog doesn't list has none, and so does a session without a catalog.
 export function rolesForKind(
     catalog: Readonly<Record<string, readonly string[]>> | null | undefined,
     kind: CharacterKind | null,
@@ -15,9 +16,9 @@ export function rolesForKind(
     return kind === null ? [] : (catalog?.[kind] ?? [])
 }
 
-// The role to submit: Guest only when the user chose it and it is still compatible, otherwise
-// the character's matching role. Because it is derived, changing the character can never leave
-// an incompatible role selected.
-export function effectiveRole(roles: readonly string[], wantsGuest: boolean): string {
-    return wantsGuest && roles.includes("guest") ? "guest" : (roles[0] ?? "")
+// The role to submit: the GM's chosen role whenever it is offered for the chosen character,
+// whatever its kind; otherwise the first offered role; nothing when nothing is offered. The role
+// is never derived from the character's kind or its controller.
+export function selectedRole(roles: readonly string[], chosen: string | null): string {
+    return chosen !== null && roles.includes(chosen) ? chosen : (roles[0] ?? "")
 }

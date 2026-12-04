@@ -1,4 +1,8 @@
-"""The session participant role catalog (domain/session_participation.py)."""
+"""The session participant role catalog (domain/session_participation.py).
+
+P15-C14-S03-T01 (plan §3.4; OD-C14-2): eligibility is by lifecycle, not kind, and any character may take any
+participation role. The kind decides only the order the catalog offers them in (its own role first).
+"""
 
 import pytest
 
@@ -10,22 +14,31 @@ from dnd_ai.domain.session_participation import (
 )
 
 
-def test_each_kind_takes_its_own_role_or_guest() -> None:
-    assert participant_roles_for_kind("player_character") == ("player_character", "guest")
-    assert participant_roles_for_kind("npc") == ("npc", "guest")
+@pytest.mark.parametrize(
+    ("kind", "roles"),
+    [
+        ("player_character", ("player_character", "npc", "guest")),
+        ("npc", ("npc", "player_character", "guest")),
+        ("character", ("npc", "player_character", "guest")),
+    ],
+)
+def test_every_character_kind_takes_every_role_its_own_first(
+    kind: str, roles: tuple[str, ...]
+) -> None:
+    assert participant_roles_for_kind(kind) == roles
+    assert sorted(roles) == sorted(PARTICIPATION_ROLES)
 
 
 @pytest.mark.parametrize("kind", [None, "", "location", "organization", "monster"])
-def test_unknown_kinds_have_no_roles(kind: str | None) -> None:
+def test_non_character_kinds_have_no_roles(kind: str | None) -> None:
     assert participant_roles_for_kind(kind) == ()
 
 
-def test_catalog_matches_the_policy_and_stays_inside_the_role_vocabulary() -> None:
+def test_catalog_matches_the_policy_and_lists_every_character_kind() -> None:
     catalog = participant_role_options()
-    assert set(catalog) == set(PARTICIPANT_KINDS)
+    assert set(catalog) == set(PARTICIPANT_KINDS) == {"player_character", "npc", "character"}
     for kind, roles in catalog.items():
         assert tuple(roles) == participant_roles_for_kind(kind)
-        assert set(roles) <= set(PARTICIPATION_ROLES)
 
 
 def test_mismatch_is_distinct_from_an_unusable_character() -> None:

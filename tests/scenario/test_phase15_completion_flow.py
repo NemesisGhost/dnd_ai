@@ -27,16 +27,53 @@ Steps implemented so far (numbering follows the plan's §11 table):
  12  record and correct an event             -- 15.2E-1
 """
 
-from collections.abc import Iterator
+import uuid
+from collections.abc import Callable, Collection, Iterator
 
 import pytest
-from sqlalchemy import Connection
+from sqlalchemy import Connection, text
 
+from dnd_ai.domain.data_classification import replay_body
 from dnd_ai.queries.bootstrap import get_session_bootstrap
 from tests.authoring_support import AuthoringHarness, harness_fixture_factory
 from tests.content_support import ContentSetup
 
 pytestmark = pytest.mark.scenario
+
+
+def assert_scenario_receipts_hold_no_prose(
+    connection: Connection,
+    *,
+    actor_user_ids: Collection[uuid.UUID],
+    expected_keys: Collection[str],
+) -> int:
+    """The 15.2A-4 replay guard over the receipts this scenario's actors stored, and only those: every stored body is
+    exactly its `replay_body` (ids, flags, numbers and closed codes; no prose). The actors are the scenario's own freshly
+    created accounts, so another test's committed receipt (for example a C12 player-profile receipt, whose validated
+    `changed_fields` codes `replay_body` does not keep) is out of scope. The selection must be nonempty and hold every
+    expected request key, so a narrowed query cannot pass vacuously. Returns the number of receipts checked."""
+    rows = connection.execute(
+        text(
+            "SELECT idempotency_key, response_body FROM security.idempotent_requests "
+            "WHERE actor_user_id = ANY(:users) AND response_body IS NOT NULL"
+        ),
+        {"users": list(actor_user_ids)},
+    ).all()
+    missing = set(expected_keys) - {row.idempotency_key for row in rows}
+    assert rows and not missing, ("scenario receipts", len(rows), sorted(missing))
+    for row in rows:
+        body = row.response_body
+        assert isinstance(body, dict) and body == replay_body(body), body
+    return len(rows)
+
+
+def _recording(fresh_key: Callable[[], str], issued: list[str]) -> Callable[[], str]:
+    def record() -> str:
+        key = fresh_key()
+        issued.append(key)
+        return key
+
+    return record
 
 
 @pytest.fixture
@@ -50,10 +87,21 @@ def test_a_gm_sets_up_and_runs_a_campaign(
     # Steps 1-2: the shared setup creates the world, timeline, and campaign through
     # the production routes (a GM who owns the world, a player, and an outsider).
     s = ContentSetup(harness, db_connection, enrol_player=False)
+    # Every Idempotency-Key the scenario's actors issue from here on (the setup's own world and campaign writes are
+    # covered by actor below), and the keys of the scenario's successful campaign-scoped `write` calls, each of which
+    # stores a campaign receipt (`security.idempotent_requests`). A world-scoped write (the calendar) keeps its receipt
+    # in `security.actor_idempotent_requests`, which this guard has never covered.
+    issued: list[str] = []
+    for actor in (s.gm, s.player, s.stranger):
+        actor.fresh_key = _recording(actor.fresh_key, issued)  # type: ignore[method-assign]
+    written: list[str] = []
 
     def write(path: str, body: dict, status: int = 201) -> dict:
-        response = s.gm.post_raw(path, body, key=s.gm.fresh_key())
+        key = s.gm.fresh_key()
+        response = s.gm.post_raw(path, body, key=key)
         assert response.status_code == status, (path, response.text)
+        if path.startswith("/campaigns/"):
+            written.append(key)
         return response.json()
 
     # --- Step 4 (invitation and access): the player joins ---------------------------
@@ -778,14 +826,22 @@ def test_a_gm_sets_up_and_runs_a_campaign(
     from sqlalchemy import text as _text
 
     from dnd_ai.domain.data_classification import AUDIT_STRUCTURAL_FIELDS as _STRUCTURAL
-    from dnd_ai.domain.data_classification import replay_body as _replay_body
 
-    for (body,) in s.connection.execute(
+    # Ownership: the receipts this flow stored are exactly the scenario actors' receipts. Every stored receipt of a key
+    # the scenario issued belongs to one of its actors, so scoping by actor drops none of the flow's receipts.
+    scenario_users = [s.gm.user_id, s.player.user_id, s.stranger.user_id]
+    owners = s.connection.execute(
         _text(
-            "SELECT response_body FROM security.idempotent_requests WHERE response_body IS NOT NULL"
-        )
-    ):
-        assert isinstance(body, dict) and body == _replay_body(body), body
+            "SELECT DISTINCT actor_user_id FROM security.idempotent_requests "
+            "WHERE idempotency_key = ANY(:keys)"
+        ),
+        {"keys": issued},
+    ).scalars()
+    assert set(owners) <= set(scenario_users)
+    checked = assert_scenario_receipts_hold_no_prose(
+        s.connection, actor_user_ids=scenario_users, expected_keys=written
+    )
+    assert checked >= len(written) > 0
 
     def _prose(value: object) -> bool:
         if isinstance(value, str):

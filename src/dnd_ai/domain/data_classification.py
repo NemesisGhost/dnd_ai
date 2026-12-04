@@ -176,6 +176,8 @@ COLUMN_CLASSES: dict[str, DataClass] = {
         {"code": _S, "description": _S, "display_name": _S},
     ),
     **_table("character.character_authoring_delegations", {"reason": _G}),
+    # P15-C14-S01-T02 (revision 155): the build-scope lookup, classified like the revision 153 lookup.
+    **_table("character.build_scopes", {"code": _S, "description": _S, "display_name": _S}),
     **_table("character.character_builds", {"label": _H}),
     **_table("character.character_descriptions", {"appearance": _C, "background": _C, "notes": _G}),
     **_table("character.character_movements", {"movement_type": _S}),
@@ -417,6 +419,8 @@ AUDIT_STRUCTURAL_FIELDS: frozenset[str] = frozenset(
         "feature_count",
         "spellcasting_count",
         "spell_count",
+        "build_scope",
+        "origin_campaign_id",
         "scheduled_for",
         "participation_role",
         "dependency_type",

@@ -55,7 +55,7 @@ def test_the_decided_mapping_is_od_c13_2() -> None:
         "lifecycle_submit": {"submit_for_review", "return_to_draft"},
         "lifecycle_publish": {"approve", "reject", "publish"},
         "lifecycle_archive_restore": {"archive", "restore"},
-        "build_create_campaign_scoped": set(),
+        "build_create_campaign_scoped": {"create_build_campaign"},  # P15-C14-S01-T02
     }
     assert set(OPERATION_ACTIONS) == set(rule.AUTHORING_OPERATIONS)
     delegable = set().union(*OPERATION_ACTIONS.values())
@@ -93,7 +93,14 @@ def test_before_first_publication_the_origin_campaign_holds_the_origin_set(
     status: str | None,
 ) -> None:
     held = _allowed(origin=A, status=status)
-    expected = {READ_PRIVATE, "submit_for_review", "return_to_draft", "delete_draft"}
+    # P15-C14-S01-T02 (OD-C14-1): a campaign build at every never-published status
+    expected = {
+        READ_PRIVATE,
+        "submit_for_review",
+        "return_to_draft",
+        "delete_draft",
+        "create_build_campaign",
+    }
     if status == "draft":
         expected.add("update")
     assert held == expected

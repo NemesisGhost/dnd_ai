@@ -109,11 +109,11 @@ def _seed(connection: Connection) -> dict[str, uuid.UUID]:
             text("INSERT INTO character.player_characters (player_character_id) VALUES (:c)"),
             {"c": pc},
         )
-        make_character_build(c, pc, ruleset_version, label=f"{name} build")
+        make_character_build(c, pc, ruleset_version, label=f"{name} build", pre_scope_schema=True)
         pcs.append(pc)
     npc = make_character(c, world, name="Warden", entity_type_code="npc")
     c.execute(text("INSERT INTO character.npcs (npc_id) VALUES (:c)"), {"c": npc})
-    make_character_build(c, npc, ruleset_version, label="Warden build")
+    make_character_build(c, npc, ruleset_version, label="Warden build", pre_scope_schema=True)
     for version in (1, 2):
         c.execute(
             text(

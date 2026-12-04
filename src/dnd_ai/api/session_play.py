@@ -225,6 +225,10 @@ def add_participant_endpoint(
     idempotency_key: _Key,
     correlation_id: _Corr,
 ) -> Any:
+    """Adds a character to the session in the role the GM chose (P15-C14-S03-T01; OD-C14-2). Any `canon`, `active`
+    character entity of the session's world may take part, whatever its kind, in any of `player_character`, `npc` or
+    `guest`; the role is recorded as chosen and never derived from the kind or from current control. Any other
+    character is `session_participant_invalid` (which never says why)."""
     return _run(
         command_name="add_session_participant",
         access=access,

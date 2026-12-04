@@ -17,6 +17,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 
 from tests.factories import (
+    WORLD_SHARED_BUILD_INSERT,
     make_character,
     make_event,
     make_ruleset_version,
@@ -320,11 +321,8 @@ def test_transformed_into_a_character_in_the_same_world_succeeds(
 
 def _make_build(connection: Connection, character_id: uuid.UUID, version: uuid.UUID) -> uuid.UUID:
     return connection.execute(
-        text(
-            "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-            "VALUES (:c, :v) RETURNING character_build_id"
-        ),
-        {"c": character_id, "v": version},
+        text(WORLD_SHARED_BUILD_INSERT + " RETURNING character_build_id"),
+        {"label": None, "c": character_id, "v": version},
     ).scalar()
 
 

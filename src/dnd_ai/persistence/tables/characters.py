@@ -225,6 +225,14 @@ character_movements = Table(
 # character — builds (revision 020)
 # ---------------------------------------------------------------------------
 
+build_scopes = _lookup_table(
+    "character",
+    "build_scopes",
+    "build_scope_id",
+    "Where a character build may be used (ADR 0021 section 5, P15-C14-S01-T02): world_shared (any campaign on the "
+    "world with a matching ruleset version) or campaign (only its origin campaign).",
+)
+
 character_builds = Table(
     "character_builds",
     metadata,
@@ -242,6 +250,28 @@ character_builds = Table(
         nullable=False,
     ),
     Column("label", Text()),
+    # P15-C14-S01-T02 (revision 155): the scope, its origin campaign and the creator. All immutable.
+    Column(
+        "build_scope_id",
+        UUID(),
+        ForeignKey("character.build_scopes.build_scope_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "origin_campaign_id",
+        UUID(),
+        ForeignKey("campaign.campaigns.campaign_id", ondelete="RESTRICT"),
+        comment=(
+            "The only campaign that may list, read and activate a campaign-scoped build; set exactly when the "
+            "scope is campaign, on the character's world. Immutable."
+        ),
+    ),
+    Column(
+        "created_by_user_id",
+        UUID(),
+        ForeignKey("security.users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
     # is_current removed by revision 028: active-build selection moved to
     # timeline state (campaign.character_state.character_build_id), since a
     # single global "current" flag cannot represent a character built
@@ -260,6 +290,9 @@ character_builds = Table(
 )
 
 Index("ix_character_builds_character_id", character_builds.c.character_id)
+Index("ix_character_builds_build_scope_id", character_builds.c.build_scope_id)
+Index("ix_character_builds_origin_campaign_id", character_builds.c.origin_campaign_id)
+Index("ix_character_builds_created_by_user_id", character_builds.c.created_by_user_id)
 Index("ix_character_builds_ruleset_version_id", character_builds.c.ruleset_version_id)
 
 character_ability_scores = Table(
@@ -564,11 +597,13 @@ npc_portrayal_profiles = Table(
     "npc_portrayal_profiles",
     metadata,
     _uuid_pk("npc_portrayal_profile_id"),
+    # P15-C14-S02-T01 (revision 156): keyed by the character, not the NPC subtype; the table name is kept.
     Column(
-        "npc_id",
+        "character_id",
         UUID(),
-        ForeignKey("character.npcs.npc_id", ondelete="CASCADE"),
+        ForeignKey("character.characters.character_id", ondelete="CASCADE"),
         nullable=False,
+        comment="The character this version portrays (an NPC's id is its character id).",
     ),
     Column("version_number", Integer(), nullable=False),
     Column("voice", Text()),
@@ -587,12 +622,15 @@ npc_portrayal_profiles = Table(
         ForeignKey("security.users.user_id", ondelete="SET NULL"),
     ),
     Column("created_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
-    UniqueConstraint("npc_id", "version_number", name="ux_npc_portrayal_profiles_version"),
+    UniqueConstraint(
+        "character_id", "version_number", name="ux_npc_portrayal_profiles_character_version"
+    ),
     schema="character",
     comment=(
-        "Versioned, GM-only performance guidance for an NPC. Each save appends a version; no "
-        "version is ever changed or deleted (only removed with its NPC). Never part of a "
-        "player read; the AI context builder does not read it until Phase 20."
+        "Versioned, GM-only performance guidance for a character (keyed by character since revision 156; the "
+        "legacy routes serve NPCs). Each save appends a version; no version is ever changed or deleted (only "
+        "removed with its character). Never part of a player read; the AI context builder does not read it "
+        "until Phase 20."
     ),
 )
 

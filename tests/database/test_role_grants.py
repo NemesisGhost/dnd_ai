@@ -324,6 +324,11 @@ EXCLUDED_TABLES: dict[tuple[str, str], str] = {
         "app_read_write holds SELECT only and the other roles hold nothing until the S02 "
         "writers - asserted in test_character_authoring_responsibility_schema.py"
     ),
+    ("character", "build_scopes"): (
+        "P15-C14-S01-T02 build-scope lookup (revision 155), granted as character.authoring_operations: "
+        "app_read_write holds SELECT only and the other roles hold nothing - asserted in "
+        "test_build_scope_migration.py"
+    ),
     ("character", "character_authoring_delegations"): (
         "P15-C13 authoring responsibility (revisions 153-154), stored and not consulted: "
         "app_read_write holds SELECT, INSERT and UPDATE of the revocation pair only, never DELETE "

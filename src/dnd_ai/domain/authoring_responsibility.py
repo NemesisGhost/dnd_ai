@@ -81,6 +81,12 @@ AUTHORING_OPERATIONS: Final[tuple[str, ...]] = (
 READ_PRIVATE: Final = "read_private"
 """The private side of the definition (drafts, GM notes, revisions, the lifecycle panel): a pseudo-action."""
 
+CREATE_BUILD_WORLD_SHARED: Final = "create_build_world_shared"
+"""Create a `world_shared` build of the character (P15-C14-S01-T02; ADR 0021 §5)."""
+
+CREATE_BUILD_CAMPAIGN: Final = "create_build_campaign"
+"""Create a `campaign` build of the character, visible only in the route campaign (P15-C14-S01-T02; OD-C14-1)."""
+
 #: The world capability stewardship needs for each action (ADR 0020 D6, `dnd_ai.domain.record_authoring`).
 STEWARDSHIP_CAPABILITY: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -95,25 +101,29 @@ STEWARDSHIP_CAPABILITY: Final[Mapping[str, str]] = MappingProxyType(
         SUPERSEDE: WORLD_CANON_REVIEW,
         ARCHIVE: WORLD_CANON_REVIEW,
         RESTORE: WORLD_CANON_REVIEW,
+        CREATE_BUILD_WORLD_SHARED: WORLD_CANON_EDIT,
+        CREATE_BUILD_CAMPAIGN: WORLD_CANON_EDIT,
     }
 )
 ACTIONS: Final[frozenset[str]] = frozenset(STEWARDSHIP_CAPABILITY)
 
-#: OD-C13-2: the actions each delegated operation allows. `supersede` and `delete_draft` are stewardship only;
-#: `build_create_campaign_scoped` allows nothing until P15-C14. Any live delegation also allows the private read.
+#: OD-C13-2: the actions each delegated operation allows. `supersede` and `delete_draft` are stewardship only, and so
+#: is a `world_shared` build; `build_create_campaign_scoped` allows a `campaign` build (P15-C14-S01-T02). Any live
+#: delegation also allows the private read.
 OPERATION_ACTIONS: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
     {
         IDENTITY_EDIT: frozenset({UPDATE}),
         LIFECYCLE_SUBMIT: frozenset({SUBMIT_FOR_REVIEW, RETURN_TO_DRAFT}),
         LIFECYCLE_PUBLISH: frozenset({APPROVE, REJECT, PUBLISH}),
         LIFECYCLE_ARCHIVE_RESTORE: frozenset({ARCHIVE, RESTORE}),
-        BUILD_CREATE_CAMPAIGN_SCOPED: frozenset(),
+        BUILD_CREATE_CAMPAIGN_SCOPED: frozenset({CREATE_BUILD_CAMPAIGN}),
     }
 )
 
-#: ADR §4.4 and OD-C13-7: what the origin campaign may do before first publication (`update` only while `draft`).
+#: ADR §4.4, OD-C13-7 and OD-C14-1: what the origin campaign may do before first publication (`update` only while
+#: `draft`; a `campaign` build at any never-published status, subject to the command's active-lifecycle rule).
 ORIGIN_ACTIONS: Final[frozenset[str]] = frozenset(
-    {READ_PRIVATE, UPDATE, SUBMIT_FOR_REVIEW, RETURN_TO_DRAFT, DELETE_DRAFT}
+    {READ_PRIVATE, UPDATE, SUBMIT_FOR_REVIEW, RETURN_TO_DRAFT, DELETE_DRAFT, CREATE_BUILD_CAMPAIGN}
 )
 
 #: ADR §4.4: what a steward acting through **another** campaign may do to a never-published originated character, and

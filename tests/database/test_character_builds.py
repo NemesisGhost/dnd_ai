@@ -13,6 +13,7 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 
 from tests.factories import (
+    WORLD_SHARED_BUILD_INSERT,
     make_character,
     make_ruleset_version,
     make_ruleset_version_for_world,
@@ -93,11 +94,8 @@ class Fixture:
         species = make_species(connection, self.version)
         self.character_id = make_character(connection, self.world_id, species_id=species)
         self.build_id = connection.execute(
-            text(
-                "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-                "VALUES (:c, :v) RETURNING character_build_id"
-            ),
-            {"c": self.character_id, "v": self.version},
+            text(WORLD_SHARED_BUILD_INSERT + " RETURNING character_build_id"),
+            {"label": None, "c": self.character_id, "v": self.version},
         ).scalar()
 
 
@@ -113,11 +111,8 @@ def f(db_connection: Connection) -> Fixture:
 
 def test_a_character_may_have_more_than_one_build(db_connection: Connection, f: Fixture) -> None:
     db_connection.execute(
-        text(
-            "INSERT INTO character.character_builds (character_id, ruleset_version_id, label) "
-            "VALUES (:c, :v, 'v2')"
-        ),
-        {"c": f.character_id, "v": f.version},
+        text(WORLD_SHARED_BUILD_INSERT),
+        {"label": "v2", "c": f.character_id, "v": f.version},
     )
 
     count = db_connection.execute(
@@ -135,11 +130,8 @@ def test_a_build_is_no_longer_globally_current(db_connection: Connection, f: Fix
     test_character_timeline_state.py for the timeline-scoped selection this
     replaced it with."""
     db_connection.execute(
-        text(
-            "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-            "VALUES (:c, :v)"
-        ),
-        {"c": f.character_id, "v": f.version},
+        text(WORLD_SHARED_BUILD_INSERT),
+        {"label": None, "c": f.character_id, "v": f.version},
     )
     count = db_connection.execute(
         text("SELECT count(*) FROM character.character_builds WHERE character_id = :c"),

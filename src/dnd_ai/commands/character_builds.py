@@ -14,6 +14,21 @@ on the campaign's timeline (administrative: no event, `last_event_id` NULL), onc
   `narrative.event_effects` row (`character_build_id`, previous -> new) and sets
   `last_event_id`, atomically with the state write.
 
+Activation refuses a build of another ruleset version than the campaign's pin (X4, 400
+`build_ruleset_mismatch`), after the build is found to be the character's and before the state
+row lock, so the refusal writes nothing (P15-C14-S01-T01).
+
+Scope and authority (P15-C14-S01-T02; ADR 0021 §5 under A-1; OD-C14-1; plan §3.2). A build is `world_shared` or
+`campaign` (only its origin campaign lists, reads and activates it), with its creator; all immutable. Any active
+character entity of the world takes builds and state, whatever its kind. Creating a build is the C13 per-character rule
+for a player character (`create_build_world_shared` / `create_build_campaign`: stewardship, a live
+`build_create_campaign_scoped` delegation for a `campaign` build, or the origin campaign before first publication) and
+stewardship (`world.canon.edit`) for any other character. Activation and starting state need the player character to be
+visible through the route campaign. A refused character gets the answer of an unknown id: 403 `world_authority_required`
+on create to a caller without the world capability (which an unknown id needs there too), otherwise 400
+`build_character_invalid`. A `campaign` build is refused activation (409 `campaign_build_activation_requires_isolation`)
+until campaign-keyed state exists (P15-C15 G1): its timeline state row would make it active for every campaign there.
+
 Optimistic token for an activation: `expected_active_build_id` (the build the
 caller saw as active, or NULL), compared under the state row's `FOR UPDATE` lock,
 so two concurrent activations from the same view cannot both succeed.
@@ -26,36 +41,48 @@ SHARE`), the character's entity row `FOR SHARE`, then the character's state row
 import json
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from sqlalchemy import Connection, text
 
-from dnd_ai.domain.authoring import StaleWriteError
+from dnd_ai.domain.authoring import StaleWriteError, WorldAuthorityRequiredError
+from dnd_ai.domain.authoring_responsibility import (
+    CREATE_BUILD_CAMPAIGN,
+    CREATE_BUILD_WORLD_SHARED,
+)
 from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.character_builds import (
     BUILD_COMPONENT,
+    BUILD_ELIGIBLE_TYPE_CODES,
     BUILD_EVENT_ACTIVATED,
+    BUILD_SCOPE_CAMPAIGN,
+    BUILD_SCOPE_WORLD_SHARED,
     TARGET_KIND_FIELD,
     BuildAlreadyActiveError,
-    BuildCharacterInvalidError,
     BuildInput,
     BuildNotFoundError,
     BuildOptionNotAvailableError,
+    BuildRulesetMismatchError,
+    BuildScope,
+    CampaignBuildActivationRequiresIsolationError,
     CharacterNotPublishedError,
     CharacterStateExistsError,
     CharacterStateMissingError,
     ClockRequiredError,
     normalize_build,
     normalize_hit_points,
+    unknown_character,
 )
 from dnd_ai.domain.data_classification import audit_change, audit_initial
+from dnd_ai.domain.world_authority import WORLD_CANON_EDIT
 from dnd_ai.queries.campaign_clock import resolve_effective_clock
+from dnd_ai.queries.character_authoring import PLAYER_CHARACTER, player_character_facts
+from dnd_ai.queries.world_authority import resolve_world_authority
 
-from ._content import LockedContent, lock_entities
+from ._content import LockedContent, lock_entities, register_authoring_requirements
 from ._operations import OperationScope, lock_operation_scope
+from .character_authoring import REFERENCE_VISIBLE, require_character_action
 from .events import EventParticipant, _insert_event_row
-
-_BUILDABLE = frozenset({"npc", "player_character"})
 
 
 @dataclass(frozen=True)
@@ -67,18 +94,116 @@ class BuildResult:
     event_id: uuid.UUID | None = None
 
 
-def _lock_buildable_character(
+def _lock_character(
     connection: Connection, scope: OperationScope, character_id: uuid.UUID
-) -> LockedContent:
+) -> LockedContent | None:
+    """The character's entity row `FOR SHARE` (which every lifecycle transition and delegation grant or revoke waits
+    on), or `None` when the id is not a character entity of the world."""
     locked = lock_entities(connection, world_id=scope.world_id, share_ids=[character_id])
     character = locked.get(character_id)
-    if (
-        character is None
-        or character.entity_type_code not in _BUILDABLE
-        or character.lifecycle_status != "active"
-    ):
-        raise BuildCharacterInvalidError(f"character {character_id} is not buildable")
+    if character is None or character.entity_type_code not in BUILD_ELIGIBLE_TYPE_CODES:
+        return None
     return character
+
+
+def _require_active(character: LockedContent | None, character_id: uuid.UUID) -> LockedContent:
+    if character is None or character.lifecycle_status != "active":
+        raise unknown_character(character_id)
+    return character
+
+
+def _require_player_character_action(
+    connection: Connection,
+    plan: AuthorizationPlan,
+    *,
+    action: str,
+    scope: OperationScope,
+    actor_user_id: uuid.UUID,
+    character: LockedContent,
+) -> None:
+    """The C13 per-character decision for a player character, at the status locked above; nothing for another kind."""
+    if character.entity_type_code != PLAYER_CHARACTER:
+        return
+    facts = player_character_facts(
+        connection, world_id=scope.world_id, character_id=character.entity_id
+    )
+    assert facts is not None  # the type never changes and the row is locked
+    require_character_action(
+        connection,
+        plan,
+        action=action,
+        campaign_id=scope.campaign_id,
+        world_id=scope.world_id,
+        actor_user_id=actor_user_id,
+        facts=replace(facts, canon_status=character.canon_status),
+        unknown=unknown_character,
+    )
+
+
+def _lock_visible_character(
+    connection: Connection,
+    plan: AuthorizationPlan,
+    *,
+    scope: OperationScope,
+    actor_user_id: uuid.UUID,
+    character_id: uuid.UUID,
+) -> LockedContent:
+    """Activation and starting state: an active character entity, visible through the route campaign."""
+    character = _lock_character(connection, scope, character_id)
+    if character is not None:
+        _require_player_character_action(
+            connection,
+            plan,
+            action=REFERENCE_VISIBLE,
+            scope=scope,
+            actor_user_id=actor_user_id,
+            character=character,
+        )
+    return _require_active(character, character_id)
+
+
+def _lock_creatable_character(
+    connection: Connection,
+    plan: AuthorizationPlan,
+    *,
+    scope: OperationScope,
+    actor_user_id: uuid.UUID,
+    character_id: uuid.UUID,
+    build_scope: BuildScope,
+) -> LockedContent:
+    """Creation: the C13 rule for a player character; stewardship (`world.canon.edit`) for any other id, asked
+    before the id is judged, so an unknown id and a hidden player character answer a caller alike."""
+    character = _lock_character(connection, scope, character_id)
+    if character is not None and character.entity_type_code == PLAYER_CHARACTER:
+        _require_player_character_action(
+            connection,
+            plan,
+            action=(
+                CREATE_BUILD_CAMPAIGN
+                if build_scope == BUILD_SCOPE_CAMPAIGN
+                else CREATE_BUILD_WORLD_SHARED
+            ),
+            scope=scope,
+            actor_user_id=actor_user_id,
+            character=character,
+        )
+    else:
+        register_authoring_requirements(
+            connection,
+            plan,
+            actor_user_id=actor_user_id,
+            campaign_id=scope.campaign_id,
+            world_id=scope.world_id,
+            world_capability=WORLD_CANON_EDIT,
+        )
+        authority = resolve_world_authority(
+            connection, user_id=actor_user_id, world_id=scope.world_id
+        )
+        if authority is None or not authority.has_capability(WORLD_CANON_EDIT):
+            raise WorldAuthorityRequiredError(
+                f"user {actor_user_id} lacks {WORLD_CANON_EDIT} on world {scope.world_id}"
+            )
+    return _require_active(character, character_id)
 
 
 def _campaign_ruleset_version(connection: Connection, campaign_id: uuid.UUID) -> uuid.UUID:
@@ -211,22 +336,45 @@ def create_character_build(
     actor_user_id: uuid.UUID,
     character_id: uuid.UUID,
     build: BuildInput,
+    build_scope: BuildScope,
     plan: AuthorizationPlan,
 ) -> BuildResult:
+    """`build_scope` is the scope the route resolved (an explicit request value, or its default); it is honored or
+    refused, never substituted."""
     normalized = normalize_build(build)
     scope = lock_operation_scope(
         connection, campaign_id=campaign_id, actor_user_id=actor_user_id, plan=plan
     )
-    _lock_buildable_character(connection, scope, character_id)
+    _lock_creatable_character(
+        connection,
+        plan,
+        scope=scope,
+        actor_user_id=actor_user_id,
+        character_id=character_id,
+        build_scope=build_scope,
+    )
     ruleset_version_id = _campaign_ruleset_version(connection, campaign_id)
     _validate_rules(connection, normalized, ruleset_version_id)
 
+    origin_campaign_id = campaign_id if build_scope == BUILD_SCOPE_CAMPAIGN else None
     build_id = connection.execute(
         text("""
-            INSERT INTO character.character_builds (character_id, ruleset_version_id, label)
-            VALUES (:c, :rv, :label) RETURNING character_build_id
+            INSERT INTO character.character_builds
+                (character_id, ruleset_version_id, label, build_scope_id, origin_campaign_id,
+                 created_by_user_id)
+            VALUES (:c, :rv, :label,
+                    (SELECT build_scope_id FROM character.build_scopes WHERE code = :scope),
+                    :origin, :creator)
+            RETURNING character_build_id
         """),
-        {"c": character_id, "rv": ruleset_version_id, "label": normalized.label},
+        {
+            "c": character_id,
+            "rv": ruleset_version_id,
+            "label": normalized.label,
+            "scope": build_scope,
+            "origin": origin_campaign_id,
+            "creator": actor_user_id,
+        },
     ).scalar()
     assert isinstance(build_id, uuid.UUID)
     for ability_id, score in normalized.ability_scores:
@@ -298,6 +446,10 @@ def create_character_build(
         changed_fields=audit_initial(
             {
                 "ruleset_version_id": str(ruleset_version_id),
+                "build_scope": build_scope,
+                "origin_campaign_id": None
+                if origin_campaign_id is None
+                else str(origin_campaign_id),
                 "label": normalized.label,
                 "ability_count": len(normalized.ability_scores),
                 "class_level_count": len(normalized.class_levels),
@@ -342,7 +494,9 @@ def initialize_character_state(
     scope = lock_operation_scope(
         connection, campaign_id=campaign_id, actor_user_id=actor_user_id, plan=plan
     )
-    _lock_buildable_character(connection, scope, character_id)
+    _lock_visible_character(
+        connection, plan, scope=scope, actor_user_id=actor_user_id, character_id=character_id
+    )
     inserted = connection.execute(
         text("""
             INSERT INTO campaign.character_state
@@ -378,16 +532,36 @@ def activate_character_build(
     scope = lock_operation_scope(
         connection, campaign_id=campaign_id, actor_user_id=actor_user_id, plan=plan
     )
-    character = _lock_buildable_character(connection, scope, character_id)
-    belongs = connection.execute(
-        text(
-            "SELECT 1 FROM character.character_builds "
-            "WHERE character_build_id = :b AND character_id = :c"
-        ),
-        {"b": character_build_id, "c": character_id},
-    ).scalar()
-    if belongs is None:
-        raise BuildNotFoundError(f"build {character_build_id} is not {character_id}'s")
+    character = _lock_visible_character(
+        connection, plan, scope=scope, actor_user_id=actor_user_id, character_id=character_id
+    )
+    # Another campaign's `campaign` build is not found here, exactly as an unknown id (plan §3.2).
+    build_row = connection.execute(
+        text("""
+            SELECT b.ruleset_version_id, s.code AS build_scope
+            FROM character.character_builds b
+            JOIN character.build_scopes s ON s.build_scope_id = b.build_scope_id
+            WHERE b.character_build_id = :b AND b.character_id = :c
+              AND (s.code = :shared OR b.origin_campaign_id = :campaign)
+        """),
+        {
+            "b": character_build_id,
+            "c": character_id,
+            "shared": BUILD_SCOPE_WORLD_SHARED,
+            "campaign": campaign_id,
+        },
+    ).one_or_none()
+    if build_row is None:
+        raise BuildNotFoundError(f"build {character_build_id} is not {character_id}'s here")
+    if build_row.ruleset_version_id != _campaign_ruleset_version(connection, campaign_id):
+        # X4: the build and the campaign pin are both immutable, so no lock is needed; refused
+        # before the state row lock, so nothing is written.
+        raise BuildRulesetMismatchError(f"build {character_build_id} is from another version")
+    if build_row.build_scope == BUILD_SCOPE_CAMPAIGN:
+        # The transitional guard (rules foundations §5.1 (a+C)): the state row is timeline-wide until P15-C15 G1.
+        raise CampaignBuildActivationRequiresIsolationError(
+            f"build {character_build_id} is campaign-scoped"
+        )
     state = _lock_state(connection, scope.timeline_id, character_id)
     if state is None:
         raise CharacterStateMissingError(f"{character_id} has no state on {scope.timeline_id}")

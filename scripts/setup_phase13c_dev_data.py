@@ -2592,6 +2592,7 @@ def _ensure_character_build(
         actor_user_id=actor_user_id,
         character_id=character_id,
         build=build,
+        build_scope="world_shared",  # P15-C14-S01-T02: the script's actor is the world's steward
         plan=_script_plan(connection, campaign_id, actor_user_id),
     )
     summary.add(created=True, label=label, record_id=created.character_build_id)

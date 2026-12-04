@@ -63,6 +63,31 @@ describe("SessionRoster", () => {
         expect(container.querySelector('time[datetime="2026-10-12T20:30:00Z"]')).toBeInTheDocument()
     })
 
+    // P15-C14-S03-T02 (OD-C14-2): the recorded role is shown as recorded, even across kinds.
+    it("shows a cross-kind role as recorded, beside the character's own kind", () => {
+        renderRoster([
+            person({ session_participant_id: "p1", participation_role: "npc" }),
+            person({
+                session_participant_id: "p2",
+                character_id: "c2",
+                character_name: "Doran",
+                character_kind: "npc",
+                participation_role: "player_character",
+            }),
+            person({
+                session_participant_id: "p3",
+                character_id: "c3",
+                character_name: "Bare",
+                character_kind: "character",
+                participation_role: "npc",
+            }),
+        ])
+        const [cael, doran, bare] = screen.getAllByRole("listitem")
+        expect(cael).toHaveTextContent("Cael (Player character; role: NPC). Present.")
+        expect(doran).toHaveTextContent("Doran (NPC; role: Player character). Present.")
+        expect(bare).toHaveTextContent("Bare (Character; role: NPC). Present.")
+    })
+
     it("keeps removed and re-added stints of one character as separate rows, present first", () => {
         renderRoster([
             person({ session_participant_id: "old", participation_role: "guest", removed_at: "2026-10-12T20:00:00Z" }),

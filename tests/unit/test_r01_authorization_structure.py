@@ -147,8 +147,8 @@ def test_post_write_routes_write_none_of_the_readers_tables_except_the_reviewed_
         if bad:
             offenders.append(f"{record['method']} {record['path']}: {sorted(bad)}")
     assert (
-        routes == 157
-    ), (  # P15-C13-S02-T02's grant and revoke left for the pre-write family at T03
+        routes == 158
+    ), (  # P15-C13-S02-T02's grant and revoke left for the pre-write family at T03; +1 P15-C14-S02-T02
         "the post-write families changed size; review this test"
     )  # 156 + P15-C12-S01-T02 controller profile edit
     assert offenders == []

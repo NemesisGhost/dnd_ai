@@ -91,6 +91,7 @@ from .campaign import (
 )
 from .characters import (
     authoring_operations,
+    build_scopes,
     character_ability_scores,
     character_authoring_delegations,
     character_authoring_origins,
@@ -318,6 +319,7 @@ __all__ = [
     "area_interactables",
     "authoring_operations",
     "browser_sessions",
+    "build_scopes",
     "buildings",
     "businesses",
     "calendar_months",

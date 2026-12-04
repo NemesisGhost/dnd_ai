@@ -1158,21 +1158,59 @@ def make_character(
     return character_id
 
 
+#: One `world_shared` build of character `:c` on ruleset version `:v` (and `:label` when the caller binds it), with a
+#: new creator (revision 155 makes the scope and the creator NOT NULL). For a fixture that inserts the row directly,
+#: as its test is about the table itself; append `RETURNING character_build_id` as needed.
+WORLD_SHARED_BUILD_INSERT = (
+    "WITH build_author AS ("
+    " INSERT INTO security.users (display_name, lifecycle_status_id)"
+    " SELECT 'Build Author', lifecycle_status_id FROM core.lifecycle_statuses WHERE code = 'active'"
+    " RETURNING user_id)"
+    " INSERT INTO character.character_builds"
+    " (character_id, ruleset_version_id, label, build_scope_id, created_by_user_id)"
+    " SELECT :c, :v, CAST(:label AS text), s.build_scope_id, build_author.user_id"
+    " FROM build_author, character.build_scopes s WHERE s.code = 'world_shared'"
+)
+
+
 def make_character_build(
     connection: Connection,
     character_id: uuid.UUID,
     ruleset_version_id: uuid.UUID,
     *,
     label: str | None = None,
+    created_by_user_id: uuid.UUID | None = None,
+    pre_scope_schema: bool = False,
 ) -> uuid.UUID:
-    value = connection.execute(
-        text("""
-            INSERT INTO character.character_builds (character_id, ruleset_version_id, label)
-            VALUES (:character, :v, :label)
-            RETURNING character_build_id
-        """),
-        {"character": character_id, "v": ruleset_version_id, "label": label},
-    ).scalar()
+    """A `world_shared` build (revision 155), created by `created_by_user_id` (a new user when omitted).
+    `pre_scope_schema` writes the shape of a database before revision 155 (a migration test's populated
+    upgrade below it), which has none of the scope columns."""
+    if pre_scope_schema:
+        value = connection.execute(
+            text("""
+                INSERT INTO character.character_builds (character_id, ruleset_version_id, label)
+                VALUES (:character, :v, :label)
+                RETURNING character_build_id
+            """),
+            {"character": character_id, "v": ruleset_version_id, "label": label},
+        ).scalar()
+    else:
+        value = connection.execute(
+            text("""
+                INSERT INTO character.character_builds
+                    (character_id, ruleset_version_id, label, build_scope_id, created_by_user_id)
+                VALUES (:character, :v, :label,
+                        (SELECT build_scope_id FROM character.build_scopes WHERE code = 'world_shared'),
+                        :creator)
+                RETURNING character_build_id
+            """),
+            {
+                "character": character_id,
+                "v": ruleset_version_id,
+                "label": label,
+                "creator": created_by_user_id or make_user(connection, "Build Author"),
+            },
+        ).scalar()
     assert isinstance(value, uuid.UUID)
     return value
 

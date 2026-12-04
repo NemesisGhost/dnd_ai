@@ -187,26 +187,14 @@ def test_participants_are_published_characters_with_a_matching_role(s: ContentSe
     )
 
     before = detail(s, sid)
+    # P15-C14-S03-T01 (OD-C14-2): every character kind may take every role, its own first. The cross-kind roles a
+    # former mismatch case refused are accepted and recorded as chosen
+    # (`test_participant_semantics_control_change.py`, S2).
     assert before["participant_role_options"] == {
-        "player_character": ["player_character", "guest"],
-        "npc": ["npc", "guest"],
+        "player_character": ["player_character", "npc", "guest"],
+        "npc": ["npc", "player_character", "guest"],
+        "character": ["npc", "player_character", "guest"],
     }
-    # A usable character with the wrong role is refused with its own code; nothing changes.
-    for character, wrong_role in (
-        (published_pc(s, "Bryn"), "npc"),
-        (published_npc(s, "Corin"), "player_character"),
-    ):
-        mismatch = post(
-            s,
-            sid,
-            "/participants",
-            {"character_id": character, "participation_role": wrong_role},
-        )
-        assert mismatch.status_code == 400, mismatch.text
-        assert mismatch.json()["error"]["code"] == "session_participant_role_mismatch"
-        after = detail(s, sid)
-        assert after["participants"] == before["participants"]
-        assert after["row_version"] == before["row_version"]
     # The member view carries no role catalog.
     assert detail(s, sid, "player")["participant_role_options"] is None
     bad_role = post(
@@ -220,9 +208,9 @@ def test_participants_are_published_characters_with_a_matching_role(s: ContentSe
         {"name": "Draft", "species_id": species, "size_category": "medium"},
         key=s.gm.fresh_key(),
     ).json()["player_character_id"]
+    # A bare `character` of the world now takes part (S1); a draft and another world's character do not.
     for character in (
         draft,
-        str(make_character(s.connection, s.world_id, name="Bare")),
         str(make_character(s.connection, s.other_world_id, name="Elsewhere")),
     ):
         refused = post(

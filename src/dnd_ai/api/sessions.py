@@ -158,7 +158,9 @@ class SessionDetailResponse(BaseModel):
     # may discover, with no trace of anyone else (no counts, placeholders or ids).
     participants: list[SessionParticipantResponse] | None = None
     # Editors only: the roles each kind of character may take, from the same policy the add
-    # command enforces (character kind -> roles, matching role first). Additive.
+    # command enforces (character kind -> roles). Since P15-C14-S03-T01 (OD-C14-2) every kind,
+    # the bare `character` included, offers every role with its own first (`npc` for a bare
+    # character). Additive.
     participant_role_options: dict[str, list[str]] | None = None
 
 

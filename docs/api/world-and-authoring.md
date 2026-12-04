@@ -15,6 +15,17 @@
 | `GET /campaigns/{campaign_id}/settings` | — → 200 object | access.manage |
 | `POST /campaigns/{campaign_id}/update` | UpdateCampaignRequest → 200 response | access.manage · campaign receipt |
 
+## Character portrayal
+
+[Handler and route-specific decisions](../../src/dnd_ai/api/character_portrayal.py)
+
+| Method and API path | Request → success | Entry checks / receipt |
+|---|---|---|
+| `GET /campaigns/{campaign_id}/authoring/characters/{character_id}/portrayal` | — → 200 object | canon.edit; player character: C13 private read in the disclosing statement, else world.canon.read_private |
+| `POST /campaigns/{campaign_id}/authoring/characters/{character_id}/portrayal` | SavePortrayalRequest → 200 response | canon.edit; player character: C13 `update`, else world.canon.edit · campaign receipt |
+
+P15-C14-S02-T02 (OD-C14-3): any character entity of the world. The payload is the legacy NPC portrayal payload with `character_id` and `kind` in place of `npc_id`, without the detail level. A refused caller gets the unknown-id answer (404 with the world capability, 403 without). See [ACCESS_CONTROL §3ad](ACCESS_CONTROL.md#3ad-character-portrayal-p15-c14-s02-t02).
+
 ## Dungeon authoring
 
 [Handler and route-specific decisions](../../src/dnd_ai/api/dungeon_authoring.py)

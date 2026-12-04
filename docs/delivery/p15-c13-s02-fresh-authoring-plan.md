@@ -1,5 +1,7 @@
 # P15-C13-S02 plan: authoring responsibility for freshly created characters
 
+**Current status:** **Merged** with C13 in PR #83 at `4062390804eefdee84e5a32b82eb7ec627367760` (2026-12-03T17:24:07Z), after exact-head CI run `47155780056` ([§8.18](#818-exact-head-ci-and-merge-bookkeeping-opus-2026-12-03)). Merged is not accepted. Actor-c acceptance, the development-database reset and deployment are still pending. The original status line below is kept as history.
+
 **Status:** Opus replan, 2026-12-03. Planning only. No code, schema or data change, deletion, PR or acceptance.
 
 **Governing owner decision (2026-12-03), recorded as [ADR 0021 amendment A-1](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#49-amendment-a-1-disposable-pre-release-data-owner-decision-2026-12-03):**
@@ -1118,3 +1120,33 @@ No original scenario assertions were removed or weakened. The knowledge announce
 **Cause and limits.** PR #83 CI run `47140744319` remains failed on both recorded portal attempts: attempt 1 failed the quest-receipts test; attempt 2 failed the knowledge-claim and member-preview tests. The plan's local diagnostic supports the effect-order mechanism, including an observed early `waitFor` resolution in 1/200 iterations and successful effect flushes under `act`. Code inspection supports that each correction waits for the prerequisite described above. However, the original hosted failures were not reproduced red-to-green locally; this review confirms the correction is properly synchronized and its targeted cases pass, not that it proves the hosted failures' unique cause. No CI was rerun. Existing C13 implementation reviews carry forward; no concrete regression was found.
 
 **Next.** The CI already running on these reviewed bytes may supply final-head evidence. If the review records are committed, require CI on that resulting final head. No merge, database reset, deployment or acceptance is authorized by this review.
+
+### 8.18 Exact-head CI and merge (bookkeeping, Opus, 2026-12-03)
+
+**Exact-head CI run `47155780056`** (`pull_request`) tested reviewed head `dde67393f1dfa8b343c11fe77b13bcfc41a13239`, the §8.17 review record, through synthetic merge `12378d3da326a83c7ceffbaab86b213e86e2d4b9`. The job log shows the checkout `HEAD is now at 12378d3 Merge dde67393… into 29f76512…`.
+
+- **Attempt 1** (2026-12-03, 16:52–17:10 UTC): 13 of 14 jobs passed, including all eight backend shards, migrations, lint and type check, Foundry, image smoke and named volume.
+- **Portal tests, lint and build failed on attempt 1** (job `144429276441`): 1 of 6,054 tests, in 1 of 466 files. The test was `src/pages/CharacterPublicProfilePage.test.tsx` › "CharacterPublicProfilePage: F2, focus survives a write or a refusal › Cancel still returns focus to Release". The error was `expect(element).toHaveFocus()`: focus was on `h1#public-profile-heading` instead of `button#public-profile-release`. Duration 501.03 s.
+  - This is the **known, still-undiagnosed C02 portal focus symptom**. It was first recorded at CI run `44951144761` ([C02 S04 plan](p15-c02-s04-character-denies-plan.md)) and recurred in local full portal runs during C03 ([C03 S01 plan](p15-c03-s01-knowledge-read-recovery-plan.md), [C03 S02 plan](p15-c03-s02-startup-preference-plan.md)).
+  - The §8.16 synchronization correction did not cover this test, and nothing here diagnoses it. Its cause stays unresolved. It is not counted as one of the three §8.16 failures, nor as evidence for or against their correction.
+- **One recorded rerun** (attempt 2, portal job only, job `144442798615`, 17:11–17:19 UTC) passed: 466 of 466 files, 6,054 of 6,054 tests, duration 363.52 s. The run concluded `success`. The other 13 jobs carried over from attempt 1 and were not re-executed.
+
+**Merge.** The owner merged [PR #83](https://github.com/NemesisGhost/dnd_ai/pull/83) as `4062390804eefdee84e5a32b82eb7ec627367760` at 2026-12-03T17:24:07Z.
+- **Parents:** `29f76512a5b08dd0561890052c8da7826924ef6e` (the C12 merge on `main`) and the reviewed head `dde67393`. The tested synthetic merge `12378d3d` has the same two parents.
+- **Trees:** the reviewed head, the tested merge and the actual merge all have tree `9500ee30c2b64ae43b7f47ad36bc1985e882a651`. `main` therefore contains exactly the bytes that CI tested and the reviews covered.
+- **Branch:** `phase15/completion` was fast-forwarded to the merge. No history was rewritten.
+- **`main` push CI run `47161957655`** on `40623908` passed 14 of 14 jobs (17:24–17:43 UTC).
+
+**History kept.** The following stand unchanged:
+- the failed runs `47127053511` (§8.14) and `47140744319` (both attempts, §8.16), and the attempt-1 failure above;
+- every review verdict, with its verification limits (§8.4–§8.6, §8.8, §8.10, §8.12, §8.15, §8.17) and its historical scores;
+- the coverage measurements in §8.13;
+- the unresolved `test_config` and nested-session evidence (§8.13).
+
+§8.16's limit still holds: the hosted portal failures were never reproduced red-to-green.
+
+**What the merge does not do.**
+- **Acceptance.** Merged is not accepted. [actor-c](work-register.md#actor-c) still waits for P15-C14 to merge and for the owner's verification on freshly created characters.
+- **Database reset.** The [development-database reset](../operations/reset-development-database.md) has not been run. It needs the owner's explicit approval of a named database.
+- **Deployment.** There is no deployment to the owner's host.
+- **Branch rule.** OD-C13-1 (b) ends with this merge: nothing else on `phase15/completion` had to wait for C13. P15-C14, whose entry criterion is "P15-C13 merged", may now be planned on this branch.

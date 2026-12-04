@@ -18,6 +18,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 
 from tests.factories import (
+    WORLD_SHARED_BUILD_INSERT,
     current_ruleset_version_id,
     make_ability,
     make_action,
@@ -85,11 +86,8 @@ def test_removing_a_ruleset_a_character_builds_version_depends_on_is_rejected(
 ) -> None:
     character_id = make_character(db_connection, alf.world_id)
     db_connection.execute(
-        text(
-            "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-            "VALUES (:c, :v)"
-        ),
-        {"c": character_id, "v": alf.version_id},
+        text(WORLD_SHARED_BUILD_INSERT),
+        {"label": None, "c": character_id, "v": alf.version_id},
     )
 
     with pytest.raises(CONSTRAINT_ERRORS) as exc:
@@ -176,11 +174,8 @@ def test_repointing_a_ruleset_still_in_use_is_rejected(
 ) -> None:
     character_id = make_character(db_connection, alf.world_id)
     db_connection.execute(
-        text(
-            "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-            "VALUES (:c, :v)"
-        ),
-        {"c": character_id, "v": alf.version_id},
+        text(WORLD_SHARED_BUILD_INSERT),
+        {"label": None, "c": character_id, "v": alf.version_id},
     )
     other_ruleset = make_bare_ruleset(db_connection, f"other_used_{uuid.uuid4().hex[:8]}")
 
@@ -497,11 +492,8 @@ def test_concurrent_build_creation_blocks_a_concurrent_removal(postgres_engine: 
 
         def create(conn: Connection) -> None:
             conn.execute(
-                text(
-                    "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-                    "VALUES (:c, :v)"
-                ),
-                {"c": cw.character_id, "v": cw.version_id},
+                text(WORLD_SHARED_BUILD_INSERT),
+                {"label": None, "c": cw.character_id, "v": cw.version_id},
             )
 
         _assert_delete_races_dependent_creation(
@@ -675,11 +667,8 @@ def test_concurrent_build_creation_blocks_a_concurrent_repoint(postgres_engine: 
             second.begin()
 
             first.execute(
-                text(
-                    "INSERT INTO character.character_builds (character_id, ruleset_version_id) "
-                    "VALUES (:c, :v)"
-                ),
-                {"c": cw.character_id, "v": cw.version_id},
+                text(WORLD_SHARED_BUILD_INSERT),
+                {"label": None, "c": cw.character_id, "v": cw.version_id},
             )
 
             second.execute(text("SET LOCAL lock_timeout = '2s'"))

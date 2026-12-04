@@ -3,6 +3,11 @@
 For `canon.edit` holders only (the route dependency enforces it first). Everything
 is read from the authored build records and the campaign's pinned ruleset version;
 the active build is the branch-aware effective value, never a raw column read.
+
+P15-C14-S01-T02 (plan §3.2): any character entity of the world is listed; a player
+character must be visible through the route campaign, decided by the C13 in-statement
+gate (`dnd_ai.queries.pc_visibility`) in the statement that reads its name; and another
+campaign's `campaign` builds are absent (no id, no count).
 """
 
 import uuid
@@ -10,7 +15,10 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, text
 
+from dnd_ai.domain.character_builds import BUILD_ELIGIBLE_TYPE_CODES, BUILD_SCOPE_WORLD_SHARED
+
 from .character_build_resolution import resolve_effective_character_build_id
+from .pc_visibility import PcGate, pc_gate_params, pc_gate_sql
 
 
 @dataclass(frozen=True)
@@ -99,6 +107,7 @@ class BuildSummary:
     created_at: str
     is_active: bool
     counts: dict[str, int]
+    build_scope: str
 
 
 @dataclass(frozen=True)
@@ -118,17 +127,25 @@ def get_character_builds(
     *,
     world_id: uuid.UUID,
     timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     character_id: uuid.UUID,
+    gate: PcGate,
 ) -> CharacterBuildsView | None:
-    """The character's builds and starting state on `timeline_id`; `None` when it
-    is not an NPC or player character of `world_id`."""
+    """The character's builds usable through `campaign_id` and its starting state on `timeline_id`; `None` when it is
+    not a character entity of `world_id`, or a player character `gate` hides."""
     head = connection.execute(
-        text("""
+        text(f"""
             SELECT e.canonical_name, et.code AS type_code
             FROM core.entities e JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
-            WHERE e.entity_id = :c AND e.world_id = :w AND et.code IN ('npc', 'player_character')
+            WHERE e.entity_id = :c AND e.world_id = :w AND et.code = ANY(CAST(:types AS text[]))
+              AND NOT {pc_gate_sql(e="e", et="et")}
         """),
-        {"c": character_id, "w": world_id},
+        {
+            **pc_gate_params(gate),
+            "c": character_id,
+            "w": world_id,
+            "types": sorted(BUILD_ELIGIBLE_TYPE_CODES),
+        },
     ).one_or_none()
     if head is None:
         return None
@@ -145,16 +162,19 @@ def get_character_builds(
     rows = connection.execute(
         text("""
             SELECT b.character_build_id, b.label, b.ruleset_version_id, b.created_at,
+                   s.code AS build_scope,
                    (SELECT count(*) FROM character.character_ability_scores WHERE character_build_id = b.character_build_id) AS abilities,
                    (SELECT count(*) FROM character.character_class_levels WHERE character_build_id = b.character_build_id) AS classes,
                    (SELECT count(*) FROM character.character_proficiencies WHERE character_build_id = b.character_build_id) AS proficiencies,
                    (SELECT count(*) FROM character.character_features WHERE character_build_id = b.character_build_id) AS features,
                    (SELECT count(*) FROM character.character_spellcasting_profiles WHERE character_build_id = b.character_build_id) AS spellcasting
             FROM character.character_builds b
+            JOIN character.build_scopes s ON s.build_scope_id = b.build_scope_id
             WHERE b.character_id = :c
+              AND (s.code = :shared OR b.origin_campaign_id = :campaign)
             ORDER BY b.created_at, b.character_build_id
         """),
-        {"c": character_id},
+        {"c": character_id, "shared": BUILD_SCOPE_WORLD_SHARED, "campaign": campaign_id},
     ).all()
     return CharacterBuildsView(
         character_id=character_id,
@@ -178,6 +198,7 @@ def get_character_builds(
                     "features": int(row.features),
                     "spellcasting": int(row.spellcasting),
                 },
+                build_scope=str(row.build_scope),
             )
             for row in rows
         ],
