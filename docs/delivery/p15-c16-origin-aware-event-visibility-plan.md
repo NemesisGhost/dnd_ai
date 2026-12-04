@@ -1,5 +1,7 @@
 # P15-C16 plan: enforce origin-aware event visibility
 
+**Owner decisions 2026-12-04 (OD-C16-2, OD-C16-3):** two bounded disclosure exceptions approved after Luna's S02-T02 review: the `latest` branch point's chronology bound, and the knowledge audience's raw belief-token event id ([§4.5](#45-owner-decisions-od-c16-2-and-od-c16-3-bounded-disclosure-exceptions-2026-12-04)).
+
 **Amended 2026-12-04 (Opus, Amendment K):** the owner approved OD-C16-1 option (a). Knowledge effects need an origin-campaign attribution and are visible only within that campaign ([§4.4](#44-amendment-k-od-c16-1-decided-option-a-owner-2026-12-04)). A new task, S01-T01-K, reconciles revision 159 before S01-T02 ([§6.1a](#61a-s01-t01-k-reconcile-revision-159-with-od-c16-1)). Superseded text below is struck, not deleted.
 
 **Status:** Opus plan, 2026-12-04. Planning only. No code, schema or data change, database access or reset, PR, cutover, deployment or acceptance.
@@ -125,7 +127,7 @@ Every write goes through raw SQL `INSERT INTO narrative.event_effects`: **25 sit
 - **IF-C16-4. Grant targets confirm a withheld event's existence.** A campaign-less event is accepted as a resource-grant target where a missing one is refused.
 - **IF-C16-5. Legacy state tokens.** G1–G3 legacy rows carry `last_event_id` (and item reads `expected_last_event_id`) shared across campaigns on a timeline. That is an event id with no effect content; C17–C19 make the tokens campaign-local. Not changed in C16.
 - **IF-C16-6. Raw-insert tests use the placeholder code `'x'`** to exercise other constraints; the registry foreign key refuses it first. Permitted adaptation (§6.1).
-- **IF-C16-8. Belief tokens (Amendment K).** `queries/knowledge_audience` returns a belief's `last_event_id`, the concurrency token for the next belief change on shared knowledge state. After Amendment K that id can name another campaign's knowledge event. It is an id with no effect content, and that event is the 404 for other campaigns. It stays as is: knowledge content is shared, so every campaign needs the token, and an opaque token is out of C16's scope.
+- **IF-C16-8. Belief tokens (Amendment K; accepted within bounds as OD-C16-3, [§4.5](#45-owner-decisions-od-c16-2-and-od-c16-3-bounded-disclosure-exceptions-2026-12-04)).** `queries/knowledge_audience` returns a belief's `last_event_id`, the concurrency token for the next belief change on shared knowledge state. After Amendment K that id can name another campaign's knowledge event. It is an id with no effect content, and that event is the 404 for other campaigns. It stays as is: knowledge content is shared, so every campaign needs the token, and an opaque token is out of C16's scope.
 - **IF-C16-9. Revision 159 accepts mechanical attributions only** (§10.1 D-4). Amendment K needs knowledge attributions too; S01-T01-K corrects unmerged revision 159 in place before S01-T02 ([§6.1a](#61a-s01-t01-k-reconcile-revision-159-with-od-c16-1)).
 - **IF-C16-7. Stale `migration_reviewed` wording** in rules foundations T48, T71, T74, T77, ED-16 and the attribution policy rows. Reconciled in this planning commit (§8.1), originals kept visible.
 
@@ -188,10 +190,10 @@ These fragments compose with the existing rules; they never widen them. Every re
 | Explanations | Family, subject, party, build labels, clock times and travel are computed over visible effects only. Relations: a cause, clock-chain or correction link to an event not visible to C is **omitted** (not `unavailable`, RC9); existing `unavailable` handling for other reasons is unchanged. `advance_origin` follows RC8. |
 | Event-level fields of a visible mixed event (name, type, summary, details, participants, locations, time, session) | Unchanged audience rules: they are the narrative part (RC7). |
 | Calculation inputs | Build resolution's step 2 and step 3 read only `character_build_id` effects attributed to C (RC10). |
-| Branch points and branch validation (world level) | Only world-visible events contribute a world time; listing and validation use the same predicate, so validation is not an oracle (RC11). |
+| Branch points and branch validation (world level) | Only world-visible events contribute a world time; listing and validation use the same predicate, so validation is not an oracle (RC11). **Exception OD-C16-2 (owner, 2026-12-04, [§4.5](#45-owner-decisions-od-c16-2-and-od-c16-3-bounded-disclosure-exceptions-2026-12-04)):** a `latest` branch point's `sort_key` follows the whole effective history, hidden events included, and may expose that chronology bound; never a hidden event's id, name, time id, effects or content. |
 | Resource-grant event targets | An event not visible to the route campaign is refused with the existing `TargetNotInCampaignWorldError`, like a missing one (RC14). |
 | Clock causes | The picker lists, and eligibility accepts, only events visible to C that are not ~~mechanical-only~~ campaign-scoped-only (RC8, Amendment K). |
-| Knowledge readers (`queries/knowledge*`, knowledge API) | Unchanged: knowledge content stays shared timeline state under the knowledge-domain rules. A list's `source_event_id` is redacted to `null` when that event is not visible to C, through `discoverable_entity_ids` (Amendment K). Belief tokens stay (IF-C16-8). |
+| Knowledge readers (`queries/knowledge*`, knowledge API) | Unchanged: knowledge content stays shared timeline state under the knowledge-domain rules. A list's `source_event_id` is redacted to `null` when that event is not visible to C, through `discoverable_entity_ids` (Amendment K). Belief tokens stay (IF-C16-8), approved within bounds as OD-C16-3 ([§4.5](#45-owner-decisions-od-c16-2-and-od-c16-3-bounded-disclosure-exceptions-2026-12-04)). |
 
 ### 3.5 Writes, transactions and lock order (S02-T01)
 
@@ -287,6 +289,26 @@ Every one of these events is stamped with the route campaign (`campaign_id=campa
 - **Narrative unchanged.** Narrative effects are released by classification, as before.
 
 **Tests added by this amendment:** S01-T01-K (KA1–KA7), P4/P8/P9 in S01-T02, W1/W2/W3 knowledge cases in S02-T01, V11–V15 in S02-T02, X7 in S02-T03.
+
+### 4.5 Owner decisions OD-C16-2 and OD-C16-3: bounded disclosure exceptions (2026-12-04)
+
+Luna's S02-T02 review (§10.14) found two exposures and returned **CHANGES REQUIRED** because neither had an explicit owner disposition. The owner approved both as bounded exceptions:
+
+> 1. Latest branching uses the entire shared timeline, including hidden history. Its synthetic sort key may expose a chronology bound derived from that history. This does not authorize hidden event identifiers, names, time IDs, effects or content.
+>
+> 2. The GM-authorized knowledge-audience endpoint may return the raw cross-campaign event UUID solely as knowers[].last_event_id for belief concurrency. This grants no event access and authorizes no additional metadata. Record an opaque-token replacement as a separate follow-up, not a Phase 15 prerequisite.
+
+**OD-C16-2. `latest` branching may expose a chronology bound.**
+- **What is exposed.** `commands/timelines._effective_history_bounds` takes the maximum `sort_key` over the parent's whole effective history, including events no campaign of the caller can see, and the new `latest` world time gets the next key. The returned branch point's `sort_key` can therefore show that hidden history reaches at least that far (§10.14: a visible event at 100, a hidden one at 900, a `latest` point at 901).
+- **What stays forbidden.** The hidden event's id, name, world-time id, effects and content; any listing of the hidden world time as a branch point (listing and existing-point validation stay world-visible only, RC11).
+- **No other surface is covered.** Every other reader keeps the full disclosure rule.
+
+**OD-C16-3. The knowledge audience may return one raw cross-campaign event id.**
+- **What is exposed.** `GET /campaigns/{campaign_id}/knowledge/{knowledge_item_id}/audience` (GM/`canon.edit` authority, unchanged) returns each knower's belief token `knowers[].last_event_id`, which can be another campaign's knowledge event id (IF-C16-8). It is the concurrency value the next belief change must name.
+- **What stays forbidden.** The id grants no event access: every event reader still answers that campaign with the 404. The endpoint returns no other field or metadata of that event, and the id appears in no other field or endpoint. Endpoint authority is not broadened.
+- **Follow-up, not a prerequisite.** Replacing the raw id with an opaque concurrency token is recorded as [belief-token](work-register.md#belief-token), open and nonblocking. It is not a Phase 15 exit requirement.
+
+**History kept.** §10.14's findings and its CHANGES REQUIRED verdict stand as written: both exposures were observed and are real. These decisions accept them within the stated bounds; they do not say nothing was disclosed. The decision record is §10.15.
 
 ## 5. Revisions
 
@@ -1307,3 +1329,23 @@ Probes 1–4 are §6.4's; 5–6 are added for this task's per-effect and link ru
 **Verification.** On PowerShell at repository root, the V1–V15 and compatibility selection recorded in the review passed **49 tests**; the added relationship endpoint control passed **1 test**; the final focused event-origin, correction API, and latest-boundary selection passed **33 tests**. Ruff check and format checks on the two edited tests and `git diff --check` passed. The latest-boundary test establishes the 901/900/100 behavior above. The five reader-file SHA-256 restoration values recorded with the six implementation probes were independently checked and match. Probe mutations were not replayed. These checks are targeted and do not replace the implementation's broader recorded run.
 
 The implementation's historical broad selection remains **2978 passed, 1 failed** at `tests/unit/test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production`; the recorded single rerun also failed due the local `.env` adding a `trycloudflare.com` origin. Earlier setup failures remain historical and were not rerun. No cause is assigned to unrelated failures beyond the recorded environment evidence. No full suite, broad rerun, harness work, development-database access/reset, S02-T03, PR, cutover, recovery drill, deployment, or acceptance occurred. Review edits are uncommitted.
+
+### 10.15 Owner decisions on the §10.14 findings (Opus, 2026-12-04)
+
+**Starting state.** HEAD `0888629cf5602190f8b548be563db217caf09929`, equal to `origin/phase15/completion`, clean. That commit preserves Luna's §10.14 review, her two review-only tests and her register punctuation fix exactly as she left them.
+
+**Decisions recorded** (owner, 2026-12-04; full text and bounds in [§4.5](#45-owner-decisions-od-c16-2-and-od-c16-3-bounded-disclosure-exceptions-2026-12-04)):
+- **OD-C16-2.** `latest` branching may use the entire shared timeline, hidden history included; its synthetic `sort_key` may expose a chronology bound derived from that history. No hidden event id, name, time id, effect or content is authorized.
+- **OD-C16-3.** The GM-authorized knowledge-audience endpoint may return a raw cross-campaign event UUID solely as `knowers[].last_event_id`, for belief concurrency. It grants no event access and authorizes no other metadata. The opaque-token replacement is the separate follow-up [belief-token](work-register.md#belief-token), not a Phase 15 prerequisite.
+
+**History kept.** §10.14 stays as written, with its CHANGES REQUIRED verdict and both observed exposures (the 901 key derived from a hidden event at 900; the raw id in `knowers[].last_event_id`). These decisions bound and accept those exposures; they do not reclassify them as non-disclosures. S02-T02 is not passed by this record: it awaits Luna's bounded contract-conformance re-review.
+
+**Tests reconciled with the approved boundaries** (test-only; no production code, endpoint authority or response shape changed):
+- `tests/database/test_api_timelines.py`: Luna's latest-boundary control is renamed `test_latest_branch_exposes_only_the_approved_chronology_bound` and cites OD-C16-2. It keeps every original assertion (listing shows only the visible point; the new point's key is 901) and adds the forbidden side: the response and detail carry no hidden subject name or effect component, besides the hidden event id, time id and event name it already checked.
+- `tests/database/test_event_origin_visibility.py` (V11): the belief-token assertion cites OD-C16-3 and now also proves containment: A's event id occurs exactly once in B's audience response, as that knower's `last_event_id`, and B's GM view of the event stays the 404. Luna's relationship-participant control is unchanged.
+
+**Documentation:** [ACCESS_CONTROL](../api/ACCESS_CONTROL.md) (branch points; the knowledge exception), [ENTITY_LIFECYCLE](../ENTITY_LIFECYCLE.md) (`latest`), the register (S02-T02, C16, the new `belief-token` record).
+
+**Verification.** Only the two reconciled tests were run, as the owner directed (no broad run): `uv run pytest tests/database/test_api_timelines.py::test_latest_branch_exposes_only_the_approved_chronology_bound tests/database/test_event_origin_visibility.py::test_v11_a_knowledge_only_event_of_a_is_absent_for_b_while_the_knowledge_stays_shared -q`: **2 passed** on the first run (one existing Starlette/httpx deprecation warning). `ruff check` and `ruff format --check` on both files, `git diff --check` and the documentation checker: clean.
+
+**Next.** Luna's bounded contract-conformance re-review of S02-T02 against §4.5. S02-T03 stays stopped until that review is recorded. No database access or reset, PR, cutover or acceptance.

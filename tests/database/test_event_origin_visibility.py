@@ -521,8 +521,11 @@ def test_v11_a_knowledge_only_event_of_a_is_absent_for_b_while_the_knowledge_sta
     assert audience.status_code == 200, audience.text
     [row] = audience.json()["knowers"]
     assert row["knower_entity_id"] == knower
-    # IF-C16-8: the belief token is the only reference to A's event on B's surfaces, unchanged.
+    # IF-C16-8, approved within bounds as OD-C16-3 (C16 plan §4.5): the raw id appears only as this knower's
+    # belief token, nowhere else in the response, and grants no access to the event.
     assert row["last_event_id"] == event
+    assert audience.text.count(event) == 1
+    assert x.b_gm.get(f"/campaigns/{x.b}/events/{event}").status_code == 404
 
 
 def published_pc(x: Two, name: str = "Aldric") -> str:

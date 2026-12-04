@@ -155,8 +155,10 @@ def test_branch_points_list_world_times_only_never_event_identity(s: Setup) -> N
     assert "Betrayal" not in response.text and "Secret" not in response.text
 
 
-def test_latest_branch_world_time_is_derived_from_hidden_campaign_history(s: Setup) -> None:
-    """The point is synthetic and carries no direct event reference, but its sort key reflects hidden history."""
+def test_latest_branch_exposes_only_the_approved_chronology_bound(s: Setup) -> None:
+    """Owner decision OD-C16-2 (C16 plan §4.5): a `latest` point follows the whole effective history, so its sort key
+    may reflect hidden history (here 901 after a hidden event at 900). Nothing else of the hidden event is returned:
+    no event id, world-time id, name, subject or effect, and its world time is not a listed branch point."""
     public_time = s.event(s.primary, 100, name="Public event")
     campaign = make_campaign(s.connection, uuid.UUID(s.primary), lifecycle_status_code="pending")
     hidden_time = make_world_time(s.connection, uuid.UUID(s.world_id), 900)
@@ -195,6 +197,8 @@ def test_latest_branch_world_time_is_derived_from_hidden_campaign_history(s: Set
     assert str(hidden_event) not in created.text + detail.__str__()
     assert str(hidden_time) not in created.text + detail.__str__()
     assert "Private event" not in created.text + detail.__str__()
+    assert "Private subject" not in created.text + detail.__str__()
+    assert "current_hit_points" not in created.text + detail.__str__()
 
 
 def test_branch_points_paginate(s: Setup) -> None:
