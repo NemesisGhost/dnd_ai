@@ -243,6 +243,7 @@ def adjust_hit_points_endpoint(
         campaign_id=campaign_id,
         session_id=body.session_id,
         details=body.details,
+        actor_user_id=access.user_id,
     )
 
     if result.changed:
@@ -338,6 +339,7 @@ def apply_character_condition_endpoint(
         campaign_id=campaign_id,
         session_id=body.session_id,
         details=body.details,
+        actor_user_id=access.user_id,
     )
 
     if result.changed:
@@ -429,6 +431,7 @@ def remove_character_condition_endpoint(
         campaign_id=campaign_id,
         session_id=body.session_id,
         details=body.details,
+        actor_user_id=access.user_id,
     )
 
     if result.changed:
@@ -519,6 +522,7 @@ def adjust_character_resource_endpoint(
         campaign_id=campaign_id,
         session_id=body.session_id,
         details=body.details,
+        actor_user_id=access.user_id,
     )
 
     if result.changed:

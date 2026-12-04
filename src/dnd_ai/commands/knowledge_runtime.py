@@ -47,6 +47,7 @@ from dnd_ai.domain.knowledge_runtime import (
 )
 
 from ._content import lock_entities
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from ._shared import EntityNotTargetableError
 from .events import EventParticipant, _insert_event_row
@@ -112,6 +113,8 @@ def _effect(
     connection: Connection,
     *,
     event_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
     world_time_id: uuid.UUID,
     component: str,
     previous: object,
@@ -135,6 +138,9 @@ def _effect(
             "new": json.dumps(new),
             "t": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
     )
 
 
@@ -167,6 +173,7 @@ def reveal_knowledge_to_party(
         campaign_id=campaign_id,
         session_id=session_id,
         event_details=note,
+        actor_user_id=actor_user_id,
     )
     return KnowledgeResult(
         world_id=scope.world_id,
@@ -236,6 +243,8 @@ def record_character_knowledge(
     _effect(
         connection,
         event_id=event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
         world_time_id=time_id,
         component=COMPONENT_LEARNED,
         previous=None,
@@ -405,6 +414,8 @@ def record_knowledge_transfer(
     _effect(
         connection,
         event_id=event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
         world_time_id=time_id,
         component=COMPONENT_LEARNED,
         previous=None,
@@ -516,6 +527,8 @@ def change_belief(
         _effect(
             connection,
             event_id=event_id,
+            campaign_id=campaign_id,
+            actor_user_id=actor_user_id,
             world_time_id=time_id,
             component=BELIEF_COMPONENTS[column],
             previous=getattr(row, column),
@@ -604,6 +617,8 @@ def make_knowledge_public(
     _effect(
         connection,
         event_id=event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
         world_time_id=time_id,
         component=COMPONENT_PUBLIC,
         previous=None,

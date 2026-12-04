@@ -50,6 +50,7 @@ from dnd_ai.domain.event_corrections import (
 )
 from dnd_ai.domain.knowledge_runtime import BELIEF_COMPONENTS
 
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from ._shared import lookup_id
 from .events import EventParticipant, _insert_event_row
@@ -730,6 +731,14 @@ def _apply(
             world_time_id=assessment.world_time_id,
             effect=effect,
         )
+    # The compensating mechanical and knowledge effects belong to the correcting campaign, the route campaign this
+    # command authorized (plan §3.6 item 3); the corrected effects' own attributions are never touched (A4).
+    record_effect_attributions(
+        connection,
+        event_id=correcting_event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
+    )
     replacement_event_id: uuid.UUID | None = None
     if kind == CORRECTION_CORRECT:
         assert replacement is not None

@@ -343,8 +343,30 @@ def _refused_in_new_transaction(x: Committed, fragment: str, action: Any) -> Non
 
 def test_ka2_a_later_transaction_cannot_attribute_a_knowledge_effect(committed: Committed) -> None:
     x = committed
+    # P15-C16-S02-T01 adaptation: revision 160's authoring rule refuses to commit an unattributed knowledge effect,
+    # so the earlier transaction writes the stamp the trigger would have written (its own transaction ID and this
+    # cluster's identity) with triggers bypassed, and checks it before committing. The refusal below is unchanged.
     with x.engine.begin() as c:
-        effect = _knowledge_effect(c, x)
+        c.execute(text("SET LOCAL session_replication_role = replica"))
+        effect = c.execute(
+            text("""
+                INSERT INTO narrative.event_effects
+                    (event_id, target_entity_id, target_component, created_transaction_id,
+                     created_system_identifier)
+                VALUES (:event, :character, :component, pg_current_xact_id(),
+                        (SELECT system_identifier FROM pg_control_system()))
+                RETURNING event_effect_id
+            """),
+            {"event": x.event, "character": x.character, "component": _KNOWLEDGE},
+        ).scalar_one()
+        c.execute(text("SET LOCAL session_replication_role = origin"))
+        assert c.execute(
+            text("""
+                SELECT created_transaction_id = pg_current_xact_id()
+                FROM narrative.event_effects WHERE event_effect_id = :e
+            """),
+            {"e": effect},
+        ).scalar_one()
     _refused_in_new_transaction(
         x, _NOT_THIS_TRANSACTION, lambda c: _attribute(c, effect, x.event, x.campaign)
     )

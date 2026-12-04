@@ -47,6 +47,7 @@ from sqlalchemy import Connection, Engine, text
 
 from dnd_ai.domain.errors import DomainAuthorizationError
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import require_state_targetable, validate_session_campaign
 from .events import EventParticipant, _insert_event_row
 
@@ -204,6 +205,9 @@ def _enter_location_impl(
             "new": json.dumps(str(location_id)),
             "world_time": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=None
     )
 
     return EnterLocationResult(

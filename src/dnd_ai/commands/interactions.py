@@ -72,6 +72,7 @@ from sqlalchemy import Connection, Engine, text
 
 from dnd_ai.domain.errors import DomainAuthorizationError, SafeMessageError
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import lookup_id, validate_session_campaign
 from .events import EventParticipant, _insert_event_row
 
@@ -733,7 +734,12 @@ def _resolve_discoverable_target(context: _CheckContext) -> tuple[str, uuid.UUID
 
 
 def _maybe_discover_target(
-    connection: Connection, *, context: _CheckContext, party_id: uuid.UUID | None
+    connection: Connection,
+    *,
+    context: _CheckContext,
+    party_id: uuid.UUID | None,
+    route_campaign_id: uuid.UUID | None,
+    actor_user_id: uuid.UUID | None,
 ) -> tuple[uuid.UUID, uuid.UUID] | None:
     """Reveals the check's own target to `party_id`, when a `knowledge.
     knowledge_items` row names it as subject and `party_id` has not
@@ -827,6 +833,11 @@ def _maybe_discover_target(
             "new": json.dumps(True),
         },
     )
+    # The route campaign the caller asserted (expected_campaign_id), never the interaction's campaign read back: an
+    # unscoped call has none, so its knowledge effect is refused at commit (P15-C16 A5).
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=route_campaign_id, actor_user_id=actor_user_id
+    )
 
     return event_id, knowledge_item_id
 
@@ -888,6 +899,7 @@ def _resolve_check_impl(
     event_details: str | None = None,
     expected_campaign_id: uuid.UUID | None = None,
     party_id: uuid.UUID | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> ResolveCheckResult:
     """The actual work of resolve_check(), on a connection the caller
     already has open — see dnd_ai.commands.encounters._resolve_combat_turn_
@@ -1084,11 +1096,26 @@ def _resolve_check_impl(
                 )
                 interactable_activated = True
 
+    if event_id is not None:
+        # Narrative status effects take no attribution; the call keeps every created event on one path.
+        record_effect_attributions(
+            connection,
+            event_id=event_id,
+            campaign_id=expected_campaign_id,
+            actor_user_id=actor_user_id,
+        )
+
     # --- Discovery: independent of the above, only when the check itself
     # succeeded (an unsuccessful search reveals nothing). ---
     discovery: tuple[uuid.UUID, uuid.UUID] | None = None
     if degree_of_success in _SUCCESS_DEGREES:
-        discovery = _maybe_discover_target(connection, context=context, party_id=party_id)
+        discovery = _maybe_discover_target(
+            connection,
+            context=context,
+            party_id=party_id,
+            route_campaign_id=expected_campaign_id,
+            actor_user_id=actor_user_id,
+        )
 
     outcomes: list[tuple[uuid.UUID, str | None]] = []
     if event_id is not None:
@@ -1140,6 +1167,7 @@ def resolve_check(
     event_details: str | None = None,
     expected_campaign_id: uuid.UUID | None = None,
     party_id: uuid.UUID | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> ResolveCheckResult:
     """Record a check's outcome, atomically reacting to it when narratively
     significant. Public convenience API: opens and commits its own
@@ -1158,4 +1186,5 @@ def resolve_check(
             event_details=event_details,
             expected_campaign_id=expected_campaign_id,
             party_id=party_id,
+            actor_user_id=actor_user_id,
         )

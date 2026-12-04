@@ -1399,6 +1399,7 @@ def apply_foundry_combat_sync(
                     campaign_id=campaign_id,
                     session_id=session_id,
                     event_details=event_details,
+                    actor_user_id=actor_user_id,
                 )
                 _complete_sync_job(
                     lock_connection,

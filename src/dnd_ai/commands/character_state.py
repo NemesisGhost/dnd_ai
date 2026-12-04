@@ -65,6 +65,7 @@ from sqlalchemy import Connection, Engine, text
 
 from dnd_ai.domain.errors import DomainAuthorizationError, SafeMessageError
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import require_state_targetable, validate_session_campaign
 from .events import EventParticipant, _insert_event_row
 
@@ -158,6 +159,7 @@ def _adjust_hit_points_impl(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> AdjustHitPointsResult:
     """The actual work of `adjust_hit_points()`, on a connection the
     caller already has open — see `dnd_ai.commands.encounters._resolve_
@@ -249,6 +251,9 @@ def _adjust_hit_points_impl(
             "world_time": world_time_id,
         },
     )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
 
     return AdjustHitPointsResult(
         event_id=event_id,
@@ -268,6 +273,7 @@ def adjust_hit_points(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> AdjustHitPointsResult:
     """Applies `delta` (positive for healing, negative for non-combat
     damage) to `character_id`'s current hit points, clamped to
@@ -285,6 +291,7 @@ def adjust_hit_points(
             campaign_id=campaign_id,
             session_id=session_id,
             details=details,
+            actor_user_id=actor_user_id,
         )
 
 
@@ -310,6 +317,7 @@ def _apply_character_condition_impl(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> ApplyCharacterConditionResult:
     """The actual work of `apply_character_condition()`, on a connection
     the caller already has open — see `_adjust_hit_points_impl`'s
@@ -399,6 +407,9 @@ def _apply_character_condition_impl(
             "world_time": world_time_id,
         },
     )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
 
     return ApplyCharacterConditionResult(event_id=event_id, changed=True)
 
@@ -414,6 +425,7 @@ def apply_character_condition(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> ApplyCharacterConditionResult:
     """Applies `condition_id` to `character_id`, recording the change as
     a narrative event. A no-op (see `_apply_character_condition_impl`'s
@@ -432,6 +444,7 @@ def apply_character_condition(
             campaign_id=campaign_id,
             session_id=session_id,
             details=details,
+            actor_user_id=actor_user_id,
         )
 
 
@@ -451,6 +464,7 @@ def _remove_character_condition_impl(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> RemoveCharacterConditionResult:
     """The actual work of `remove_character_condition()`, on a connection
     the caller already has open. `condition_id`, not a bare code — see
@@ -511,6 +525,9 @@ def _remove_character_condition_impl(
             "world_time": world_time_id,
         },
     )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
 
     return RemoveCharacterConditionResult(event_id=event_id, changed=True)
 
@@ -525,6 +542,7 @@ def remove_character_condition(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> RemoveCharacterConditionResult:
     """Removes `condition_id` from `character_id`, recording the change
     as a narrative event. A no-op if not currently applied. Public
@@ -541,6 +559,7 @@ def remove_character_condition(
             campaign_id=campaign_id,
             session_id=session_id,
             details=details,
+            actor_user_id=actor_user_id,
         )
 
 
@@ -568,6 +587,7 @@ def _adjust_character_resource_impl(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> AdjustCharacterResourceResult:
     """The actual work of `adjust_character_resource()`, on a connection
     the caller already has open.
@@ -675,6 +695,9 @@ def _adjust_character_resource_impl(
             "world_time": world_time_id,
         },
     )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
 
     return AdjustCharacterResourceResult(
         event_id=event_id,
@@ -695,6 +718,7 @@ def adjust_character_resource(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> AdjustCharacterResourceResult:
     """Applies `delta` (positive to restore, negative to spend) to
     `character_id`'s `resource_definition_id` amount, recording the
@@ -713,4 +737,5 @@ def adjust_character_resource(
             campaign_id=campaign_id,
             session_id=session_id,
             details=details,
+            actor_user_id=actor_user_id,
         )

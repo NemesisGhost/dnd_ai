@@ -332,6 +332,7 @@ def resolve_combat_turn_endpoint(
         campaign_id=campaign_id,
         session_id=body.session_id,
         event_details=body.event_details,
+        actor_user_id=access.user_id,
     )
     record_change_log(
         connection,

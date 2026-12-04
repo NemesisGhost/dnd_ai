@@ -348,6 +348,7 @@ def resolve_check_endpoint(
         event_details=body.event_details,
         expected_campaign_id=campaign_id,
         party_id=body.party_id,
+        actor_user_id=access.user_id,
     )
 
     record_change_log(

@@ -45,6 +45,7 @@ from dnd_ai.domain.data_classification import audit_change
 from dnd_ai.domain.world_time import WorldTimeReferenceInvalidError
 from dnd_ai.queries.campaign_clock import ELIGIBLE_CAUSE_FROM_SQL, resolve_effective_clock
 
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from .events import _insert_event_row
 
@@ -175,6 +176,9 @@ def _record(
             "new": json.dumps(str(world_time_id)),
             "time": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=scope.campaign_id, actor_user_id=None
     )
     if own is None:
         version = connection.execute(

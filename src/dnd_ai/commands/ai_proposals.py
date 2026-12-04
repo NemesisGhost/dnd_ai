@@ -125,6 +125,7 @@ def _apply_proposal(
     proposal_kind: str,
     proposed_arguments: Mapping[str, object],
     campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     """Dispatch an approved (or auto-approved) proposal to its target
     domain command, on the caller's own connection/transaction — the
@@ -148,6 +149,7 @@ def _apply_proposal(
             timeline_id=uuid.UUID(str(proposed_arguments["timeline_id"])),
             world_time_id=uuid.UUID(str(proposed_arguments["world_time_id"])),
             campaign_id=campaign_id,
+            actor_user_id=actor_user_id,
         )
         if result.event_id is None:
             # Already known by the time this proposal was applied (e.g. a
@@ -676,6 +678,7 @@ def review_proposed_change(
         proposal_kind=proposal_kind,
         proposed_arguments=proposed_arguments,
         campaign_id=campaign_id,
+        actor_user_id=reviewer_user_id,
     )
     connection.execute(
         text("""

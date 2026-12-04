@@ -10,7 +10,8 @@ refuses writing one, and a retained row carrying one (the key is `NOT VALID`, so
 re-checked) is withheld from every application audience. Adding a code takes a migration that classifies it; no code
 is ever narrative by default.
 
-Nothing reads this module at runtime yet. Readers and writers switch to the registry in P15-C16-S02.
+Since P15-C16-S02-T01 the writer helper (`commands/_effect_attribution.py`) reads `ATTRIBUTED_CLASSES` and
+`AUTHORIZED_AT_WRITE`; readers switch to the registry in P15-C16-S02-T02.
 """
 
 from types import MappingProxyType

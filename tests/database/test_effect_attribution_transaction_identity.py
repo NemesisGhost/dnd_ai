@@ -120,8 +120,17 @@ def _current(c: Connection) -> tuple[str, int]:
 
 
 def _committed_effect(s: Setting) -> uuid.UUID:
+    """A protected effect committed, unattributed, by an earlier transaction, stamped with that transaction's own
+    identity.
+
+    P15-C16-S02-T01 adaptation: since revision 160 the database refuses to commit such an effect (the authoring rule,
+    A5), so the earlier transaction writes exactly the stamp the trigger would have written (its own
+    `pg_current_xact_id()` and this cluster's identity) with triggers bypassed, as `_restored_shape_effect` does. The
+    stamp is checked against that transaction before it commits; the later-transaction refusals are unchanged."""
     with s.engine.begin() as c:
-        return _effect(c, s)
+        effect = _restored_shape_effect(c, s, 0)
+        assert _stamp(c, effect) == _current(c)
+        return effect
 
 
 def _refused_in_new_transaction(s: Setting, fragment: str, action: Any) -> None:

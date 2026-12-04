@@ -26,6 +26,7 @@ from dnd_ai.commands.items import (
     transfer_item_possession,
 )
 from tests.factories import (
+    make_campaign,
     make_character,
     make_item_definition,
     make_item_instance,
@@ -50,6 +51,12 @@ class Fixture:
         ruleset_version_id = make_ruleset_version_for_world(connection, self.world_id)
         item_definition_id = make_item_definition(connection, ruleset_version_id)
         self.item_instance_id = make_item_instance(connection, self.world_id, item_definition_id)
+        # P15-C16-S02-T01 adaptation: item placement and identification write campaign-mechanical and
+        # shared-knowledge effects, which commit only with an origin attribution to the route campaign (revision
+        # 160), so every command call names this campaign. "pending" sidesteps the access-manager retention rule.
+        self.campaign_id = make_campaign(
+            connection, self.timeline_id, lifecycle_status_code="pending"
+        )
 
 
 @pytest.fixture
@@ -59,6 +66,15 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
     yield fixture
     with postgres_engine.begin() as cleanup:
         cleanup.execute(text("SET LOCAL session_replication_role = replica"))
+        # The campaign and its origin attributions are not reached by the world delete with triggers off.
+        cleanup.execute(
+            text("DELETE FROM campaign.event_effect_attributions WHERE campaign_id = :c"),
+            {"c": fixture.campaign_id},
+        )
+        cleanup.execute(
+            text("DELETE FROM campaign.campaigns WHERE campaign_id = :c"),
+            {"c": fixture.campaign_id},
+        )
         cleanup.execute(
             text("DELETE FROM core.entities WHERE world_id = :w"), {"w": fixture.world_id}
         )
@@ -85,6 +101,7 @@ def _inventory_entry(
 def test_an_event_places_an_item_with_a_holder(postgres_engine: Engine, f: Fixture) -> None:
     result = transfer_item_possession(
         postgres_engine,
+        campaign_id=f.campaign_id,
         item_instance_id=f.item_instance_id,
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
@@ -125,6 +142,7 @@ def test_transferring_an_already_placed_item_updates_the_same_row(
 ) -> None:
     first = transfer_item_possession(
         postgres_engine,
+        campaign_id=f.campaign_id,
         item_instance_id=f.item_instance_id,
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
@@ -132,6 +150,7 @@ def test_transferring_an_already_placed_item_updates_the_same_row(
     )
     second = transfer_item_possession(
         postgres_engine,
+        campaign_id=f.campaign_id,
         item_instance_id=f.item_instance_id,
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
@@ -156,6 +175,7 @@ def test_a_second_transfer_records_the_real_previous_location_in_the_event_effec
     transfer's new_value."""
     first = transfer_item_possession(
         postgres_engine,
+        campaign_id=f.campaign_id,
         item_instance_id=f.item_instance_id,
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
@@ -163,6 +183,7 @@ def test_a_second_transfer_records_the_real_previous_location_in_the_event_effec
     )
     second = transfer_item_possession(
         postgres_engine,
+        campaign_id=f.campaign_id,
         item_instance_id=f.item_instance_id,
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
@@ -207,6 +228,7 @@ def test_an_event_advances_a_knowers_identification_of_an_item(
 ) -> None:
     result = identify_item(
         postgres_engine,
+        campaign_id=f.campaign_id,
         item_instance_id=f.item_instance_id,
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
@@ -250,6 +272,7 @@ def test_two_concurrent_first_placements_for_the_same_item_serialize(
         try:
             results[label] = transfer_item_possession(
                 postgres_engine,
+                campaign_id=f.campaign_id,
                 item_instance_id=f.item_instance_id,
                 timeline_id=f.timeline_id,
                 world_time_id=f.world_time_id,
@@ -304,6 +327,7 @@ def test_a_failed_transfer_leaves_no_partial_write(postgres_engine: Engine, f: F
     with pytest.raises(IntegrityError):
         identify_item(
             postgres_engine,
+            campaign_id=f.campaign_id,
             item_instance_id=f.item_instance_id,
             timeline_id=f.timeline_id,
             world_time_id=f.world_time_id,
@@ -340,6 +364,7 @@ def test_a_transfer_with_an_unknown_actor_leaves_no_partial_write(
     with pytest.raises(IntegrityError):
         transfer_item_possession(
             postgres_engine,
+            campaign_id=f.campaign_id,
             item_instance_id=f.item_instance_id,
             timeline_id=f.timeline_id,
             world_time_id=f.world_time_id,

@@ -39,6 +39,7 @@ from dnd_ai.domain.relationship_authoring import (
     RelationshipArchivedError,
 )
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import (
     lifecycle_code,
     lookup_id,
@@ -280,6 +281,9 @@ def _evolve_relationship_reaction_impl(
             "world_time": world_time_id,
         },
     )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=None
+    )
 
     return EvolveRelationshipReactionResult(
         relationship_state_id=relationship_state_id,
@@ -497,6 +501,9 @@ def _update_organization_status_impl(
             "new": json.dumps(new_status_code),
             "world_time": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=None
     )
 
     return UpdateOrganizationStatusResult(

@@ -37,6 +37,7 @@ from dnd_ai.domain.session_authoring import SessionTimeRequiredError
 from dnd_ai.domain.world_time import WorldTimeReferenceInvalidError
 from dnd_ai.queries.campaign_clock import resolve_effective_clock
 
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from ._shared import EntityNotTargetableError, lookup_id, require_state_targetable
 from ._shared import validate_campaign_party as _validate_campaign_party
@@ -116,6 +117,8 @@ def _effect(
     connection: Connection,
     *,
     event_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
     world_time_id: uuid.UUID,
     component: str,
     previous: str | None,
@@ -139,6 +142,9 @@ def _effect(
             "new": json.dumps(new),
             "t": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
     )
 
 
@@ -223,6 +229,8 @@ def change_quest_status(
     _effect(
         connection,
         event_id=event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
         world_time_id=time_id,
         component="quest_status_id",
         previous=previous,
@@ -334,6 +342,8 @@ def set_objective_status(
     _effect(
         connection,
         event_id=event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
         world_time_id=time_id,
         component="objective_status_id",
         previous=previous,

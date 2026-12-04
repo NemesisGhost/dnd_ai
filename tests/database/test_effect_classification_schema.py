@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import DBAPIError
 
 from dnd_ai.domain.effect_classes import (
@@ -273,9 +273,9 @@ def test_e7_attributions_and_registry_are_append_only_for_owner_and_application(
         f"TRUNCATE {_ATTRIBUTIONS}",
         f"UPDATE {_REGISTRY} SET effect_class_id = effect_class_id WHERE target_component = 'condition_id'",
         f"DELETE FROM {_REGISTRY} WHERE target_component = 'condition_id'",
-        f"TRUNCATE {_REGISTRY} CASCADE",
     ):
         _refused(c, "is append-only", lambda c, st=statement: c.execute(text(st), params))
+    # `TRUNCATE ... CASCADE` of the registry: test_e7_a_registry_truncate_is_refused_by_the_append_only_trigger.
 
     # The application role: no privilege to change either table, or to add a registry code.
     for statement in (
@@ -317,3 +317,20 @@ def test_e7_attributions_and_registry_are_append_only_for_owner_and_application(
     ).one()
     assert tuple(after)[:4] == tuple(before)
     assert after.authorized_by_user_id is None
+
+
+def test_e7_a_registry_truncate_is_refused_by_the_append_only_trigger(
+    postgres_engine: Engine,
+) -> None:
+    """A1: `TRUNCATE campaign.effect_component_classes CASCADE` is refused by the append-only trigger.
+
+    P15-C16-S02-T01 adaptation: moved out of the case above. The cascade reaches narrative.event_effects, and since
+    revision 160 every effect insert queues a deferred authoring check, so inside a transaction that has written
+    effects PostgreSQL refuses the TRUNCATE itself ("pending trigger events") before any trigger runs. A transaction
+    that has written none shows the trigger's own refusal; it is rolled back either way."""
+    with postgres_engine.connect() as c:
+        transaction = c.begin()
+        with pytest.raises(DBAPIError) as exc:
+            c.execute(text(f"TRUNCATE {_REGISTRY} CASCADE"))
+        transaction.rollback()
+    assert "is append-only" in str(exc.value), exc.value
