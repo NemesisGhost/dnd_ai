@@ -541,9 +541,9 @@ Rubric score: exposure 1 (requires a later attribution path plus a rare timestam
 **Failure and limits, kept separate.** The implementation's combined compatibility selection remains **1 failed, 383 passed**. Its `test_api_clock_cause` whole-database count is a suspected isolation issue, but the contaminating source was not established. The separate isolated `test_api_clock_cause.py` run remains **20 passed**; it does not erase or resolve the combined failure. I did not rerun either selection. No full suite, broad rerun, harness work, development-database access/reset, S01-T02, OD-C16-1 decision, PR, cutover, drill, deployment or acceptance occurred. The reused Opus draft is part of the implementation record, not independent evidence. Review edits remain uncommitted.
 
 
-### 10.3 Correction of S01-T01 finding C16-T01-F1 (Sonnet, 2026-12-04): pending Luna's confirmation
+### 10.3 Correction of S01-T01 finding C16-T01-F1 (Sonnet, 2026-12-04), confirmed below
 
-**Status.** The correction is implemented and awaits Luna's bounded re-review. S01-T01 remains **CHANGES REQUIRED** until then.
+**Status.** The correction is implemented. Its bounded re-review and disposition are recorded in §10.4; the original finding and score remain in §10.2.
 - §10.2's finding stands as recorded: C16-T01-F1, "transaction timestamp is not a transaction identity", scored 6/10, Medium.
 - The deviations D-1 to D-4 and the earlier runs keep their recorded dispositions and results, including §10.1's combined 1-failed/383-passed run and the isolated clock-cause run (20 passed).
 
@@ -636,8 +636,24 @@ No broad compatibility rerun, full suite, harness work or clock-test repair.
   - `tables.md` is unchanged, because no table was added.
 - **DC-2.** The `recorded_at = now()` rule is kept as a separate timestamp rule, so no existing protection is weakened.
 
-**Open items**
-- Luna's bounded re-review of this correction.
+**Open items at implementation time**
+- Luna's bounded re-review of this correction (resolved in §10.4).
 - OD-C16-1 before S01-T02.
 - The §10.1 combined clock-cause failure stays unexplained and was not rerun.
 - No T02, knowledge-policy decision, PR, cutover, development-database access or reset, deployment or acceptance.
+
+### 10.4 Bounded re-review of C16-T01-F1 (Codex, 2026-12-04)
+
+**Verdict: PASS WITH VERIFICATION LIMITS.** Finding C16-T01-F1 is resolved: the replacement proves the creating transaction using a database-stamped `xid8` plus cluster `system_identifier`; timestamps remain a separate `recorded_at` check. The original Medium 6/10 score, finding history, and D-1–D-4 dispositions remain unchanged. This updates T01's prior CHANGES REQUIRED verdict; it does not approve OD-C16-1 or S01-T02.
+
+**Ancestry and starting state.** Baseline `2f9a0111b26c44147bc87dbe53db92049b1aea7a` is the parent of correction `6ff7d9f9d52d9d28f268dbee851d9e169b66ff1b`; both are ancestors of records HEAD `dfe61cf0bddffaeaa0814a24ba36e5877846ba29`. HEAD and `origin/phase15/completion` agreed at that expected commit. The starting worktree was clean.
+
+**Review.** On INSERT, the BEFORE INSERT/UPDATE trigger overwrites caller-provided stamps with `pg_current_xact_id()` and `pg_control_system().system_identifier`. On UPDATE it rejects any change, including NULL-to-value, so pre-159 effects remain unstamped and cannot be backfilled. Attribution compares both stamp values to the current transaction and cluster. The test cases cover same transaction, later transaction despite controlled equal timestamps, unequal timestamps within the creating transaction, released/active/rolled-back savepoints, supplied values, attempts to mutate stamps, unstamped history, and a controlled same-xid/different-cluster collision with same-cluster control. The stamp is the top-level xid, so savepoint rollback removes its effect row while surviving work within savepoints retains the same top-level identity. The independent `recorded_at = now()` rule remains tested separately.
+
+**Role, metadata, lifecycle and recovery boundaries.** A disposable test using the actual `app_read_write` credentials inserted an effect, observed its exact stamp, and inserted its attribution successfully. The trigger functions are invoker-security; no elevated execution or SECURITY DEFINER/search_path trust boundary is involved. The migration test directly reads `pg_attribute.format_type` and asserts nullable `xid8` and `bigint` columns; this is necessary because `alembic check` does not reflect the `xid8` mapping. Downgrade coverage compares the event_effects catalog shape, including columns, constraints, indexes and triggers, and checks safe refusal with attribution rows. `XID8` and `BIGINT` metadata match those asserted catalog types.
+
+PostgreSQL 18 documents `xid8` as the epoch-extended transaction ID that does not wrap during an installation's lifetime. The supported recovery procedure uses logical dump/restore; a fresh restore initializes a new cluster, where a recurring xid is paired with a different system identifier and cannot match. Restoring another database in the same cluster cannot reuse an earlier xid because the cluster counter is shared and already advanced. A physical recovery retaining cluster identity is continuity of that cluster's WAL/XID history and does not create a second independent counter in the supported operation. No physical recovery drill was run. Rewinding transaction state with `pg_resetwal`, administrator corruption, and independent writable clones with duplicated system identity are outside the stated guarantee.
+
+**Verification.** `uv run pytest tests/database/test_effect_attribution_transaction_identity.py tests/database/test_effect_classification_migration.py tests/database/test_effect_classification_schema.py tests/database/test_app_read_write_role.py -q`: 31 passed. A temporary, focused actual-app-role stamping-and-attribution probe: 1 passed; its temporary test change was removed. `ruff format --check` and `ruff check` on the migration, metadata and three affected test files passed; `mypy src/dnd_ai/persistence/tables/narrative.py` passed. The migration test's direct catalog assertions and downgrade checks ran within the 31-pass result. The recorded old-mechanism and omission/substitution probes remain as in §10.3; their first contaminated counts remain separate from final relative-count reruns. Source restoration receipts and SHA-256 are preserved there; probes were not replayed in this review.
+
+**Limits retained.** The §10.1 combined compatibility selection remains 383 passed/1 failed, with the whole-database clock-count cause unestablished; the separate isolated 20-pass result remains historical evidence. Neither was rerun. This review does not establish the original hosted failure's cause, perform a recovery drill, resolve OD-C16-1, or cover S01-T02. No development-database access/reset, full suite, broad rerun, PR, cutover, deployment or acceptance occurred. Review edits remain uncommitted.
