@@ -1481,3 +1481,78 @@ On PowerShell, the targeted selection of X corrections, correction concurrency, 
 The implementation's separately recorded compatibility selection remains **467 passed, 1 failed** at `test_api_clock_cause::test_an_identical_retry_replays_and_a_changed_input_conflicts`; its separately recorded isolated `test_api_clock_cause.py` run remains **20 passed**. The assertion counts details over the session database, but that fact alone does not establish the combined failure's cause. Neither historical run was repeated or replaced by this review. No full suite, broad rerun, harness work, development-database access/reset, PR, live cutover, recovery drill, deployment or acceptance occurred.
 
 **g4-live timing.** The operational g4-live record and synthetic recovery check remain pending after the C16 PR merges and before any G1–G3 activation/switch merges. This is not an additional pre-PR gate. The review does not claim the recovery check has occurred.
+
+### 10.19 C16 checkpoint readiness and the checks CI omits (Sonnet, 2026-12-04)
+
+**Ancestry.**
+- **Start.** HEAD = origin = `a103ada175c73deeea776c79aa08850f51451213`, with Luna's §10.18 review and register edits pending. They were confirmed to be review records only: §10.18, her rewording of two §10.17 lines (the clock-cause cause is not established), and the C16, S02 and S02-T03 register rows. They were checked with the documentation checker and `git diff --check`, and committed unchanged as `5837889196edc3c74ebb06650273886b6ffaa907`.
+- **PR base.** `main` at `a8e3911ef461c23a879be57affa293f3ea96aadc` (the C15 merge), which is also the merge base. The range has 29 commits and 90 files before this record.
+
+**Readiness.** No current requirement blocks opening the C16 checkpoint PR.
+
+Slice verdicts:
+- **S01-T01: PASS WITH VERIFICATION LIMITS** ([§10.2](#102-s01-t01-independent-review-codex-2026-12-04), [§10.4](#104-bounded-re-review-of-c16-t01-f1-codex-2026-12-04)). C16-T01-F1 (Medium 6/10, timestamp identity) was resolved by the xid8 plus cluster-identifier stamp. Its score and history are preserved.
+- **S01-T01-K: PASS WITH VERIFICATION LIMITS** ([§10.6](#106-bounded-independent-review-of-s01-t01-k-codex-2026-12-04)).
+- **S01-T02 and combined S01: PASS WITH VERIFICATION LIMITS** ([§10.10](#1010-bounded-re-review-of-c16-t02-f1-codex-2026-12-04)). C16-T02-F1 (Medium 6/10, alias collision) was resolved by derived, length-capped aliases. Its score and history are preserved.
+- **S02-T01: PASS WITH VERIFICATION LIMITS** ([§10.12](#1012-bounded-independent-review-of-s02-t01-codex-2026-12-04)). D-1 to D-4 were accepted, including the revision name `160_effect_authoring_rule`, chosen because the planned name exceeds Alembic's 32 characters.
+- **S02-T02: CHANGES REQUIRED, then PASS** ([§10.14](#1014-bounded-independent-review-of-s02-t02-codex-2026-12-04), [§10.16](#1016-bounded-contract-conformance-re-review-of-s02-t02-codex-2026-12-04)). The §10.14 verdict and its two observed exposures remain as written. They are resolved by owner decisions, not reclassified.
+- **S02-T03 and combined S02: PASS WITH VERIFICATION LIMITS** ([§10.18](#1018-bounded-independent-review-of-s02-t03-and-combined-s02-codex-2026-12-04)).
+
+Owner decisions, all recorded:
+- **OD-C16-1 option (a)** (Amendment K, [§4.4](#44-amendment-k-od-c16-1-decided-option-a-owner-2026-12-04)). Knowledge effects need origin attribution; knowledge content stays shared.
+- **OD-C16-2** ([§4.5](#45-owner-decisions-od-c16-2-and-od-c16-3-bounded-disclosure-exceptions-2026-12-04)). A `latest` branch point's `sort_key` follows the whole effective history, hidden events included, and may expose that chronology bound. It never exposes a hidden event's id, name, world-time id, effects or content. Listing and existing-point validation stay world-visible only. Accepted at 3/10 Low.
+- **OD-C16-3** (§4.5). The GM-authorized knowledge audience may return a raw cross-campaign event id solely as `knowers[].last_event_id`, for belief concurrency. It grants no event access and no other metadata. The opaque-token replacement is the open, nonblocking [belief-token](work-register.md#belief-token) follow-up, not a Phase 15 prerequisite. Accepted at 3/10 Low.
+
+Preserved observation:
+- **Hidden-row contention latency, 3/10 Low** (§10.18). A void or correct of a hidden existing event takes the row lock before the visibility gate. It can briefly serialize a concurrent same-event operation and affect response latency under contention.
+- It does not change the hidden-versus-missing status or body, returns no diagnostics, and writes nothing.
+- Timing equivalence with a nonexistent target is **not** claimed.
+
+**Separate failed grouped runs and isolated passes.** Each failed grouped run is kept separately from its isolated pass, and in none is the cause established:
+
+| Record | Grouped run | Isolated run |
+|---|---|---|
+| §10.1 | 383 passed / 1 failed (clock cause) | 20 passed |
+| §10.11 | 598 passed / 6 failed: 5 adaptations, plus the clock-cause test | Clock-cause file 20 passed |
+| §10.13 | 2978 passed / 1 failed: `test_config`, failed identically on rerun. The local `.env` holds an extra origin, but the cause is otherwise not established. | — |
+| §10.17 | 467 passed / 1 failed (clock cause) | 20 passed |
+| §10.18 | 81 passed / 1 failed (`test_replay_returns_the_same_receipt_and_one_correction`) | `test_api_event_corrections.py` 14 passed |
+
+**What C16 does and does not do.**
+- **It does:**
+  - revisions 159 (registry, `NOT VALID` foreign key, attribution table, A1–A4, the transaction stamp) and 160 (the deferred authoring rule);
+  - `authorized_at_write` attribution of mechanical and knowledge effects by every producer;
+  - disclosure filtering on every inventoried reader;
+  - the full-visibility correction gate.
+- **It does not:**
+  - backfill, attribute or infer any historical effect: they stay withheld (A-1);
+  - switch any C15 state family (the staging guard is unchanged);
+  - lift the block on campaign-build activation.
+- **g4-live and its synthetic recovery check (§8.3)** are post-merge obligations. They are required before any G1–G3 activation or switch merges, and are not pre-PR gates. Neither has occurred.
+
+**Checks CI omits** ([DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification); §7), at `58378891`. Its code is identical to the reviewed `a103ada1`/`135f778f` code:
+- **Documentation checker:** clean.
+- **`uv lock --check`:** clean (54 packages).
+- **`git diff --check` over the PR range** (`a8e3911e..HEAD`):
+  - Without `cr-at-eol`, it flags 33 added lines of `tests/database/test_ai_npc.py`, Luna's review-only assertions in `bf89100f`. The flagged "trailing whitespace" is only the CR of CRLF line endings: that blob was already all-CRLF at the base (425 of 425 lines) and remains so (458 of 458), with no other trailing whitespace.
+  - With `core.whitespace=cr-at-eol` (as §10.12 used): clean.
+- **Coverage of changed modules**, measured over targeted evidence only, with no unit-suite or full-suite run:
+  - **Method.** A transient `uv run --with coverage` overlay (`--branch --source=src/dnd_ai`), with no lockfile or environment change, and coverage data kept outside the repository.
+  - **The run.** 45 files, the union of the reviewed targeted sets:
+    - every C16 database file (schema, migrations, identity, knowledge attribution, the disclosure predicate and aliases, writers, the authoring rule, reader and correction regressions);
+    - the producer and reader API files they rely on (character state, AI, knowledge runtime, travel, quests and quest runtime, dungeon authoring, organization members, party members, movement, relationship authoring, AI objective proposals, the character sheet and builds, timelines, the clock, interactions, encounters, items, access grants and grant targets, World Explorer, summary, sessions, session travel, explanations, relationships);
+    - four scenario files (Foundry sync, encounters, items, dungeon);
+    - two unit guards.
+    - **Result: 763 passed**, none failed, one existing Starlette/httpx deprecation warning.
+  - **Changed `src` modules (47): 93.4% of statements combined** (5534 of 5924). The lowest is `commands/access_grants` at 49.3%, from functions C16 did not change.
+  - **Changed-statement coverage: 188 of 191.** The three uncovered changed statements are:
+    1. **`commands/access_grant_plans.py:1590`:** the hidden-event refusal in the R01 plan path's grant-target validator. V8 drives the `access_grants` twin, not this path.
+    2. **`persistence/tables/narrative.py:40`:** the `XID8` type's `get_col_spec`, which runs only when DDL is compiled. The migration tests and `alembic check` cover the column.
+    3. **`queries/event_authoring.py:199`:** the GM view's `correction = null` when the correcting event is invisible. No test seeds that case.
+    
+    These are recorded as gaps; no test was added at checkpoint time.
+  - **Not measured.** Revisions 159 and 160 run in `alembic` subprocesses outside the coverage process; their evidence is the reviewed migration tests. No portal code changed.
+  - **No numeric threshold binds this merge.** The values are recorded for the owner, not claimed as a pass.
+- Reviewed implementation evidence is reused unchanged. No local full suite, broad duplicate run, harness work or additional review was done.
+
+**Not done:** development-database access or reset, cutover, recovery drill, deployment, owner acceptance. The PR is opened as a draft. Merging needs complete passing CI on its exact head and the owner's merge. The final CI result is reported with the PR, not recorded by a further commit.
