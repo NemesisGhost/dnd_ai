@@ -1,0 +1,428 @@
+# P15-C16 plan: enforce origin-aware event visibility
+
+**Status:** Opus plan, 2026-12-04. Planning only. No code, schema or data change, database access or reset, PR, cutover, deployment or acceptance.
+
+**Baseline:** `phase15/completion` at `b562b548e8a1d1f81af173f5523ddc9965c6c0a1`: the C15 merge `a8e3911ef461c23a879be57affa293f3ea96aadc` plus the C15 merge bookkeeping, equal to `origin`. Migration head: `158_campaign_item_state`.
+
+**Register rows:** [P15-C16](work-register.md#p15-c16), [S01](work-register.md#p15-c16-s01), [S01-T01](work-register.md#p15-c16-s01-t01), [S01-T02](work-register.md#p15-c16-s01-t02), [S02](work-register.md#p15-c16-s02), [S02-T01](work-register.md#p15-c16-s02-t01), [S02-T02](work-register.md#p15-c16-s02-t02), [S02-T03](work-register.md#p15-c16-s02-t03); operational record [g4-live](work-register.md#g4-live). Withdrawn and kept withdrawn: [g4-report](work-register.md#g4-report), [family-manifest](work-register.md#family-manifest). Downstream: [P15-C17](work-register.md#p15-c17) to [P15-C19](work-register.md#p15-c19), [g1-live](work-register.md#g1-live) to [g3-live](work-register.md#g3-live).
+
+**Governing sources:** [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §3.1 (what stays shared), §3.3 (classification, the disclosure rule items 1–7, event shape, authoring rule, visibility, corrections), §3.9 (affected items), amendment A-1 and its Phase 15-wide application (§4.9); [rules foundations](rules-foundations.md) T46–T48, T64, T65, T70–T75, T77 and ED-16; the [C15 plan](p15-c15-campaign-state-staging-plan.md) §1.3, §2.4 and §8.3; [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification); [test grading](test-grading.md); [DATABASE_CONVENTIONS](../DATABASE_CONVENTIONS.md) (foreign keys, triggers, lookups, grants, comments, migrations, §34 anti-patterns, §37).
+
+## 1. Entry, policy and boundaries
+
+### 1.1 Entry
+
+- **Checkpoint entry:** "[P15-C15](work-register.md#p15-c15) merged". Met: PR #85 merged as `a8e3911ef461c23a879be57affa293f3ea96aadc` (2026-12-04T14:33:21Z), main push CI `47355196671` success ([C15 plan §10.9](p15-c15-campaign-state-staging-plan.md#109-exact-head-ci-and-merge-bookkeeping-opus-2026-12-04)). No other C16 entry gate exists.
+- **S01** has no slice gate beyond checkpoint entry. **S02** is gated on S01's independent review (register criteria), and is decomposed here from the complete inventory (§2) so that it is ready when that review lands.
+
+### 1.2 Disposable-data policy (A-1) carried through C16
+
+| Withdrawn under A-1 | What C16 does instead |
+|---|---|
+| `migration_reviewed` attribution, the restricted offline migration-review workflow, raw inspection of withheld rows (ADR §3.3 item 6, §3.8 step 2a; T74) | Nothing. The only attribution basis is `authorized_at_write`. |
+| The G4 attribution readiness report and its operator approval ([g4-report](work-register.md#g4-report), T76) | Stays withdrawn. |
+| [family-manifest](work-register.md#family-manifest), stopped-writer windows, per-window backups | Stay withdrawn. [g4-live](work-register.md#g4-live) keeps a recovery check on synthetic disposable data (§8.3). |
+| Backfill, conversion or inferred attribution of pre-existing effects | None. Every effect that exists before the S02 writers land has no attribution and **stays withheld** from every application audience, including its own campaign's GM (T48, T70–T75 after the switch). |
+
+Kept: fresh-schema install and upgrade, authorization, isolation, refusal, atomicity, idempotency, concurrency and the recovery check. Historical rows (events, effects, causes, corrections, audit) are never rewritten or deleted. Withholding is a read rule only (ADR §3.3 item 7).
+
+### 1.3 What C16 does and what it leaves to C17–C19
+
+- **C16 switches G4.** It adds the effect registry and its foreign key, the attribution table, the authoring rule (mechanical effects need a campaign and an `authorized_at_write` attribution), and the disclosure rule on every event reader and correction. Readers and writers switch together in one checkpoint PR (A-1).
+- **C16 does not switch G1–G3.** No `campaign_*` state table from C15 is read or written; C15's staging guard stays as it is. Legacy state rows and their tokens (`last_event_id`) are unchanged (finding IF-C16-5). Campaign-build activation stays refused until the G1 writer cutover in C17.
+- **Ordering.** G4 must be live before or with the first G1–G3 switch: [g1-live](work-register.md#g1-live), [g2-live](work-register.md#g2-live) and [g3-live](work-register.md#g3-live) already require g4-live.
+
+## 2. Producer and consumer inventory
+
+Verified at the baseline by source search over `src/dnd_ai`, `scripts`, `portal/src`, `foundry-module/scripts` and `tests` for `narrative.event_effects`, `narrative.events`, `campaign.effective_events`, `target_component`, event-id references and the routes that reach them.
+
+### 2.1 Effect writers
+
+Every write goes through raw SQL `INSERT INTO narrative.event_effects`: **25 sites in 17 command modules**. Every one runs inside a command transaction that also inserts the event row with `_insert_event_row` (`commands/events.py`).
+
+| Module (sites) | Codes | Class | Event `campaign_id` source |
+|---|---|---|---|
+| `character_state` (4) | `current_hit_points`, `condition_id` (apply, remove), `current_amount` | mechanical | route campaign |
+| `character_builds` (1) | `character_build_id` (`BUILD_COMPONENT`) | mechanical | route campaign |
+| `encounters` (1) | `current_hit_points` (combat damage; also reached by Foundry `combat-sync`) | mechanical | the locked encounter's `campaign_id`, which equals the route campaign on every route (`_lock_encounter(expected_campaign_id=route)`; a campaign-less encounter is the same 404). Only the unscoped mode (`expected_campaign_id=None`, administrative or test callers) can produce a campaign-less event |
+| `item_operations` (1, shared helper) | `item_state`, `inventory_entries.location`, `item_attuned`, `item_attunement_ended` (mechanical); `item_ownership` (narrative) | mixed | route campaign (`ctx.campaign_id`) |
+| `event_corrections` (1) | the corrected effect's own code (every reversible code) | as corrected | route campaign |
+| `movement`, `travel` (1 each) | `current_location_id` | narrative | route campaign |
+| `campaign_clock` (1) | `current_world_time_id` (`CLOCK_COMPONENT`) | narrative | route campaign |
+| `party_members` (1) | `party_membership` | narrative | route campaign |
+| `quests`, `quest_runtime` (1 each) | `objective_status_id`, `quest_status_id` | narrative | route campaign |
+| `relationships` (2) | `relationship_status_id`, `organization_status_id` | narrative | route campaign |
+| `dungeon_state` (1, field spec) | `location_is_searched`, `location_is_destroyed`, `location_alarm_level`, `location_condition_notes`, `feature_is_destroyed`, `feature_condition_notes` | narrative | route campaign |
+| `interactions` (4) | `connection_status_id`, `hazard_status_id`, `interactable_status_id` (narrative); `discovered` (knowledge) | mixed by event | route campaign |
+| `knowledge` (2), `knowledge_runtime` (1) | `party_discovered`, `awareness_level`; `knowledge_learned`, `knowledge_public`, `belief_awareness_level`, `belief_confidence`, `belief_interpretation`, `belief_willing_to_share` | knowledge | route campaign |
+| `items` (1) | `identification_level` | knowledge | route campaign |
+
+- **Emitted codes: 35**, exactly the ADR §3.3 seed table (re-verified): 8 `campaign_mechanical`, 17 `shared_narrative`, 10 `shared_knowledge`. Dynamic codes resolve through `domain/campaign_clock.CLOCK_COMPONENT`, `domain/character_builds.BUILD_COMPONENT`, `domain/party_authoring.PARTY_MEMBERSHIP_COMPONENT`, `domain/knowledge_runtime` (`COMPONENT_LEARNED`, `COMPONENT_PUBLIC`, `BELIEF_COMPONENTS`), the `commands/dungeon_state._Field` specs, and `component=` keyword literals in `item_operations` and `quest_runtime`.
+- **No effects:** the generic `POST /campaigns/{id}/events` (`commands/events.record_event`), `session_play`, `encounter_operations` and the encounter completion event write events without effects.
+- **Not an event effect:** `interaction.targets.target_component` is a different column with its own meaning; it is not in scope.
+- **Scripts:** `scripts/setup_phase13c_dev_data.py` writes `narrative.events` fixtures and no effects. No script writes effects.
+- **Tests that insert effects directly:** `tests/factories.make_event_effect` (callers use `character_build_id`); `tests/database/test_narrative_events.py` (codes `hazard_status_id` and the placeholder `'x'`); `test_event_state_atomicity.py` (`hazard_status_id`); `test_phase8_populated_upgrade.py` (`objective_status_id`, at an old revision).
+
+### 2.2 Disclosure surfaces
+
+| Surface (route) | Reader | Scope today | Client |
+|---|---|---|---|
+| Campaign summary recent events (`GET /campaigns/{id}/summary`) | `queries/summary.get_campaign_summary_view` (`LIMIT` in SQL) + `explain_for_caller` | `events.campaign_id = route` | `RecentEventsSection`, `CampaignHomePage` |
+| Session activity (`GET /campaigns/{id}/sessions/{session_id}`) | `queries/session.get_session_view` + `queries/session_travel` + `explain_for_caller` | the session's events | `SessionActivity`, `SessionReview`, `SessionRunPage` |
+| World Explorer search and counts (`GET …/world/search`, `…/world/search/counts`) | `queries/world_explorer._VISIBLE_ENTITIES_SQL` (events are `core.entities` of type `event`) | **timeline**: every campaign on the timeline sees every event | `WorldRecordWorkspace`, `CampaignWorldDetailPage`, `api/world.ts` |
+| World Explorer event detail (`GET …/world/events/{event_id}`) | `get_event_view` + `explain_for_caller` | timeline | `WorldEventDetailPage` |
+| Discoverability used by other pages | `discoverable_entity_ids`, `discoverable_entity_names`, `all_participants_discoverable_sql` (relationship participants can be events) | timeline | relationship list and detail, explanation references |
+| Explanations (shared by the four surfaces above and the GM event view) | `queries/event_explanations.explain_events`: effects by event, family from effect codes, build labels, clock times, travel, relations (cause, clock chain, correction) through `_event_refs`, `_advance_details` | timeline | `EventExplanation`, `explanationSentence.ts` |
+| GM event view (`GET /campaigns/{id}/events/{event_id}`, `canon.edit`) | `queries/event_authoring.get_event_authoring_view`: **every effect row raw** (component, target, previous and new values) | timeline | `EventPages`, `api/eventAuthoring.ts` |
+| Correction preview, void, correct (`…/correction-preview`, `…/void`, `…/correct`) | `commands/event_corrections.assess_event`, `void_event`, `correct_event` | timeline; status, type and per-effect reversibility returned before any campaign check | `EventPages` |
+| Clock cause picker and eligibility | `queries/campaign_clock` (`ELIGIBLE_CAUSE_FROM_SQL`), `commands/campaign_clock._check_gameplay_cause` | own campaign's recorded events | `CampaignClockCard` |
+| Branch points (world level, no campaign) | `queries/timelines.list_branch_points`; validation `commands/timelines._effective_history_bounds`, `_resolve_existing_branch_point` | world times of every event in the parent's effective history | timeline authoring |
+| Resource-grant event targets | `commands/access_grants` (~L1242), `commands/access_grant_plans` (~L1575) | a same-world event of another campaign is refused like a missing one; a campaign-less event is accepted | `AccessPage`, `CampaignAccessPage`, `EffectiveAccessPanel` |
+
+### 2.3 Indirect reads and calculation inputs
+
+| Reader | What it reads | Disposition |
+|---|---|---|
+| `queries/character_build_resolution.resolve_effective_character_build_id` (callers `queries/character_sheet`, `queries/character_builds`) | `character_build_id` effects through `campaign.effective_events()` on branch timelines (step 2) and the earliest effect's `previous_value` (step 3) | A calculation input. Filter to effects attributed to the route campaign (ADR §3.3 visibility table, `effective_events()` row). Transitional: C17 replaces this resolver |
+| `queries/session_travel` | `current_location_id` effects | Narrative; filter through the registry like every reader |
+| `commands/integration` (~L863) | the `current_hit_points` effect of the event the same call just wrote | The caller's own event, same transaction, attributed to the route campaign by construction. Unchanged |
+| `commands/knowledge_definitions`, `commands/quest_definitions` | existence of effects targeting a knowledge item or objective (delete guards) | Integrity guards over shared codes; return a boolean refusal, no effect content. Unchanged |
+| `commands/timelines`, `queries/timelines` | `campaign.effective_events()` world times | World-level; see §3.4 |
+| `queries/campaign_clock` | clock events by type | Narrative-only by type; unchanged except the cause picker (§2.2) |
+| `commands/entity_lifecycle` | reference classification | Gains the new table's references (§2.6) |
+| Event ids returned as references: `last_event_id` / `resulting_event_id` / `discovered_via_event_id` / `joined_event_id` in `queries/inventory`, `item_authoring`, `encounter`, `knowledge_browse`, `dungeon_authoring`, `api/characters` | an event id, no effect content | G1–G3 state tokens stay legacy until C17–C19 (IF-C16-5). Following such an id to a withheld event returns the existing 404 |
+
+### 2.4 Corrections, replay, audit
+
+- **Corrections** (`commands/event_corrections`): lock order is operation scope (world, membership rows, account, campaign `FOR SHARE`) → event row `FOR UPDATE` → state rows the reversals touch. `_locked_event` returns status, type and name; `_apply` raises `EventAlreadyCorrectedError` (409) and `EventNotCorrectableError` (409) before `CorrectionNotReversibleError`. The correcting event and the replacement are stamped with the route campaign. Compensating effects copy the corrected code.
+- **Replay:** idempotent writes return the stored receipt from `security.idempotent_requests` / `actor_idempotent_requests` without re-running the command, so a replay writes no effect and no attribution.
+- **Audit:** corrections write the existing correction audit rows with the reason redacted. Attribution rows are not audit rows and add no audit.
+
+### 2.5 Clients
+
+- **Portal:** no request or response shape changes. Event pages already render omitted fields and handle the 404s. No portal code change is planned; existing component tests are the compatibility check.
+- **Foundry:** no event reads. `combat-sync` writes encounter damage through `_resolve_combat_turn_impl` and is covered by the writer switch.
+
+### 2.6 Shared inventories every task checks
+
+- `tests/database/test_role_grants.py` (`MANAGED_TABLES`);
+- `tests/database/test_schema_documentation.py` (comments; indexed foreign keys);
+- `tests/database/test_data_classification_schema.py` and `domain/data_classification.COLUMN_CLASSES`;
+- `tests/database/test_entity_reference_classification.py` and `commands/entity_lifecycle.py`;
+- `tests/unit/test_persistence_tables_package.py`;
+- `docs/reference/tables.md`, [DATABASE_MODEL](../architecture/DATABASE_MODEL.md);
+- `alembic check`.
+
+**Unchanged by C16 (a change is a stop condition):** routes, request and response models, status codes and error codes; the R01 route manifests and count pins; `test_world_gate_registry.py`; the scenario route manifest; the generated API references; C15's staging guard `tests/unit/test_campaign_state_staged_only.py`.
+
+### 2.7 Findings
+
+- **IF-C16-1. World Explorer exposes every campaign's events across a shared timeline.** Search, counts, detail and discoverability admit any event on the timeline, so B's members see A's mechanical-only events (title, summary, participants). This is the main cross-campaign leak C16 closes.
+- **IF-C16-2. Corrections disclose before they authorize.** Preview returns status, type and per-effect reversibility, and void/correct answer 409 `event_already_corrected` / `event_not_correctable`, for any event on the timeline, before any campaign check (ADR §3.3 corrections item 1).
+- **IF-C16-3. The GM event view returns raw effect rows of every event on the timeline**, including other campaigns' mechanical values.
+- **IF-C16-4. Grant targets confirm a withheld event's existence.** A campaign-less event is accepted as a resource-grant target where a missing one is refused.
+- **IF-C16-5. Legacy state tokens.** G1–G3 legacy rows carry `last_event_id` (and item reads `expected_last_event_id`) shared across campaigns on a timeline. That is an event id with no effect content; C17–C19 make the tokens campaign-local. Not changed in C16.
+- **IF-C16-6. Raw-insert tests use the placeholder code `'x'`** to exercise other constraints; the registry foreign key refuses it first. Permitted adaptation (§6.1).
+- **IF-C16-7. Stale `migration_reviewed` wording** in rules foundations T48, T71, T74, T77, ED-16 and the attribution policy rows. Reconciled in this planning commit (§8.1), originals kept visible.
+
+## 3. Contracts
+
+### 3.1 Schema
+
+**Revision 159 `159_effect_classification`** (S01-T01). All tables are in schema `campaign`.
+
+| Table | Columns and keys | Seed |
+|---|---|---|
+| `effect_classes` (lookup) | `effect_class_id` UUID PK, `code` TEXT UNIQUE, `name`, `description` (the project's lookup shape) | `campaign_mechanical`, `shared_narrative`, `shared_knowledge` |
+| `effect_component_classes` (registry) | `effect_component_class_id` UUID PK; `target_component` TEXT NOT NULL UNIQUE; `effect_class_id` → `effect_classes` RESTRICT | the 35 codes of §2.1 |
+| `effect_attribution_bases` (lookup) | lookup shape | `authorized_at_write` only (A-1) |
+| `event_effect_attributions` | `event_effect_attribution_id` UUID PK; `event_effect_id` UNIQUE; `event_id`; (`event_effect_id`, `event_id`) → `narrative.event_effects` (`event_effect_id`, `event_id`) RESTRICT; `campaign_id` → `campaigns` RESTRICT; `effect_attribution_basis_id` → lookup RESTRICT; `authorized_by_user_id` → `security.users` SET NULL; `recorded_at` TIMESTAMPTZ NOT NULL default `now()` | none |
+
+- **Registry foreign key:** `narrative.event_effects.target_component` → `effect_component_classes.target_component`, **`NOT VALID`** (new rows only, ADR §3.3), RESTRICT on update and delete. Pre-existing rows are not validated, so a retained unregistered code survives the upgrade and is withheld.
+- **The composite key** needs `UNIQUE (event_effect_id, event_id)` on `narrative.event_effects`; add it in 159.
+- **`unclassified` is not a row.** A code absent from the registry is unclassified by definition; the foreign key refuses writing one, and readers treat its absence as withheld (RC2).
+
+**Revision 160 `160_mechanical_effect_attribution`** (S02-T01): the deferred authoring trigger (§3.2 A5). It lands with the writers so that no commit between the two can refuse a correct command.
+
+### 3.2 Integrity
+
+| Rule | Mechanism |
+|---|---|
+| **A1** Closed registry | Registry rows change only by migration: the application role has `SELECT` only; a `BEFORE UPDATE OR DELETE` trigger refuses changes to a seeded code's class (adding a code is an `INSERT` in a migration). |
+| **A2** Attribution consistency | `BEFORE INSERT` trigger on `event_effect_attributions`: the effect's class is one that needs an attribution (`campaign_mechanical`; knowledge only under OD-C16-1 option (a)); the attribution's `campaign_id` equals the event's `campaign_id`, which is not NULL; the basis is `authorized_at_write`. |
+| **A3** Written in the same transaction | The same trigger requires the effect row to be created in the current transaction (`event_effects.created_at = now()`; both default to the transaction timestamp). No application path can attribute a historical effect, which enforces A-1 in the database. The implementer confirms no writer sets `created_at` explicitly (stop condition otherwise). |
+| **A4** Immutable | No `UPDATE` or `DELETE` grant; a `BEFORE UPDATE OR DELETE` trigger refuses both for every role. Corrections, voids, edits and replays never touch an attribution (ADR §3.3 item 7). |
+| **A5** Authoring rule (revision 160) | `AFTER INSERT` **deferred constraint trigger** on `narrative.event_effects`: a new effect whose class needs an attribution commits only with an event `campaign_id` and exactly one attribution for that effect with the same campaign. Unregistered codes never get here (A1's foreign key refuses them at once). |
+| **A6** History kept | `event_effect_attributions` → `event_effects` is RESTRICT, so an attributed effect, and its event, cannot be physically deleted. Events are archived history; `entity_lifecycle` classifies the references as `BLOCKING`. |
+| **A7** Downgrade | 159's downgrade refuses while `event_effect_attributions` has rows (RC5) and drops the foreign key, the unique key, the tables and the functions it added. 160's downgrade drops its trigger only. |
+
+### 3.3 The disclosure predicate (S01-T02)
+
+One module, `src/dnd_ai/queries/effect_disclosure.py`, owns the rule as SQL fragments embedded in each reader's own statement (filtering happens in SQL, before `LIMIT`, keyset paging and counts; no withheld row is loaded into the process). For a **route campaign C**:
+
+- **Effect visible to C:** its code is in the registry and either
+  - its class is `shared_narrative`; or
+  - its class is `shared_knowledge` (released on classification under the recommended OD-C16-1 default; see §4.2); or
+  - its class is `campaign_mechanical` and it has an attribution whose `campaign_id` is C.
+- **Withheld** means visible to nobody: unregistered, or mechanical without attribution.
+- **Event visible to C:** it has no effects (a narrative event, RC6), or at least one effect visible to C.
+- **Event fully visible to C:** every effect is visible to C. This is the correction gate.
+- **World-level visibility** (no campaign, used only for branch points): the event has no effects or at least one `shared_narrative` / `shared_knowledge` effect.
+- **Shape** (computed over visible effects only): mechanical, narrative/knowledge, mixed.
+
+These fragments compose with the existing rules; they never widen them. Every reader keeps its own timeline, world, draft/voided, deny, player-character gate, tier and `may_read_build` checks, and adds the event and effect predicates.
+
+### 3.4 Surface rules (S02-T02 and S02-T03)
+
+| Surface | After C16 |
+|---|---|
+| Lists and counts (summary recent events, session activity, World Explorer search and counts, relationship participants) | An event not visible to C is excluded inside the SQL statement, before `LIMIT`/paging/counting. Counts equal the visible rows. |
+| Direct reads (World Explorer event detail, GM event view) | An event not visible to C is the existing single 404, the same as a missing one. |
+| Effect rows (GM event view) | Only effects visible to C. A mixed event shows other campaigns its narrative/knowledge effects only. |
+| Explanations | Family, subject, party, build labels, clock times and travel are computed over visible effects only. Relations: a cause, clock-chain or correction link to an event not visible to C is **omitted** (not `unavailable`, RC9); existing `unavailable` handling for other reasons is unchanged. `advance_origin` follows RC8. |
+| Event-level fields of a visible mixed event (name, type, summary, details, participants, locations, time, session) | Unchanged audience rules: they are the narrative part (RC7). |
+| Calculation inputs | Build resolution's step 2 and step 3 read only `character_build_id` effects attributed to C (RC10). |
+| Branch points and branch validation (world level) | Only world-visible events contribute a world time; listing and validation use the same predicate, so validation is not an oracle (RC11). |
+| Resource-grant event targets | An event not visible to the route campaign is refused with the existing `TargetNotInCampaignWorldError`, like a missing one (RC14). |
+| Clock causes | The picker lists, and eligibility accepts, only events visible to C that are not mechanical-only (RC8). |
+
+### 3.5 Writes, transactions and lock order (S02-T01)
+
+- A new helper, `commands/_effect_attribution.record_effect_attributions(connection, *, event_id, campaign_id, actor_user_id)`, inserts one `authorized_at_write` attribution for each effect of `event_id` whose class needs one and that has none yet, in one `INSERT … SELECT`. Every effect-writing command calls it once per event it creates, after its effects and before returning, with the **route campaign whose authorization it has just checked** (never the event's `campaign_id` read back).
+- **Lock order unchanged.** The helper takes no locks: it inserts after the effect rows in the same transaction. The deferred trigger (A5) and the attribution trigger (A2/A3) read only rows the same transaction wrote. No new lock is added before or between existing ones.
+- **Atomic.** A command whose effect lacks an attribution fails at commit and rolls back its event, effects and state writes together. A concurrent reader never sees a mechanical effect without its attribution.
+- **Campaign-less mechanical writes** fail at commit through A5; only the unscoped encounter mode can reach that, and the explicit refusal of campaign-less encounter damage stays C17's (C15 §8.3).
+
+### 3.6 Corrections (S02-T03)
+
+1. **Authorization before diagnostics.** In `assess_event`, `void_event` and `correct_event`: after locating (and, for writes, locking) the event row on the route timeline, and **before** reading status, type, name or effects, require the event to be fully visible to C. Otherwise raise `EventNotFoundError` (the existing single 404), which carries no status, type, count or component. This precedes the 409s.
+2. **Diagnostics** read only C's event and its own state tokens (unchanged logic, now behind the gate).
+3. **Atomic.** Nothing is reversed unless every effect is reversible (unchanged). The correcting event's compensating mechanical effects get `authorized_at_write` attributions to C in the same transaction through the helper; correction never moves an effect to another campaign.
+4. **Lock order:** operation scope → event row `FOR UPDATE` → visibility check (no locks; attributions are immutable and the registry changes only by migration) → existing state-row locks.
+
+### 3.7 Privileges, classification and documentation
+
+- **Grants:** the application role gets `SELECT` on the three lookups and the registry, and `SELECT, INSERT` on `event_effect_attributions`. The reporting role follows the project's reporting rules for the `campaign` schema (the implementer applies the existing pattern). No `UPDATE`/`DELETE` anywhere.
+- **Classification:** register every TEXT column and the new audit-free table in `COLUMN_CLASSES` as structural; the entity-reference map gains the `event_id` reference (`BLOCKING`).
+- **Documentation:** S01-T01 updates `docs/reference/tables.md` and DATABASE_MODEL (events section). S02-T02/T03 update [ACCESS_CONTROL](../api/ACCESS_CONTROL.md), [play and integrations](../api/play-and-integrations.md), [ENTITY_LIFECYCLE](../ENTITY_LIFECYCLE.md) (corrections), [CHARACTER_SHEET](../api/CHARACTER_SHEET.md) (branch build resolution) and [portal behavior](../reference/portal-behavior.md) (omitted events), describing the rule without changing any contract.
+
+### 3.8 Staging guard for S01
+
+`tests/unit/test_effect_disclosure_staged_only.py` (S01-T01, extended in S01-T02): no runtime file names `event_effect_attributions` or imports `effect_disclosure` except the metadata package, the classification files, `queries/effect_disclosure.py` and (from S02-T01) `commands/_effect_attribution.py`. S02-T01 removes the write half and S02-T02 the read half, in the same commits that switch them; the guard is deleted when empty.
+
+## 4. Decisions
+
+### 4.1 Already decided (reused, not reopened)
+
+- OD-1 and the universal disclosure rule and attribution policy (owner-approved 2026-11-03), as amended by A-1 (2026-12-03): `authorized_at_write` only; pre-existing effects stay withheld; no readiness report.
+- The ADR §3.3 seed classes and the §3.1 split (knowledge, location, ownership and party membership are shared timeline narrative).
+- The ordering G4 before or with the first G1–G3 switch.
+
+### 4.2 Genuine owner decisions
+
+**OD-C16-1. How `shared_knowledge` effects are released** (needed before S01-T02; S01-T01 does not depend on it).
+
+ADR §3.3 says a knowledge effect is disclosed "under the knowledge-domain audience rules, once the knower or audience … is recorded", but not what record that is. Knowledge state is shared timeline narrative (§3.1). Every knowledge command already writes its knower (`entity_knowledge`, `party_knowledge`, `party_discoveries`, `public_knowledge`, `item_identification`) in the same transaction as the effect. Effect *values* are shown today only on `canon.edit` surfaces: the GM event view, the preview and correction.
+
+| Option | Effect | Trade-off |
+|---|---|---|
+| **(b) Recommended: release on classification** | The knowledge domain's own knower row is the recorded knower; no attribution row. Knowledge effects behave like narrative ones on every C16 surface; their values stay on the `canon.edit` surfaces as today. Pre-existing knowledge effects stay visible. | Keeps today's cross-campaign visibility of party-belief effect values to another campaign's GM on a shared timeline (consistent with §3.1, where knowledge is shared narrative). |
+| (a) Campaign attribution, like mechanical | Knowledge effects get `authorized_at_write` attributions to the route campaign and follow the origin campaign. Pre-existing knowledge effects become withheld (A-1). | Hides knowledge events from other campaigns on a shared timeline, against §3.1, and widens S02 to knowledge provenance references. |
+| (c) Per-knower filtering | Each knowledge effect is disclosed only where the knowledge readers would show that knower's row. | Most precise; largest scope (a per-code audience model across every surface). |
+
+Without a recorded decision, S01-T02 does not start. If the owner accepts (b), A2 and A5 apply to `campaign_mechanical` only.
+
+### 4.3 Routine choices (made here; the owner may override)
+
+- **RC1. Per-effect attribution**, keyed by `event_effect_id`, not per event: effects are mutable rows (revision 065 deliberately leaves them out of recorded-event immutability), so per effect keeps a later insert from inheriting a release.
+- **RC2. `unclassified` is absence from the registry**, not a row; the class lookup has three codes.
+- **RC3. Only `authorized_at_write` is seeded** (A-1).
+- **RC4. Same-transaction attribution** via the transaction timestamp (A3).
+- **RC5. 159's downgrade refuses** while attributions exist, as C15's revisions do.
+- **RC6. An event with no effects is narrative**, never withheld (the vacuous "every effect withheld" does not apply). This keeps the generic events, sessions and encounter completions.
+- **RC7. Event-level fields of a visible mixed event are its narrative part.** Item event names are fixed generic strings (`domain/item_runtime.OPERATION_EVENTS`); `details` is the GM's note under existing rules.
+- **RC8. Clock causes.** A mechanical-only event cannot be a clock cause; the picker and eligibility use "visible to C and not mechanical-only". `advance_origin` is computed only from causes that every campaign on the timeline could see; when a legacy advance's only causes are withheld, it is `null` (the existing "no marker" value), never `manual` or `event_cause`.
+- **RC9. Effect-invisible link targets are omitted**, not shown as `unavailable`, because `unavailable` would disclose existence.
+- **RC10. Build resolution filters to the route campaign** now (ADR §3.3 visibility table), transitionally until C17 replaces the resolver. On branch timelines, retained build effects no longer count (acceptable under A-1).
+- **RC11. World-level readers** see only events with a shared effect or none (§3.3).
+- **RC12. The Foundry integration HP read-back** of its own just-written effect is unchanged.
+- **RC13. Legacy state tokens** stay until C17–C19 (IF-C16-5).
+- **RC14. Grant targets:** an event not visible to the route campaign is a missing one.
+
+## 5. Revisions
+
+### 5.1 `159_effect_classification` (S01-T01)
+
+Creates the three lookups, the registry (35 rows), the attribution table, the composite unique key on `narrative.event_effects`, the `NOT VALID` registry foreign key, the A1, A2/A3 and A4 trigger functions, comments, grants and indexes. Downgrade per A7. No runtime path uses any of it until S02 (guard §3.8).
+
+### 5.2 `160_mechanical_effect_attribution` (S02-T01)
+
+Creates the A5 deferred constraint trigger function and trigger. Downgrade drops both.
+
+## 6. Tasks
+
+Order: **S01-T01 → S01-T02 → (S01 review) → S02-T01 → S02-T02 → S02-T03 → checkpoint PR.** Each task is one implementation commit and one records commit, then Luna's review. The S01 slice review is Luna's combined review at S01-T02, as in C15.
+
+### 6.1 S01-T01: registry, attribution table and coverage checks
+
+- **Baseline:** this planning commit.
+- **Files:** `database/migrations/versions/159_effect_classification.py`; `persistence/tables/campaign.py` (metadata) and the `narrative.event_effects` metadata (foreign key, unique key); `domain/effect_classes.py` (`EFFECT_COMPONENT_CLASSES`, the 35-code mirror); the §2.6 inventories; `tests/unit/test_effect_registry_coverage.py`; `tests/database/test_effect_classification_schema.py`, `test_effect_classification_migration.py`; `tests/unit/test_effect_disclosure_staged_only.py`; `docs/reference/tables.md`, DATABASE_MODEL.
+- **Acceptance:**
+  - **E1** Fresh install to head, downgrade to 158 and reinstall on a throwaway database; `alembic check` clean.
+  - **E2** The registry holds exactly the 35 codes, 8/17/10 by class, equal to `EFFECT_COMPONENT_CLASSES`.
+  - **E3** Source coverage (T64 unit part): a scan of `src/dnd_ai/commands` for every emitted code (SQL literals in effect inserts, the named constants, `component=` literals, the dungeon field specs, the knowledge constants) equals `EFFECT_COMPONENT_CLASSES` in both directions.
+  - **E4** The foreign key refuses an unregistered code on insert (T64 database part); a row with an unregistered code inserted at 158 survives the upgrade to 159 unchanged (`NOT VALID`).
+  - **E5** A2: an attribution for a narrative effect, or with a campaign other than the event's, or on a campaign-less event, is refused.
+  - **E6** A3: an attribution in a later transaction than its effect is refused.
+  - **E7** A1 and A4: updating or deleting an attribution or a seeded class is refused for the application and migration roles; grants match §3.7.
+  - **E8** A7: downgrade refuses with an attribution present and succeeds when empty.
+  - **E9** The staging guard passes, and no command, query, route, portal, Foundry or script behavior changes (existing event, correction and effect tests named in §7 pass).
+- **Permitted adaptations:** additions to §2.6 inventories; in `test_narrative_events.py`, replace the placeholder `'x'` with a registered narrative code where the test exercises another constraint, keeping its assertion. List each.
+- **Probes:** (1) drop one code from the seed → E2 fails; (2) change one emitted literal in a command → E3 fails; (3) make the foreign key validated → E4's upgrade fails; (4) remove the A3 check → E6 fails; (5) grant `UPDATE` on attributions → E7 fails. Restore each byte-identically and record its SHA-256.
+
+### 6.2 S01-T02: the disclosure predicate
+
+- **Baseline:** the commit recording Luna's S01-T01 review, with OD-C16-1 recorded.
+- **Files:** `src/dnd_ai/queries/effect_disclosure.py`; `tests/database/test_effect_disclosure.py`; the staging guard.
+- **Scope:** §3.3 only, as SQL fragments and their parameter builder; no surface imports it yet.
+- **Acceptance** on synthetic rows (direct inserts plus attributions in the same transaction), campaigns A and B on one timeline, a third campaign on a branch:
+  - **P1** Effect visibility for every class × attribution (none, A, B) × caller (A, B).
+  - **P2** An unregistered retained code is withheld from A and B (T70 at predicate level).
+  - **P3** A mechanical effect without attribution, on an event with A's `campaign_id` and on a campaign-less event, is withheld from both (T71, T75).
+  - **P4** Event visibility: no effects (visible to all), mechanical-only of A (A only), mixed (both), all withheld (none).
+  - **P5** Full visibility: true only for A on A's mixed event; false for B; false for everyone when any effect is withheld (T72).
+  - **P6** World-level visibility (§3.3).
+  - **P7** The fragments embed in a statement with `LIMIT` and `count(*)` and filter before both.
+  - **P8** Knowledge effects follow the recorded OD-C16-1 option.
+- **Probes:** (1) drop the attribution campaign comparison → P1 fails; (2) treat unregistered as narrative → P2 fails; (3) make "no effects" withheld → P4 fails; (4) compute full visibility with "any" → P5 fails.
+
+### 6.3 S02-T01: writers and the authoring rule
+
+- **Baseline:** the commit recording Luna's combined S01 review.
+- **Files:** `160_mechanical_effect_attribution.py`; `commands/_effect_attribution.py`; the 17 command modules of §2.1 (one helper call per created event); `event_corrections` for compensating effects; `tests/factories.make_event_effect` (optional `attribute_to_campaign_id`); new `tests/database/test_effect_attribution_writers.py`; the staging guard (write half removed).
+- **Acceptance:**
+  - **W1** Each mechanical command path writes exactly one `authorized_at_write` attribution per mechanical effect, to the route campaign, with the acting user: HP adjust, condition apply and remove, resource adjust, build activation, encounter damage through the route and through Foundry `combat-sync`, item award (mixed), transfer, equip, unequip, consume, damage, repair, destroy, attune and end attunement.
+  - **W2** Narrative and knowledge commands write none (under OD-C16-1 (b)).
+  - **W3** Corrections of an HP, build and item event write attributions to the same campaign for the compensating mechanical effects (T77 write half).
+  - **W4** A5: a mechanical effect without attribution, or on a campaign-less event (unscoped encounter mode), fails at commit and nothing from the transaction remains.
+  - **W5** Idempotent replay of a mechanical command returns the stored receipt and writes no attribution (T77).
+  - **W6** Existing command, concurrency and atomicity tests of these modules pass unchanged apart from listed adaptations.
+- **Permitted adaptations:** tests that seed mechanical effects with `make_event_effect` and then read them pass `attribute_to_campaign_id`; nothing else.
+- **Probes:** (1) skip the helper in one command → W4's commit refusal reproduces in that command's test; (2) attribute to the event's `campaign_id` read back instead of the route campaign in a test-only double → the mismatch case is caught by A2; (3) remove A5 → W4 fails.
+
+### 6.4 S02-T02: readers
+
+- **Baseline:** the commit recording Luna's S02-T01 review.
+- **Files:** `queries/summary.py`, `session.py`, `session_travel.py`, `world_explorer.py` (both event predicates, `get_event_view`, discoverability), `event_explanations.py`, `event_authoring.py`, `campaign_clock.py` and `commands/campaign_clock.py` (causes), `queries/timelines.py` and `commands/timelines.py` (branch points), `commands/access_grants.py` and `access_grant_plans.py` (event targets), `queries/character_build_resolution.py` and its two callers (pass the route campaign); `api/*` only to pass the route campaign through; the staging guard (removed); new `tests/database/test_event_origin_visibility.py`; the docs of §3.7.
+- **Acceptance** (campaigns A and B on one timeline unless stated; each case checks lists, counts, detail, links, explanations and the GM view as applicable):
+  - **V1** A mechanical-only event of A is absent from B's summary, session, World Explorer search and counts, relationship participants and links; B's detail and GM view are 404; A sees it (T46).
+  - **V2** A mixed award in A: B sees the narrative part only, its GM view lists only `item_ownership`, and its explanation family and counts exclude the mechanical effects (T47 read half).
+  - **V3** Retained-shape rows (direct inserts without attribution): a seeded mechanical code on an event with and without A's `campaign_id`, and an unregistered code, alone and in mixed events: no audience, including A's GM, world roles, the recorder and a controller, receives any part (T48 after-switch half, T70–T75).
+  - **V4** Filtering before limits: with more withheld events than the summary limit, newer than the visible ones, the summary still returns the visible events up to the limit; World Explorer counts equal visible rows; keyset paging skips nothing visible.
+  - **V5** Relations to effect-invisible events are omitted; `advance_origin` follows RC8.
+  - **V6** Clock causes: B's picker never lists A's events (unchanged), A's picker omits A's mechanical-only and withheld events; eligibility refuses them with the existing error.
+  - **V7** Branch points and branch validation exclude world times contributed only by mechanical or withheld events; validation accepts exactly the listed times.
+  - **V8** Grant targets: a withheld event and B's mechanical-only event are refused like a missing id.
+  - **V9** Build resolution on a branch: a build effect attributed to A counts for A and not for B; a retained unattributed one counts for neither.
+  - **V10** Compatibility: response shapes, status codes and error codes unchanged; existing API tests of these surfaces pass; portal event-page component tests pass.
+- **Permitted adaptations:** existing tests whose fixtures seed mechanical effects directly and assert their visibility add an attribution to the campaign that should see them. List each.
+- **Probes:** (1) remove the event predicate from World Explorer counts only → V1/V4 count assertion fails; (2) apply the summary filter after `LIMIT` → V4 fails; (3) render an omitted relation as `unavailable` → V5 fails; (4) drop the campaign argument in build resolution → V9 fails.
+
+### 6.5 S02-T03: corrections
+
+- **Baseline:** the commit recording Luna's S02-T02 review.
+- **Files:** `commands/event_corrections.py`, `api/event_corrections.py` (no shape change), `tests/database/test_event_origin_corrections.py`; ENTITY_LIFECYCLE corrections section.
+- **Acceptance:**
+  - **X1** B's preview, void and correct of A's mechanical-only and mixed events return the single 404 with no body detail, before any 409, and write nothing (T46, T47, T65).
+  - **X2** Any event with a withheld effect returns the 404 to every caller, including A's GM; nothing is reversed (T48, T72, T73).
+  - **X3** A corrects its mixed award atomically: narrative and mechanical reversals in one correcting event, mechanical compensations attributed to A, attribution of the original unchanged (T47, T77).
+  - **X4** One irreversible part means nothing is reversed (unchanged rule).
+  - **X5** An already-corrected event of A still returns 409 to A; the same event returns 404 to B.
+  - **X6** Lock order: existing correction concurrency tests pass; a void racing a new write of the same state behaves as before.
+- **Probes:** (1) check visibility after status → X1's 409-before-404 case fails; (2) gate on "event visible" instead of "fully visible" → X2 fails.
+
+## 7. Testing policy (DEVELOPMENT §11.3)
+
+- **Per task:** the task's new files; the §2.6 inventories; the existing files named in its acceptance (at least `test_api_events.py`, `test_api_event_explanations.py`, `test_api_event_corrections.py`, `test_api_item_corrections.py`, `test_event_correction_concurrency.py`, `test_api_summary.py`, `test_api_world_explorer.py`, `test_world_explorer_canon_visibility.py`, `test_api_campaign_clock.py`, `test_api_clock_cause.py`, `test_timeline_branch_commands.py`, `test_resource_grant_target_column.py`, `test_query_character_sheet.py`, `test_narrative_events.py`, `test_event_state_atomicity.py`, as the task touches them); `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`; `alembic check` on a throwaway database; `git diff --check` and the documentation checker; only the listed probes.
+- **Not in a task:** no local full suite, broad duplicate runs, harness or timing work, or retained-data proof. A failure and its single permitted rerun are recorded separately.
+- **Checkpoint:** one C16 PR after S02-T03's review. Complete passing CI on the exact final head is the broad check. The checks CI omits (documentation checker, PR-range `git diff --check`, `uv lock --check`) and changed-module coverage over targeted evidence are recorded; no coverage threshold binds.
+
+## 8. Register, prerequisites, g4-live and stop conditions
+
+### 8.1 Reconciliation in this planning commit
+
+- **Register:** C16 Planned; S01 and S02 decomposed into T01–T02 and T01–T03 with criteria rows; S01-T02 retitled "Bind permitted reads to classification and origin attribution" (was ~~"… reviewed classification …"~~); g4-live points to §8.3. g4-report and family-manifest stay withdrawn.
+- **Rules foundations:** the `migration_reviewed` clauses of T48, T71, T74 (whole row), T77, ED-16, the P03-S obligation list and the two attribution-policy rows are marked withdrawn under A-1, originals visible.
+
+### 8.2 Fresh install and reset prerequisites
+
+- Fresh install, downgrade and reinstall are tested in S01-T01 and S02-T01 on throwaway databases; CI's migration job repeats them.
+- **No C16 reset prerequisite.** 159 is additive with a `NOT VALID` key; 160 adds a trigger for new rows only. After the upgrade, retained mechanical events are withheld, which A-1 accepts. The development database still carries revision 155's prerequisite (reset before upgrading past 154 if it holds builds). Nothing here inspects, migrates or resets it.
+
+### 8.3 g4-live: operational evidence, separate from the PR
+
+- **What:** the record that G4 is live: the merged C16 commit on `main` and its push CI; the effect-reader and correction checks; and a **recovery check**. It is not a PR requirement and adds no merge gate.
+- **When:** after the C16 PR merges and before any G1–G3 switch merges (g1/g2/g3-live require g4-live). Recorded as a dated §10 subsection and on the g4-live register row.
+- **Reader and correction checks:** at the merged `main` head, run the C16 acceptance files (V1–V10, X1–X6, W1–W5) once and record the counts.
+- **Recovery check on synthetic disposable data.** Backup-tool inspection does not satisfy it; nor does CI.
+  1. A disposable Compose project with its own name, ports and volumes, following [DATABASE_RECOVERY](../operations/DATABASE_RECOVERY.md#isolated-restore-drill) ("Isolated restore drill"). Never the owner's stack, ports 8000/5173 or the development database.
+  2. Install fresh at the merged head. Create synthetic data through the application API: campaigns A and B on one timeline; in A an HP change, a condition, a mixed item award and a narrative event; in B a narrative event; then one retained-shape row (a mechanical effect without attribution) inserted by the migration owner in that disposable database, with triggers bypassed for that one statement (`SET LOCAL session_replication_role = replica`), as a pre-C16 row would exist.
+  3. Record the disclosure matrix through the API for A's GM, B's GM and A's player: visible event ids, counts, the GM view's effect components and the correction answers.
+  4. `database_recovery.py backup`; record the dump's SHA-256. Restore into a fresh cluster in a second disposable project (`restore --mode fresh`), then `verify` with `--check` queries: 35 registry rows (8/17/10), the attribution count from step 2, the registry foreign key present and not validated, the A5 trigger present and deferred.
+  5. Repeat step 3 against the restored stack: the matrix must be identical. Then a new HP change in A gets its attribution, A corrects it, and B's correction attempt is the 404.
+  6. Tear both projects down.
+- **Acceptance:** every comparison identical, every check true. A difference fails g4-live and is recorded as a failure; a later pass is recorded separately and does not replace it.
+
+### 8.4 Handoffs
+
+- **C17–C19:** each family switch reads and writes campaign rows and keeps writing effects through the helper; C17 replaces `resolve_effective_character_build_id` (RC10 lapses), refuses campaign-less encounter damage explicitly and makes the G1 tokens campaign-local; C19 the item tokens (IF-C16-5).
+- **OD-C16-1 (a) or (c), if chosen,** extends A2/A5 and S02-T02 accordingly before S01-T02 starts.
+- **Phase 17:** T62/T69 restore preservation of the registry and attributions joins the existing backup scope (whole-schema dump; nothing to add to the tool).
+
+### 8.5 Stop conditions (every task)
+
+Stop and report, changing nothing further, if:
+- HEAD is not the task baseline, or differs from `origin/phase15/completion`;
+- a route, request or response shape, status or error code, R01 manifest or count pin, scenario manifest or API reference would change;
+- any C15 `campaign_*` state table would be read or written, or campaign-build activation would change;
+- the work would attribute, review, convert, backfill or infer an origin for any pre-existing effect, or rewrite or delete history rows;
+- a writer sets `created_at` explicitly, or the same-transaction rule (A3) cannot be enforced as specified;
+- a reader would need to filter in Python after loading withheld rows, or apply a limit before the predicate;
+- a merged migration would change, or another revision 159 or 160 appears (renumber only with owner consent);
+- S01-T02 would start without a recorded OD-C16-1;
+- harness work would be needed;
+- the work would touch the development database, the owner's servers or any non-test database.
+
+## 9. Prompts
+
+### 9.1 Sonnet implementation prompt (run once per task)
+
+> You are implementing **P15-C16-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md` and `docs/delivery/p15-c16-origin-aware-event-visibility-plan.md` (§1–§5, your §6 subsection, §7 and §8). Also read ADR 0021 §3.1, §3.3, §3.9 and §4.9 (A-1), and the DATABASE_CONVENTIONS sections on foreign keys, triggers, lookups, grants, comments and migrations, with the §34 anti-patterns.
+>
+> **Gate.**
+> - **Baseline:** ⟨the baseline named in your §6 subsection⟩. The worktree must be clean, and HEAD must equal the baseline and `origin/phase15/completion`, or stop.
+> - Preserve untracked files. Never run `uv run --python X` in the main checkout. Check `git log` before committing, since another session may share the checkout.
+>
+> **Implement your §6 task exactly as planned.**
+> - **Data.** All pre-release data is disposable (ADR 0021 A-1): never attribute, review, convert, backfill or infer an origin for an existing effect; never rewrite or delete history rows. Do not modify merged migrations. Tests run only on per-session or throwaway databases. Never touch the development database, the owner's servers or any other database.
+> - **Scope.** Do not read or write C15's `campaign_*` state tables, and do not change campaign-build activation. Routes, payloads, status and error codes stay as they are. Filter in SQL before limits and counts.
+> - **Tests.** Implement the acceptance cases and probes, restoring each probed file byte-identically and recording its SHA-256. Make only the permitted adaptations, listing each. Run §7's checks. No local full suite, broad reruns or harness work.
+> - **Commits.** One implementation commit and one records commit, each pushed to `origin/phase15/completion`. Never open a PR or merge. In the records commit, add a dated subsection to plan §10 with: baseline and implementation SHAs; every command with pass/fail counts; each probe and its hash; every failure and rerun, kept separate; adaptations; deviations; open items. Set the task's register row to "⟨task⟩ ready for Luna".
+>
+> Stop on any §8.5 condition. **Report** the full SHAs, tests and counts, probes, adaptations, deviations and open items.
+
+### 9.2 Luna review prompt (run once per task; S01-T02's review also covers S01 combined)
+
+> Review **P15-C16-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`, at the records HEAD Sonnet reported. Read the plan `docs/delivery/p15-c16-origin-aware-event-visibility-plan.md` (§1–§8 and its §10 record), ADR 0021 §3.3 and §4.9, and DEVELOPMENT §11.3.
+>
+> 1. **Ancestry.** Baseline → implementation → records; clean worktree; HEAD equals origin.
+> 2. **Scope.** No route, payload, status, manifest or API-reference change; no C15 state table touched; no attribution or inference for pre-existing effects; filtering in SQL before limits and counts.
+> 3. **Rule.** Check the task's part of §3 against the code: the registry and its `NOT VALID` key, A1–A7, the predicate, the writer helper's campaign source, the surfaces' 404s and omissions, and the correction gate's position before any 409.
+> 4. **Tests.** Run the task's acceptance files and the existing files it names; judge each adaptation; rerun at least one probe yourself.
+> 5. **Policy.** Fit with DEVELOPMENT §11.3; broaden runs only for a named concern.
+>
+> Record a verdict (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED, with scored findings) as a dated §10 subsection; update the register row; commit and push the record. Do not fix code, open a PR, merge, reset or touch any non-test database.
+
+## 10. Records
+
+None yet.
