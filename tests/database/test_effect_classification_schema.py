@@ -2,10 +2,10 @@
 
 Plan: docs/delivery/p15-c16-origin-aware-event-visibility-plan.md §3.1, §3.2 and §6.1. Revision 159 stages the
 registry and `campaign.event_effect_attributions`; no application path writes an attribution yet, so every row here
-is inserted by the test inside the rolled-back test transaction, where the effect and its attribution share the
-transaction timestamp (A3). Each refused statement runs in its own savepoint. A3 across transactions (E6), the
-upgrade over a retained unregistered code (E4), grants (E7) and the downgrade (E8) need committed rows and run on a
-throwaway database in test_effect_classification_migration.py.
+is inserted by the test inside the rolled-back test transaction, the one transaction that also writes the effect
+(A3). Each refused statement runs in its own savepoint. A3's transaction identity (E6) is tested in
+test_effect_attribution_transaction_identity.py; the upgrade over a retained code (E4), grants (E7) and the
+downgrade (E8) need committed rows and run on a throwaway database in test_effect_classification_migration.py.
 
 - E2: the registry holds exactly `EFFECT_COMPONENT_CLASSES`, 8/17/10 by class; the class lookup has three codes and
   the basis lookup only `authorized_at_write`.
@@ -222,10 +222,10 @@ def test_e5_attribution_consistency(db_connection: Connection, s: Setting) -> No
     _refused(
         c, "fk_event_effect_attributions_effect", lambda c: _attribute(c, s.hp_a, s.event_none, s.a)
     )
-    # A recorded_at other than the transaction timestamp is refused (A3's second half).
+    # A recorded_at other than the transaction timestamp is refused (a timestamp rule, not A3's identity).
     _refused(
         c,
-        "was not written in this transaction",
+        "must be the transaction timestamp",
         lambda c: c.execute(
             text(f"""
                 INSERT INTO {_ATTRIBUTIONS}

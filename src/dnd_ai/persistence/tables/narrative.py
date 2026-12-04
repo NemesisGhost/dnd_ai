@@ -18,7 +18,8 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP, UUID
+from sqlalchemy.dialects.postgresql import BIGINT, JSONB, TIMESTAMP, UUID
+from sqlalchemy.types import UserDefinedType
 
 from ._shared import (
     NONNEGATIVE_INTEGER,
@@ -27,6 +28,17 @@ from ._shared import (
     _uuid_pk,
     metadata,
 )
+
+
+class XID8(UserDefinedType[str]):
+    """PostgreSQL's 64-bit transaction ID type (`xid8`), which SQLAlchemy does not name. Only the schema uses it
+    (revision 159's creating-transaction stamp on narrative.event_effects); no application code reads it."""
+
+    cache_ok = True
+
+    def get_col_spec(self, **_kw: object) -> str:
+        return "XID8"
+
 
 # ---------------------------------------------------------------------------
 # narrative — events, participants, locations, causes, effects, observations
@@ -402,6 +414,28 @@ event_effects = Table(
             "entities-rooted (CLAUDE.md rule 4) and reusing target_entity_id "
             "would make this effect indistinguishable from one about the entity "
             "the fact concerns rather than the fact itself."
+        ),
+    ),
+    # Added by revision 159 (P15-C16-S01-T01): the creating-transaction stamp (A3). Written only by the
+    # tr_event_effects_stamp_transaction trigger on INSERT, never changed, NULL for older effects.
+    Column(
+        "created_transaction_id",
+        XID8(),
+        comment=(
+            "The top-level transaction that created this effect: pg_current_xact_id(), stamped by "
+            "tr_event_effects_stamp_transaction on INSERT whatever the writer supplies, and never changed. NULL for "
+            "effects written before revision 159. With created_system_identifier it proves an origin attribution "
+            "was recorded by the effect's own transaction (A3); it is not a timestamp and carries no other meaning."
+        ),
+    ),
+    Column(
+        "created_system_identifier",
+        BIGINT(),
+        comment=(
+            "pg_control_system().system_identifier of the cluster that created this effect, stamped with "
+            "created_transaction_id. Transaction IDs restart in a newly initialized cluster, so an ID restored from "
+            "another cluster can recur; the cluster identity keeps such a row from matching a later transaction. "
+            "NULL for effects written before revision 159."
         ),
     ),
     # Added by revision 159 (P15-C16-S01-T01): the attribution key's target, and the registry key. The registry key

@@ -669,6 +669,13 @@ Effects (`narrative.event_effects`) identify a target, affected component, old v
   - the attribution's campaign to equal the event's non-NULL `campaign_id`;
   - the basis to be `authorized_at_write`, the only one under A-1;
   - the effect and the attribution to be written in the same transaction, so no path can attribute an existing effect.
+- **Transaction identity (A3).** "The same transaction" is proven by identity, not by timestamps; finding C16-T01-F1 showed that equal timestamps don't prove one transaction.
+  - A trigger stamps every new effect with `created_transaction_id` (`xid8`, `pg_current_xact_id()`, the top-level transaction's ID, which is the same inside a savepoint) and `created_system_identifier` (the cluster's `pg_control_system().system_identifier`). It overrides any supplied value and refuses any UPDATE that changes either column, including setting a NULL.
+  - Effects written before revision 159 keep NULL and can never be attributed.
+  - The attribution trigger requires both stamp values to equal the current transaction's.
+  - The cluster identity matters because transaction IDs restart in a newly initialized cluster, so a restored row's ID could recur.
+  - Rewinding a cluster's transaction counter (`pg_resetwal`) is outside this guarantee.
+  - `recorded_at` stays a timestamp: it must equal the transaction timestamp, but it proves nothing about identity.
 - **Append-only.** The registry and the attributions are append-only for every role. The only permitted change is the authorizing user's `ON DELETE SET NULL`. An attributed effect cannot be deleted.
 - **Staged.** No command or query writes or reads the attributions until P15-C16-S02. A staging guard keeps it that way.
 

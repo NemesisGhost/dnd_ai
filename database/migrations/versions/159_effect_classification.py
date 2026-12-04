@@ -26,31 +26,49 @@ Forward migration:
          added NOT VALID: every new or re-keyed row must carry a registered code, and existing rows are not
          validated (ADR 0021 section 3.3, "for new rows"). A retained unregistered code stays as it is and is
          withheld by readers. The key is never validated (DATABASE_CONVENTIONS section 14.6).
+       - the creating-transaction stamp (A3), two nullable columns: `created_transaction_id` (xid8) and
+         `created_system_identifier` (bigint). A new trigger stamps every INSERT with pg_current_xact_id(), the
+         top-level transaction's 64-bit ID (the same inside a savepoint), and pg_control_system()'s
+         system_identifier, overriding any supplied value, and refuses any UPDATE that changes either column
+         (including NULL to a value). Rows written before revision 159 keep NULL: no backfill.
     4. `campaign.event_effect_attributions`: at most one origin attribution per effect.
        - (event_effect_id, event_id) references narrative.event_effects ON DELETE RESTRICT, so an attributed
          effect, and its event, cannot be physically deleted (A6);
        - campaign, basis and authorizing user references (RESTRICT, RESTRICT, SET NULL);
        - A2/A3 (new function): the effect is campaign_mechanical, its event names a campaign equal to the
-         attribution's, the basis is authorized_at_write, and the effect row and the attribution are written in
-         the same transaction (the effect's created_at equals now(), the transaction timestamp). No application
-         path can attribute a historical effect (A-1).
+         attribution's, the basis is authorized_at_write, and the effect was created by this transaction: its
+         stamp equals (pg_current_xact_id(), this cluster's system_identifier). Timestamps are not identity: a
+         separate rule only requires recorded_at to be the transaction timestamp. No application path can
+         attribute a historical effect (A-1).
        - A4: append-only for every role (UPDATE, DELETE and TRUNCATE refused).
     5. Grants: the lookups and the registry are read-only to app_read_write (as campaign.mechanical_state_origins);
        app_read_write holds SELECT and INSERT on the attributions, never UPDATE, DELETE or TRUNCATE. The other
        application roles hold nothing.
 
+A3's boundaries:
+    - Identity is the top-level transaction. An effect and its attribution written in one transaction, in or
+      across savepoints, match; a rolled-back savepoint takes its effect row with it.
+    - An xid8 never wraps (a 32-bit XID plus epoch), and freezing rewrites a row's xmin, not this stored value.
+    - The XID counter is per cluster. A dump restored into a new cluster (a new initdb) can reach a stored ID
+      again, so the stamp also records the cluster's system_identifier, which differs; such a row can no longer
+      be attributed, which A-1 wants. Rewinding a cluster's XID counter (pg_resetwal) is outside this guarantee.
+    - Triggers disabled by a superuser (session_replication_role = replica) write no stamp, so the row stays
+      unattributable.
+
 Rollback:
     Refuses while any attribution exists (history). Otherwise drops the attribution table, the foreign key, the
-    unique constraint and the index on narrative.event_effects, the registry, the lookups and the new functions.
+    unique constraint, the index, the stamp trigger and columns on narrative.event_effects, the registry, the
+    lookups and the new functions.
 
 Data implications:
-    Seeds 3 + 1 lookup rows and 35 registry rows. No existing row is read, validated, converted, attributed or
-    changed. Upgrades any database at 158, including one holding effects with unregistered codes.
+    Seeds 3 + 1 lookup rows and 35 registry rows. Adds two nullable columns without a default, so no existing row
+    is rewritten, read, validated, converted, stamped, attributed or changed. Upgrades any database at 158,
+    including one holding effects with unregistered codes.
 
 Locking considerations:
     The index and unique constraint on narrative.event_effects are built under SHARE lock (writes to event effects
-    wait for the build). ADD CONSTRAINT ... NOT VALID takes SHARE ROW EXCLUSIVE briefly on both tables and scans
-    nothing.
+    wait for the build). ADD COLUMN without a default and ADD CONSTRAINT ... NOT VALID take ACCESS EXCLUSIVE and
+    SHARE ROW EXCLUSIVE briefly and scan nothing.
 """
 
 from alembic import op
@@ -185,6 +203,20 @@ _ATTR_RECORDED_COMMENT = (
 _NEW_FUNCTIONS = (
     "campaign.enforce_effect_history_append_only()",
     "campaign.enforce_event_effect_attribution()",
+    "narrative.stamp_event_effect_transaction()",
+)
+
+_STAMP_XACT_COMMENT = (
+    "The top-level transaction that created this effect: pg_current_xact_id(), stamped by "
+    "tr_event_effects_stamp_transaction on INSERT whatever the writer supplies, and never changed. NULL for effects "
+    "written before revision 159. With created_system_identifier it proves an origin attribution was recorded by the "
+    "effect's own transaction (A3); it is not a timestamp and carries no other meaning."
+)
+_STAMP_SYSTEM_COMMENT = (
+    "pg_control_system().system_identifier of the cluster that created this effect, stamped with "
+    "created_transaction_id. Transaction IDs restart in a newly initialized cluster, so an ID restored from another "
+    "cluster can recur; the cluster identity keeps such a row from matching a later transaction. NULL for effects "
+    "written before revision 159."
 )
 
 
@@ -340,6 +372,50 @@ def upgrade() -> None:
         "code is unclassified and withheld (DATABASE_CONVENTIONS section 14.6).",
     )
 
+    # --- narrative.event_effects: the creating-transaction stamp (A3) ----------------------------------
+    # Nullable and without a default: existing rows are neither rewritten nor stamped (no backfill).
+    op.execute(f"""
+        ALTER TABLE {_EFFECTS}
+            ADD COLUMN created_transaction_id xid8,
+            ADD COLUMN created_system_identifier BIGINT;
+    """)
+    _comment("COLUMN", f"{_EFFECTS}.created_transaction_id", _STAMP_XACT_COMMENT)
+    _comment("COLUMN", f"{_EFFECTS}.created_system_identifier", _STAMP_SYSTEM_COMMENT)
+    op.execute("""
+        CREATE FUNCTION narrative.stamp_event_effect_transaction()
+        RETURNS trigger LANGUAGE plpgsql AS $fn$
+        BEGIN
+            IF TG_OP = 'INSERT' THEN
+                -- Whatever the writer supplied: the identity is the database's, never the caller's.
+                NEW.created_transaction_id := pg_current_xact_id();
+                NEW.created_system_identifier := (SELECT system_identifier FROM pg_control_system());
+                RETURN NEW;
+            END IF;
+            -- Unlike core.enforce_immutable_columns(), NULL to a value is refused too: stamping a historical
+            -- effect later would make it attributable.
+            IF NEW.created_transaction_id IS DISTINCT FROM OLD.created_transaction_id
+               OR NEW.created_system_identifier IS DISTINCT FROM OLD.created_system_identifier THEN
+                RAISE EXCEPTION
+                    'narrative.event_effects.created_transaction_id and created_system_identifier are set only by '
+                    'the INSERT that creates effect % and never change', OLD.event_effect_id
+                    USING ERRCODE = 'integrity_constraint_violation';
+            END IF;
+            RETURN NEW;
+        END
+        $fn$;
+    """)
+    op.execute(f"""
+        COMMENT ON FUNCTION narrative.stamp_event_effect_transaction() IS
+        'A3 (P15-C16): stamps every new event effect with its top-level transaction ID (pg_current_xact_id(), the '
+        'same inside a savepoint) and its cluster''s system_identifier, overriding any supplied value, and refuses '
+        'any UPDATE that changes either, including NULL to a value. {_quote(_STAGED)}';
+    """)
+    op.execute(f"""
+        CREATE TRIGGER tr_event_effects_stamp_transaction
+        BEFORE INSERT OR UPDATE ON {_EFFECTS}
+        FOR EACH ROW EXECUTE FUNCTION narrative.stamp_event_effect_transaction();
+    """)
+
     # --- the attributions -----------------------------------------------------------------------------
     op.execute(f"""
         CREATE TABLE {_ATTRIBUTIONS} (
@@ -382,13 +458,14 @@ def upgrade() -> None:
         RETURNS trigger LANGUAGE plpgsql AS $fn$
         DECLARE
             v_component      TEXT;
-            v_effect_created TIMESTAMPTZ;
+            v_effect_xact    xid8;
+            v_effect_system  BIGINT;
             v_event_campaign UUID;
             v_class          TEXT;
             v_basis          TEXT;
         BEGIN
-            SELECT ee.target_component, ee.created_at, ev.campaign_id
-            INTO v_component, v_effect_created, v_event_campaign
+            SELECT ee.target_component, ee.created_transaction_id, ee.created_system_identifier, ev.campaign_id
+            INTO v_component, v_effect_xact, v_effect_system, v_event_campaign
             FROM narrative.event_effects ee
             JOIN narrative.events ev ON ev.event_id = ee.event_id
             WHERE ee.event_effect_id = NEW.event_effect_id AND ee.event_id = NEW.event_id;
@@ -433,10 +510,21 @@ def upgrade() -> None:
                     USING ERRCODE = 'integrity_constraint_violation';
             END IF;
 
-            IF v_effect_created IS DISTINCT FROM now() OR NEW.recorded_at IS DISTINCT FROM now() THEN
+            -- A3: transaction identity, not timestamps. A NULL stamp (an effect older than revision 159, or one
+            -- written with triggers disabled) never matches.
+            IF v_effect_xact IS NULL
+               OR v_effect_xact <> pg_current_xact_id()
+               OR v_effect_system IS DISTINCT FROM (SELECT system_identifier FROM pg_control_system()) THEN
                 RAISE EXCEPTION
                     'event effect % was not written in this transaction: an origin attribution is recorded only '
                     'by the transaction that writes the effect (ADR 0021 A-1)', NEW.event_effect_id
+                    USING ERRCODE = 'integrity_constraint_violation';
+            END IF;
+
+            -- A timestamp rule, not identity: recorded_at is the transaction timestamp it defaults to.
+            IF NEW.recorded_at IS DISTINCT FROM now() THEN
+                RAISE EXCEPTION 'recorded_at of the attribution of event effect % must be the transaction timestamp',
+                    NEW.event_effect_id
                     USING ERRCODE = 'integrity_constraint_violation';
             END IF;
 
@@ -447,9 +535,11 @@ def upgrade() -> None:
     op.execute(f"""
         COMMENT ON FUNCTION campaign.enforce_event_effect_attribution() IS
         'A2 and A3 (P15-C16): an origin attribution names a campaign_mechanical effect of an event whose '
-        'campaign_id equals the attribution''s, with basis authorized_at_write, and is inserted by the same '
-        'transaction that wrote the effect (both timestamps equal now()). A historical effect can never be '
-        'attributed by an application path (ADR 0021 A-1). {_quote(_STAGED)}';
+        'campaign_id equals the attribution''s, with basis authorized_at_write, and is inserted by the top-level '
+        'transaction that created the effect (narrative.event_effects.created_transaction_id equals '
+        'pg_current_xact_id() and created_system_identifier this cluster''s). recorded_at must be the transaction '
+        'timestamp; timestamps are not identity. A historical effect can never be attributed by an application '
+        'path (ADR 0021 A-1). {_quote(_STAGED)}';
     """)
     op.execute(f"""
         CREATE TRIGGER tr_event_effect_attributions_enforce_attribution
@@ -479,6 +569,10 @@ def downgrade() -> None:
         $guard$;
     """)
     op.execute(f"DROP TABLE {_ATTRIBUTIONS};")
+    op.execute(f"DROP TRIGGER tr_event_effects_stamp_transaction ON {_EFFECTS};")
+    op.execute(
+        f"ALTER TABLE {_EFFECTS} DROP COLUMN created_transaction_id, DROP COLUMN created_system_identifier;"
+    )
     op.execute(f"ALTER TABLE {_EFFECTS} DROP CONSTRAINT fk_event_effects_target_component;")
     op.execute(f"ALTER TABLE {_EFFECTS} DROP CONSTRAINT ux_event_effects_effect_event;")
     op.execute("DROP INDEX narrative.ix_event_effects_target_component;")
