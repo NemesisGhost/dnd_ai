@@ -733,3 +733,55 @@ The `vi.waitFor` wrapper addresses the cited focus test because Testing Library'
 - Reviewed implementation evidence is reused unchanged. No local full suite, broad duplicate run or additional review round was done.
 
 **Not done:** no development-database access or reset, no cutover, no deployment, no owner acceptance. The PR is opened as a draft. Merging needs complete passing CI on its exact head and the owner's merge. The final CI result is reported with the PR, not recorded by a further commit.
+
+
+### 10.7 PR #85 CI failure and test-only correction (Sonnet, 2026-12-04): pending bounded review
+
+**The failed run.** Draft PR [#85](https://github.com/NemesisGhost/dnd_ai/pull/85) (head `203a30aaad6ccd955baa63b217953cd5d021c71a`, base `main` at `d64602445b504cc08248496e0e945776c6b88586`). CI run `47344372373` (`pull_request`, attempt 1, synthetic merge `0ed67b83ff5d9ccc55e9ee5a382d97eb49380c95`) **failed**: 3 of 14 jobs failed, the other 11 passed. It was not rerun, because both failures are deterministic and reproduced locally.
+
+| Job | Outcome | Failing test |
+|---|---|---|
+| Migrations (PostgreSQL 18), step "Seed idempotency" | failure (1 failed, 47 passed) | `test_seed_idempotency.py::test_rerunning_the_seed_migration_does_not_duplicate_rows` |
+| Tests, shard 5/8 | failure (1 failed, 1317 passed) | the same test |
+| Tests, shard 7/8 | failure (1 failed, 1070 passed) | `test_portrayal_character_key_migration.py::test_r1_r2_r3_profiles_survive_the_round_trip_stay_append_only_and_the_downgrade_guards` |
+| Shards 1–4, 6, 8; lint and type check; portal; Foundry; image and compose smoke; named volume | success | — |
+
+**Causes.** Both are test-setup defects that revisions 157 and 158 exposed. Neither is a migration defect.
+1. **Seed idempotency.** To re-apply revision 022 at head, the test ran 029's and then 024's `downgrade()` in-process, out of order. 029's downgrade drops `campaign.enforce_character_state_transformation_world()` without `CASCADE`, and revision 157's `tr_campaign_character_state_enforce_transformation_world` trigger now depends on it (PostgreSQL: `DependentObjectsStillExist`). A real `alembic downgrade` removes revision 157 before 029, so it is unaffected.
+2. **Portrayal migration.** The test upgraded only to revision 156 and then ran `alembic check`, which needs the database at head. Head is now 158 ("Target database is not up to date").
+
+The T01 and T02 targeted sets did not include either file.
+
+**Correction** (`e8a59a8157c71c5b4f07f365ab14ddc02ecaf089`, from baseline `203a30aa`; test-only, no production or schema change):
+1. **`tests/database/test_seed_idempotency.py`.**
+   - The re-run test now provisions a throwaway database and migrates it to `022_seed_ruleset`, the shape 022 was written against. The existing helpers `_provision_database`, `_alembic_upgrade`, `_drop_database` and `_connect_args` come from `test_phase8_populated_upgrade`.
+   - It then re-applies 022's own `upgrade()` twice through `Operations.context`, committing each application.
+   - No old `downgrade()` runs. The 024 and 029 module loads are removed.
+   - **Preserved:** the fourteen seeded-table counts and their equality assertion, the two repeated applications, the real migration invocation, and the frozen-seed, lookup and structured-content tests (unchanged, still at head).
+   - **Added:** an assertion that the database is at `022_seed_ruleset`, and a non-vacuity assertion that every counted table holds rows.
+   - It uses no `CASCADE`, error suppression, trigger removal or function duplication.
+2. **`tests/database/test_portrayal_character_key_migration.py`.**
+   - It calls `_alembic_upgrade(test_url, "head")` immediately before the final `alembic check`.
+   - The revision-156 upgrade, refusal, downgrade and re-upgrade assertions and their data are unchanged. No seeded data is deleted.
+
+No new test infrastructure was needed.
+
+**Verification** (throwaway and per-session databases only)
+
+| Run | Result |
+|---|---|
+| Each original failure alone at baseline `203a30aa`, before the edit | seed test failed with `DependentObjectsStillExist` naming that function; portrayal test failed at line 187 with "Target database is not up to date" |
+| Both complete affected files | 50 passed (48 seed-idempotency, 2 portrayal) |
+| 157/158 compatibility: both revisions' schema and migration files, plus the staging guard | 17 passed, one existing Starlette/httpx deprecation warning |
+| Probe 1: revision 022's ruleset code given a fresh suffix on every application, so its `ON CONFLICT` target always misses | seed test failed on the count assertion (for example `creature_types` 42 ≠ 14); 022 restored, SHA-256 `1dcdd53c172089c8007892570cd7049eaa12bc9cd16f63a8011accef92f2aaff` equal before and after |
+| Probe 2: revision 158's `ix_campaign_item_attunements_campaign_character` removed from the metadata | portrayal test failed in `alembic check` with `remove_index`, so the check compares at head; `items.py` restored, SHA-256 `9679efb33cf0558d46a35d79c321959e19e1fcf8a60e4a64a627b22056c15552` equal |
+| `ruff format --check`, `ruff check` (both files) | clean |
+| `mypy src` (318 files) | clean |
+| `git diff --check`, documentation checker | clean |
+
+The CI "Seed idempotency" step's `DATABASE_URL` is the disposable superuser URL, so the test can create its throwaway database. Without `DATABASE_URL` it skips, like the other migration tests.
+
+**Limits.**
+- No full suite, and no rerun of the failed run (the pushed correction triggers CI on the new head).
+- No development-database access or reset, merge, cutover, deployment or acceptance.
+- Complete passing CI on the new exact head and Luna's bounded review of this correction remain before merge.
