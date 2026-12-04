@@ -612,6 +612,21 @@ def test_spending_a_resource_decreases_the_amount(
     assert body["changed"] is True
 
     with postgres_engine.connect() as verify:
+        attribution = verify.execute(
+            text("""
+                SELECT a.campaign_id, a.authorized_by_user_id, b.code, ee.target_component
+                FROM campaign.event_effect_attributions a
+                JOIN campaign.effect_attribution_bases b
+                  ON b.effect_attribution_basis_id = a.effect_attribution_basis_id
+                JOIN narrative.event_effects ee USING (event_effect_id)
+                WHERE a.event_id = :e
+            """),
+            {"e": body["event_id"]},
+        ).one()
+        assert attribution.campaign_id == f.campaign_id
+        assert attribution.authorized_by_user_id == f.gm_user_id
+        assert attribution.code == "authorized_at_write"
+        assert attribution.target_component == "current_amount"
         amount = verify.execute(
             text("""
                 SELECT current_amount FROM campaign.character_resources
