@@ -152,7 +152,12 @@ def correction_preview_endpoint(
     event_id: uuid.UUID, access: _Edit, connection: _Conn
 ) -> dict[str, Any]:
     try:
-        assessment = assess_event(connection, timeline_id=access.timeline_id, event_id=event_id)
+        assessment = assess_event(
+            connection,
+            timeline_id=access.timeline_id,
+            campaign_id=access.campaign_id,
+            event_id=event_id,
+        )
     except EventNotFoundError as exc:
         raise NotFoundError() from exc
     return {
