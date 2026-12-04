@@ -1215,3 +1215,22 @@ The portal still requires browser/AX and owner acceptance at their separate gate
 - No full suite, shard rerun or CI rerun.
 
 **Next.** Luna: bounded test-only review of `60c9ee37`. Then complete CI on the new exact PR head; run `47243537130` stays failed and is not rerun. No merge, reset, deployment or acceptance.
+
+
+### 10.17 Bounded review of PR #84 receipt isolation correction (Codex, 2026-12-04)
+
+**Verdict: PASS WITH VERIFICATION LIMITS.** The test-only correction isolates the completion scenario's receipt check and cleans only fixture-owned profile receipts. No production behavior, receipt validation, or shared harness changed. The existing C14 slice passes carry forward.
+
+**Checkout.** Review began at `0ad5339cd4c077b50de443a05c360f7a927228f5`, equal to `origin/phase15/completion`, with a clean worktree. Baseline `0b8371ab5b7526f5fbcea9cd75bd058be5299ab7`, correction `60c9ee37e00ffdcdb7cb3896893c3cacf5db1d30`, and records HEAD are in ancestry order. The diff contains only the three stated test files.
+
+**Scenario receipt guard.** The scenario creates fresh GM/player/stranger accounts, wraps their later `fresh_key` calls, and checks owners for every recorded key against those three account IDs. The selection is then by those actor IDs only, so unrelated test-owned receipts are excluded. `expected_keys` records successful writes whose path is campaign-scoped; every expected key must exist in the selected non-null-response rows, the selection must be nonempty, and the checked count must cover the expected writes. The completion scenario's campaign writes all use the helper and are successful; the invitation acceptance call is not a stored campaign receipt. The world-scoped calendar write uses `security.actor_idempotent_requests`, preserving the original guard boundary. The per-receipt `body == replay_body(body)` assertion and audit no-prose assertion are unchanged.
+
+The isolation controls use a valid unrelated C12 profile receipt whose `changed_fields` codes are intentionally removed by `replay_body`; it remains outside the selection and the guard checks exactly its one scenario receipt. Scenario-owned prose, a name, non-UUID id, and profile codes each fail; empty selection and missing expected key fail. The recorded omission probe restores the broad scan and makes the unrelated-receipt control fail. Baseline reproduction and mutation results are reused, not rerun.
+
+**Profile cleanup.** The autouse generator fixture yields before each test and runs cleanup during teardown, including when the test body fails. Its cleanup deletes `security.idempotent_requests` only for campaigns whose timeline is `g.timeline_id`; `g` creates a unique world/timeline, and the module's Campaign B is also created on that fixture-owned timeline. Thus the cleanup covers the module's fixture-owned campaigns and does not reach another test's independent world/timeline. Pytest dependency ordering runs `_tidy_assignments` before `g` calls `drop_gate`; in-test receipt assertions run before teardown and are unchanged. No cleanup is added to shared `drop_gate`.
+
+**Evidence.** The configured `DATABASE_URL` resolves to loopback and the test fixture creates a unique disposable `dnd_ai_test_<random>` database; the tests did not connect to the configured `dnd_ai` database or access/reset a development database. In one focused invocation, in the implicated order (profile controller file, then completion scenario), followed by receipt isolation and acceptance-guard files: **33 passed** with one existing Starlette/httpx deprecation warning. The recorded baseline failure, corrected-file sequence, scoped-guard-only and cleanup-only cases, broad-scan omission probe, and exact restoration hashes are preserved in ?10.16 and were reviewed without rerun.
+
+CI run `47243537130` remains **FAILED** on its recorded synthetic merge and is not rerun or reclassified. No full suite, shard rerun, broad refactor or CI rerun was performed. The existing CI already triggered on reviewed bytes may be assessed after this review; if review records are committed, complete CI must cover that resulting final head.
+
+**Limits and handoff.** This is bounded verification of the receipt-isolation correction, not a fresh C14 implementation review or PR acceptance. Verdict: PASS WITH VERIFICATION LIMITS. No merge, development-database access/reset, deployment or acceptance is authorized by this record.
