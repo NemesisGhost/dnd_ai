@@ -1109,3 +1109,61 @@ The helper-test replacement preserves the meaningful prior guards: roles still c
 **Adaptations and disposition.** The `participantRoles.test.ts` helper cases and catalog fixture were adapted with the helper replacement; this is accepted and preserves the old meaningful guards as detailed above. No other test files or application layers changed. The old mismatch error code/message remains unreachable for valid offered roles but is not a defect or cleanup requirement here. Portal behavior documentation now describes role choice; no stale behavior description remains in this task diff.
 
 The portal still requires browser/AX and owner acceptance at their separate gates. This verdict reviews implementation and targeted tests only; it is not PR, deployment or acceptance approval.
+
+### 10.15 C14 checkpoint readiness and the checks CI omits (Sonnet, 2026-12-03)
+
+**Ancestry.** Start: HEAD = origin = `77ca8e521b6ed0502cbb4555adc668e38f4c7476`, with Luna's §10.14 review and register edits pending. They were confirmed to be the review records only (one §10 subsection and the S03 register row), checked with the documentation checker and `git diff --check`, and committed unchanged as `c8ccae1212828570943edbc4f7c26152091cf428`. The PR base is `main` at `4062390804eefdee84e5a32b82eb7ec627367760` (the C13 merge), which is also the merge base.
+
+**Readiness.** No current requirement blocks opening the C14 checkpoint PR.
+- **S01: PASS WITH VERIFICATION LIMITS** ([§10.4](#104-independent-review-of-s01-t02-and-combined-s01-codex-2026-12-03); T01 [§10.2](#102-independent-review-of-s01-t01-codex-2026-12-03)).
+  - T01 D-1 was accepted as a precedence-test adaptation. Its baseline run used the pre-D-1 file.
+  - T02 D-1 to D-5 and D-7 were accepted.
+  - D-6 (400→403) is contract-required, but the implementation passed §8.3's stop without stopping. That process deviation is recorded, with the narrow §8.4 reconciliation.
+  - T02's first commit could not create builds (an intermediate-commit limitation).
+  - An earlier 318-pass/2-failure/1-error invocation stays distinct and is not a clean final-tree run.
+- **S02: PASS WITH VERIFICATION LIMITS** ([§10.10](#1010-independent-re-review-of-s02-t02-finding-f-1-codex-2026-12-03); T01 [§10.6](#106-independent-review-of-s02-t01-codex-2026-12-03)).
+  - Finding F-1 (the deletion-race 403→404 status disclosure; §10.8, CHANGES REQUIRED) was corrected by `2c062c65` (§10.9) and confirmed resolved (§10.10). The finding, its verdict and the correction history are unchanged.
+  - The two S02-T01 test adaptations (rename only; upgrade to head first) were owner-approved, and S02-T02's D-1 is recorded in §10.8.
+  - Earlier test-first, 109-pass/1-failure and 17-pass runs stay distinct; no broad clean run is claimed.
+- **S03: PASS WITH VERIFICATION LIMITS** ([§10.14](#1014-independent-review-of-s03-t02-and-combined-s03-codex-2026-12-03); T01 [§10.12](#1012-independent-review-of-s03-t01-codex-2026-12-03)).
+  - T01 D-1 (the bare-character refusal that S1 replaces) is accepted as an unlisted but contract-required test adaptation.
+  - T02's helper-test replacement is accepted. The post-success form reset is source-inspected, not directly asserted.
+  - There is no browser or AX evidence.
+- **Owner decisions:** OD-C14-1 (§1.1), OD-C14-2 (§4.5) and OD-C14-3 (§4.4) are recorded and applied.
+
+**Policy carried forward.**
+- **Disposable data:** the ADR 0021 A-1 disposable-data policy applies throughout C14. There is no `legacy_unscoped`, retained-build proof, conversion, backfill, restored copy, manifest or access comparison.
+- **Revision 155 refusal:** revision 155 refuses to upgrade a database that holds builds, naming the reset procedure.
+- **Activation gate:** activating a `campaign`-scoped build stays refused (409 `campaign_build_activation_requires_isolation`) until C15 G1's campaign-keyed state.
+- **Compatibility kept:** the legacy `/npcs`, `/player-characters` and NPC portrayal routes and payloads, the build route shapes (plus the additive `build_scope`), and Foundry's calls.
+- **Deferred:** destructive subtype retirement (`retire-subtypes`).
+
+**Separate later events, not PR gates, and not satisfied here:**
+- the owner-approved development-database reset (the development database was not accessed, migrated or reset);
+- actor-c owner acceptance and its deferred portal follow-ups (build scope display and selector, a non-NPC portrayal page, the OD-C13-8 delegation panel, the non-specific activation-refusal message);
+- browser and AX evidence for the role picker and other portal changes;
+- deployment.
+
+**Checks CI omits** ([DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification); §7), at `c8ccae12`, whose code is identical to the reviewed `77ca8e52`:
+- **Documentation checker:** clean.
+- **`uv lock --check`:** clean (54 packages).
+- **`git diff --check` over the PR range** (`4062390804eefdee84e5a32b82eb7ec627367760..HEAD`, 26 commits, 78 files): clean.
+- **Coverage of changed modules**, measured over targeted evidence only (no unit-suite or full-suite run). It used a transient `uv run --with coverage` overlay with no lockfile or environment change, and kept the coverage data outside the repository.
+  - **The run:** branch coverage of `src/dnd_ai` over 77 files. These were the union of the reviewed C14 targeted sets:
+    - every build, portrayal and participant file named in §7, including the scope, version-guard, deletion-race and control-change files and the 155/156 migration tests;
+    - the C13 authoring cutover, delegation and visibility files;
+    - entity lifecycle;
+    - the schema, grant, classification and immutability inventories;
+    - both scenario guards;
+    - every `tests/unit/test_r01_*` file and the shared-rule unit files.
+  - Result: **979 passed**, none failed.
+  - **The 18 changed `src` modules: 97.3% combined** (1,531 of 1,574 statements). Per module, 87–100%: `domain/character_builds` 87%, `commands/entity_lifecycle` 91%, `api/app` 92%; every other module is 96–100%.
+  - **Changed-statement coverage: 288 of 291 (99.0%).** The three uncovered lines are:
+    - the build list's final disclosure re-check raise (a delegation revoked between the list's reads and its final statement; reached only by a race the targeted set does not stage);
+    - the character-portrayal view's defensive no-head return;
+    - the unknown `?version=` refusal on the character route.
+  - No numeric threshold binds this merge (DEVELOPMENT §11.1 sets none). The values are recorded for the owner, not claimed as a pass.
+  - The portal has no coverage provider installed. Adding one would change the portal lockfile, so portal coverage was not measured. The changed portal modules' evidence is the reviewed Vitest run (§10.14).
+- Reviewed implementation evidence is reused unchanged. No local full suite, broad duplicate run or additional implementation review was done.
+
+**Not done:** no development-database access or reset, no deployment, no owner acceptance. The PR is opened as a draft. Merging needs complete passing CI on its exact head and the owner's merge.
