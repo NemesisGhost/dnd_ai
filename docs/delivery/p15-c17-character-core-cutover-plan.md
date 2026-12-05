@@ -715,3 +715,64 @@ The first disposable setup attempt failed before assertions because I inserted f
 **Preserved record and limits.** §10.1's CHANGES REQUIRED verdict, finding descriptions and 9/10 and 8/10 scores remain unchanged. §10.2 is a proposal now reviewed as above; no production code or migration was changed, and no tests, full suites, development database, reset, PR, merge, deployment or activation were touched. S10/probe 7 and W1/probes 3–5 remain planned acceptance/probe work for their implementation tasks. The documentation checker and `git diff --check` are run after this record is added.
 
 **Disposition:** both plan findings are resolved at the plan-design level, with the stated verification limits for finding 2. S01-T01 may start from this review record. This does not approve OD-C17-1, OD-C17-2, revision 161, implementation, activation or owner acceptance.
+
+### 10.4 S01-T01 implementation: campaign character-core resolution, staged (Sonnet, 2026-12-05): ready for Luna's review
+
+**Ancestry.**
+- **Baseline:** `41eb85494d8befcdc533208750b53b43bbb169d0` (Luna's §10.3 re-review record), equal to `origin/phase15/completion`. Tracked files were clean; untracked `.g4-live-ids.json` was preserved and is untouched.
+- **No concurrent writer.** Before starting: HEAD, `origin` and the recent log matched the baseline, and the worktree list showed only the two known side worktrees. Before each commit: `origin` was unchanged, there was no Git lock, and no other `git`, `python`, `pytest` or `uv` process referenced the checkout.
+- **Implementation:** `316d0ad2da65c5f7c815fc4856b187f0fdf616de`, pushed.
+
+**What changed (plan §6.1 only).**
+- **New `src/dnd_ai/queries/campaign_character_core.py`** (§3.2):
+  - `read_campaign_character_core(connection, *, campaign_id, character_id)` returns the campaign's `campaign_character_state` row as `CampaignCharacterCore`, or `None` (uninitialized). It runs one `SELECT` keyed `(campaign_id, character_id)` and reads nothing else.
+  - `resolve_campaign_active_build(...)` returns `ActiveBuildResolution(status, character_build_id)`. The status is `none` (no row, or a NULL build), `usable`, `out_of_scope` or `incompatible_ruleset_version`. `character_build_id` is set only when `usable`.
+  - Scope is checked before the version, as activation answers an unknown build before X4. That precedence is a routine choice; the plan does not order the two defensive statuses.
+- **`tests/factories.make_campaign_character_state`**, with the planned signature. It derives `timeline_id` from the campaign (K1) and `origin_id` from `initialized`, and asserts that one row was inserted. `make_character_state` is unchanged.
+- **The staging guard** (`tests/unit/test_campaign_state_staged_only.py`):
+  - exactly the new module is exempt from the staged-table scan;
+  - a new test requires that it names no G2 or G3 table;
+  - a new test requires that no file under `src/dnd_ai` or `scripts/` names the module, which covers every import form;
+  - the file walk is factored into `_runtime_files()`.
+- **New `tests/database/test_campaign_character_core_resolution.py`** (F1–F4).
+- **Not changed:** no runtime module imports the new module; no migration, correction, activation guard, condition, resource or item-state code; no route, payload or behavior.
+
+**Acceptance.**
+
+| Case | Test | What it shows |
+|---|---|---|
+| F1 | `test_f1_the_campaign_row_is_returned_and_resolves_null_shared_and_own_campaign_builds` | The exact row values. A NULL build is `none`; a world-shared build and the campaign's own `campaign` build are `usable`. |
+| F2 | `test_f2_without_a_campaign_row_nothing_else_is_consulted` | Campaign A is on a branch timeline. A's own timeline holds a legacy row (HP and a build) and campaign B's row; the parent timeline holds a campaign row and a legacy row. A reads `None` and `none`. Controls: B and the parent campaign read their own rows. After A is initialized, A reads exactly its own values. |
+| F3 | `test_f3_another_campaigns_campaign_build_is_out_of_scope` | An administrator-inserted row in A naming B's `campaign` build is `out_of_scope`. The same build is `usable` in B. |
+| F3 | `test_f3_a_build_off_the_campaigns_pin_is_an_incompatible_ruleset_version` | On the C14 two-version fixture, a v1 build is `usable` in A. After an administrator moves A's pin to v2, it is `incompatible_ruleset_version`. B, on the same timeline, reads `none`. |
+| F4 | `test_f4_no_runtime_module_loads_the_staged_reader` plus the guard's two new tests | Statically, no runtime file names the module and the module names only G1 tables. Dynamically, a fresh interpreter imports every other `dnd_ai` module (more than 300, all importing successfully), and the module is not loaded. |
+
+**Probes.** Each mutated one file, ran the named tests, and restored the file byte-identically, comparing SHA-256.
+
+| # | Mutation | Result | Restored file, SHA-256 |
+|---|---|---|---|
+| 1 (planned) | `read_campaign_character_core` falls back to the legacy row of the campaign's timeline when no campaign row exists | 1 failed, 4 passed: F2 | `src/dnd_ai/queries/campaign_character_core.py` `e74d5971fff86863c4f79e146388b7ccf5ebdbc51fa31c8ee36e175113199938` |
+| 2 (planned) | The read filters by the campaign's `timeline_id` instead of `campaign_id` | 3 failed, 2 passed: F2 (B's row is returned), and both F3 tests (more than one row on the timeline) | Same file and hash |
+| 3 (planned) | `out_of_scope` is returned as `usable` | 1 failed, 4 passed: F3 out-of-scope | Same file and hash |
+| 4 (added) | `queries/character.py` imports the module | First run: 1 failed, 4 passed (only F4's dynamic test). After the fix below: 2 failed, 3 passed, F4 and the static import test | `src/dnd_ai/queries/character.py` `e87eab742573f84769b768dd63cbfd4905243b01ad79562768e9c96af66ebe75` |
+| 5 (added) | The module names `campaign.campaign_character_conditions` (G2) | 1 failed, 3 passed: the G1-only test | `src/dnd_ai/queries/campaign_character_core.py`, the hash above |
+
+**A failure found by probe 4 and fixed before committing.** The script I used to edit the guard wrote literal backspace characters (`\x08`) where `\b` was intended, in the new import pattern and the G2/G3 pattern. Both new static tests therefore passed vacuously. Probe 4's first run showed this: only F4's dynamic test failed. I replaced the four characters with `\b`. The guard and acceptance files then passed (9 passed), and probes 4 and 5 failed as intended. The first probe-4 result is kept as a failure, separate from the rerun.
+
+**Runs** (per-session test databases on the local PostgreSQL 18 server only).
+
+| Command | Result |
+|---|---|
+| `uv run pytest tests/database/test_campaign_character_core_resolution.py tests/unit/test_campaign_state_staged_only.py` (first run, before the backspace fix) | 9 passed. The two new static guard tests were vacuous; see above. |
+| The same, after the fix | 9 passed (5 acceptance, 4 guard) |
+| `ruff format --check .`, `ruff check .`, `mypy src` (322 files), `uv lock --check` (54 packages), `scripts/check_documentation.py`, `git diff --check` and `git diff --cached --check` | Clean |
+
+**Adaptations:** the staging guard's allowance only, as §6.1 permits. No existing test changed behavior. **Deviations:** none from §6.1. The added probes 4–5 and F4's dynamic import check are additional evidence, not replacements.
+
+**Not run:** no local full suite, broad rerun or harness work; no portal or Foundry tests (no client-facing change). No development database, owner server, port 5433 project, reset, PR, merge, deployment or G1 activation.
+
+**Open items, carried unchanged.**
+- §10.1's two findings keep their historical scores (9/10 and 8/10) and §10.3's verdicts.
+- E4 concurrency and the full W1a–W1g matrix remain mandatory S02-T01 gates.
+- OD-C17-1 (blocks S02-T01 only) and OD-C17-2 (at activation) remain open; neither blocks this task.
+- S01-T02 does not start before Luna's review of this task.
