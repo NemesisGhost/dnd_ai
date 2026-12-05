@@ -47,6 +47,7 @@ from sqlalchemy import Connection, Engine, text
 
 from dnd_ai.domain.quest_runtime import QUEST_TERMINAL, QuestNotActiveError
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import PartyNotInCampaignError as PartyNotInCampaignError
 from ._shared import lookup_id, require_state_targetable
 from ._shared import validate_campaign_party as _validate_campaign_party
@@ -311,6 +312,9 @@ def _advance_objective_impl(
             "new": json.dumps(new_status_code),
             "world_time": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=None
     )
 
     return AdvanceObjectiveResult(

@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, text
 
+from .effect_disclosure import CAMPAIGN_PARAM, effect_visible_sql
 from .session import SessionEventView
 from .world_explorer import WorldEntityVisibility, discoverable_entity_names
 
@@ -86,15 +87,18 @@ def list_session_travel(
     if not travel_events:
         return ()
     event_ids = [e.event_id for e in travel_events]
+    # P15-C16-S02-T02: every effect read here passes the per-effect disclosure rule for the route campaign (a
+    # `current_location_id` effect is narrative, so this filters a retained unregistered or reclassified row only).
     effect_rows = connection.execute(
-        text("""
-            SELECT event_id, target_entity_id, previous_value, new_value
-            FROM narrative.event_effects
-            WHERE event_id = ANY(CAST(:events AS uuid[]))
-              AND target_component = 'current_location_id'
-              AND target_entity_id IS NOT NULL
+        text(f"""
+            SELECT ee.event_id, ee.target_entity_id, ee.previous_value, ee.new_value
+            FROM narrative.event_effects ee
+            WHERE ee.event_id = ANY(CAST(:events AS uuid[]))
+              AND ee.target_component = 'current_location_id'
+              AND ee.target_entity_id IS NOT NULL
+              AND {effect_visible_sql("ee")}
         """),
-        {"events": event_ids},
+        {"events": event_ids, CAMPAIGN_PARAM: visibility.character_visibility.campaign_id},
     ).all()
     # (event, traveler, previous id or None, previous readable?, new id or None)
     raw: list[tuple[uuid.UUID, uuid.UUID, uuid.UUID | None, bool, uuid.UUID | None]] = []

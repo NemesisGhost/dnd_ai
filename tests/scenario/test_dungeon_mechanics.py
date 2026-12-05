@@ -27,6 +27,7 @@ from tests.factories import (
     make_ability,
     make_area_hazard,
     make_area_interactable,
+    make_campaign,
     make_character,
     make_dungeon,
     make_dungeon_area,
@@ -57,6 +58,12 @@ class Fixture:
         ruleset_version_id = make_ruleset_version_for_world(connection, self.world_id)
         self.ability_id = make_ability(connection, ruleset_version_id)
         self.skill_id = make_skill(connection, ruleset_version_id, self.ability_id)
+        # P15-C16-S02-T01 adaptation: a discovery writes a shared-knowledge effect, which commits only with an
+        # origin attribution to the route campaign (revision 160). The checks belong to this campaign and the
+        # discovering resolutions name it as their expected campaign. "pending" sidesteps the access-manager rule.
+        self.campaign_id = make_campaign(
+            connection, self.timeline_id, lifecycle_status_code="pending"
+        )
 
 
 @pytest.fixture
@@ -95,6 +102,14 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
                 DELETE FROM interaction.interactions WHERE timeline_id = :t
             """),
             {"t": fixture.timeline_id},
+        )
+        cleanup.execute(
+            text("DELETE FROM campaign.event_effect_attributions WHERE campaign_id = :c"),
+            {"c": fixture.campaign_id},
+        )
+        cleanup.execute(
+            text("DELETE FROM campaign.campaigns WHERE campaign_id = :c"),
+            {"c": fixture.campaign_id},
         )
         cleanup.execute(
             text("DELETE FROM core.entities WHERE world_id = :w"), {"w": fixture.world_id}
@@ -210,6 +225,7 @@ def _perform_hazard_check(
         world_time_id=f.world_time_1,
         actor_entity_id=f.actor_id,
         interaction_type_code=interaction_type_code,
+        campaign_id=f.campaign_id,
         action_description="Rin works at the trap.",
         targets=(TargetSpec(target_area_hazard_id=hazard_id),),
         check_requests=(
@@ -354,6 +370,7 @@ def test_a_successful_check_discovers_a_hidden_hazard_with_a_matching_knowledge_
         total=20,
         degree_of_success="success",
         party_id=f.party_id,
+        expected_campaign_id=f.campaign_id,
     )
     assert result.discovered_knowledge_item_id == knowledge_item_id
     assert result.discovery_event_id is not None
@@ -393,6 +410,7 @@ def test_discovery_requires_a_matching_knowledge_item(postgres_engine: Engine, f
         total=20,
         degree_of_success="success",
         party_id=f.party_id,
+        expected_campaign_id=f.campaign_id,
     )
     assert result.discovered_knowledge_item_id is None
     assert result.discovery_event_id is None
@@ -431,6 +449,7 @@ def test_discovery_is_not_recorded_twice_for_the_same_party(
         total=20,
         degree_of_success="success",
         party_id=f.party_id,
+        expected_campaign_id=f.campaign_id,
     )
     assert first.discovered_knowledge_item_id is not None
 
@@ -443,6 +462,7 @@ def test_discovery_is_not_recorded_twice_for_the_same_party(
         total=20,
         degree_of_success="success",
         party_id=f.party_id,
+        expected_campaign_id=f.campaign_id,
     )
     assert second.discovered_knowledge_item_id is None
     assert second.discovery_event_id is None
@@ -474,6 +494,7 @@ def test_a_successful_check_discovers_a_restricted_fact_about_an_entity(
         world_time_id=f.world_time_1,
         actor_entity_id=f.actor_id,
         interaction_type_code="converse",
+        campaign_id=f.campaign_id,
         targets=(TargetSpec(target_entity_id=npc_id),),
         check_requests=(
             CheckRequestSpec(
@@ -489,6 +510,7 @@ def test_a_successful_check_discovers_a_restricted_fact_about_an_entity(
         total=16,
         degree_of_success="success",
         party_id=f.party_id,
+        expected_campaign_id=f.campaign_id,
     )
     assert result.discovered_knowledge_item_id == knowledge_item_id
 
@@ -509,5 +531,6 @@ def test_a_failed_search_does_not_discover_the_hidden_hazard(
         total=4,
         degree_of_success="failure",
         party_id=f.party_id,
+        expected_campaign_id=f.campaign_id,
     )
     assert result.discovered_knowledge_item_id is None

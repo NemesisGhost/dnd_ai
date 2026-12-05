@@ -58,6 +58,7 @@ from sqlalchemy import Connection, Engine, text
 
 from dnd_ai.domain.errors import DomainAuthorizationError, SafeMessageError
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import SessionNotInCampaignError as SessionNotInCampaignError
 from ._shared import lookup_id, require_state_targetable
 from ._shared import validate_session_campaign as _validate_session_campaign
@@ -421,6 +422,7 @@ def _resolve_combat_turn_impl(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> ResolveCombatTurnResult:
     """The actual work of resolve_combat_turn(), on a connection the caller
     already has open — without opening or closing a transaction of its own,
@@ -681,6 +683,9 @@ def _resolve_combat_turn_impl(
                 "world_time": world_time_id,
             },
         )
+        record_effect_attributions(
+            connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+        )
 
     return ResolveCombatTurnResult(
         encounter_turn_id=encounter_turn_id,
@@ -711,6 +716,7 @@ def resolve_combat_turn(
     campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> ResolveCombatTurnResult:
     """Record one participant's turn — the interaction/action/combat_action
     it resolved via, and (when it dealt damage to a character with existing
@@ -740,6 +746,7 @@ def resolve_combat_turn(
             campaign_id=campaign_id,
             session_id=session_id,
             event_details=event_details,
+            actor_user_id=actor_user_id,
         )
 
 

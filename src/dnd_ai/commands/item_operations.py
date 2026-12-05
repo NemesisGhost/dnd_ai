@@ -52,6 +52,7 @@ from dnd_ai.domain.item_runtime import (
 )
 
 from ._content import EntityNotFoundError
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from ._shared import require_state_targetable, validate_session_campaign
 from .events import EventParticipant, _insert_event_row
@@ -131,6 +132,8 @@ class _Context:
     attunement_id: uuid.UUID | None
     attuned_character_id: uuid.UUID | None
     requires_attunement: bool
+    #: The acting user, recorded on the origin attributions of this operation's effects.
+    actor_user_id: uuid.UUID | None = None
 
 
 def _text(value: uuid.UUID | None) -> str | None:
@@ -271,6 +274,7 @@ def _begin(
     others: tuple[uuid.UUID | None, ...] = (),
     expected: Token = UNSET,
     advisory: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> _Context:
     _require_item_in_world(connection, world_id, item_id)
     if advisory is not None:
@@ -291,6 +295,7 @@ def _begin(
     )
     if not isinstance(expected, _Unset) and expected != ctx.state.last_event_id:
         raise StaleWriteError(f"item {item_id} changed since it was read")
+    ctx.actor_user_id = actor_user_id
     return ctx
 
 
@@ -321,6 +326,14 @@ def _effect(
             "n": None if new is None else json.dumps(new),
             "t": time_id,
         },
+    )
+    # Every effect of an operation goes through here: attribute it at once, to the route campaign (ctx.campaign_id,
+    # the campaign the caller authorized), so no operation can commit a protected effect without its origin.
+    record_effect_attributions(
+        ctx.connection,
+        event_id=event_id,
+        campaign_id=ctx.campaign_id,
+        actor_user_id=ctx.actor_user_id,
     )
 
 
@@ -576,6 +589,7 @@ def transfer_in_context(
     note: str | None = None,
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> ItemOperationResult:
     if sum(x is not None for x in (holder_entity_id, container_id, location_id)) > 1:
         raise ItemHolderInvalidError("name at most one of holder, container and location")
@@ -588,6 +602,7 @@ def transfer_in_context(
         others=(holder_entity_id, container_id, location_id),
         expected=expected,
         advisory=(None if container_id is None else f"campaign.item_containment:{timeline_id}"),
+        actor_user_id=actor_user_id,
     )
     _require_live(ctx)
     _check_destination(
@@ -681,6 +696,7 @@ def award_item(
         item_id=item_instance_id,
         others=(holder_entity_id,),
         expected=expected_last_event_id,
+        actor_user_id=actor_user_id,
     )
     _require_live(ctx)
     if ctx.entry.is_placed:
@@ -746,6 +762,7 @@ def _state_operation(
         campaign_id=campaign_id,
         item_id=item_instance_id,
         expected=expected_last_event_id,
+        actor_user_id=actor_user_id,
     )
     _require_live(ctx)
     s = ctx.state
@@ -870,6 +887,7 @@ def attune_item(
         item_id=item_instance_id,
         others=(character_id,),
         expected=expected_last_event_id,
+        actor_user_id=actor_user_id,
     )
     _require_live(ctx)
     _require_world_entity(connection, scope.world_id, character_id, HOLDER_TYPE_CODES)
@@ -955,6 +973,7 @@ def end_item_attunement(
         campaign_id=campaign_id,
         item_id=item_instance_id,
         expected=expected_last_event_id,
+        actor_user_id=actor_user_id,
     )
     if ctx.attunement_id is None or ctx.attuned_character_id is None:
         raise AttunementNotAllowedError(f"item {item_instance_id} is not attuned")

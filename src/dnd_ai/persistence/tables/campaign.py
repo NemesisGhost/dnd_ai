@@ -993,6 +993,131 @@ Index(
 )
 
 # ---------------------------------------------------------------------------
+# campaign — event-effect classification and origin attribution (revision 159, P15-C16-S01-T01)
+# ---------------------------------------------------------------------------
+# Staged: nothing reads or writes these tables until P15-C16-S02. The CHECK constraints and the A1-A4 triggers live in
+# the migration only, like the other CHECK constraints of this module.
+
+_EFFECT_STAGED = "Staged (P15-C16-S01); not read or written by the application until P15-C16-S02."
+
+effect_classes = _lookup_table(
+    "campaign",
+    "effect_classes",
+    "effect_class_id",
+    "The classes of event effect (ADR 0021 section 3.3, P15-C16). A code absent from "
+    "campaign.effect_component_classes is unclassified and withheld; unclassified is not a row.",
+)
+
+effect_attribution_bases = _lookup_table(
+    "campaign",
+    "effect_attribution_bases",
+    "effect_attribution_basis_id",
+    "How an origin attribution was recorded (ADR 0021 section 3.3 item 1). Seeded with authorized_at_write only; "
+    "migration_reviewed is withdrawn under amendment A-1.",
+)
+
+effect_component_classes = Table(
+    "effect_component_classes",
+    metadata,
+    _uuid_pk("effect_component_class_id"),
+    Column(
+        "target_component",
+        Text(),
+        nullable=False,
+        comment=(
+            "The narrative.event_effects.target_component code. The registry is keyed by this code, not an ID, "
+            "because event_effects stores the code (DATABASE_CONVENTIONS section 14.6)."
+        ),
+    ),
+    Column(
+        "effect_class_id",
+        UUID(),
+        ForeignKey("campaign.effect_classes.effect_class_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("created_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    UniqueConstraint("target_component", name="ux_effect_component_classes_target_component"),
+    schema="campaign",
+    comment=(
+        "The closed, fail-closed effect-code registry (ADR 0021 section 3.3, R19-14): each "
+        "narrative.event_effects.target_component code mapped to exactly one class. New effect rows must carry a "
+        "registered code (fk_event_effects_target_component, NOT VALID). Append-only; a code is added by migration. "
+        + _EFFECT_STAGED
+    ),
+)
+
+Index("ix_effect_component_classes_effect_class_id", effect_component_classes.c.effect_class_id)
+
+event_effect_attributions = Table(
+    "event_effect_attributions",
+    metadata,
+    _uuid_pk("event_effect_attribution_id"),
+    Column("event_effect_id", UUID(), nullable=False),
+    Column(
+        "event_id",
+        UUID(),
+        nullable=False,
+        comment=(
+            "The effect's own event, carried so the composite key (event_effect_id, event_id) proves the pair. "
+            "Its campaign_id must equal this row's campaign_id."
+        ),
+    ),
+    Column(
+        "campaign_id",
+        UUID(),
+        ForeignKey("campaign.campaigns.campaign_id", ondelete="RESTRICT"),
+        nullable=False,
+        comment="The origin campaign: the route campaign whose authorization the writing command checked.",
+    ),
+    Column(
+        "effect_attribution_basis_id",
+        UUID(),
+        ForeignKey(
+            "campaign.effect_attribution_bases.effect_attribution_basis_id", ondelete="RESTRICT"
+        ),
+        nullable=False,
+    ),
+    Column(
+        "authorized_by_user_id",
+        UUID(),
+        ForeignKey("security.users.user_id", ondelete="SET NULL"),
+        comment="The user whose request wrote the effect. NULL after that user is deleted.",
+    ),
+    Column(
+        "recorded_at",
+        TIMESTAMP(timezone=True),
+        nullable=False,
+        server_default=text("now()"),
+        comment="The transaction timestamp of the write that recorded the effect and this attribution.",
+    ),
+    UniqueConstraint("event_effect_id", name="ux_event_effect_attributions_event_effect"),
+    ForeignKeyConstraint(
+        ["event_effect_id", "event_id"],
+        ["narrative.event_effects.event_effect_id", "narrative.event_effects.event_id"],
+        ondelete="RESTRICT",
+        name="fk_event_effect_attributions_effect",
+    ),
+    schema="campaign",
+    comment=(
+        "The recorded origin campaign of a campaign-mechanical event effect (ADR 0021 section 3.3 item 1): written "
+        "by the command that wrote the effect, in the same transaction, for its route campaign. An effect without "
+        "one is withheld from every application audience. Append-only. " + _EFFECT_STAGED
+    ),
+)
+
+Index("ix_event_effect_attributions_event_id", event_effect_attributions.c.event_id)
+Index("ix_event_effect_attributions_campaign_id", event_effect_attributions.c.campaign_id)
+Index(
+    "ix_event_effect_attributions_effect_attribution_basis_id",
+    event_effect_attributions.c.effect_attribution_basis_id,
+)
+Index(
+    "ix_event_effect_attributions_authorized_by_user_id",
+    event_effect_attributions.c.authorized_by_user_id,
+    postgresql_where=event_effect_attributions.c.authorized_by_user_id.isnot(None),
+)
+
+# ---------------------------------------------------------------------------
 # campaign — dungeon timeline state (revision 040)
 # ---------------------------------------------------------------------------
 

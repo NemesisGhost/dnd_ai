@@ -229,6 +229,7 @@ def transfer_item_possession_endpoint(
             else UNSET
         ),
         transfer_ownership=body.transfer_ownership,
+        actor_user_id=access.user_id,
     )
     assert result.inventory_entry_id is not None
 
@@ -310,6 +311,7 @@ def identify_item_endpoint(
         campaign_id=campaign_id,
         session_id=body.session_id,
         event_details=body.event_details,
+        actor_user_id=access.user_id,
     )
 
     record_change_log(

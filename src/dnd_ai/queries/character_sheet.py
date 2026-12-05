@@ -304,6 +304,7 @@ def get_character_sheet_view(
     character_id: uuid.UUID,
     timeline_id: uuid.UUID,
     expected_world_id: uuid.UUID,
+    campaign_id: uuid.UUID | None,
 ) -> CharacterSheetView:
     """The active-build mechanical sheet for `character_id` on
     `timeline_id`, resolved via `campaign.character_state.
@@ -345,8 +346,9 @@ def get_character_sheet_view(
     senses = _fetch_senses(connection, character_id)
     movements = _fetch_movements(connection, character_id)
 
+    # P15-C16-S02-T02 (RC10): the route campaign's own attributed build effects only.
     character_build_id = resolve_effective_character_build_id(
-        connection, character_id=character_id, timeline_id=timeline_id
+        connection, character_id=character_id, timeline_id=timeline_id, campaign_id=campaign_id
     )
 
     if character_build_id is None:

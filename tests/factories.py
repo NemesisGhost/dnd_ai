@@ -19,6 +19,7 @@ from datetime import datetime
 
 from sqlalchemy import Connection, text
 
+from dnd_ai.commands._effect_attribution import record_effect_attributions
 from dnd_ai.domain.access import OIDC_AUTH_METHOD, AuthenticatedPrincipal
 
 
@@ -2037,6 +2038,7 @@ def make_event_effect(
     target_component: str = "status",
     previous_value: object = None,
     new_value: object = None,
+    attribute_to_campaign_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
     """previous_value/new_value are JSON-encoded exactly like every real
     command in dnd_ai.commands does (e.g. json.dumps(str(some_uuid)) for a
@@ -2064,6 +2066,15 @@ def make_event_effect(
         },
     ).scalar()
     assert isinstance(value, uuid.UUID)
+    if attribute_to_campaign_id is not None:
+        # P15-C16-S02-T01: a mechanical or knowledge effect a test commits needs its origin attribution (revision
+        # 160); the same helper the commands use, in the same transaction, so the database checks it as for them.
+        record_effect_attributions(
+            connection,
+            event_id=event_id,
+            campaign_id=attribute_to_campaign_id,
+            actor_user_id=None,
+        )
     return value
 
 

@@ -185,6 +185,15 @@ COLUMN_CLASSES: dict[str, DataClass] = {
         "campaign.mechanical_state_origins",
         {"code": _S, "description": _S, "display_name": _S},
     ),
+    # P15-C16-S01-T01 (revision 159): the effect-class and attribution-basis lookups and the effect-code
+    # registry are structural reference data, classified like the revision 157 lookup. The attribution table has
+    # no TEXT or JSONB column.
+    **_table("campaign.effect_classes", {"code": _S, "description": _S, "display_name": _S}),
+    **_table(
+        "campaign.effect_attribution_bases",
+        {"code": _S, "description": _S, "display_name": _S},
+    ),
+    **_table("campaign.effect_component_classes", {"target_component": _S}),
     **_table("character.character_builds", {"label": _H}),
     **_table("character.character_descriptions", {"appearance": _C, "background": _C, "notes": _G}),
     **_table("character.character_movements", {"movement_type": _S}),

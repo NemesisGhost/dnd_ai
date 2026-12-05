@@ -160,12 +160,16 @@ def test_a_damaging_combat_turn_updates_persistent_character_state(
     postgres_engine: Engine, f: Fixture
 ) -> None:
     """The exit criterion's core claim: combat updates persistent
-    character state, with a causal event citing the encounter."""
+    character state, with a causal event citing the encounter.
+
+    P15-C16-S02-T01 adaptation: hit-point damage is a campaign-mechanical effect, which commits only with an origin
+    attribution to the route campaign (revision 160), so the encounter and the turn name the fixture's campaign."""
     start = start_encounter(
         postgres_engine,
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
         participant_entity_ids=(f.attacker_id, f.defender_id),
+        campaign_id=f.campaign_id,
     )
 
     result = resolve_combat_turn(
@@ -179,6 +183,7 @@ def test_a_damaging_combat_turn_updates_persistent_character_state(
         target_entity_id=f.defender_id,
         hit=True,
         damage_amount=7,
+        campaign_id=f.campaign_id,
     )
 
     assert result.previous_hit_points == 20
@@ -1140,7 +1145,11 @@ def test_a_concurrent_timeline_reparent_attempt_during_an_in_flight_turn_cannot_
     UPDATE must block on that same row lock; once genuinely blocked
     (confirmed server-side), the turn commits, and the previously blocked
     reparent then proceeds and must fail immediately with the
-    immutability violation."""
+    immutability violation.
+
+    P15-C16-S02-T01 adaptation: a campaign-less encounter cannot commit hit-point damage any more (a
+    campaign-mechanical effect needs an origin campaign, revision 160), so the in-flight turn is a non-damaging hit.
+    It takes the same encounter row lock; the turn's own provenance is checked on its interaction rows."""
     start = start_encounter(
         postgres_engine,
         timeline_id=f.timeline_id,
@@ -1186,7 +1195,6 @@ def test_a_concurrent_timeline_reparent_attempt_during_an_in_flight_turn_cannot_
             world_time_id=f.world_time_id,
             target_entity_id=f.defender_id,
             hit=True,
-            damage_amount=7,
         )
 
         thread = threading.Thread(target=_reparent)
@@ -1224,7 +1232,9 @@ def test_a_concurrent_timeline_reparent_attempt_during_an_in_flight_turn_cannot_
     assert not thread.is_alive()
 
     assert turn_result is not None
-    assert turn_result.event_id is not None, "the in-flight turn itself must have succeeded"
+    assert turn_result.encounter_turn_id is not None, (
+        "the in-flight turn itself must have succeeded"
+    )
     assert "reparent" in errors, "the reparent must be rejected once unblocked"
     assert isinstance(errors["reparent"], CONSTRAINT_ERRORS)
     assert "immutable" in str(errors["reparent"])
@@ -1251,14 +1261,6 @@ def test_a_concurrent_timeline_reparent_attempt_during_an_in_flight_turn_cannot_
         ).one()
         assert interaction_row.timeline_id == f.timeline_id, (
             "the in-flight turn's own provenance must stay attributed to the original timeline"
-        )
-
-        event_row = verify.execute(
-            text("SELECT timeline_id FROM narrative.events WHERE event_id = :e"),
-            {"e": turn_result.event_id},
-        ).one()
-        assert event_row.timeline_id == f.timeline_id, (
-            "the in-flight turn's damage event must stay attributed to the original timeline"
         )
 
 
@@ -1321,7 +1323,12 @@ def test_resolving_a_turn_with_an_omitted_campaign_still_attributes_records_to_t
     interaction.interactions/narrative.events rows this call creates. A
     campaign-owned encounter must still produce campaign-owned records
     even for an unscoped caller, exactly as apply_foundry_combat_sync()
-    (which always calls unscoped today) relies on."""
+    (which always calls unscoped today) relies on.
+
+    P15-C16-S02-T01 adaptation: an unscoped call has no route campaign, so it cannot commit hit-point damage any more
+    (the effect's origin attribution is recorded only for the campaign the caller authorized, never read back from
+    the event; revision 160). The turn is a non-damaging hit and the inherited provenance is checked on its
+    interaction rows; the end_encounter() test below still checks an unscoped call's event provenance."""
     start = start_encounter(
         postgres_engine,
         timeline_id=f.timeline_id,
@@ -1339,10 +1346,9 @@ def test_resolving_a_turn_with_an_omitted_campaign_still_attributes_records_to_t
         world_time_id=f.world_time_id,
         target_entity_id=f.defender_id,
         hit=True,
-        damage_amount=7,
         campaign_id=None,
     )
-    assert result.event_id is not None
+    assert result.event_id is None
 
     with postgres_engine.connect() as verify:
         interaction_row = verify.execute(
@@ -1357,12 +1363,6 @@ def test_resolving_a_turn_with_an_omitted_campaign_still_attributes_records_to_t
             {"turn": result.encounter_turn_id},
         ).one()
         assert interaction_row.campaign_id == f.campaign_id
-
-        event_row = verify.execute(
-            text("SELECT campaign_id FROM narrative.events WHERE event_id = :e"),
-            {"e": result.event_id},
-        ).one()
-        assert event_row.campaign_id == f.campaign_id
 
 
 def test_ending_an_encounter_with_an_omitted_campaign_still_attributes_the_completion_event_to_the_encounters_actual_campaign(
@@ -1400,7 +1400,10 @@ def test_resolving_a_turn_on_a_campaign_less_encounter_remains_unscoped(
     """The other half of the same contract: an encounter that genuinely
     has no campaign (campaign_id NULL) must still produce campaign-less
     records — provenance inheritance never invents a campaign that isn't
-    there."""
+    there.
+
+    P15-C16-S02-T01 adaptation: a campaign-less encounter cannot commit hit-point damage any more (revision 160), so
+    the turn is a non-damaging hit; the campaign-less completion event is checked by the next test."""
     start = start_encounter(
         postgres_engine,
         timeline_id=f.timeline_id,
@@ -1417,9 +1420,8 @@ def test_resolving_a_turn_on_a_campaign_less_encounter_remains_unscoped(
         world_time_id=f.world_time_id,
         target_entity_id=f.defender_id,
         hit=True,
-        damage_amount=7,
     )
-    assert result.event_id is not None
+    assert result.event_id is None
 
     with postgres_engine.connect() as verify:
         interaction_row = verify.execute(
@@ -1434,12 +1436,6 @@ def test_resolving_a_turn_on_a_campaign_less_encounter_remains_unscoped(
             {"turn": result.encounter_turn_id},
         ).one()
         assert interaction_row.campaign_id is None
-
-        event_row = verify.execute(
-            text("SELECT campaign_id FROM narrative.events WHERE event_id = :e"),
-            {"e": result.event_id},
-        ).one()
-        assert event_row.campaign_id is None
 
 
 def test_ending_a_campaign_less_encounter_remains_unscoped(
@@ -1474,7 +1470,10 @@ def test_resolving_a_turn_with_an_omitted_campaign_still_accepts_a_session_match
     campaign_id argument. Before this fix, an unscoped caller supplying a
     session_id that genuinely belongs to the encounter's real campaign
     would have been wrongly rejected (validated against campaign_id=None,
-    which no real session ever matches)."""
+    which no real session ever matches).
+
+    P15-C16-S02-T01 adaptation: the turn is a non-damaging hit, because an unscoped call cannot commit hit-point
+    damage any more (revision 160); session validation runs before any damage either way."""
     start = start_encounter(
         postgres_engine,
         timeline_id=f.timeline_id,
@@ -1492,7 +1491,6 @@ def test_resolving_a_turn_with_an_omitted_campaign_still_accepts_a_session_match
         world_time_id=f.world_time_id,
         target_entity_id=f.defender_id,
         hit=True,
-        damage_amount=7,
         campaign_id=None,
         session_id=f.session_id,
     )

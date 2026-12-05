@@ -452,6 +452,7 @@ def request_npc_conversation_turn(
                     proposal_kind=proposal_kind,
                     proposed_arguments=proposed_arguments,
                     campaign_id=assignment.campaign_id,
+                    actor_user_id=requesting_user_id,
                 )
                 connection.execute(
                     text("""

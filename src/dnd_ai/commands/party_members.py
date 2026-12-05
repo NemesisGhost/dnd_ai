@@ -45,6 +45,7 @@ from dnd_ai.domain.party_authoring import (
 from dnd_ai.domain.world_time import WorldTimeReferenceInvalidError
 
 from ._content import lock_entities
+from ._effect_attribution import record_effect_attributions
 from ._operations import lock_operation_scope
 from ._shared import PartyNotInCampaignError
 from .events import EventParticipant, _insert_event_row
@@ -81,6 +82,8 @@ def _effect(
     connection: Connection,
     *,
     event_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
     character_id: uuid.UUID,
     previous: uuid.UUID | None,
     new: uuid.UUID | None,
@@ -101,6 +104,9 @@ def _effect(
             "new": None if new is None else json.dumps(str(new)),
             "time": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
     )
 
 
@@ -173,6 +179,8 @@ def add_party_member(
     _effect(
         connection,
         event_id=event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
         character_id=character_id,
         previous=None,
         new=party_id,
@@ -273,6 +281,8 @@ def end_party_membership(
     _effect(
         connection,
         event_id=event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
         character_id=character_id,
         previous=party_id,
         new=None,

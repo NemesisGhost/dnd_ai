@@ -44,7 +44,9 @@ from dnd_ai.domain.campaign_clock import (
 from dnd_ai.domain.data_classification import audit_change
 from dnd_ai.domain.world_time import WorldTimeReferenceInvalidError
 from dnd_ai.queries.campaign_clock import ELIGIBLE_CAUSE_FROM_SQL, resolve_effective_clock
+from dnd_ai.queries.effect_disclosure import CAMPAIGN_PARAM
 
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from .events import _insert_event_row
 
@@ -112,6 +114,7 @@ def _check_gameplay_cause(
             "t": scope.timeline_id,
             "w": scope.world_id,
             "c": scope.campaign_id,
+            CAMPAIGN_PARAM: scope.campaign_id,
             "event": cause_event_id,
             "denied": list(denied_event_ids),
         },
@@ -175,6 +178,9 @@ def _record(
             "new": json.dumps(str(world_time_id)),
             "time": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=scope.campaign_id, actor_user_id=None
     )
     if own is None:
         version = connection.execute(

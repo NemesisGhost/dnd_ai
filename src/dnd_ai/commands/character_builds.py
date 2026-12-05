@@ -80,6 +80,7 @@ from dnd_ai.queries.character_authoring import PLAYER_CHARACTER, player_characte
 from dnd_ai.queries.world_authority import resolve_world_authority
 
 from ._content import LockedContent, lock_entities, register_authoring_requirements
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from .character_authoring import REFERENCE_VISIBLE, require_character_action
 from .events import EventParticipant, _insert_event_row
@@ -622,6 +623,9 @@ def activate_character_build(
             "new": json.dumps(str(character_build_id)),
             "time": world_time_id,
         },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
     )
     connection.execute(
         text("""

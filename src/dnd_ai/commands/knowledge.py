@@ -38,6 +38,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection, Engine, text
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import (
     require_state_targetable,
     validate_campaign_party,
@@ -118,6 +119,7 @@ def _reveal_knowledge_to_party_impl(
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> RevealKnowledgeResult:
     """The actual work of `reveal_knowledge_to_party()`, on a connection the
     caller already has open — see `dnd_ai.commands.quests._advance_
@@ -220,6 +222,9 @@ def _reveal_knowledge_to_party_impl(
             "world_time": world_time_id,
         },
     )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
 
     return RevealKnowledgeResult(
         event_id=event_id,
@@ -243,6 +248,7 @@ def reveal_knowledge_to_party(
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> RevealKnowledgeResult:
     """Reveal a knowledge item to a party, atomically. Public convenience
     API: opens and commits its own transaction. See
@@ -263,4 +269,5 @@ def reveal_knowledge_to_party(
             cause_interaction_id=cause_interaction_id,
             cause_event_id=cause_event_id,
             event_details=event_details,
+            actor_user_id=actor_user_id,
         )

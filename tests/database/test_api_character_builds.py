@@ -416,10 +416,13 @@ def test_a_branch_made_before_a_later_activation_keeps_the_build_active_at_the_b
         text("SELECT timeline_id FROM campaign.campaigns WHERE campaign_id = :c"), {"c": s.cid}
     ).scalar()
     char_uuid = uuid.UUID(character)
+    # P15-C16-S02-T02 adaptation: build effects count only for the campaign they are attributed to (RC10), so both
+    # resolutions are read as the campaign that recorded the activations; the lineage claim is unchanged.
+    campaign = uuid.UUID(s.cid)
     assert resolve_effective_character_build_id(
-        s.connection, character_id=char_uuid, timeline_id=parent_timeline
+        s.connection, character_id=char_uuid, timeline_id=parent_timeline, campaign_id=campaign
     ) == uuid.UUID(two)
     # The branch never sees the parent's later change.
     assert resolve_effective_character_build_id(
-        s.connection, character_id=char_uuid, timeline_id=timeline
+        s.connection, character_id=char_uuid, timeline_id=timeline, campaign_id=campaign
     ) == uuid.UUID(one)

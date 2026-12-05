@@ -30,6 +30,11 @@ Audience, applied here and nowhere else for these surfaces:
   read are omitted; correction links to events the caller cannot open stay as an `unavailable`
   reference, because the visible correcting or replacement event already says a correction exists.
 - The correction reason is `canon.edit` only.
+- Origin-aware disclosure (P15-C16-S02-T02, plan §3.4): an event is explained only when it is visible to the caller's
+  campaign, every effect it is explained from passes the per-effect rule on its own (a hidden sibling of a visible
+  mixed event never contributes a family, subject, party, build or time), and a relation to an event that is not
+  visible to the campaign is omitted, never `unavailable` (RC9). An advance's origin reads only causes every campaign on
+  the timeline could see; when its recorded causes are all hidden it has no origin marker (RC8).
 - A session reference is present only when the caller may view that session.
 
 Names are the entity's current label, not a snapshot of what it was called when the event
@@ -60,6 +65,12 @@ from dnd_ai.domain.party_authoring import (
 )
 
 from .campaign_clock import clock_display
+from .effect_disclosure import (
+    disclosure_params,
+    effect_visible_sql,
+    event_visible_sql,
+    event_world_visible_sql,
+)
 from .session import SessionEventView
 from .session_travel import TRAVEL_EVENT_TYPE, SessionTravelEntry, list_session_travel
 from .world_explorer import (
@@ -238,8 +249,9 @@ def explain_events(
     if not event_ids:
         return {}
     ids = sorted(set(event_ids))
+    disclosure = disclosure_params(audience.campaign_id)
     events = connection.execute(
-        text("""
+        text(f"""
             SELECT ev.event_id, ev.session_id, ev.world_time_id, ev.created_at,
                    et.code AS type_code, es.code AS status_code
             FROM narrative.events ev
@@ -248,21 +260,25 @@ def explain_events(
             JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
             WHERE ev.event_id = ANY(CAST(:ids AS uuid[]))
               AND ev.timeline_id = :t AND ce.world_id = :w
+              AND {event_visible_sql("ev")}
         """),
-        {"ids": ids, "t": audience.timeline_id, "w": audience.world_id},
+        {"ids": ids, "t": audience.timeline_id, "w": audience.world_id, **disclosure},
     ).all()
     if not events:
         return {}
     known = [e.event_id for e in events]
     effects_by_event: dict[uuid.UUID, list[Any]] = {}
+    # Every effect an explanation is derived from passes the per-effect rule on its own.
     for eff in connection.execute(
-        text("""
-            SELECT event_id, target_entity_id, target_component, previous_value, new_value
-            FROM narrative.event_effects
-            WHERE event_id = ANY(CAST(:ids AS uuid[]))
-            ORDER BY created_at, event_effect_id
+        text(f"""
+            SELECT ee.event_id, ee.target_entity_id, ee.target_component, ee.previous_value,
+                   ee.new_value
+            FROM narrative.event_effects ee
+            WHERE ee.event_id = ANY(CAST(:ids AS uuid[]))
+              AND {effect_visible_sql("ee")}
+            ORDER BY ee.created_at, ee.event_effect_id
         """),
-        {"ids": known},
+        {"ids": known, **disclosure},
     ):
         effects_by_event.setdefault(eff.event_id, []).append(eff)
     participants_by_event: dict[uuid.UUID, list[uuid.UUID]] = {}
@@ -558,30 +574,46 @@ def _travel_entries(
 
 def _advance_details(
     connection: Connection, advance_ids: Sequence[uuid.UUID]
-) -> dict[uuid.UUID, tuple[str, str | None]]:
+) -> dict[uuid.UUID, tuple[str | None, str | None]]:
     """Origin and member-safe explanation of advances recorded under the CP-9b contract. The
     origin is read from the stored cause rows, not from what the caller may see, so a cause the
-    caller cannot open still reads as caused rather than manual."""
+    caller cannot open still reads as caused rather than manual.
+
+    P15-C16-S02-T02 (RC8): only causes every campaign on the timeline could see count (world-visible: no effects or a
+    shared-narrative one), so the origin never reveals a campaign-scoped or withheld event. An advance whose recorded
+    gameplay causes are all hidden has no origin marker (`None`), never `manual`."""
     if not advance_ids:
         return {}
     rows = connection.execute(
-        text("""
+        text(f"""
             SELECT d.event_id, d.member_explanation,
                    EXISTS (
                        SELECT 1 FROM narrative.event_causes ec
                        JOIN narrative.events ce ON ce.event_id = ec.cause_event_id
                        JOIN narrative.event_types ct ON ct.event_type_id = ce.event_type_id
                        WHERE ec.event_id = d.event_id AND ct.code <> ALL(CAST(:clock AS text[]))
-                   ) AS has_cause
+                         AND {event_world_visible_sql("ce")}
+                   ) AS has_cause,
+                   EXISTS (
+                       SELECT 1 FROM narrative.event_causes ec
+                       JOIN narrative.events ce ON ce.event_id = ec.cause_event_id
+                       JOIN narrative.event_types ct ON ct.event_type_id = ce.event_type_id
+                       WHERE ec.event_id = d.event_id AND ct.code <> ALL(CAST(:clock AS text[]))
+                   ) AS has_any_cause
             FROM narrative.clock_advance_details d
             WHERE d.event_id = ANY(CAST(:ids AS uuid[]))
         """),
         {"ids": list(advance_ids), "clock": sorted(_CLOCK_TYPES)},
     )
-    return {
-        r.event_id: (ORIGIN_EVENT_CAUSE if r.has_cause else ORIGIN_MANUAL, r.member_explanation)
-        for r in rows
-    }
+    result: dict[uuid.UUID, tuple[str | None, str | None]] = {}
+    for r in rows:
+        origin: str | None = ORIGIN_MANUAL
+        if r.has_cause:
+            origin = ORIGIN_EVENT_CAUSE
+        elif r.has_any_cause:
+            origin = None
+        result[r.event_id] = (origin, r.member_explanation)
+    return result
 
 
 def _relations(
@@ -643,6 +675,9 @@ def _relations(
 
     related = sorted({target for items in pending.values() for _, target, _, _ in items})
     refs = _event_refs(connection, audience, related)
+    # RC9: a related event that is not visible to the campaign is omitted, never `unavailable`, which would disclose
+    # that it exists.
+    hidden = _invisible_events(connection, audience, related)
 
     out: dict[uuid.UUID, tuple[ExplanationRelation, ...]] = {}
     for event_id, items in pending.items():
@@ -656,7 +691,7 @@ def _relations(
                 continue
             if relation == "cause":
                 relation = _cause_relation(type_of[event_id], refs.get(target))
-            if (relation, target) in seen:
+            if target in hidden or (relation, target) in seen:
                 continue
             seen.add((relation, target))
             ref = refs.get(target)
@@ -681,6 +716,24 @@ def _cause_relation(type_code: str, ref: tuple[ExplanationRef, str] | None) -> s
     return REL_CAUSED_BY
 
 
+def _invisible_events(
+    connection: Connection, audience: ExplanationAudience, event_ids: Sequence[uuid.UUID]
+) -> frozenset[uuid.UUID]:
+    """The events among `event_ids` that are not visible to the audience's campaign."""
+    if not event_ids:
+        return frozenset()
+    return frozenset(
+        connection.execute(
+            text(f"""
+                SELECT ev.event_id FROM narrative.events ev
+                WHERE ev.event_id = ANY(CAST(:ids AS uuid[]))
+                  AND NOT {event_visible_sql("ev")}
+            """),
+            {"ids": list(event_ids), **disclosure_params(audience.campaign_id)},
+        ).scalars()
+    )
+
+
 def _event_refs(
     connection: Connection, audience: ExplanationAudience, event_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, tuple[ExplanationRef, str]]:
@@ -688,15 +741,21 @@ def _event_refs(
     if not event_ids:
         return {}
     rows = connection.execute(
-        text("""
+        text(f"""
             SELECT ev.event_id, ce.canonical_name, et.code AS type_code
             FROM narrative.events ev
             JOIN core.entities ce ON ce.entity_id = ev.event_id
             JOIN narrative.event_types et ON et.event_type_id = ev.event_type_id
             WHERE ev.event_id = ANY(CAST(:ids AS uuid[]))
               AND ev.timeline_id = :t AND ce.world_id = :w
+              AND {event_visible_sql("ev")}
         """),
-        {"ids": list(event_ids), "t": audience.timeline_id, "w": audience.world_id},
+        {
+            "ids": list(event_ids),
+            "t": audience.timeline_id,
+            "w": audience.world_id,
+            **disclosure_params(audience.campaign_id),
+        },
     ).all()
     if audience.authoring:
         allowed = {r.event_id for r in rows}

@@ -47,6 +47,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, Engine, text
 
+from ._effect_attribution import record_effect_attributions
 from ._shared import validate_session_campaign
 from .events import EventParticipant, _insert_event_row
 from .item_operations import UNSET, Token, transfer_in_context
@@ -112,6 +113,7 @@ def _transfer_item_possession_impl(
     event_details: str | None = None,
     expected_last_event_id: Token = UNSET,
     transfer_ownership: bool = False,
+    actor_user_id: uuid.UUID | None = None,
 ) -> TransferItemPossessionResult:
     """The actual work of transfer_item_possession(), on a connection the
     caller already has open — see that function's docstring for why this
@@ -155,6 +157,7 @@ def _transfer_item_possession_impl(
         note=event_details,
         cause_interaction_id=cause_interaction_id,
         cause_event_id=cause_event_id,
+        actor_user_id=actor_user_id,
     )
     assert result.inventory_entry_id is not None
     return TransferItemPossessionResult(
@@ -180,6 +183,7 @@ def transfer_item_possession(
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> TransferItemPossessionResult:
     """Record the narrative.events row that moves an item instance to a new
     holder/container/location and update campaign.inventory_entries to
@@ -206,6 +210,7 @@ def transfer_item_possession(
             cause_interaction_id=cause_interaction_id,
             cause_event_id=cause_event_id,
             event_details=event_details,
+            actor_user_id=actor_user_id,
         )
 
 
@@ -249,6 +254,7 @@ def _identify_item_impl(
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> IdentifyItemResult:
     """The actual work of identify_item(), on a connection the caller
     already has open — see _transfer_item_possession_impl's docstring for
@@ -348,6 +354,9 @@ def _identify_item_impl(
             "world_time": world_time_id,
         },
     )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
 
     return IdentifyItemResult(
         item_identification_id=item_identification_id,
@@ -373,6 +382,7 @@ def identify_item(
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
 ) -> IdentifyItemResult:
     """Record the narrative.events row that advances a knower's
     identification of an item instance and update
@@ -395,4 +405,5 @@ def identify_item(
             cause_interaction_id=cause_interaction_id,
             cause_event_id=cause_event_id,
             event_details=event_details,
+            actor_user_id=actor_user_id,
         )

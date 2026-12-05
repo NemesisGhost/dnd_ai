@@ -27,6 +27,7 @@ from sqlalchemy import Connection
 from dnd_ai.queries.character_sheet import CharacterSheetNotFoundError, get_character_sheet_view
 from tests.factories import (
     make_ability,
+    make_campaign,
     make_character,
     make_character_ability_score,
     make_character_build,
@@ -98,6 +99,7 @@ def test_a_valid_character_with_no_character_state_row_gets_the_empty_sheet(
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.name == "Aria"
     assert view.character_build_id is None
@@ -128,6 +130,7 @@ def test_a_character_state_row_with_no_build_selected_also_gets_the_empty_sheet(
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.character_build_id is None
     assert view.class_levels == ()
@@ -150,6 +153,7 @@ def test_character_level_languages_senses_and_movements_are_returned_even_with_n
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.character_build_id is None
     assert [lang.code for lang in view.languages] == ["sheet_language"]
@@ -181,6 +185,7 @@ def test_active_build_is_resolved_from_character_state_not_the_newest_or_an_arbi
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.character_build_id == older_build_id
     assert view.build_label == "older"
@@ -214,12 +219,14 @@ def test_unrelated_timelines_select_independent_builds_for_the_same_character(
         character_id=character_id,
         timeline_id=timeline_a_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     view_b = get_character_sheet_view(
         db_connection,
         character_id=character_id,
         timeline_id=timeline_b_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view_a.character_build_id == build_a_id
     assert view_b.character_build_id == build_b_id
@@ -257,6 +264,7 @@ def test_branch_child_with_no_local_state_inherits_the_parents_administrative_bu
         character_id=character_id,
         timeline_id=child_timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.character_build_id == build_a_id
 
@@ -273,12 +281,15 @@ def test_branch_child_does_not_see_a_parent_build_change_made_after_the_branch(
     defeat "timelines only inherit parent history up to their branch
     point" (CLAUDE.md rule 7)."""
     parent_timeline_id = make_timeline(db_connection, world_id, name="Parent", is_primary=True)
+    # P15-C16-S02-T02 adaptation: build effects count only for the campaign they are attributed to (RC10), so the
+    # activations are recorded for a campaign, attributed to it, and both sheets are read as that campaign.
+    campaign_id = make_campaign(db_connection, parent_timeline_id, lifecycle_status_code="pending")
     build_a_id = make_character_build(db_connection, character_id, ruleset_version_id, label="a")
     build_b_id = make_character_build(db_connection, character_id, ruleset_version_id, label="b")
 
     before_branch_time_id = make_world_time(db_connection, world_id, 10)
     select_a_event_id = make_event(
-        db_connection, world_id, parent_timeline_id, before_branch_time_id
+        db_connection, world_id, parent_timeline_id, before_branch_time_id, campaign_id=campaign_id
     )
     make_event_effect(
         db_connection,
@@ -286,6 +297,7 @@ def test_branch_child_does_not_see_a_parent_build_change_made_after_the_branch(
         target_entity_id=character_id,
         target_component="character_build_id",
         new_value=str(build_a_id),
+        attribute_to_campaign_id=campaign_id,
     )
 
     branch_world_time_id = make_world_time(db_connection, world_id, 20)
@@ -299,7 +311,7 @@ def test_branch_child_does_not_see_a_parent_build_change_made_after_the_branch(
 
     after_branch_time_id = make_world_time(db_connection, world_id, 30)
     select_b_event_id = make_event(
-        db_connection, world_id, parent_timeline_id, after_branch_time_id
+        db_connection, world_id, parent_timeline_id, after_branch_time_id, campaign_id=campaign_id
     )
     make_event_effect(
         db_connection,
@@ -308,6 +320,7 @@ def test_branch_child_does_not_see_a_parent_build_change_made_after_the_branch(
         target_component="character_build_id",
         previous_value=str(build_a_id),
         new_value=str(build_b_id),
+        attribute_to_campaign_id=campaign_id,
     )
     make_character_state(
         db_connection, parent_timeline_id, character_id, character_build_id=build_b_id
@@ -318,12 +331,14 @@ def test_branch_child_does_not_see_a_parent_build_change_made_after_the_branch(
         character_id=character_id,
         timeline_id=child_timeline_id,
         expected_world_id=world_id,
+        campaign_id=campaign_id,
     )
     parent_view = get_character_sheet_view(
         db_connection,
         character_id=character_id,
         timeline_id=parent_timeline_id,
         expected_world_id=world_id,
+        campaign_id=campaign_id,
     )
     assert child_view.character_build_id == build_a_id
     assert parent_view.character_build_id == build_b_id
@@ -361,12 +376,14 @@ def test_branch_child_selecting_its_own_build_stays_independent_of_the_parent(
         character_id=character_id,
         timeline_id=child_timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     parent_view = get_character_sheet_view(
         db_connection,
         character_id=character_id,
         timeline_id=parent_timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert child_view.character_build_id == build_c_id
     assert parent_view.character_build_id == build_b_id
@@ -389,12 +406,16 @@ def test_multi_level_ancestry_applies_each_timelines_own_branch_cutoff(
     grandparent_timeline_id = make_timeline(
         db_connection, world_id, name="Grandparent", is_primary=True
     )
+    # P15-C16-S02-T02 adaptation: the activations are a campaign's, attributed to it, and read as it (RC10).
+    campaign_id = make_campaign(
+        db_connection, grandparent_timeline_id, lifecycle_status_code="pending"
+    )
     build_a_id = make_character_build(db_connection, character_id, ruleset_version_id, label="a")
     build_z_id = make_character_build(db_connection, character_id, ruleset_version_id, label="z")
 
     select_a_time_id = make_world_time(db_connection, world_id, 5)
     select_a_event_id = make_event(
-        db_connection, world_id, grandparent_timeline_id, select_a_time_id
+        db_connection, world_id, grandparent_timeline_id, select_a_time_id, campaign_id=campaign_id
     )
     make_event_effect(
         db_connection,
@@ -402,6 +423,7 @@ def test_multi_level_ancestry_applies_each_timelines_own_branch_cutoff(
         target_entity_id=character_id,
         target_component="character_build_id",
         new_value=str(build_a_id),
+        attribute_to_campaign_id=campaign_id,
     )
 
     parent_branch_time_id = make_world_time(db_connection, world_id, 10)
@@ -417,7 +439,7 @@ def test_multi_level_ancestry_applies_each_timelines_own_branch_cutoff(
     # must be invisible to both the parent and the child.
     select_z_time_id = make_world_time(db_connection, world_id, 12)
     select_z_event_id = make_event(
-        db_connection, world_id, grandparent_timeline_id, select_z_time_id
+        db_connection, world_id, grandparent_timeline_id, select_z_time_id, campaign_id=campaign_id
     )
     make_event_effect(
         db_connection,
@@ -426,6 +448,7 @@ def test_multi_level_ancestry_applies_each_timelines_own_branch_cutoff(
         target_component="character_build_id",
         previous_value=str(build_a_id),
         new_value=str(build_z_id),
+        attribute_to_campaign_id=campaign_id,
     )
 
     child_branch_time_id = make_world_time(db_connection, world_id, 15)
@@ -442,6 +465,7 @@ def test_multi_level_ancestry_applies_each_timelines_own_branch_cutoff(
         character_id=character_id,
         timeline_id=child_timeline_id,
         expected_world_id=world_id,
+        campaign_id=campaign_id,
     )
     assert child_view.character_build_id == build_a_id
 
@@ -470,6 +494,7 @@ def test_a_stateless_branch_ancestry_still_returns_the_empty_sheet(
         character_id=character_id,
         timeline_id=child_timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.character_build_id is None
     assert view.class_levels == ()
@@ -484,6 +509,7 @@ def test_a_nonexistent_character_is_rejected(
             character_id=uuid.uuid4(),
             timeline_id=timeline_id,
             expected_world_id=world_id,
+            campaign_id=None,
         )
 
 
@@ -497,6 +523,7 @@ def test_a_character_in_a_different_world_is_rejected(
             character_id=character_id,
             timeline_id=timeline_id,
             expected_world_id=other_world_id,
+            campaign_id=None,
         )
 
 
@@ -598,6 +625,7 @@ def test_multiclass_total_level_and_deterministic_class_ordering(
         character_id=fx.character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
 
     assert view.total_level == 3
@@ -633,6 +661,7 @@ def test_ability_modifier_uses_floor_division_including_odd_scores_below_ten(
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.ability_scores[0].score == score
     assert view.ability_scores[0].modifier == expected_modifier
@@ -654,6 +683,7 @@ def test_skill_list_includes_every_ruleset_skill_not_only_proficient_ones(
         character_id=fx.character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
 
     fixture_codes = {"sheet_athletics", "sheet_arcana", "sheet_stealth"}
@@ -700,6 +730,7 @@ def test_saving_throw_proficiency_and_bonus(
         character_id=fx.character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
 
     fixture_codes = {"sheet_strength", "sheet_intelligence", "sheet_dexterity"}
@@ -738,6 +769,7 @@ def test_other_proficiencies_are_free_text_and_kept_separate_from_skills_and_sav
         character_id=fx.character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
 
     assert len(view.other_proficiencies) == 1
@@ -778,6 +810,7 @@ def test_features_report_source_category_from_class_subclass_and_species(
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     by_code = {f.code: f for f in view.features}
     assert by_code["sheet_second_wind"].source_category == "class"
@@ -828,6 +861,7 @@ def test_known_and_prepared_spells_are_independent_associations(
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert len(view.spellcasting_profiles) == 1
     profile = view.spellcasting_profiles[0]
@@ -873,6 +907,7 @@ def test_legitimate_empty_collections_for_a_build_with_only_a_class_level(
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.total_level == 1
     assert view.proficiency_bonus == 2
@@ -919,6 +954,7 @@ def test_an_unsupported_ruleset_returns_raw_values_with_every_derived_field_none
         character_id=character_id,
         timeline_id=timeline_id,
         expected_world_id=world_id,
+        campaign_id=None,
     )
     assert view.total_level == 5
     assert view.proficiency_bonus is None

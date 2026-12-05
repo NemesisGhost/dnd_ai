@@ -1039,6 +1039,7 @@ def get_character_sheet_endpoint(
         character_id=character_id,
         timeline_id=access.timeline_id,
         expected_world_id=timeline_world_id(connection, access.timeline_id),
+        campaign_id=access.campaign_id,
     )
 
     _confirm_visible_character(connection, access, character_id)

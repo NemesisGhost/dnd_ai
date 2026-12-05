@@ -363,7 +363,13 @@ def test_an_event_effect_can_target_a_quest_objective(
 ) -> None:
     objective_id = make_quest_objective(db_connection, f.stage_id)
     event_id = make_event(db_connection, f.world_id, f.timeline_id, f.world_time_id)
-    make_event_effect(db_connection, event_id, target_quest_objective_id=objective_id)
+    # A registered code (revision 159's registry key refuses the factory's placeholder default).
+    make_event_effect(
+        db_connection,
+        event_id,
+        target_quest_objective_id=objective_id,
+        target_component="objective_status_id",
+    )
 
 
 def test_an_event_effects_quest_objective_target_must_share_its_world(

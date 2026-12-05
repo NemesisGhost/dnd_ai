@@ -33,6 +33,7 @@ from dnd_ai.domain.dungeon_authoring import (
 )
 
 from ._content import lock_entities
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from ._shared import EntityNotTargetableError
 from .events import _insert_event_row
@@ -355,6 +356,9 @@ def set_dungeon_state(
                 "time": time_id,
             },
         )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
     # Status codes and flags are structural; the change log redacts free text.
     return DungeonStateResult(
         world_id=scope.world_id,

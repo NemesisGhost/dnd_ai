@@ -54,6 +54,7 @@ from dnd_ai.domain.session_authoring import derive_play_status
 
 from .campaign_clock import clock_display
 from .character import character_kind_for_type_code
+from .effect_disclosure import disclosure_params, event_visible_sql
 from .world_explorer import CharacterVisibility
 
 
@@ -211,8 +212,9 @@ def get_session_view(
             f"(actual campaign: {session_row['campaign_id'] if session_row is not None else None})"
         )
 
+    # P15-C16-S02-T02: a session event is listed only when it is visible to this campaign (plan §3.4).
     event_rows = connection.execute(
-        text("""
+        text(f"""
             SELECT e.event_id, ce.canonical_name AS name, ce.summary, et.code AS event_type_code,
                    es.code AS event_status_code, e.world_time_id, e.details
             FROM narrative.events e
@@ -221,6 +223,7 @@ def get_session_view(
             JOIN narrative.event_statuses es ON es.event_status_id = e.event_status_id
             JOIN core.world_times wt ON wt.world_time_id = e.world_time_id
             WHERE e.session_id = :session
+              AND {event_visible_sql("e")}
               AND es.code != 'voided'
               AND (
                     es.code != 'draft'
@@ -236,6 +239,7 @@ def get_session_view(
         """),
         {
             "session": session_id,
+            **disclosure_params(campaign_id),
             "include_draft": include_draft_events,
             "denied_draft_events": list(denied_draft_event_ids),
             "allowed_draft_events": list(allowed_draft_event_ids),

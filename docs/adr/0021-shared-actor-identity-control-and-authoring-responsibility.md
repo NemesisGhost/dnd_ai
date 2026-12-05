@@ -372,6 +372,8 @@ The generic `POST /campaigns/{id}/events` (`api/events.py` → `commands/events.
 
 > **A `campaign_mechanical` effect may be disclosed only after its classification and its origin-campaign attribution have both been explicitly reviewed and recorded.** A `shared_knowledge` effect may be disclosed only under the knowledge-domain audience rules, once the knower or audience that those rules need is recorded. A `shared_narrative` effect needs classification only.
 
+*Implementation decision OD-C16-1 (owner-approved 2026-12-04, option (a)): the knower or audience record a `shared_knowledge` effect needs is an `authorized_at_write` origin-campaign attribution, exactly as for `campaign_mechanical` effects. A knowledge effect is visible only within its origin campaign, subject to the existing audience, knower and entity restrictions. This does not make the underlying shared knowledge content campaign-owned (§3.1). Unattributed historical knowledge effects stay withheld (A-1). See the [C16 plan §4.4](../delivery/p15-c16-origin-aware-event-visibility-plan.md#44-amendment-k-od-c16-1-decided-option-a-owner-2026-12-04).*
+
 An effect that does not yet meet its rule is **withheld**. A **released** effect is one that does. The rule applies equally to:
 - codes in the seeded registry;
 - codes classified later by a reviewed registry migration;

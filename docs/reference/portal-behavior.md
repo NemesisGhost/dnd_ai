@@ -424,6 +424,8 @@ Each card is assembled for the current user and perspective. A player using Char
 
 ### 5.4 World explorer
 
+Since P15-C16-S02-T02 an event that is not visible to the route campaign is omitted everywhere: absent from lists and counts, a not-found page when opened directly, no link from another event ([ACCESS_CONTROL §3ae](../api/ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02)). The portal renders these existing omissions and 404s; no page changed.
+
 Browse authorized:
 
 - locations and dungeons;

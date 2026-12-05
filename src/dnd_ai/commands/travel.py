@@ -36,6 +36,7 @@ from dnd_ai.domain.relationship_authoring import (
 )
 
 from ._content import lock_entities
+from ._effect_attribution import record_effect_attributions
 from ._operations import lock_operation_scope
 from ._shared import validate_campaign_party
 from .events import EventParticipant, _insert_event_row
@@ -258,6 +259,9 @@ def record_travel(
                 "time": time_id,
             },
         )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
     return TravelResult(
         world_id=scope.world_id,
         changed=True,

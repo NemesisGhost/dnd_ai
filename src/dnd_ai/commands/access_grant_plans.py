@@ -131,6 +131,7 @@ from dnd_ai.persistence.tables.security import (
     membership_character_relationships,
     resource_grants,
 )
+from dnd_ai.queries.effect_disclosure import disclosure_params, event_visible_sql
 
 from ._pre_write_steps import (
     CAMPAIGN_KEY_SHARE_LOCK,
@@ -1571,12 +1572,23 @@ def _validate_grant_target(  # noqa: C901, PLR0913
                 "own resource-grant target column and must not be granted through entity_id"
             )
     if event_id is not None:
-        event_campaign_id = connection.execute(
-            text("SELECT campaign_id FROM narrative.events WHERE event_id = :e"), {"e": event_id}
-        ).scalar()
+        # P15-C16-S02-T02 (RC14): an event not visible to the route campaign (another campaign's campaign-scoped event,
+        # or one with a withheld effect only) is refused exactly like one of another campaign.
+        event_row = connection.execute(
+            text(f"""
+                SELECT ev.campaign_id, {event_visible_sql("ev")} AS visible
+                FROM narrative.events ev WHERE ev.event_id = :event
+            """),
+            {"event": event_id, **disclosure_params(campaign_id)},
+        ).one_or_none()
+        event_campaign_id = None if event_row is None else event_row.campaign_id
         if event_campaign_id is not None and event_campaign_id != campaign_id:
             raise TargetNotInCampaignWorldError(
                 f"event {event_id} belongs to campaign {event_campaign_id}, not {campaign_id}"
+            )
+        if event_row is not None and not event_row.visible:
+            raise TargetNotInCampaignWorldError(
+                f"event {event_id} is not visible to campaign {campaign_id}"
             )
     if session_id is not None:
         validate_session_campaign(connection, campaign_id=campaign_id, session_id=session_id)

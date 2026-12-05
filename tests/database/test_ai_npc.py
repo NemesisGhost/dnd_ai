@@ -53,6 +53,27 @@ from tests.factories import (
 pytestmark = pytest.mark.database
 
 
+def _assert_reveal_attribution(
+    engine: Engine, *, event_id: uuid.UUID, campaign_id: uuid.UUID, actor_user_id: uuid.UUID
+) -> None:
+    with engine.connect() as verify:
+        rows = verify.execute(
+            text("""
+                SELECT a.campaign_id, a.authorized_by_user_id, b.code, ee.target_component
+                FROM campaign.event_effect_attributions a
+                JOIN campaign.effect_attribution_bases b
+                  ON b.effect_attribution_basis_id = a.effect_attribution_basis_id
+                JOIN narrative.event_effects ee USING (event_effect_id)
+                WHERE a.event_id = :e
+            """),
+            {"e": event_id},
+        ).all()
+    assert {row.target_component for row in rows} == {"awareness_level", "party_discovered"}
+    assert all(row.campaign_id == campaign_id for row in rows)
+    assert all(row.authorized_by_user_id == actor_user_id for row in rows)
+    assert all(row.code == "authorized_at_write" for row in rows)
+
+
 class Fixture:
     agent_id: uuid.UUID
     assignment_id: uuid.UUID
@@ -231,6 +252,12 @@ def test_public_reveal_is_auto_approved_and_applied(
     assert result.ai_proposed_change_id is not None
     assert result.proposal_status == "applied"
     assert result.applied_event_id is not None
+    _assert_reveal_attribution(
+        postgres_engine,
+        event_id=result.applied_event_id,
+        campaign_id=committed.campaign_id,
+        actor_user_id=committed.interactor_id,
+    )
 
     with postgres_engine.connect() as verify:
         aware = verify.execute(
@@ -354,6 +381,12 @@ def test_secret_reveal_requires_approval_and_review_applies_it(
     )
     assert review.status == "applied"
     assert review.applied_event_id is not None
+    _assert_reveal_attribution(
+        postgres_engine,
+        event_id=review.applied_event_id,
+        campaign_id=committed.campaign_id,
+        actor_user_id=reviewer_user_id,
+    )
 
     with postgres_engine.connect() as verify:
         aware = verify.execute(

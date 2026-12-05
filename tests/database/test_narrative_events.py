@@ -395,7 +395,7 @@ def test_an_event_effect_cannot_target_two_things_at_once(
             text(
                 "INSERT INTO narrative.event_effects "
                 "(event_id, target_entity_id, target_area_hazard_id, target_component) "
-                "VALUES (:e, :entity, :hazard, 'x')"
+                "VALUES (:e, :entity, :hazard, 'hazard_status_id')"
             ),
             {"e": f.event_id, "entity": other_entity, "hazard": f.hazard_id},
         )
@@ -416,7 +416,7 @@ def test_an_event_effect_target_must_belong_to_the_events_world(
         db_connection.execute(
             text(
                 "INSERT INTO narrative.event_effects "
-                "(event_id, target_entity_id, target_component) VALUES (:e, :t, 'x')"
+                "(event_id, target_entity_id, target_component) VALUES (:e, :t, 'location_is_searched')"
             ),
             {"e": f.event_id, "t": other_entity},
         )
@@ -430,7 +430,7 @@ def test_an_event_effect_application_status_must_be_a_known_value(
         db_connection.execute(
             text(
                 "INSERT INTO narrative.event_effects "
-                "(event_id, target_component, application_status) VALUES (:e, 'x', 'bogus')"
+                "(event_id, target_component, application_status) VALUES (:e, 'hazard_status_id', 'bogus')"
             ),
             {"e": f.event_id},
         )

@@ -21,6 +21,16 @@ its own. Events reachable here are those of the campaign's own timeline only.
 
 Lock order: operation scope (world, membership rows, account, campaign `FOR SHARE`), the
 event row `FOR UPDATE`, then the state rows the reversals touch (`FOR UPDATE`).
+
+Authorization before diagnostics (P15-C16-S02-T03, plan §3.6): once the event row is located on
+the route timeline (and, for void and correct, locked), the event must be *fully* visible to the
+route campaign (`event_fully_visible_sql`: every effect visible to it, so a protected effect must
+be attributed to that campaign) before its status, type, name or effects are read. Otherwise the
+answer is the same `EventNotFoundError` as a missing event, ahead of every 409. Visibility through
+a narrative sibling alone never authorizes correcting a hidden protected effect, and a knowledge
+or mechanical event is correctable only by its origin campaign. The check takes no lock:
+attributions are immutable and the registry changes only by migration, so what it reads after the
+row lock cannot change before commit. Compensating effects are attributed to the route campaign.
 """
 
 import json
@@ -49,7 +59,9 @@ from dnd_ai.domain.event_corrections import (
     require_recordable_type,
 )
 from dnd_ai.domain.knowledge_runtime import BELIEF_COMPONENTS
+from dnd_ai.queries.effect_disclosure import disclosure_params, event_fully_visible_sql
 
+from ._effect_attribution import record_effect_attributions
 from ._operations import OperationScope, lock_operation_scope
 from ._shared import lookup_id
 from .events import EventParticipant, _insert_event_row
@@ -219,9 +231,15 @@ class CorrectionResult:
 
 
 def _locked_event(
-    connection: Connection, *, timeline_id: uuid.UUID, event_id: uuid.UUID, lock: bool
+    connection: Connection,
+    *,
+    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    event_id: uuid.UUID,
+    lock: bool,
 ) -> tuple[Any, str, str, str]:
-    """The event row (locked without a join), then its status, type, and name."""
+    """The event row (locked without a join), then, only when it is fully visible to the route
+    campaign, its status, type, and name."""
     row = connection.execute(
         text(
             "SELECT e.event_id, e.event_status_id, e.event_type_id, e.world_time_id "
@@ -232,6 +250,16 @@ def _locked_event(
     ).one_or_none()
     if row is None:
         raise EventNotFoundError(f"event {event_id} is not on timeline {timeline_id}")
+    # P15-C16-S02-T03: the full-visibility gate, before any diagnostic is read (after the row lock,
+    # so it judges the state the command will act on). Hidden is indistinguishable from missing.
+    fully_visible = connection.execute(
+        text(
+            f"SELECT {event_fully_visible_sql('e')} FROM narrative.events e WHERE e.event_id = :e"
+        ),
+        {"e": event_id, **disclosure_params(campaign_id)},
+    ).scalar()
+    if not fully_visible:
+        raise EventNotFoundError(f"event {event_id} is not fully visible to campaign {campaign_id}")
     status = connection.execute(
         text("SELECT code FROM narrative.event_statuses WHERE event_status_id = :s"),
         {"s": row.event_status_id},
@@ -411,12 +439,18 @@ def _assess_effect(
 
 
 def assess_event(
-    connection: Connection, *, timeline_id: uuid.UUID, event_id: uuid.UUID, lock: bool = False
+    connection: Connection,
+    *,
+    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    event_id: uuid.UUID,
+    lock: bool = False,
 ) -> EventAssessment:
     """Read-only unless `lock` (then the event row and the state rows it would touch are
-    locked `FOR UPDATE`, which is how the correction commands call it)."""
+    locked `FOR UPDATE`, which is how the correction commands call it). An event not fully
+    visible to `campaign_id`, the route campaign, is `EventNotFoundError` (plan §3.6)."""
     row, status, type_code, name = _locked_event(
-        connection, timeline_id=timeline_id, event_id=event_id, lock=lock
+        connection, timeline_id=timeline_id, campaign_id=campaign_id, event_id=event_id, lock=lock
     )
     effects = connection.execute(
         text(
@@ -702,7 +736,11 @@ def _apply(
     clean_reason = normalize_reason(reason, required=True)
     assert clean_reason is not None
     assessment = assess_event(
-        connection, timeline_id=scope.timeline_id, event_id=event_id, lock=True
+        connection,
+        timeline_id=scope.timeline_id,
+        campaign_id=campaign_id,
+        event_id=event_id,
+        lock=True,
     )
     if assessment.status != "recorded":
         raise EventAlreadyCorrectedError(f"event {event_id} is {assessment.status}")
@@ -730,6 +768,14 @@ def _apply(
             world_time_id=assessment.world_time_id,
             effect=effect,
         )
+    # The compensating mechanical and knowledge effects belong to the correcting campaign, the route campaign this
+    # command authorized (plan §3.6 item 3); the corrected effects' own attributions are never touched (A4).
+    record_effect_attributions(
+        connection,
+        event_id=correcting_event_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
+    )
     replacement_event_id: uuid.UUID | None = None
     if kind == CORRECTION_CORRECT:
         assert replacement is not None

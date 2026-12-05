@@ -157,7 +157,7 @@ def get_character_builds(
         {"t": timeline_id, "c": character_id},
     ).one_or_none()
     active = resolve_effective_character_build_id(
-        connection, character_id=character_id, timeline_id=timeline_id
+        connection, character_id=character_id, timeline_id=timeline_id, campaign_id=campaign_id
     )
     rows = connection.execute(
         text("""
