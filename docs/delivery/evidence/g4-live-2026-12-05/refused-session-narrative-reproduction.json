@@ -1,0 +1,20 @@
+{
+  "endpoint": "POST /campaigns/a5705ece-4911-4274-9783-ce7f7cae5709/events",
+  "payload": {
+    "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf",
+    "event_type_code": "session_narrative",
+    "name": "Synthetic C16 narrative event",
+    "details": "Synthetic narrative detail",
+    "cause_event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+    "cause_description": "Synthetic causal context"
+  },
+  "status": 400,
+  "response_body": {
+    "error": {
+      "code": "validation_failed",
+      "message": "The request could not be processed.",
+      "correlation_id": "4085cb76-fae8-486e-981f-77967c1a6352"
+    }
+  },
+  "disposition": "Invalid drill setup: session_narrative must be written through the started session log API. The original earlier request body/response was not retained; this is a separate reproduction."
+}

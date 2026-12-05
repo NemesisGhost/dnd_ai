@@ -1,0 +1,23 @@
+{
+  "correction": {
+    "correcting_event_id": "087822b6-7266-4ab4-9dff-e74835cd7f95",
+    "correction_id": "7894b4bf-08b4-4cd1-8475-4ea9ba4ad8a9",
+    "event_id": "f51107ad-f733-4a4e-9934-5ae1844c655f",
+    "replacement_event_id": "de451ffc-cd0b-4efe-9fea-725235a607cb",
+    "status": "corrected"
+  },
+  "preview": {
+    "can_correct": true,
+    "effects": [
+      {
+        "component": "current_hit_points",
+        "reason": null,
+        "reversible": true,
+        "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326"
+      }
+    ],
+    "event_id": "f51107ad-f733-4a4e-9934-5ae1844c655f",
+    "is_correction": false,
+    "status": "recorded"
+  }
+}
