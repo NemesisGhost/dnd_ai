@@ -776,3 +776,33 @@ The first disposable setup attempt failed before assertions because I inserted f
 - E4 concurrency and the full W1a–W1g matrix remain mandatory S02-T01 gates.
 - OD-C17-1 (blocks S02-T01 only) and OD-C17-2 (at activation) remain open; neither blocks this task.
 - S01-T02 does not start before Luna's review of this task.
+
+### 10.5 <a id="p15-c17-s01-t01-review"></a>S01-T01 independent review (Codex, 2026-12-05)
+
+**Verdict: PASS WITH VERIFICATION LIMITS. Scored assessment: 9/10** (exposure 3 + consequence 2 + additional evidence 4 under `test-grading.md`). The resolution module will supply all later G1 read surfaces; F2 uniquely distinguishes campaign-local state from legacy, sibling-campaign and parent-timeline fallback, and F3/F4 protect defensive build resolution and the staged boundary.
+
+**Ancestry and checkout.** Baseline `41eb85494d8befcdc533208750b53b43bbb169d0` → implementation `316d0ad2da65c5f7c815fc4856b187f0fdf616de` → records HEAD `527901be605cf6a226d2c8067c5355e416ed373d`; all ancestry confirmed. HEAD and `origin/phase15/completion` matched the expected records SHA. The starting worktree contained only `.g4-live-ids.json`, preserved. No concurrent writer or Git lock was observed.
+
+**Review findings.**
+- `read_campaign_character_core` issues one query keyed by `(campaign_id, character_id)` against `campaign.campaign_character_state`; absence returns `None`. F2 exercises same-timeline legacy and sibling rows plus campaign/legacy rows on the parent timeline, and controls read each other campaign's own row. No fallback or implicit default appears in implementation.
+- Build resolution yields `none` for absent state/NULL build; `usable` only for a world-shared or origin-campaign build at the campaign's pinned version; and `out_of_scope` / `incompatible_ruleset_version` for defensive rows. It returns a build ID only on `usable`. Scope precedes version: a private build from another campaign produces no active build and no ID, avoiding disclosure of its compatibility; this follows activation's unknown-build-before-X4 boundary. The plan does not require a different precedence for the defensive statuses.
+- `make_campaign_character_state` matches the planned signature, takes `timeline_id` from the campaign and `origin_id` from `initialized`, and asserts one row inserted. The database tests exercise it against the staged schema.
+- The staged-only guard allows the reader file as the sole G1 table reference exception, checks that it names no G2/G3 tables, and scans `src/dnd_ai` and `scripts` to forbid the module name in every other runtime file. F4 imports more than 300 application modules in a fresh interpreter and asserts the staged reader is not loaded.
+- F1–F4 distinguish row mapping/usable builds, no fallback, each defensive status, and staging. Probe descriptions 1–3 and 5 target their corresponding regressions. Probe 4's first result and corrected result remain separately recorded in §10.4.
+
+**Regex and probe restoration audit.** The corrected source contains `\b` regex boundaries, with zero literal backspace bytes in the guard and the two files named by the mutation receipts. A direct check confirmed the module-name pattern matches `campaign_character_core`, the G2/G3 pattern matches their table names but not a longer underscore-wrapped identifier, and the full staged-table pattern matches the G1 table name. Current SHA-256 values match the receipts for `src/dnd_ai/queries/campaign_character_core.py` (`e74d5971fff86863c4f79e146388b7ccf5ebdbc51fa31c8ee36e175113199938`) and the probe-4 target `src/dnd_ai/queries/character.py` (`e87eab742573f84769b768dd63cbfd4905243b01ad79562768e9c96af66ebe75`). I did not replay mutations: the first probe-4 failure, corrected two-test failure, restoration hashes, current regex inspection and focused guard tests together resolve the named vacuity concern.
+
+**Independent targeted verification at records HEAD `527901be605cf6a226d2c8067c5355e416ed373d`.**
+
+| Check | Result |
+|---|---|
+| `uv run pytest tests/database/test_campaign_character_core_resolution.py tests/unit/test_campaign_state_staged_only.py` | 9 passed; one Starlette deprecation warning |
+| `uv run ruff format --check` on the four changed implementation/test files | Passed |
+| `uv run ruff check` on the four changed implementation/test files | Passed |
+| `uv run mypy src/dnd_ai/queries/campaign_character_core.py` | Passed; no issues |
+
+An initial reviewer-only AST-print helper errored while trying to read a nonexistent `.name` property from an assignment node; it changed no files or test state. The direct regex-boundary check above then passed. This tooling error is separate from the implementation's probe-4 first failure, which remains preserved in §10.4.
+
+**Limits and carried gates.** No mutation was replayed and no broad suite was run. The tests ran through the repository's configured focused database test path; this review did not inspect or access any non-test database. The scratch PostgreSQL experiment, its E4 concurrency limitation, the full W1a–W1g matrix, and both OD-C17-1 and OD-C17-2 remain as recorded in §10.3–§10.4. No migration, correction, activation, client or runtime integration behavior changed in S01-T01.
+
+**Disposition:** S01-T01 passes with the limits above. S01-T02 may start from this review record after the normal task gate; this review does not approve either owner decision, S02-T01, a reset, merge, deployment or G1 activation.
