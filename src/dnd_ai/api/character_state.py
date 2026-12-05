@@ -32,8 +32,9 @@ was persisted at pairing time but never actually enforced). The legacy
 reach this module's own authorization at all.
 
 Missing starting state: `hit-points` on a character with no `campaign.
-character_state` row on the timeline answers 409 `character_state_not_
-initialized` (`CharacterStateNotInitializedError`). Hit points are never
+campaign_character_state` row in the route campaign answers 409 `character_state_not_
+initialized` (`CharacterStateNotInitializedError`), whatever another campaign on the
+timeline or the legacy timeline row holds (P15-C17-S01-T02). Hit points are never
 defaulted and the row is never created here — the GM sets it once with
 `POST .../authoring/characters/{id}/state/initialize`. The request rolls
 back whole, so the refusal leaves no event, audit row or idempotency
@@ -52,8 +53,8 @@ docstring — healing at full HP, applying an already-applied condition,
 removing one not present, adjusting a resource by a net-zero delta)
 records neither an event nor an audit row, mirroring `enter_location_
 endpoint`'s identical "nothing changed, nothing to log" rule. `entity_id`
-is always `character_id` — none of `campaign.character_state`/
-`.character_conditions`/`.character_resources` is itself a `core.
+is always `character_id` — none of `campaign.campaign_character_state`/
+`campaign.character_conditions`/`.character_resources` is itself a `core.
 entities` row, the same owning-entity indirection `dnd_ai.api.movement`
 already applies for `character_location_history`. `world_id` is resolved
 server-side from the campaign's own pinned timeline, never caller-
@@ -65,9 +66,9 @@ so the audit trail can distinguish the two without losing the linked
 docstring).
 
 `record_id=None` on every call here — the first callers of `record_change_
-log` to do so. `campaign.character_state`/`.character_conditions`/
-`.character_resources` all have composite primary keys
-`(timeline_id, character_id[, ...])`, not a single surrogate id column,
+log` to do so. `campaign.campaign_character_state` (`(campaign_id, character_id)`) and
+`campaign.character_conditions`/`.character_resources` (`(timeline_id, character_id, ...)`) all
+have composite primary keys, not a single surrogate id column,
 so there is no one `record_id` to name; `audit.change_log.record_id`'s
 own column comment already documents it as "unconstrained by design," and
 `entity_id` (always set to `character_id` here) plus `event_id` together
@@ -251,7 +252,7 @@ def adjust_hit_points_endpoint(
             connection,
             change_action_code=_UPDATED_CHANGE_ACTION,
             schema_name="campaign",
-            table_name="character_state",
+            table_name="campaign_character_state",
             record_id=None,
             entity_id=character_id,
             world_id=timeline_world_id(connection, access.timeline_id),

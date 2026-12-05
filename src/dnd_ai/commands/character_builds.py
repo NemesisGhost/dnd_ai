@@ -3,13 +3,12 @@
 Decision D-9 (option a): a build is an immutable mechanical snapshot, so there is
 no edit command. `create_character_build` writes one build and all its children in
 one transaction, validated against the campaign's pinned ruleset version.
-`initialize_character_state` creates the character's `campaign.character_state` row
-on the campaign's timeline (administrative: no event, `last_event_id` NULL), once.
-`activate_character_build` selects the active build:
+`initialize_character_state` creates the character's `campaign.campaign_character_state` row
+in the route campaign (administrative: no event, `last_event_id` NULL, origin `initialized`), once.
+`activate_character_build` selects the active build in that campaign's row only:
 
 - the *first* activation, when the state row has no build and no event has touched
-  it, is administrative (`last_event_id` stays NULL), exactly the baseline the
-  branch-aware resolver inherits;
+  it, is administrative (`last_event_id` stays NULL);
 - every later activation records a `character_build_activated` event and a
   `narrative.event_effects` row (`character_build_id`, previous -> new) and sets
   `last_event_id`, atomically with the state write.
@@ -17,6 +16,11 @@ on the campaign's timeline (administrative: no event, `last_event_id` NULL), onc
 Activation refuses a build of another ruleset version than the campaign's pin (X4, 400
 `build_ruleset_mismatch`), after the build is found to be the character's and before the state
 row lock, so the refusal writes nothing (P15-C14-S01-T01).
+
+Campaign-keyed (P15-C17-S01-T02; ADR 0021 §3.5 and §3.7, A-1). Both commands write only the route campaign's
+`campaign.campaign_character_state` row, keyed `(campaign_id, character_id)`; the
+legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written. A character initialized in another campaign on the same
+timeline is uninitialized here. The lock order is unchanged: the campaign row lock replaces the legacy row lock.
 
 Scope and authority (P15-C14-S01-T02; ADR 0021 §5 under A-1; OD-C14-1; plan §3.2). A build is `world_shared` or
 `campaign` (only its origin campaign lists, reads and activates it), with its creator; all immutable. Any active
@@ -467,16 +471,16 @@ def create_character_build(
 
 
 def _lock_state(
-    connection: Connection, timeline_id: uuid.UUID, character_id: uuid.UUID
+    connection: Connection, campaign_id: uuid.UUID, character_id: uuid.UUID
 ) -> tuple[uuid.UUID | None, uuid.UUID | None] | None:
-    """`(active build id, last_event_id)` of the character's own state row on the
-    timeline, locked `FOR UPDATE`, or `None` when there is none."""
+    """`(active build id, last_event_id)` of the character's state row in the campaign,
+    locked `FOR UPDATE`, or `None` when the character is uninitialized there."""
     row = connection.execute(
         text("""
-            SELECT character_build_id, last_event_id FROM campaign.character_state
-            WHERE timeline_id = :t AND character_id = :c FOR UPDATE
+            SELECT character_build_id, last_event_id FROM campaign.campaign_character_state
+            WHERE campaign_id = :campaign AND character_id = :c FOR UPDATE
         """),
-        {"t": timeline_id, "c": character_id},
+        {"campaign": campaign_id, "c": character_id},
     ).one_or_none()
     return None if row is None else (row.character_build_id, row.last_event_id)
 
@@ -500,13 +504,22 @@ def initialize_character_state(
     )
     inserted = connection.execute(
         text("""
-            INSERT INTO campaign.character_state
-                (timeline_id, character_id, current_hit_points, maximum_hit_points)
-            VALUES (:t, :c, :cur, :max)
-            ON CONFLICT (timeline_id, character_id) DO NOTHING
+            INSERT INTO campaign.campaign_character_state
+                (campaign_id, timeline_id, character_id, current_hit_points, maximum_hit_points,
+                 origin_id)
+            VALUES (:campaign, :t, :c, :cur, :max,
+                    (SELECT mechanical_state_origin_id FROM campaign.mechanical_state_origins
+                     WHERE code = 'initialized'))
+            ON CONFLICT (campaign_id, character_id) DO NOTHING
             RETURNING character_id
         """),
-        {"t": scope.timeline_id, "c": character_id, "cur": current, "max": maximum},
+        {
+            "campaign": campaign_id,
+            "t": scope.timeline_id,
+            "c": character_id,
+            "cur": current,
+            "max": maximum,
+        },
     ).scalar()
     if inserted is None:
         raise CharacterStateExistsError(f"state of {character_id} exists")
@@ -559,13 +572,14 @@ def activate_character_build(
         # before the state row lock, so nothing is written.
         raise BuildRulesetMismatchError(f"build {character_build_id} is from another version")
     if build_row.build_scope == BUILD_SCOPE_CAMPAIGN:
-        # The transitional guard (rules foundations §5.1 (a+C)): the state row is timeline-wide until P15-C15 G1.
+        # The transitional guard (rules foundations §5.1 (a+C)). It stays until P15-C17-S02-T02 lifts it, once
+        # every precondition in the C17 plan §3.6 holds (the legacy write block among them).
         raise CampaignBuildActivationRequiresIsolationError(
             f"build {character_build_id} is campaign-scoped"
         )
-    state = _lock_state(connection, scope.timeline_id, character_id)
+    state = _lock_state(connection, campaign_id, character_id)
     if state is None:
-        raise CharacterStateMissingError(f"{character_id} has no state on {scope.timeline_id}")
+        raise CharacterStateMissingError(f"{character_id} has no state in {campaign_id}")
     active, last_event = state
     if active != expected_active_build_id:
         raise StaleWriteError(f"the active build of {character_id} changed")
@@ -583,10 +597,10 @@ def activate_character_build(
         # The first activation is the administrative baseline (no event).
         connection.execute(
             text("""
-                UPDATE campaign.character_state SET character_build_id = :b
-                WHERE timeline_id = :t AND character_id = :c
+                UPDATE campaign.campaign_character_state SET character_build_id = :b
+                WHERE campaign_id = :campaign AND character_id = :c
             """),
-            {"b": character_build_id, "t": scope.timeline_id, "c": character_id},
+            {"b": character_build_id, "campaign": campaign_id, "c": character_id},
         )
         return BuildResult(
             character_id=character_id,
@@ -629,11 +643,11 @@ def activate_character_build(
     )
     connection.execute(
         text("""
-            UPDATE campaign.character_state
+            UPDATE campaign.campaign_character_state
             SET character_build_id = :b, last_event_id = :e, updated_at = now()
-            WHERE timeline_id = :t AND character_id = :c
+            WHERE campaign_id = :campaign AND character_id = :c
         """),
-        {"b": character_build_id, "e": event_id, "t": scope.timeline_id, "c": character_id},
+        {"b": character_build_id, "e": event_id, "campaign": campaign_id, "c": character_id},
     )
     return BuildResult(
         character_id=character_id,

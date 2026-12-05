@@ -10,12 +10,12 @@ This module reads exactly that one row:
 - **Initialized** means the campaign's row exists. Its values are authoritative, including
   `character_build_id IS NULL` ("explicitly no active build").
 - **Uninitialized** means no row: `read_campaign_character_core` returns `None`.
-- **Nothing else is consulted, for any caller.** Not the legacy timeline-keyed `campaign.character_state` row, not
+- **Nothing else is consulted, for any caller.** Not the legacy timeline-keyed state row (`character_state`), not
   another campaign's row on the same timeline, not an ancestor timeline's row or events, and no inferred default
   (A-1; ADR §3.4, T24). There is no GM-only fallback.
 
-**Staged.** No command, query, route or script imports this module until the G1 switch (S01-T02); the staging guard
-(`tests/unit/test_campaign_state_staged_only.py`) enforces it. Authorization is the caller's: each route's
+**Live since the G1 switch (S01-T02).** The character view, the sheet, the builds list and the development-data
+script read character core through this module; staged in S01-T01. Authorization is the caller's: each route's
 authorization, visibility and player-character gates run before any read here, so an unauthorized caller never
 learns whether a row exists.
 """

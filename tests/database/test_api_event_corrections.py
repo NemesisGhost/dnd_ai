@@ -83,9 +83,8 @@ def published_pc(s: ContentSetup, name: str = "Aldric") -> str:
 def hp_state(s: ContentSetup, character: str) -> tuple[int, str | None]:
     row = s.connection.execute(
         text(
-            "SELECT cs.current_hit_points, cs.last_event_id FROM campaign.character_state cs "
-            "JOIN campaign.campaigns c ON c.timeline_id = cs.timeline_id "
-            "WHERE c.campaign_id = :c AND cs.character_id = :ch"
+            "SELECT cs.current_hit_points, cs.last_event_id FROM campaign.campaign_character_state cs "
+            "WHERE cs.campaign_id = :c AND cs.character_id = :ch"
         ),
         {"c": s.cid, "ch": character},
     ).one()

@@ -3,8 +3,8 @@
 A build is an immutable mechanical snapshot of a character (ability scores, class
 levels, proficiencies, features, spellcasting profiles) pinned to one ruleset
 version. There is no edit command: a change is a new build, and which build is
-*active* on a timeline is typed state (`campaign.character_state.
-character_build_id`) changed only by `activate_character_build`.
+*active* is campaign state (`campaign.campaign_character_state.character_build_id`,
+P15-C17) changed only by `activate_character_build` in the route campaign.
 
 This module is pure: input shapes, normalization, and fixed-code errors. Whether
 a referenced rule record exists in the campaign's ruleset version is the

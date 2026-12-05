@@ -211,9 +211,10 @@ def test_character_a_and_b_current_state_matches_the_documented_fixture(
     db_connection: Connection,
 ) -> None:
     """Covers the Phase 13D Current State checkpoint this fixture now
-    supports: Character A partially hurt with temporary HP, exhaustion, a
-    death save, one condition, and one resource; Character B at a full,
-    all-zero baseline with neither. Runs `_run()` twice first — proving the
+    supports: Character A partially hurt, with one condition and one resource; Character B at full hit points
+    with neither. P15-C17-S01-T02 adaptation (plan R10, IF-C17-1): the script creates character-core state only
+    through `initialize_character_state`, which takes no temporary hit points, exhaustion or death saves, so those
+    read as their defaults (was: 2, 1 and 1 for Character A, written directly). Runs `_run()` twice first — proving the
     new state/condition/resource rows are exactly as idempotent as every
     other row this fixture creates — then reads both characters back through
     the real, tier-filtered `get_character_view()` query the portal's
@@ -242,9 +243,9 @@ def test_character_a_and_b_current_state_matches_the_documented_fixture(
     )
     assert view_a.current_hit_points == 6
     assert view_a.maximum_hit_points == 12
-    assert view_a.temporary_hit_points == 2
-    assert view_a.exhaustion_level == 1
-    assert view_a.death_save_successes == 1
+    assert view_a.temporary_hit_points == 0
+    assert view_a.exhaustion_level == 0
+    assert view_a.death_save_successes == 0
     assert view_a.death_save_failures == 0
     assert view_a.conditions is not None and len(view_a.conditions) == 1
     assert view_a.conditions[0].condition_code == "poisoned"
@@ -272,17 +273,17 @@ def test_character_a_and_b_current_state_matches_the_documented_fixture(
     assert view_b.resources == ()
 
 
-def test_rerun_reconciles_character_a_state_condition_and_resource_after_drift(
+def test_rerun_reconciles_condition_and_resource_and_leaves_drifted_character_core_as_is(
     db_connection: Connection,
 ) -> None:
-    """The whole point of adding this state to the fixture is live-testing:
-    the owner exercises the portal's HP/condition/resource adjustment
-    commands by hand, which changes these exact rows. Simulates that drift
-    directly (the same raw-SQL-for-setup convention `_make_local_account`
-    already uses to build a fixture precondition, not a stand-in for the
-    real adjustment commands) and asserts a second `_run()` resets every
-    value back to the documented fixture state and reports each as
-    "reconciled" rather than "reused"."""
+    """Live testing changes these rows through the portal's HP/condition/resource commands. Simulates that drift
+    directly (the same raw-SQL-for-setup convention `_make_local_account` already uses to build a fixture
+    precondition, not a stand-in for the real adjustment commands). A second `_run()` resets the condition and the
+    resource and reports each as "reconciled".
+
+    P15-C17-S01-T02 replacement (plan R10): character-core state is created and changed only through the commands,
+    so the script no longer rewrites it; a drifted Campaign A row is reported "left as is" and keeps its value (was:
+    reset directly and reported "reconciled")."""
     user_id = _make_local_account(db_connection, display_name="Dev Tester Two")
     _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
 
@@ -292,11 +293,11 @@ def test_rerun_reconciles_character_a_state_condition_and_resource_after_drift(
 
     db_connection.execute(
         text("""
-            UPDATE campaign.character_state
-            SET current_hit_points = 1, temporary_hit_points = 0, exhaustion_level = 3
-            WHERE timeline_id = :timeline AND character_id = :character
+            UPDATE campaign.campaign_character_state
+            SET current_hit_points = 1
+            WHERE campaign_id = :campaign AND character_id = :character
         """),
-        {"timeline": timeline_a_id, "character": character_a_id},
+        {"campaign": _campaign_a_id(db_connection, user_id=user_id), "character": character_a_id},
     )
     db_connection.execute(
         text("""
@@ -317,10 +318,11 @@ def test_rerun_reconciles_character_a_state_condition_and_resource_after_drift(
 
     second = _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
     reconciled_lines = [line for line in second.lines if "[reconciled" in line]
-    assert len(reconciled_lines) == 3, second.lines
-    assert any("character state: Phase13C Character A" in line for line in reconciled_lines), (
-        reconciled_lines
-    )
+    assert len(reconciled_lines) == 2, second.lines
+    assert not any("character state:" in line for line in reconciled_lines), reconciled_lines
+    assert any(
+        "character state: Phase13C Character A (left as is)" in line for line in second.lines
+    ), second.lines
     assert any("condition 'poisoned': Phase13C Character A" in line for line in reconciled_lines), (
         reconciled_lines
     )
@@ -336,9 +338,7 @@ def test_rerun_reconciles_character_a_state_condition_and_resource_after_drift(
         include_full=True,
         campaign_id=_campaign_a_id(db_connection, user_id=user_id),
     )
-    assert view_a.current_hit_points == 6
-    assert view_a.temporary_hit_points == 2
-    assert view_a.exhaustion_level == 1
+    assert view_a.current_hit_points == 1  # left as is: no command resets it without an event
     assert view_a.conditions is not None and view_a.conditions[0].source_description == (
         "Phase 13D portal development fixture"
     )
@@ -370,10 +370,9 @@ def test_character_a_and_b_sheets_match_the_documented_fixture(db_connection: Co
     sheet_a = get_character_sheet_view(
         db_connection,
         character_id=character_a_id,
-        timeline_id=timeline_a_id,
         expected_world_id=world_id,
-        # P15-C16-S02-T02 adaptation: the sheet takes the route campaign; this local-row case needs none.
-        campaign_id=None,
+        # P15-C17-S01-T02 adaptation: the active build is Campaign A's own row (was: `timeline_id`, `campaign_id=None`).
+        campaign_id=_campaign_a_id(db_connection, user_id=user_id),
     )
     assert sheet_a.character_build_id is not None
     assert sheet_a.ruleset_code == "dnd5e"
@@ -419,10 +418,9 @@ def test_character_a_and_b_sheets_match_the_documented_fixture(db_connection: Co
     sheet_b = get_character_sheet_view(
         db_connection,
         character_id=character_b_id,
-        timeline_id=timeline_a_id,
         expected_world_id=world_id,
-        # P15-C16-S02-T02 adaptation: the sheet takes the route campaign; this local-row case needs none.
-        campaign_id=None,
+        # P15-C17-S01-T02 adaptation: the active build is Campaign A's own row (was: `timeline_id`, `campaign_id=None`).
+        campaign_id=_campaign_a_id(db_connection, user_id=user_id),
     )
     assert sheet_b.character_build_id is not None
     assert sheet_b.total_level == 1

@@ -108,17 +108,16 @@ def build_version(w: TwoVersions, build_id: str) -> uuid.UUID:
     return value
 
 
-def snapshot(w: TwoVersions) -> tuple:
-    """The shared timeline state row of K, and every event, effect and activation audit row that
-    could record an activation."""
+def snapshot(w: TwoVersions, campaign: str | None = None) -> tuple:
+    """K's state row in campaign A (campaign-keyed since P15-C17), and every event, effect and activation audit
+    row that could record an activation."""
     state = w.s.connection.execute(
         text(
             "SELECT cs.character_build_id, cs.last_event_id, cs.updated_at "
-            "FROM campaign.character_state cs JOIN campaign.campaigns c "
-            "ON c.timeline_id = cs.timeline_id "
-            "WHERE c.campaign_id = :c AND cs.character_id = :k"
+            "FROM campaign.campaign_character_state cs "
+            "WHERE cs.campaign_id = :c AND cs.character_id = :k"
         ),
-        {"c": w.a, "k": w.npc},
+        {"c": campaign or w.a, "k": w.npc},
     ).one_or_none()
     return (
         None if state is None else tuple(state),
@@ -191,7 +190,9 @@ def test_a4_a_v2_build_created_through_the_v2_campaign_activates_there(w: TwoVer
 
     response = activate(w, w.b, two, None)
     assert response.status_code == 200, response.text
-    assert snapshot(w)[0][0] == uuid.UUID(two)
+    # P15-C17-S01-T02 adaptation: B's activation writes B's own row (was: the timeline row shared with A).
+    assert snapshot(w, w.b)[0][0] == uuid.UUID(two)
+    assert snapshot(w)[0] is None
 
 
 def test_a5_a_foreign_or_unknown_build_is_404_before_any_version_answer(w: TwoVersions) -> None:

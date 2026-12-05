@@ -153,6 +153,7 @@ def test_create_makes_a_complete_draft_npc_with_provenance_and_one_audit_row(
 def test_create_writes_no_state_events_or_assignments(s: ContentSetup) -> None:
     tables = (
         "campaign.character_state",
+        "campaign.campaign_character_state",
         "narrative.events",
         "campaign.character_location_history",
         "security.membership_character_relationships",
@@ -517,6 +518,7 @@ def test_state_commands_refuse_a_draft_npc_but_accept_it_once_published(s: Conte
             character_id=npc_id,
             delta=-1,
             world_time_id=when,
+            campaign_id=uuid.UUID(s.cid),  # required since P15-C17-S01-T02 (IF-C17-4)
         )
     s.publish(npc["npc_id"], npc["row_version"])
     start()

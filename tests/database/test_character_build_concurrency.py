@@ -62,10 +62,10 @@ class Fixture:
         with self.engine.connect() as connection:
             value = connection.execute(
                 text(
-                    "SELECT character_build_id FROM campaign.character_state "
-                    "WHERE character_id = :c"
+                    "SELECT character_build_id FROM campaign.campaign_character_state "
+                    "WHERE campaign_id = :campaign AND character_id = :c"
                 ),
-                {"c": self.character_id},
+                {"campaign": self.campaign_id, "c": self.character_id},
             ).scalar()
         assert value is None or isinstance(value, uuid.UUID)
         return value

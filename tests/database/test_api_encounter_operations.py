@@ -71,8 +71,11 @@ def events_of(s: ContentSetup, encounter: str) -> list[str]:
 def hp(s: ContentSetup, character: str) -> int:
     return int(
         s.connection.execute(
-            text("SELECT current_hit_points FROM campaign.character_state WHERE character_id = :c"),
-            {"c": character},
+            text(
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c"
+            ),
+            {"campaign": s.cid, "c": character},
         ).scalar()
         or 0
     )

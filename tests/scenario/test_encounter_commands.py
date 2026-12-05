@@ -6,7 +6,7 @@ docs/DATABASE_CONVENTIONS.md §32.2.
 
 Mirrors dnd_ai.commands.relationships' scenario test: build a concrete
 scenario, drive it through the real commands, and verify the recorded
-event, the updated campaign.character_state row, and the linking
+event, the updated campaign.campaign_character_state row, and the linking
 narrative.event_effects/event_causes rows — not by inspecting the
 transaction boundary.
 """
@@ -34,8 +34,8 @@ from dnd_ai.commands.encounters import (
 )
 from tests.factories import (
     make_campaign,
+    make_campaign_character_state,
     make_character,
-    make_character_state,
     make_session,
     make_timeline,
     make_world,
@@ -61,9 +61,9 @@ class Fixture:
             connection, self.timeline_id, lifecycle_status_code="pending"
         )
         self.session_id = make_session(connection, self.campaign_id, 1)
-        make_character_state(
+        make_campaign_character_state(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.defender_id,
             current_hit_points=20,
             maximum_hit_points=20,
@@ -105,6 +105,11 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             ),
             {"t": fixture.timeline_id},
         )
+        # P15-C17: campaign-keyed character state of these campaigns.
+        cleanup.execute(
+            text("DELETE FROM campaign.campaign_character_state WHERE timeline_id = :t"),
+            {"t": fixture.timeline_id},
+        )
         cleanup.execute(
             text("DELETE FROM campaign.campaigns WHERE timeline_id = :t"),
             {"t": fixture.timeline_id},
@@ -123,7 +128,7 @@ def _character_hit_points(
     with postgres_engine.connect() as verify:
         value = verify.execute(
             text("""
-                SELECT current_hit_points FROM campaign.character_state
+                SELECT current_hit_points FROM campaign.campaign_character_state
                 WHERE timeline_id = :t AND character_id = :c
             """),
             {"t": timeline_id, "c": character_id},
@@ -860,7 +865,7 @@ def _no_turn_side_effects(postgres_engine: Engine, f: Fixture, encounter_id: uui
 
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
                 "WHERE timeline_id = :t AND character_id = :c"
             ),
             {"t": f.timeline_id, "c": f.defender_id},

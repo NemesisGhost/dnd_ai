@@ -195,7 +195,6 @@ def list_builds_endpoint(
     view = get_character_builds(
         connection,
         world_id=world_id,
-        timeline_id=access.timeline_id,
         campaign_id=access.campaign_id,
         character_id=character_id,
         gate=_gate(access, world_id),
@@ -441,7 +440,7 @@ def activate_build_endpoint(
         ),
         status_code=200,
         created=False,
-        schema_table=("campaign", "character_state"),
+        schema_table=("campaign", "campaign_character_state"),
         record_id=lambda r: r.character_id,
         plan=plan,
     )
@@ -478,7 +477,7 @@ def initialize_state_endpoint(
         ),
         status_code=201,
         created=True,
-        schema_table=("campaign", "character_state"),
+        schema_table=("campaign", "campaign_character_state"),
         record_id=lambda r: r.character_id,
         plan=plan,
     )

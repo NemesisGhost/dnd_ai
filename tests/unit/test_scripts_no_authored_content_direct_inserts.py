@@ -206,3 +206,33 @@ def test_the_security_reference_guard_accepts_no_marker_exception() -> None:
         "INSERT INTO security.character_relationship_type_capabilities (a) VALUES (1)"
     )
     assert _FORBIDDEN_INSERT.search(marked) is not None
+
+
+# P15-C17-S01-T02 (plan §3.10, R10): scripts create and change character-core campaign state only through the
+# commands (`initialize_character_state`, `activate_character_build`). No marker excuses a direct write.
+_G1_DIRECT_WRITE = re.compile(
+    r"(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+campaign\.campaign_character_state\b", re.I
+)
+
+
+def test_no_script_writes_character_core_campaign_state_directly() -> None:
+    problems: dict[str, list[int]] = {}
+    for path in sorted(_SCRIPTS.glob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        hits = [source.count("\n", 0, m.start()) + 1 for m in _G1_DIRECT_WRITE.finditer(source)]
+        if hits:
+            problems[path.name] = hits
+    assert not problems, (
+        "Character-core campaign state is written only through the commands (P15-C17 plan R10): "
+        f"{problems}"
+    )
+
+
+def test_the_g1_write_guard_detects_each_statement_kind() -> None:
+    for statement in (
+        "INSERT INTO campaign.campaign_character_state (a) VALUES (1)",
+        "UPDATE campaign.campaign_character_state\n SET a = 1",
+        "DELETE FROM campaign.campaign_character_state WHERE a = 1",
+    ):
+        assert _G1_DIRECT_WRITE.search(statement), statement
+    assert not _G1_DIRECT_WRITE.search("SELECT 1 FROM campaign.campaign_character_state")

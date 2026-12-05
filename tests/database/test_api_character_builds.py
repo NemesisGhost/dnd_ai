@@ -6,10 +6,9 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import Connection, text
 
-from dnd_ai.queries.character_build_resolution import resolve_effective_character_build_id
 from tests.authoring_support import AuthoringHarness, harness_fixture_factory
 from tests.content_support import ContentSetup
-from tests.database.test_api_campaign_clock import Times, _advance, _branch_campaign
+from tests.database.test_api_campaign_clock import Times, _advance
 
 pytestmark = pytest.mark.database
 
@@ -106,9 +105,8 @@ def state_row(s: ContentSetup, character_id: str):  # type: ignore[no-untyped-de
     return s.connection.execute(
         text(
             "SELECT cs.character_build_id, cs.last_event_id, cs.current_hit_points, "
-            "cs.maximum_hit_points FROM campaign.character_state cs "
-            "JOIN campaign.campaigns c ON c.timeline_id = cs.timeline_id "
-            "WHERE c.campaign_id = :c AND cs.character_id = :ch"
+            "cs.maximum_hit_points FROM campaign.campaign_character_state cs "
+            "WHERE cs.campaign_id = :c AND cs.character_id = :ch"
         ),
         {"c": s.cid, "ch": character_id},
     ).one_or_none()
@@ -392,37 +390,6 @@ def test_a_build_of_another_character_cannot_be_activated(s: ContentSetup) -> No
 # --- branches ---------------------------------------------------------------------------------------------
 
 
-def test_a_branch_made_before_a_later_activation_keeps_the_build_active_at_the_branch_point(
-    s: ContentSetup,
-) -> None:
-    character = pc(s)
-    one = create_build(s, character)["character_build_id"]
-    two = create_build(s, character, label="Two")["character_build_id"]
-    initialize(s, character)
-    assert activate(s, character, one, None).status_code == 200  # administrative baseline
-    s.publish(character, s.gm.get(s.url(f"player-characters/{character}")).json()["row_version"])
-    times = Times(s)
-    year1, year5 = times.at(1), times.at(5)
-    assert _advance(s, year1, 0).status_code == 200
-    branch_cid = _branch_campaign(s, year1)  # branches while `one` is active
-    assert _advance(s, year5, 1).status_code == 200  # parent moves on...
-    assert activate(s, character, two, one).status_code == 200  # ...and switches to `two`
-
-    timeline = s.connection.execute(
-        text("SELECT timeline_id FROM campaign.campaigns WHERE campaign_id = :c"),
-        {"c": branch_cid},
-    ).scalar()
-    parent_timeline = s.connection.execute(
-        text("SELECT timeline_id FROM campaign.campaigns WHERE campaign_id = :c"), {"c": s.cid}
-    ).scalar()
-    char_uuid = uuid.UUID(character)
-    # P15-C16-S02-T02 adaptation: build effects count only for the campaign they are attributed to (RC10), so both
-    # resolutions are read as the campaign that recorded the activations; the lineage claim is unchanged.
-    campaign = uuid.UUID(s.cid)
-    assert resolve_effective_character_build_id(
-        s.connection, character_id=char_uuid, timeline_id=parent_timeline, campaign_id=campaign
-    ) == uuid.UUID(two)
-    # The branch never sees the parent's later change.
-    assert resolve_effective_character_build_id(
-        s.connection, character_id=char_uuid, timeline_id=timeline, campaign_id=campaign
-    ) == uuid.UUID(one)
+# Replaced in P15-C17-S01-T02: `test_a_branch_made_before_a_later_activation_keeps_the_build_active_at_the_branch_point`
+# asserted branch inheritance of the active build through the deleted resolver. ADR 0021 §3.4 and T24 withdraw it: a
+# branch campaign starts uninitialized. S3 in `test_character_core_campaign_isolation.py` replaces it.

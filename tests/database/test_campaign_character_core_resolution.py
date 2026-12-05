@@ -13,13 +13,9 @@ transaction.
   row (with a legacy row there too). Adding the campaign's own row then returns exactly that row's values.
 - F3: the defensive statuses: another campaign's `campaign` build is `out_of_scope`; a build whose version is no longer
   the campaign's pin (an administrator pin change, on the C14 two-version fixture) is `incompatible_ruleset_version`.
-- F4: staged. Importing every `dnd_ai` module except this one does not load it (the dynamic half; the static scan of
-  `src/dnd_ai` and `scripts/` is `tests/unit/test_campaign_state_staged_only.py`).
+- F4 (staged) was retired in S01-T02, when the G1 switch made the module live (see the end of this file).
 """
 
-import subprocess
-import sys
-import textwrap
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -278,24 +274,7 @@ def test_f3_a_build_off_the_campaigns_pin_is_an_incompatible_ruleset_version(
     assert resolve_campaign_active_build(c, campaign_id=b, character_id=npc) == _NONE
 
 
-# --- F4 ---------------------------------------------------------------------------------------------
-
-
-def test_f4_no_runtime_module_loads_the_staged_reader() -> None:
-    """Import every `dnd_ai` module except the staged reader, in a fresh interpreter, and check that none pulled it in.
-    Every module must import, so the check cannot pass by skipping one."""
-    script = textwrap.dedent("""
-        import importlib, pkgutil, sys
-        import dnd_ai
-        target = "dnd_ai.queries.campaign_character_core"
-        names = [m.name for m in pkgutil.walk_packages(dnd_ai.__path__, "dnd_ai.") if m.name != target]
-        for name in names:
-            importlib.import_module(name)
-        print(len(names), target in sys.modules)
-    """)
-    result = subprocess.run(  # noqa: S603
-        [sys.executable, "-c", script], capture_output=True, text=True, check=True, timeout=300
-    )
-    count, loaded = result.stdout.split()
-    assert int(count) > 300
-    assert loaded == "False"
+# --- F4 (retired in S01-T02) -----------------------------------------------------------------------
+# `test_f4_no_runtime_module_loads_the_staged_reader` proved the module was staged: no runtime module loaded it. That
+# contract ended by design when S01-T02 switched G1 and the readers began importing it (C17 plan §6.1-§6.2, §3.10); the
+# staging guard dropped G1 in the same commit.

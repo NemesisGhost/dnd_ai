@@ -21,11 +21,11 @@ from dnd_ai.domain.access import FOUNDRY_ACCESS_AUTH_METHOD, AuthenticatedPrinci
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_membership,
     make_character,
     make_character_condition,
     make_character_resource,
-    make_character_state,
     make_condition,
     make_external_system,
     make_foundry_connection,
@@ -56,9 +56,9 @@ class Fixture:
 
         self.ruleset_version_id = make_ruleset_version_for_world(connection, self.world_id)
         self.character_id = make_character(connection, self.world_id, name="Aria")
-        make_character_state(
+        make_campaign_character_state(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.character_id,
             current_hit_points=10,
             maximum_hit_points=20,
@@ -183,6 +183,15 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             """),
             {"worlds": [fixture.world_id, fixture.other_world_id]},
         )
+        # P15-C17: campaign-keyed character state of these campaigns.
+        cleanup.execute(
+            text("""
+                DELETE FROM campaign.campaign_character_state WHERE timeline_id IN (
+                    SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
+                )
+            """),
+            {"worlds": [fixture.world_id, fixture.other_world_id]},
+        )
         cleanup.execute(
             text("""
                 DELETE FROM campaign.campaigns WHERE timeline_id IN (
@@ -297,10 +306,10 @@ def test_healing_increases_hit_points(
     with postgres_engine.connect() as verify:
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
-                "WHERE timeline_id = :t AND character_id = :c"
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c"
             ),
-            {"t": f.timeline_id, "c": f.character_id},
+            {"campaign": f.campaign_id, "c": f.character_id},
         ).scalar()
     assert hp == 16
 
@@ -368,10 +377,10 @@ def test_a_sequential_replay_returns_the_original_response(
     with postgres_engine.connect() as verify:
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
-                "WHERE timeline_id = :t AND character_id = :c"
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c"
             ),
-            {"t": f.timeline_id, "c": f.character_id},
+            {"campaign": f.campaign_id, "c": f.character_id},
         ).scalar()
     assert hp == 13
 
@@ -394,7 +403,7 @@ def _writes_snapshot(engine: Engine, f: Fixture) -> dict[str, int]:
             "SELECT count(*) FROM security.idempotent_requests WHERE campaign_id = :campaign"
         ),
         "character_state": (
-            "SELECT count(*) FROM campaign.character_state WHERE timeline_id = :timeline"
+            "SELECT count(*) FROM campaign.campaign_character_state WHERE campaign_id = :campaign"
         ),
     }
     with engine.connect() as verify:
@@ -435,8 +444,8 @@ def test_a_character_with_no_state_row_gets_a_stable_conflict_and_nothing_is_wri
 
     # The GM sets the starting state explicitly; the very same key now works.
     with postgres_engine.begin() as connection:
-        make_character_state(
-            connection, f.timeline_id, stateless_id, current_hit_points=9, maximum_hit_points=12
+        make_campaign_character_state(
+            connection, f.campaign_id, stateless_id, current_hit_points=9, maximum_hit_points=12
         )
     with client_factory(f.gm_user_id) as client:
         applied = client.post(
@@ -448,10 +457,10 @@ def test_a_character_with_no_state_row_gets_a_stable_conflict_and_nothing_is_wri
     with postgres_engine.connect() as verify:
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
-                "WHERE timeline_id = :t AND character_id = :c"
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c"
             ),
-            {"t": f.timeline_id, "c": stateless_id},
+            {"campaign": f.campaign_id, "c": stateless_id},
         ).scalar()
     assert hp == 6
 

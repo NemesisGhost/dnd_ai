@@ -26,6 +26,7 @@ from dnd_ai.api.deps import get_engine
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_membership,
     make_character,
     make_character_ability_score,
@@ -33,7 +34,6 @@ from tests.factories import (
     make_character_class_level,
     make_character_proficiency,
     make_character_relationship_type,
-    make_character_state,
     make_membership_character_relationship,
     make_membership_role,
     make_relationship_type_capability,
@@ -59,9 +59,6 @@ class Fixture:
         self.world_id = make_world(connection, slug=slug)
         self.timeline_id = make_timeline(connection, self.world_id, is_primary=True)
         self.world_time_id = make_world_time(connection, self.world_id, 100)
-        self.campaign_id = make_campaign(
-            connection, self.timeline_id, lifecycle_status_code="pending"
-        )
 
         # The real, already-seeded dnd5e/2024 ruleset (migration 022) —
         # dnd_ai.domain.character_calculations.supports_ruleset() gates every
@@ -73,6 +70,14 @@ class Fixture:
         # the whole pytest session. Every rules-content id below is a lookup
         # of already-seeded content (ruleset_content_id), never a new row.
         ruleset_version_id = use_dnd5e_ruleset(connection, self.world_id)
+        # P15-C17-S01-T02 adaptation: the active build is campaign state and must be of the campaign's pinned version
+        # (`usable`), so the campaign is created here, pinned to the build's version (was: created first, auto-pinned).
+        self.campaign_id = make_campaign(
+            connection,
+            self.timeline_id,
+            ruleset_version_id=ruleset_version_id,
+            lifecycle_status_code="pending",
+        )
         self.species_code = "elf"
         self.athletics_skill_code = "athletics"
         species_id = ruleset_content_id(
@@ -111,8 +116,8 @@ class Fixture:
         make_character_proficiency(
             connection, self.build_id, skill_proficiency_type_id, skill_id=athletics_id
         )
-        make_character_state(
-            connection, self.timeline_id, self.character_id, character_build_id=self.build_id
+        make_campaign_character_state(
+            connection, self.campaign_id, self.character_id, character_build_id=self.build_id
         )
 
         # A second, unrelated world — its character proves the cross-world
@@ -286,6 +291,13 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
                 ),
                 {"w": world_id},
             )
+            cleanup.execute(  # P15-C17: campaign-keyed state, written by the switched commands
+                text(
+                    "DELETE FROM campaign.campaign_character_state WHERE timeline_id IN "
+                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
+                ),
+                {"w": world_id},
+            )
             cleanup.execute(
                 text("""
                     DELETE FROM campaign.campaigns WHERE timeline_id IN (
@@ -447,7 +459,7 @@ def test_a_valid_character_with_no_active_build_returns_the_empty_sheet(
         no_build_character_id = make_character(
             setup, f.world_id, species_id=species_id, name="Bram"
         )
-        make_character_state(setup, f.timeline_id, no_build_character_id)
+        make_campaign_character_state(setup, f.campaign_id, no_build_character_id)
         make_membership_character_relationship(
             setup,
             f.full_view_membership_id,

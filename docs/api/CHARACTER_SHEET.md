@@ -79,10 +79,10 @@ no `dict[str, Any]` anywhere in the response shape) contains:
 
 ## 2. Active-build selection
 
-Resolved through `campaign.character_state.character_build_id` — the
-documented, sole active-build rule (a `character_builds.is_current` column
+Resolved through the route campaign's `campaign.campaign_character_state.character_build_id`
+(§2.1) — the documented, sole active-build rule (a `character_builds.is_current` column
 was removed by revision 028 for exactly this reason: a character may use a
-different build on different timelines after a branch). The query:
+different build in different campaigns). The query:
 
 - never selects the newest build;
 - never picks an arbitrary build among several;
@@ -96,54 +96,33 @@ already enforces this invariant at write time, so a mismatch here is
 treated as a data-integrity assertion failure, not a caller-facing error
 (unreachable in practice, per that trigger).
 
-A character queried through two campaigns pinned to two unrelated
-timelines correctly returns each timeline's own selected build — proven at
-`tests/database/test_query_character_sheet.py::
-test_unrelated_timelines_select_independent_builds_for_the_same_character`.
+A character queried through two campaigns, on one timeline or on two, returns each campaign's own selected
+build — proven by S1 in `tests/database/test_character_core_campaign_isolation.py`.
 
-### 2.1 Branch-effective resolution
+### 2.1 Campaign resolution (P15-C17-S01-T02)
 
-`campaign.character_state` is a current-value snapshot — one row per
-`(timeline_id, character_id)`, no interval history (`docs/architecture/
-DATABASE_MODEL.md` §17). Per `docs/ENTITY_LIFECYCLE.md` §9 rule 6, "the
-branch creates new typed state only when it diverges": a freshly branched
-child timeline has **no local row at all** until something changes on that
-timeline. Reading `campaign.character_state` for the exact requested
-timeline alone (the query's original, first-pass behavior) therefore
-returned a false "no active build" empty sheet for any unchanged branch —
-wrong, since the character's build did not stop being selected just
-because a new timeline was created off its parent.
+The active build is the **route campaign's own** `campaign.campaign_character_state.character_build_id`, resolved by
+`dnd_ai.queries.campaign_character_core.resolve_campaign_active_build`
+([C17 plan §3.2](../delivery/p15-c17-character-core-cutover-plan.md#32-resolution-and-read-semantics)). Only a
+`usable` build is shown: a `world_shared` build, or the campaign's own `campaign` build, of the campaign's pinned
+ruleset version. With no campaign row, a `NULL` build, or a build that is out of scope or of another version (both
+reachable only by an administrator statement), the sheet is the empty sheet of §6.
 
-`dnd_ai.queries.character_build_resolution.
-resolve_effective_character_build_id()` (used by `get_character_sheet_view`
-whenever the requested timeline has no local row) resolves this correctly
-and without leaking a post-branch parent change (CLAUDE.md rule 7), in
-order:
+Nothing else is consulted, for any caller: not the legacy timeline row (`campaign.character_state`, unread since the
+switch), not another campaign's row on the same timeline, and not a parent timeline. A campaign on a branch timeline
+therefore starts with no active build until its GM initializes and activates one there (ADR 0021 §3.4, T24; lineage
+seeding is disabled).
 
-1. **Local state wins.** A `character_state` row on `timeline_id` itself
-   is always authoritative — even `NULL` ("explicitly no build") — and
-   stops the walk. A timeline that has diverged never looks at its parent
-   again for this component.
-2. **Event-linked ancestry**, when it exists. `campaign.effective_events()`
-   (revision 059) is the existing branch-aware effective-history function:
-   it already walks `parent_timeline_id` and bounds each ancestor's own
-   history at the point the next timeline down actually branched off it.
-   Joining `narrative.event_effects` rows with `target_component =
-   'character_build_id'` against that function's result, and taking the
-   latest by world-time, recovers the value that was true on this timeline
-   *as of its own effective history* — including recovering a value from
-   an ancestor whose row has since changed again, which reading the row
-   directly can never do.
-3. **Baseline fallback.** Walk ancestors when no local state or branch-effective build event exists. A row with `last_event_id IS NULL` supplies the administrative baseline. If an ancestor later activated a build by event, recover the baseline from the `previous_value` of its earliest build effect. Checkpoint 15.2B-2 implemented `activate_character_build`: the first activation on untouched state is administrative; subsequent activations atomically record `character_build_activated`, previous/new values, and state. The fallback does not make arbitrary later event-less rewrites branch-safe.
-
-**Origin-aware build effects (P15-C16-S02-T02).** Steps 2 and 3 read `character_build_id` effects, which are campaign-mechanical, so only effects attributed to the route campaign count ([ACCESS_CONTROL §3ae](ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02), RC10). A retained effect without attribution counts for nobody. A branch campaign no longer inherits a build that another campaign activated by event on the parent timeline; it falls back to an administrative baseline or reads no active build. This is transitional: P15-C17 replaces the resolver with campaign-keyed state.
-
-Proven at `tests/database/test_query_character_sheet.py`:
-`test_branch_child_with_no_local_state_inherits_the_parents_administrative_build`,
+**Replaced contract.** Until P15-C17 the sheet resolved a branch timeline's build from its own row, then from
+`character_build_id` effects in `campaign.effective_events()`, then from an ancestor's administrative row
+(`resolve_effective_character_build_id`, deleted with the switch; C16 limited its effects to the route campaign's). ADR
+0021 §3.4 withdraws that inheritance. The tests that proved it
+(`test_branch_child_with_no_local_state_inherits_the_parents_administrative_build`,
 `test_branch_child_does_not_see_a_parent_build_change_made_after_the_branch`,
 `test_branch_child_selecting_its_own_build_stays_independent_of_the_parent`,
-`test_multi_level_ancestry_applies_each_timelines_own_branch_cutoff`, and
-`test_a_stateless_branch_ancestry_still_returns_the_empty_sheet`.
+`test_multi_level_ancestry_applies_each_timelines_own_branch_cutoff` and
+`test_a_stateless_branch_ancestry_still_returns_the_empty_sheet`) are replaced by S3 in
+`tests/database/test_character_core_campaign_isolation.py`.
 
 ## 3. Authorization behavior
 
@@ -244,8 +223,7 @@ ruleset this platform seeds today. Initiative was considered and
 deliberately **not** added to this response: it is not derivable from
 anything the sheet response contract asks for, and duplicating it here
 would collide with Current State's own authoritative `campaign.
-character_state.initiative` column (set only while a character is in an
-encounter) — see §7.
+campaign_character_state.initiative` column — see §7.
 
 Armor class, carrying capacity, maximum hit points, and attack rolls are
 **not** calculated by this endpoint or module — the repository does not
@@ -257,9 +235,9 @@ for any of these was explicitly out of scope.
 
 ## 6. Empty-build behavior
 
-A character with no active build selected on the caller's timeline
-(`campaign.character_state.character_build_id IS NULL`, or no `campaign.
-character_state` row at all) is a **legitimate, successful** result, never
+A character with no active build in the route campaign
+(`character_build_id IS NULL`, no `campaign_character_state` row in the campaign at all, or a build
+that is not `usable` there) is a **legitimate, successful** result, never
 a 404 or 500: the response still identifies the character (name, species,
 size) and represents every build-owned field/collection at one documented,
 consistent "no build" value —
@@ -278,12 +256,12 @@ Not duplicated onto this endpoint, per the task's explicit boundary:
 - **Current State** (`GET .../characters/{character_id}`) keeps current/
   maximum/temporary hit points, exhaustion, death saves, conditions,
   resources, current location, and the active encounter. None of this is
-  build-owned (it is `campaign.character_state`/`.character_conditions`/
-  `.character_resources` timeline state), and duplicating it here would
+  build-owned (it is `campaign.campaign_character_state` campaign state and
+  `campaign.character_conditions`/`.character_resources` timeline state), and duplicating it here would
   create exactly the second copy of domain state this codebase's own
   `dnd_ai.queries.integration` docstring already explains it avoids.
-  Initiative in particular stays exclusively `campaign.character_state.
-  initiative`, set only in an encounter — not recomputed or echoed here.
+  Initiative in particular stays exclusively `campaign.campaign_character_state.
+  initiative` — not recomputed or echoed here.
 - **Inventory** (`GET .../characters/{character_id}/inventory`) keeps
   every item/equipment concern. The sheet response says nothing about
   what a character is carrying or wearing.
@@ -304,4 +282,4 @@ Not duplicated onto this endpoint, per the task's explicit boundary:
 - **Homebrew/non-`dnd5e` rulesets get raw values only.** Extending
   `dnd_ai.domain.character_calculations` to a second ruleset is future
   work, gated behind that ruleset actually existing and needing it.
-- **Arbitrary later administrative build rewrites are not branch-safe.** The supported `activate_character_build` command already records later activations through causal events; its first activation initializes the administrative baseline. Do not bypass it with a second event-less write to an ancestor after branching. Such a write has no historical time to bound and cannot be reconstructed safely by the fallback. The old claim that no activation command exists was superseded by checkpoint 15.2B-2.
+- ~~**Arbitrary later administrative build rewrites are not branch-safe.**~~ Withdrawn with P15-C17-S01-T02: builds are no longer resolved across a branch, so no ancestor write can reach a branch campaign.

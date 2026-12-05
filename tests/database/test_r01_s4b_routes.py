@@ -86,8 +86,8 @@ from tests.database.test_r01_s4_operation_routes import (  # noqa: F401 - fixtur
 )
 from tests.factories import (
     lookup_id,
+    make_campaign_character_state,
     make_character,
-    make_character_state,
     make_external_system,
     make_foundry_connection,
     make_foundry_device,
@@ -156,8 +156,8 @@ def ctx(w: World, clients: Clients) -> Ctx:
             {"c": w.campaign_id},
         ).one()
         character = make_character(connection, w.world_id, name="S4b Hero")
-        make_character_state(
-            connection, timeline_id, character, current_hit_points=10, maximum_hit_points=20
+        make_campaign_character_state(
+            connection, w.campaign_id, character, current_hit_points=10, maximum_hit_points=20
         )
         external_system = make_external_system(connection, w.world_id)
         capability = lookup_id(
@@ -325,7 +325,7 @@ def state(c: Ctx, key: str | None = None) -> tuple[Any, ...]:
         "SELECT count(*), count(*) FILTER (WHERE status = 'removed') FROM core.source_documents "
         "WHERE ruleset_version_id = :rv",
         "SELECT count(*) FROM security.foundry_pairing_codes WHERE campaign_id = :c",
-        "SELECT current_hit_points FROM campaign.character_state WHERE timeline_id = :t "
+        "SELECT current_hit_points FROM campaign.campaign_character_state WHERE campaign_id = :c "
         "AND character_id = :ch",
         "SELECT count(*) FROM audit.change_log WHERE actor_user_id = :u",
     )

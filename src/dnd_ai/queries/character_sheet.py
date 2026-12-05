@@ -6,16 +6,16 @@
 `character_proficiencies`, `character_features`,
 `character_spellcasting_profiles`, `character_known_spells`,
 `character_prepared_spells`) describe one versioned mechanical build; which
-build is *active* on a given timeline is timeline state
-(`campaign.character_state.character_build_id`, docs/architecture/
-DATABASE_MODEL.md §7.4/§17) — never a property of the build itself, a
-caller-supplied build id, the newest build, or an arbitrary pick among
-several. A timeline that has not itself diverged has no local
-`character_state` row at all; `dnd_ai.queries.character_build_resolution.
-resolve_effective_character_build_id()` resolves the branch-effective value
-in that case (see its own docstring for the exact resolution order and a
-documented schema limitation). This module resolves that chain for one
-character on one timeline and assembles the full mechanical sheet from it.
+build is *active* is campaign state (`campaign.campaign_character_state.character_build_id`,
+docs/architecture/DATABASE_MODEL.md §7.4/§17) — never a property of the build itself, a
+caller-supplied build id, the newest build, or an arbitrary pick among several.
+
+P15-C17-S01-T02 (plan §3.2; ADR 0021 §3.4, T24): the active build is the route campaign's own row,
+resolved by `dnd_ai.queries.campaign_character_core.resolve_campaign_active_build`, and only a
+`usable` build (in scope for the campaign, of its pinned ruleset version) is shown. No legacy
+timeline row, other campaign's row or branch ancestry is consulted: a campaign on a branch timeline
+starts with no active build until its GM initializes and activates one there. This module
+assembles the full mechanical sheet from that build.
 
 `character.character_languages`/`.character_senses`/`.character_movements`
 are character-level records, not build-owned — they are fetched by
@@ -45,9 +45,8 @@ has no `character_ability_scores` row in this build, or any proficiency-
 gated bonus when the build has no class levels at all (no total level, so
 no proficiency bonus to add).
 
-No active build — `campaign.character_state.character_build_id IS NULL` on
-`timeline_id` itself, or no build resolvable anywhere in its branch
-ancestry — is a legitimate, successful state, not an error:
+No active build — no campaign row, `character_build_id IS NULL` in it, or a
+build that is not `usable` there — is a legitimate, successful state, not an error:
 `get_character_sheet_view()`
 still returns a full `CharacterSheetView` identifying the character, with
 every build-owned field/collection at its documented "no build" value
@@ -80,8 +79,8 @@ from dnd_ai.domain.character_calculations import (
     total_level as calculate_total_level,
 )
 from dnd_ai.domain.errors import DomainAuthorizationError
+from dnd_ai.queries.campaign_character_core import resolve_campaign_active_build
 from dnd_ai.queries.character import character_kind_for_type_code
-from dnd_ai.queries.character_build_resolution import resolve_effective_character_build_id
 
 
 class CharacterSheetNotFoundError(DomainAuthorizationError):
@@ -302,19 +301,13 @@ def get_character_sheet_view(
     connection: Connection,
     *,
     character_id: uuid.UUID,
-    timeline_id: uuid.UUID,
     expected_world_id: uuid.UUID,
-    campaign_id: uuid.UUID | None,
+    campaign_id: uuid.UUID,
 ) -> CharacterSheetView:
-    """The active-build mechanical sheet for `character_id` on
-    `timeline_id`, resolved via `campaign.character_state.
-    character_build_id` — for `timeline_id` itself, or, when it has not
-    diverged, the branch-effective value inherited from its ancestry (see
-    `dnd_ai.queries.character_build_resolution.
-    resolve_effective_character_build_id`'s own docstring for the full
-    resolution order and its documented limitation) — never the newest
-    build, an arbitrary pick, a caller-supplied build id, or an inference
-    from the campaign's general ruleset. Raises `CharacterSheetNotFoundError`
+    """The active-build mechanical sheet for `character_id` in `campaign_id`, the route
+    campaign, resolved by `resolve_campaign_active_build` from that campaign's own row only —
+    never the newest build, an arbitrary pick, a caller-supplied build id, another campaign's
+    or a legacy row, branch ancestry, or an inference from the campaign's general ruleset. Raises `CharacterSheetNotFoundError`
     for a nonexistent character or one belonging to a different world than
     `expected_world_id` (always the caller's own resolved-timeline world —
     `dnd_ai.api._shared.timeline_world_id`, never caller-supplied)."""
@@ -346,10 +339,10 @@ def get_character_sheet_view(
     senses = _fetch_senses(connection, character_id)
     movements = _fetch_movements(connection, character_id)
 
-    # P15-C16-S02-T02 (RC10): the route campaign's own attributed build effects only.
-    character_build_id = resolve_effective_character_build_id(
-        connection, character_id=character_id, timeline_id=timeline_id, campaign_id=campaign_id
-    )
+    # P15-C17-S01-T02: the route campaign's own row; a non-`usable` build reads as none.
+    character_build_id = resolve_campaign_active_build(
+        connection, campaign_id=campaign_id, character_id=character_id
+    ).character_build_id
 
     if character_build_id is None:
         return CharacterSheetView(
@@ -395,13 +388,13 @@ def get_character_sheet_view(
         .one_or_none()
     )
     if build_row is None:
-        # campaign.character_state.character_build_id is trigger-enforced
-        # (revision 028) to belong to this same character — unreachable
+        # campaign.campaign_character_state.character_build_id is trigger-enforced
+        # (B1, revision 157) to belong to this same character — unreachable
         # in practice; a data-integrity assertion, not a caller-facing
         # error.
         raise AssertionError(
-            f"active build {character_build_id} for character {character_id} on timeline "
-            f"{timeline_id} does not belong to this character despite the DB trigger invariant"
+            f"active build {character_build_id} for character {character_id} in campaign "
+            f"{campaign_id} does not belong to this character despite the DB trigger invariant"
         )
 
     ruleset_version_id = build_row["ruleset_version_id"]

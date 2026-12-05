@@ -36,6 +36,11 @@ column" rule `'current_hit_points'`/`'current_location_id'` already
 establish); `'current_amount'` for resource adjustment (same rule,
 naming `campaign.character_resources`' own mutated column).
 
+Hit points are campaign-keyed (P15-C17-S01-T02; ADR 0021 §3.5, A-1): `adjust_hit_points` reads and writes only the
+route campaign's `campaign.campaign_character_state` row, and `campaign_id` is required. The
+legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written. Conditions and resources stay on their legacy timeline
+tables until P15-C18 (G2).
+
 World/timeline ownership: every command below resolves `world_id` from
 `timeline_id` and asserts `character_id` belongs to it, identically to
 `dnd_ai.commands.movement._enter_location_impl` — see that module's own
@@ -80,7 +85,7 @@ class CharacterNotInWorldError(DomainAuthorizationError):
 
 class CharacterStateNotInitializedError(SafeMessageError):
     """Raised by `adjust_hit_points()` when the character has no
-    `campaign.character_state` row on `timeline_id`. Hit points have no
+    `campaign.campaign_character_state` row in the route campaign. Hit points have no
     default this command could invent, and it never creates the row as a
     side effect: the starting state is set once, explicitly, by
     `initialize_character_state` (`POST .../authoring/characters/{id}/state/
@@ -93,7 +98,7 @@ class CharacterStateNotInitializedError(SafeMessageError):
     safe_status_code = 409
     safe_error_code = "character_state_not_initialized"
     safe_message = (
-        "This character has no starting hit points on this timeline. Set the starting state first."
+        "This character has no starting hit points in this campaign. Set the starting state first."
     )
 
 
@@ -156,7 +161,7 @@ def _adjust_hit_points_impl(
     character_id: uuid.UUID,
     world_time_id: uuid.UUID,
     delta: int,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,
@@ -185,18 +190,18 @@ def _adjust_hit_points_impl(
         connection.execute(
             text("""
                 SELECT current_hit_points, maximum_hit_points
-                FROM campaign.character_state
-                WHERE timeline_id = :timeline AND character_id = :character
+                FROM campaign.campaign_character_state
+                WHERE campaign_id = :campaign AND character_id = :character
                 FOR UPDATE
             """),
-            {"timeline": timeline_id, "character": character_id},
+            {"campaign": campaign_id, "character": character_id},
         )
         .mappings()
         .one_or_none()
     )
     if row is None:
         raise CharacterStateNotInitializedError(
-            f"character {character_id} has no character_state on timeline {timeline_id}"
+            f"character {character_id} has no state in campaign {campaign_id}"
         )
     previous_hit_points = row["current_hit_points"]
     maximum_hit_points = row["maximum_hit_points"]
@@ -225,14 +230,14 @@ def _adjust_hit_points_impl(
 
     connection.execute(
         text("""
-            UPDATE campaign.character_state
+            UPDATE campaign.campaign_character_state
             SET current_hit_points = :hp, last_event_id = :event, updated_at = now()
-            WHERE timeline_id = :timeline AND character_id = :character
+            WHERE campaign_id = :campaign AND character_id = :character
         """),
         {
             "hp": new_hit_points,
             "event": event_id,
-            "timeline": timeline_id,
+            "campaign": campaign_id,
             "character": character_id,
         },
     )
@@ -270,7 +275,7 @@ def adjust_hit_points(
     character_id: uuid.UUID,
     world_time_id: uuid.UUID,
     delta: int,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,

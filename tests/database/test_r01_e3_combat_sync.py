@@ -104,8 +104,8 @@ def state(sc_f: Fixture, p: Pool, encounter: uuid.UUID, system: uuid.UUID) -> di
                (SELECT count(*) FROM narrative.events WHERE campaign_id = :c) AS events,
                (SELECT count(*) FROM narrative.event_effects ee
                   JOIN narrative.events ev ON ev.event_id = ee.event_id WHERE ev.campaign_id = :c) AS effects,
-               (SELECT current_hit_points FROM campaign.character_state
-                 WHERE timeline_id = :t AND character_id = :d) AS hp,
+               (SELECT current_hit_points FROM campaign.campaign_character_state
+                 WHERE campaign_id = :c AND character_id = :d) AS hp,
                (SELECT count(*) FROM integration.sync_state WHERE external_system_id = :s) AS sync_state,
                (SELECT count(*) FROM integration.delivery_attempts da
                   JOIN integration.sync_jobs j ON j.sync_job_id = da.sync_job_id

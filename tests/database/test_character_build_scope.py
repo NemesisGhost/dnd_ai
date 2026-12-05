@@ -124,7 +124,7 @@ class Builds(Cut):
             ),
             int(
                 self.connection.execute(
-                    text("SELECT count(*) FROM campaign.character_state")
+                    text("SELECT count(*) FROM campaign.campaign_character_state")
                 ).scalar_one()
             ),
             int(

@@ -64,6 +64,8 @@ Activation refuses a build of another ruleset version than the route campaign's 
 | `POST /campaigns/{campaign_id}/characters/{character_id}/hit-points` | AdjustHitPointsRequest → 200 AdjustHitPointsResponse | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/characters/{character_id}/resources` | AdjustCharacterResourceRequest → 200 AdjustCharacterResourceResponse | canon.edit · campaign receipt |
 
+Hit points are per campaign since P15-C17-S01-T02 ([plan §3.4](../delivery/p15-c17-character-core-cutover-plan.md#34-writes-lock-order-final-checks-keyed-replay-and-atomicity)). The route reads and writes the route campaign's `campaign.campaign_character_state` row only. A character with no row in this campaign is 409 `character_state_not_initialized` ("…in this campaign"), even when another campaign on the timeline has initialized it. Conditions and resources stay timeline state until P15-C18.
+
 ## Characters
 
 [Handler and route-specific decisions](../../src/dnd_ai/api/characters.py)
@@ -111,6 +113,8 @@ Activation refuses a build of another ruleset version than the route campaign's 
 | `GET /campaigns/{campaign_id}/encounters/{encounter_id}` | — → 200 EncounterDetailResponse | campaign.view |
 | `POST /campaigns/{campaign_id}/encounters/{encounter_id}/end` | EndEncounterRequest → 200 EndEncounterResponse | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/encounters/{encounter_id}/turns` | ResolveCombatTurnRequest → 201 ResolveCombatTurnResponse | canon.edit · campaign receipt |
+
+Encounter damage (this route and the Foundry combat sync) writes the encounter campaign's `campaign_character_state` row and sets its `last_event_id` to the damage event (P15-C17-S01-T02, [plan §3.5](../delivery/p15-c17-character-core-cutover-plan.md#35-encounter-damage)). A target with no row in that campaign is untracked: the turn is recorded with `null` hit points and no event. The internal unscoped mode (no campaign assertion) refuses damage with 409 `encounter_campaign_required` before writing anything, the turn included; no route uses it.
 
 ## Event corrections
 

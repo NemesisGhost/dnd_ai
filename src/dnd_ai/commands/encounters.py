@@ -8,7 +8,7 @@ evolve_relationship_reaction's shape: lock a structural row that always
 exists (narrative.encounters) before touching the round/turn rows, then
 record the causing narrative.events row (citing the encounter via
 narrative.event_causes.cause_encounter_id — revision 078), update
-campaign.character_state to match, and link the two through a
+the encounter campaign's campaign.campaign_character_state row to match, and link the two through a
 narrative.event_effects row — all in one transaction. It builds its own
 interaction.interactions/interaction.actions pair for the combat_action to
 attach to, left at the default 'initiated' status: no check_requests are
@@ -47,6 +47,15 @@ campaign" vs. "which campaign do the rows this call creates actually
 belong to"), and Foundry not yet answering the first (Phase 11's job) is
 no reason to get the second wrong today. See LockedEncounter's own
 docstring for the full account.
+
+Campaign-keyed damage (P15-C17-S01-T02; plan §3.5; ADR 0021 §3.5, A-1). Damage reads and writes only the locked
+encounter's campaign's `campaign.campaign_character_state` row, sets its `last_event_id` to the damage event (X13),
+and attributes the effect to the asserted campaign, which equals the locked one. Damage that would apply in the
+unscoped mode (`campaign_id=None`) is refused with `EncounterCampaignRequiredError` (409
+`encounter_campaign_required`) before anything is written, the turn rows included; a turn without damage still works
+unscoped. A target uninitialized in the encounter's campaign is an untracked target: the turn is recorded with no
+event and `null` hit points. The
+legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written.
 """
 
 import json
@@ -99,6 +108,19 @@ class EncounterNotFoundError(DomainAuthorizationError):
     `encounter_id` and expected/actual `campaign_id` are available only
     via `str(self)` for local/server-side debugging, never in
     `safe_message`."""
+
+
+class EncounterCampaignRequiredError(SafeMessageError):
+    """Raised by `_resolve_combat_turn_impl()` when a turn would apply damage (`hit` is not false, a positive
+    `damage_amount` and a named target) but the caller asserted no campaign (`campaign_id=None`, the unscoped mode).
+    Character state is per campaign (P15-C17 plan §3.5), so damage needs the campaign it is recorded in. Raised
+    after the encounter lock and before any write, the turn rows included. No route uses the unscoped mode; the
+    Foundry combat sync is always scoped. A scoped assertion against a campaign-less encounter is already the
+    non-disclosing 404, so this refusal reveals nothing a caller could not already learn."""
+
+    safe_status_code = 409
+    safe_error_code = "encounter_campaign_required"
+    safe_message = "Combat damage needs the campaign the encounter belongs to."
 
 
 class EncounterNotActiveError(SafeMessageError):
@@ -389,15 +411,17 @@ def _participant_id(
 
 
 def _character_hit_points(
-    connection: Connection, *, timeline_id: uuid.UUID, character_id: uuid.UUID
+    connection: Connection, *, campaign_id: uuid.UUID, character_id: uuid.UUID
 ) -> int | None:
+    """The target's current hit points in the campaign, locked `FOR UPDATE`, or `None` when it is uninitialized
+    there (an untracked target). Another campaign's row is never read."""
     value = connection.execute(
         text("""
-            SELECT current_hit_points FROM campaign.character_state
-            WHERE timeline_id = :timeline AND character_id = :character
+            SELECT current_hit_points FROM campaign.campaign_character_state
+            WHERE campaign_id = :campaign AND character_id = :character
             FOR UPDATE
         """),
-        {"timeline": timeline_id, "character": character_id},
+        {"campaign": campaign_id, "character": character_id},
     ).scalar()
     return value
 
@@ -475,6 +499,17 @@ def _resolve_combat_turn_impl(
     locked = _lock_encounter(connection, encounter_id, expected_campaign_id=campaign_id)
     timeline_id = locked.timeline_id
     _validate_session_campaign(connection, campaign_id=locked.campaign_id, session_id=session_id)
+    applies_damage = (
+        hit is not False
+        and damage_amount is not None
+        and damage_amount > 0
+        and target_entity_id is not None
+    )
+    if applies_damage and campaign_id is None:
+        # Before any write, the turn rows included (P15-C17 plan §3.5).
+        raise EncounterCampaignRequiredError(
+            f"encounter {encounter_id} damage without a campaign assertion"
+        )
     # Phase 15.3B-2b: an omitted round is the current one (the first, when none was started),
     # and an omitted turn order is the next free one in that round, both read under the lock.
     if round_number is None:
@@ -601,7 +636,7 @@ def _resolve_combat_turn_impl(
     # (docs/architecture/DATABASE_MODEL.md §12.3) — only promote to a
     # narrative.events row when there was actual persistent state to
     # change: real damage, against a target with an existing
-    # campaign.character_state row on this timeline. A miss, a
+    # campaign.campaign_character_state row in the encounter's campaign. A miss, a
     # non-damaging action, or damage against an entity with no tracked
     # HP (e.g. an untracked monster) leaves only the turn/combat_action
     # record behind.
@@ -620,14 +655,12 @@ def _resolve_combat_turn_impl(
     previous_hit_points: int | None = None
     new_hit_points: int | None = None
 
-    if (
-        hit is not False
-        and damage_amount is not None
-        and damage_amount > 0
-        and target_entity_id is not None
-    ):
+    if applies_damage:
+        # The refusal above guarantees an asserted campaign, equal to the locked one.
+        assert campaign_id is not None and locked.campaign_id == campaign_id
+        assert target_entity_id is not None
         previous_hit_points = _character_hit_points(
-            connection, timeline_id=timeline_id, character_id=target_entity_id
+            connection, campaign_id=campaign_id, character_id=target_entity_id
         )
 
     if previous_hit_points is not None:
@@ -661,11 +694,16 @@ def _resolve_combat_turn_impl(
         )
         connection.execute(
             text("""
-                UPDATE campaign.character_state
-                SET current_hit_points = :hp, updated_at = now()
-                WHERE timeline_id = :timeline AND character_id = :character
+                UPDATE campaign.campaign_character_state
+                SET current_hit_points = :hp, last_event_id = :event, updated_at = now()
+                WHERE campaign_id = :campaign AND character_id = :character
             """),
-            {"hp": new_hit_points, "timeline": timeline_id, "character": target_entity_id},
+            {
+                "hp": new_hit_points,
+                "event": event_id,
+                "campaign": locked.campaign_id,
+                "character": target_entity_id,
+            },
         )
         connection.execute(
             text("""
@@ -720,8 +758,11 @@ def resolve_combat_turn(
 ) -> ResolveCombatTurnResult:
     """Record one participant's turn — the interaction/action/combat_action
     it resolved via, and (when it dealt damage to a character with existing
-    campaign.character_state on this timeline) the resulting HP change,
+    campaign.campaign_character_state in the encounter's campaign) the resulting HP change,
     with a causal narrative.events row citing the encounter — atomically.
+    Damage needs `campaign_id`: with `campaign_id=None` a damaging turn is refused with
+    `EncounterCampaignRequiredError` (409 `encounter_campaign_required`) and writes nothing; a turn
+    without damage still works unscoped (P15-C17 plan §3.5).
     Public convenience API: opens and commits its own transaction. See
     _resolve_combat_turn_impl() for the composable form a caller with its
     own transaction (e.g. apply_foundry_combat_sync()) uses instead.
