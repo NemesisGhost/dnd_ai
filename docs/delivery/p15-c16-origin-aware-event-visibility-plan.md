@@ -1645,3 +1645,11 @@ The three recorded mutations discriminate the new protections: class-row `FOR SH
 **Independent verification.** `uv run pytest tests/database/test_r01_s0_probes.py tests/database/test_effect_authoring_rule_r01.py`, the two W4 commit-refusal cases, and `tests/database/test_effect_authoring_rule_migration.py`: **27 passed** (one existing Starlette deprecation warning). The initial selector attempt used a nonexistent W4 test name and collected no tests; it was corrected before the successful run. No broad suite or CI run was started. Run `47438824408` remains failed as recorded in §10.20; this review does not establish the cause of that original CI environment beyond the recorded deterministic pin mismatch. No contention-timing test was run, and the three mutations were reviewed from their recorded outcomes/restoration evidence rather than replayed.
 
 **Not done:** production changes, CI rerun, broad suite, harness work, development-database access/reset, merge, cutover, recovery drill, deployment or acceptance. Review edits are uncommitted.
+
+### 10.22 PR #86 merge verification (Codex, 2026-12-05)
+
+**Merge identity.** PR #86 merged to `main` as `f803e0a450cf948c8b3bc70d269a7adfb04b456e`, with parents `a8e3911ef461c23a879be57affa293f3ea96aadc` and reviewed PR head `10aae59a33d8f818ed22a2faa9a0610871ce5fb6`. The reviewed head is also the recorded synthetic tested merge input `38a51263a6c01ef7c001a12052d1b637e88e8ea7`; the actual merge tree is the PR head integrated on the recorded base. Local `phase15/completion` was advanced by fast-forward from that verified main merge; no merge commit was created locally.
+
+**CI.** Exact-head PR run `47477459218` attempt 2 succeeded (14 jobs); its attempt 1 had a portal focus assertion failure. Main push run `47481077263` initially failed one portal UI assertion (6,063 passed, one failed); the failed portal job was rerun once and the run completed successfully. Earlier failed run `47438824408` remains part of the review history and is not erased by these later passes.
+
+**Limits.** This verifies merge identity and successful main push CI after the recorded rerun. It does not establish the required g4-live recovery exercise, campaign-family activation, deployment, or owner acceptance. Those remain outstanding; G1–G3 must not activate before g4-live passes.
