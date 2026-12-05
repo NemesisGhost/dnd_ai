@@ -1556,3 +1556,76 @@ Preserved observation:
 - Reviewed implementation evidence is reused unchanged. No local full suite, broad duplicate run, harness work or additional review was done.
 
 **Not done:** development-database access or reset, cutover, recovery drill, deployment, owner acceptance. The PR is opened as a draft. Merging needs complete passing CI on its exact head and the owner's merge. The final CI result is reported with the PR, not recorded by a further commit.
+
+### 10.20 PR #86 CI failure and the R01 deferred-trigger correction (Sonnet, 2026-12-04): pending Luna's bounded review
+
+**The failed run (preserved).**
+- **PR:** draft [#86](https://github.com/NemesisGhost/dnd_ai/pull/86), head `54440143ab900919f83fd5d2939405b73f3bcad3`, base `main` at `a8e3911ef461c23a879be57affa293f3ea96aadc`.
+- **CI run `47438824408`** (`pull_request`, attempt 1) **failed**. The shard 4/8 checkout log shows the synthetic merge it tested: `39a3da6268feb65e258b873aef47f9cb4905edf9` ("Merge 54440143… into a8e3911e…").
+- **Jobs:** 14 of 15 passed (lint and type check, migrations, portal, Foundry, image and compose smoke, named volume, shards 1–3 and 5–8). **Shard 4/8 failed: 1 failed, 1499 passed.** The failing test was `tests/database/test_r01_s0_probes.py::test_the_only_deferrable_constraint_is_the_reservation_campaign_fk_and_the_deferred_triggers_are_pinned`.
+- **No rerun.** The failure is deterministic and was reproduced locally: the only difference was the extra pinned element `("narrative.event_effects", "tr_event_effects_require_origin_attribution")`.
+- **Evidence gap.** No C16 implementation or review run included `test_r01_s0_probes.py`.
+
+**Inspection of revision 160 against the R01 contract.** The contract is ACCESS_CONTROL "The authorization instant" (R-D1): the final check is the last statement before COMMIT, and deferred constraint triggers run at COMMIT after it, as an accepted residual. The function `narrative.enforce_effect_origin_attribution()` was inspected in the migration source and as installed (`pg_get_functiondef`). Its body:
+- **Writes nothing.** It has no INSERT, UPDATE, DELETE, TRUNCATE or MERGE. It only `RAISE`s, which aborts the commit.
+- **Takes no row or advisory lock.** It has no `FOR UPDATE`/`SHARE`/`KEY SHARE`, no `LOCK TABLE` and no `pg_advisory*`. Its four plain SELECTs take only the `AccessShareLock` relation lock every SELECT takes. That is not a row lock, and it conflicts only with `ACCESS EXCLUSIVE`, which is DDL.
+- **Calls no function and runs no dynamic SQL** (`EXECUTE`, `PERFORM`).
+- **Reads exactly five relations, none an authority source.** None is among the 34 `AUTHORITY_READER_TABLES`.
+
+| Relation | What the trigger reads | Why it is stable |
+|---|---|---|
+| `narrative.event_effects` | The row being checked | The transaction's own insert; its stamp is frozen |
+| `campaign.effect_component_classes`, `campaign.effect_classes` | The effect's class | Append-only, changed only by migration |
+| `narrative.events` | `campaign_id` | Immutable (`tr_events_enforce_immutable`, revision 080; recorded-event content is frozen by revision 065) |
+| `campaign.event_effect_attributions` | The effect's attribution | Append-only |
+
+- **It cannot invalidate the final-check ordering.** It changes no input of the final check and waits on no row the final check did not account for. It only refuses an invalid effect, and a refusal rolls back the whole transaction, as any other constraint does.
+- **Precedent.** It is the same class as the existing non-locking `ctr_events_status_has_correction` (revision 124), not the eight `FOR UPDATE` retention triggers.
+
+**No R01 contract conflict; test-only correction** (`a28f09f4339c7077ece4dd8ab40baafb66d64b4a`, from baseline `54440143`; no production or schema change). In `tests/database/test_r01_s0_probes.py`:
+1. **`EXPECTED_DEFERRED_CONSTRAINT_TRIGGERS`** gains the exact trigger (eleven entries). Exact-set equality, the single deferrable-FK assertion and the no-deferrable-but-immediate assertion are unchanged. The docstring now says eleven: eight retention triggers and three non-locking integrity checks.
+2. **New `DEFERRED_INTEGRITY_CHECK_TRIGGERS`.** It holds `ctr_events_status_has_correction`, `tr_character_player_profiles_has_version` and the new trigger, and is a strict subset of the deferred pin.
+3. **The dependent post-write-family test** is renamed from `test_the_post_write_families_write_no_deferred_trigger_table_but_events` to `test_the_post_write_families_write_only_the_deferred_integrity_check_tables`. From the current route manifest:
+   - it expects `{narrative.event_effects, narrative.events}` for `operation_scope` (31 routes write effects) and `route_capability_only` (12);
+   - every deferred trigger those tables carry must be in `DEFERRED_INTEGRITY_CHECK_TRIGGERS`;
+   - that set must be disjoint from the lock-taking pin;
+   - the retention-trigger assertion for `access_management` is unchanged.
+
+   Its "DOES NOT ESTABLISH" now names the static trace's blind spot: the attribution helper's insert into `campaign.event_effect_attributions` is not traced, and that table has no deferred trigger.
+4. **`EXPECTED_LOCK_TAKING_TRIGGERS` is unchanged.** The textual lock scan finds no lock construct in the new function, so the inventory did not change; the pin's CI pass and probes 1–2 below confirm it.
+
+**Focused evidence.** The new file `tests/database/test_effect_authoring_rule_r01.py` has 4 tests.
+- **Structural** (catalog and function text, nothing executed):
+  - The trigger is a constraint trigger: `AFTER INSERT`, `FOR EACH ROW`, `DEFERRABLE INITIALLY DEFERRED`, on that function.
+  - The function body, with comments and string literals stripped, has no write, lock construct, `EXECUTE` or `PERFORM`.
+  - It names exactly the five relations, none an authority source.
+- **Behavioral** (the trigger fired with `SET CONSTRAINTS … IMMEDIATE` in a disposable transaction, then rolled back):
+  - A valid attributed effect passes, and firing it adds no advisory lock, comparing keyed `pg_locks` entries before and after. The seeding statements' subtype guards already hold some advisory locks.
+  - After firing, a second session can still lock, `NOWAIT`, the pre-existing rows the trigger read: the `campaign_mechanical` class row `FOR UPDATE`, and the registry row `FOR NO KEY UPDATE`, because the insert's own FK check already holds `KEY SHARE` there. The other rows it reads are the transaction's own new rows, invisible to other sessions.
+  - A missing attribution is refused.
+  - Atomic refusal at a real COMMIT stays the W4 evidence in `test_effect_attribution_writers.py`, which was run.
+- **A first draft of the lock check was vacuous.** It looked for new relation-lock modes after firing, but the seeding statements already held every mode, so nothing could appear. It was replaced before committing and is not claimed as evidence.
+
+**Probes.** Each mutated one file, ran both test files, and restored the file with its SHA-256 equal.
+
+| # | Mutation | Result | Restored file SHA-256 |
+|---|---|---|---|
+| 1 | Revision 160 locks the class row it reads (`FOR SHARE OF c`) | 3 failed: the structural and behavioral tests here, and R01's `test_lock_taking_triggers_are_exactly_the_pinned_set` | `160_effect_authoring_rule.py` `7494f8fe8e232789d20ea49a2e6c996d07c2425d51fc11137bd541b4a0d1804a`, the same as recorded in S02-T01 |
+| 2 | Revision 160 takes `pg_advisory_xact_lock` | The same 3 tests failed | Same file and hash |
+| 3 | The pin omits the new trigger | 2 failed: the deferred-pin test (the CI failure) and the post-write-family test | `test_r01_s0_probes.py` `a2bf0fb0c66d16cdbcab6c5fbd53217c283d94a25f6b5665d0dc6a6b2068f4f5` |
+
+**Runs** (per-session databases only)
+
+| Command | Result |
+|---|---|
+| `test_r01_s0_probes.py` (complete) plus `test_effect_authoring_rule_r01.py` | 22 passed |
+| The above, plus `test_effect_attribution_writers.py` (W1–W5, W4 real commits) and `test_effect_authoring_rule_migration.py`, plus unit `test_r01_route_manifest`, `test_r01_authorization_structure`, `test_r01_o2_structure`, `test_r01_pending_call_sites`, `test_effect_attribution_producers` | **82 passed** |
+| `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --cached --check` (plain and `cr-at-eol`) | clean |
+
+**Limits.**
+- The lock evidence covers row and advisory locks at firing. Relation-lock modes rest on the structural scan.
+- No contention-timing evidence.
+- The route manifest's static trace does not see the attribution helper's write.
+- The old run `47438824408` stays failed and was not rerun. The push of `a28f09f4` triggers a new PR run, whose result is reported with this correction, not recorded by a further commit.
+
+**Not done:** merge, development-database access or reset, cutover, recovery drill, deployment, acceptance.
