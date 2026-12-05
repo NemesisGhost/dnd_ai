@@ -395,11 +395,17 @@ EXPECTED_LOCK_TAKING_TRIGGERS: frozenset[tuple[str, str, tuple[str, ...]]] = fro
     }
 )
 
-#: Every constraint trigger that is deferrable and initially deferred: it runs at COMMIT.
+#: Every constraint trigger that is deferrable and initially deferred: it runs at COMMIT. Eight are the retention
+#: triggers (`FOR UPDATE`, pinned in `EXPECTED_LOCK_TAKING_TRIGGERS`); three are non-locking integrity checks
+#: (`DEFERRED_INTEGRITY_CHECK_TRIGGERS`).
 EXPECTED_DEFERRED_CONSTRAINT_TRIGGERS = frozenset(
     {
         ("campaign.campaigns", "tr_campaigns_retain_access_manager"),
         ("campaign.character_player_profiles", "tr_character_player_profiles_has_version"),
+        # P15-C16 revision 160 (A5): a new mechanical or knowledge effect needs its origin attribution. Plain
+        # SELECTs of rows the committing transaction wrote and of immutable or append-only rows; no write, no row or
+        # advisory lock, no authority source (`test_effect_authoring_rule_r01.py`).
+        ("narrative.event_effects", "tr_event_effects_require_origin_attribution"),
         ("narrative.events", "ctr_events_status_has_correction"),
         ("security.campaign_memberships", "tr_campaign_memberships_retain_access_manager"),
         ("security.capabilities", "tr_capabilities_retain_access_manager"),
@@ -408,6 +414,17 @@ EXPECTED_DEFERRED_CONSTRAINT_TRIGGERS = frozenset(
         ("security.role_capabilities", "tr_role_capabilities_retain_access_manager"),
         ("security.roles", "tr_roles_retain_access_manager"),
         ("security.world_memberships", "tr_world_memberships_retain_owner"),
+    }
+)
+
+#: The deferred triggers that are integrity checks, not authorization retention: they take no row or advisory lock
+#: (none is in `EXPECTED_LOCK_TAKING_TRIGGERS`) and write nothing. The only deferred triggers a post-write family
+#: reaches are among these.
+DEFERRED_INTEGRITY_CHECK_TRIGGERS = frozenset(
+    {
+        ("campaign.character_player_profiles", "tr_character_player_profiles_has_version"),
+        ("narrative.event_effects", "tr_event_effects_require_origin_attribution"),
+        ("narrative.events", "ctr_events_status_has_correction"),
     }
 )
 
@@ -468,7 +485,9 @@ def test_the_only_deferrable_constraint_is_the_reservation_campaign_fk_and_the_d
     """ESTABLISHES (plan section 5, item 2; section 6.21.4, S5-C): since migration 149 exactly one
     foreign key, unique or exclusion constraint is deferrable, the reservation's campaign foreign key
     (`DEFERRABLE INITIALLY IMMEDIATE`: checked at once unless a keyed pre-write plan opts in), and the
-    commit-time constraint triggers are exactly the ten pinned above. Each of these ten runs at COMMIT.
+    commit-time constraint triggers are exactly the eleven pinned above. Each of these eleven runs at COMMIT: the
+    eight retention triggers take `FOR UPDATE` locks; the other three (`DEFERRED_INTEGRITY_CHECK_TRIGGERS`) are
+    non-locking integrity checks, one of them P15-C16 revision 160's authoring rule.
 
     DOES NOT ESTABLISH which of them the R01 families can fire: see the manifest-based test below."""
     with postgres_engine.connect() as connection:
@@ -514,17 +533,22 @@ def test_lock_taking_triggers_are_exactly_the_pinned_set(postgres_engine: Engine
     assert found == EXPECTED_LOCK_TAKING_TRIGGERS
 
 
-def test_the_post_write_families_write_no_deferred_trigger_table_but_events(
+def test_the_post_write_families_write_only_the_deferred_integrity_check_tables(
     postgres_engine: Engine,
 ) -> None:
     """ESTABLISHES (plan section 5, item 2): by a static trace of the SQL literals each command
-    reaches, the authoring, operation, reveal and route-capability-only families write exactly one
-    table that has a deferred constraint trigger: `narrative.events`. The access-management family
-    writes the retention-trigger tables, which is why section 9 treats it separately.
+    reaches, the authoring, operation, reveal and route-capability-only families write exactly two
+    tables that have a deferred constraint trigger, `narrative.events` and (since P15-C16 revision 160)
+    `narrative.event_effects`, and every deferred trigger on those tables is a non-locking integrity check
+    (`DEFERRED_INTEGRITY_CHECK_TRIGGERS`, none of them in `EXPECTED_LOCK_TAKING_TRIGGERS`). The
+    access-management family writes the retention-trigger tables, which is why section 9 treats it
+    separately.
 
     DOES NOT ESTABLISH: writes made through SQL assembled at run time or through a function the trace
-    could not resolve (see `unresolved` in the manifest); writes by triggers; that the events trigger
-    takes no row lock (it runs plain SELECTs, per migration 124, which this test does not execute)."""
+    could not resolve (see `unresolved` in the manifest; the origin-attribution helper's insert into
+    `campaign.event_effect_attributions` is one, a table with no deferred trigger); writes by triggers;
+    that the integrity triggers take no row lock at run time (the static lock scan reads their bodies;
+    `test_effect_authoring_rule_r01.py` observes the revision-160 trigger's locks when it fires)."""
     import json
 
     manifest = json.loads((REPO / "tests" / "r01_route_manifest.json").read_text(encoding="utf-8"))
@@ -536,9 +560,20 @@ def test_the_post_write_families_write_no_deferred_trigger_table_but_events(
                 written.setdefault(record["family"], set()).add(table)
     post_write = {"authoring_scope", "operation_scope", "reveal_authority", "route_capability_only"}
     assert {family: tables for family, tables in written.items() if family in post_write} == {
-        "operation_scope": {"narrative.events"},
-        "route_capability_only": {"narrative.events"},
+        "operation_scope": {"narrative.event_effects", "narrative.events"},
+        "route_capability_only": {"narrative.event_effects", "narrative.events"},
     }
+    # Every deferred trigger those tables carry is a non-locking integrity check, never a retention trigger.
+    reached = set().union(*(written[family] for family in post_write if family in written))
+    reached_triggers = {
+        (table, trigger)
+        for table, trigger in EXPECTED_DEFERRED_CONSTRAINT_TRIGGERS
+        if table in reached
+    }
+    assert reached_triggers <= DEFERRED_INTEGRITY_CHECK_TRIGGERS
+    lock_taking = {(table, trigger) for table, trigger, _ in EXPECTED_LOCK_TAKING_TRIGGERS}
+    assert not (DEFERRED_INTEGRITY_CHECK_TRIGGERS & lock_taking)
+    assert DEFERRED_INTEGRITY_CHECK_TRIGGERS < EXPECTED_DEFERRED_CONSTRAINT_TRIGGERS
     # `campaign.campaigns` left this trace with S5-E1: update, archive and reactivate write it through
     # declared `WriteStep` statements (SQLAlchemy constructs, not SQL literals the trace reads); their
     # declarations pin its five triggers (`tests/database/test_r01_s5e1_lifecycle_routes.py`).
