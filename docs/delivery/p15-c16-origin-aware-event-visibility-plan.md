@@ -1557,7 +1557,7 @@ Preserved observation:
 
 **Not done:** development-database access or reset, cutover, recovery drill, deployment, owner acceptance. The PR is opened as a draft. Merging needs complete passing CI on its exact head and the owner's merge. The final CI result is reported with the PR, not recorded by a further commit.
 
-### 10.20 PR #86 CI failure and the R01 deferred-trigger correction (Sonnet, 2026-12-04): pending Luna's bounded review
+### 10.20 PR #86 CI failure and the R01 deferred-trigger correction (Sonnet, 2026-12-04)
 
 **The failed run (preserved).**
 - **PR:** draft [#86](https://github.com/NemesisGhost/dnd_ai/pull/86), head `54440143ab900919f83fd5d2939405b73f3bcad3`, base `main` at `a8e3911ef461c23a879be57affa293f3ea96aadc`.
@@ -1629,3 +1629,19 @@ Preserved observation:
 - The old run `47438824408` stays failed and was not rerun. The push of `a28f09f4` triggers a new PR run, whose result is reported with this correction, not recorded by a further commit.
 
 **Not done:** merge, development-database access or reset, cutover, recovery drill, deployment, acceptance.
+
+### 10.21 Bounded review of PR #86's R01 deferred-trigger compatibility correction (Codex, 2026-12-04)
+
+**Review scope and ancestry.** The starting worktree was clean. `HEAD` and `origin/phase15/completion` both equaled `e0098bb5d8642428db62fda593cd80ac9bb28511`. Correction `a28f09f4339c7077ece4dd8ab40baafb66d64b4a` directly follows baseline `54440143ab900919f83fd5d2939405b73f3bcad3` and is an ancestor of the records HEAD. It changes only `tests/database/test_r01_s0_probes.py` and adds `tests/database/test_effect_authoring_rule_r01.py`; production and schema files are unchanged.
+
+**Findings and verdict.** **PASS WITH VERIFICATION LIMITS.** No actionable rubric finding. The exact deferred-trigger set is pinned at eleven, and exact-set catalog equality means an unlisted future trigger cannot be silently exempted by the integrity-check classification. The sole deferrable FK and the initially-immediate-trigger prohibition remain asserted. The manifest-based post-write assertion pins the actual reached trigger tables (`narrative.events` and `narrative.event_effects`) for the two families that reach them, restricts their triggers to the explicit three-member integrity set, and keeps that set disjoint from the independent lock-taking inventory. The access-management retention assertion remains intact.
+
+Revision 160's function checks only the effect, its class registry, its immutable event campaign and append-only attribution. The source and installed-function-text assertions exclude writes, row/advisory lock constructs, dynamic SQL and calls; no authority source is read. Plain SELECTs do acquire PostgreSQL relation-level `AccessShareLock`; this review makes no claim that they acquire no locks whatsoever. The structural scan is textual and does not prove arbitrary indirect calls or dynamic SQL, but the function has no such call path in the inspected body.
+
+The valid attributed-effect path explicitly fires the deferred trigger and confirms no advisory-lock delta. Its second connection issues `NOWAIT` row-lock probes against the static `campaign_mechanical` class and `current_hit_points` registry rows: the valid fixture's effect creation uses that registry code, and the 159 seed defines both rows. Thus the probes target existing rows and would conflict with a new trigger-added lock (the registry probe accounts for the insert's existing `KEY SHARE`). The missing-attribution path is refused. Actual COMMIT-time refusal and rollback remain independently covered by W4; two W4 commit cases plus the migration round-trip tests were run here.
+
+The three recorded mutations discriminate the new protections: class-row `FOR SHARE` and advisory-lock mutations fail the structural/behavioral and lock-inventory checks; omitting the trigger from the deferred pin fails both the exact pin and family check. The discarded relation-lock-delta probe remains explicitly vacuous history, not evidence. Restoration hashes recorded for the mutation targets match the current files: migration `160_effect_authoring_rule.py` `7494f8fe…1804a`; probe file `test_r01_s0_probes.py` `a2bf0fb0…8f4f5`.
+
+**Independent verification.** `uv run pytest tests/database/test_r01_s0_probes.py tests/database/test_effect_authoring_rule_r01.py`, the two W4 commit-refusal cases, and `tests/database/test_effect_authoring_rule_migration.py`: **27 passed** (one existing Starlette deprecation warning). The initial selector attempt used a nonexistent W4 test name and collected no tests; it was corrected before the successful run. No broad suite or CI run was started. Run `47438824408` remains failed as recorded in §10.20; this review does not establish the cause of that original CI environment beyond the recorded deterministic pin mismatch. No contention-timing test was run, and the three mutations were reviewed from their recorded outcomes/restoration evidence rather than replayed.
+
+**Not done:** production changes, CI rerun, broad suite, harness work, development-database access/reset, merge, cutover, recovery drill, deployment or acceptance. Review edits are uncommitted.
