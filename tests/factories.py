@@ -3410,6 +3410,40 @@ def make_character_state(
     )
 
 
+def make_campaign_character_state(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    character_id: uuid.UUID,
+    *,
+    current_hit_points: int = 10,
+    maximum_hit_points: int = 10,
+    character_build_id: uuid.UUID | None = None,
+) -> None:
+    """A campaign-keyed character-core row (`campaign.campaign_character_state`, revision 157; P15-C17 plan §6.1).
+    `timeline_id` is the campaign's own (K1) and the origin is `initialized`, as `initialize_character_state` will
+    write it after the G1 switch. `make_character_state` stays for tests that prove legacy rows are ignored."""
+    inserted = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_character_state
+                (campaign_id, timeline_id, character_id, current_hit_points, maximum_hit_points,
+                 character_build_id, origin_id)
+            SELECT c.campaign_id, c.timeline_id, :character, :current, :maximum, :build,
+                   (SELECT mechanical_state_origin_id FROM campaign.mechanical_state_origins
+                    WHERE code = 'initialized')
+            FROM campaign.campaigns c
+            WHERE c.campaign_id = :campaign
+        """),
+        {
+            "campaign": campaign_id,
+            "character": character_id,
+            "current": current_hit_points,
+            "maximum": maximum_hit_points,
+            "build": character_build_id,
+        },
+    )
+    assert inserted.rowcount == 1, f"no campaign {campaign_id}"
+
+
 def make_condition(
     connection: Connection, ruleset_version_id: uuid.UUID, code: str = "poisoned"
 ) -> uuid.UUID:
