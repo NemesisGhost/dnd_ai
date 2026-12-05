@@ -806,3 +806,123 @@ An initial reviewer-only AST-print helper errored while trying to read a nonexis
 **Limits and carried gates.** No mutation was replayed and no broad suite was run. The tests ran through the repository's configured focused database test path; this review did not inspect or access any non-test database. The scratch PostgreSQL experiment, its E4 concurrency limitation, the full W1a–W1g matrix, and both OD-C17-1 and OD-C17-2 remain as recorded in §10.3–§10.4. No migration, correction, activation, client or runtime integration behavior changed in S01-T01.
 
 **Disposition:** S01-T01 passes with the limits above. S01-T02 may start from this review record after the normal task gate; this review does not approve either owner decision, S02-T01, a reset, merge, deployment or G1 activation.
+
+### 10.6 S01-T02 implementation: switch the character-core row (Sonnet, 2026-12-05): ready for Luna's task and combined-S01 review
+
+**Ancestry.**
+- **Baseline:** `e8eb6724e0b32b6aab496b93c385445ab2fe9327` (Luna's §10.5 S01-T01 review), equal to `origin/phase15/completion`. Tracked files were clean; untracked `.g4-live-ids.json` was preserved and is untouched.
+- **No concurrent writer:** before starting and before each commit, `origin` matched, there was no Git lock, and no other Git, Python or pytest process was running on the checkout.
+- **Implementation:** `2922037fc2ad2b45c1e3e510d3f0b0cc52ce3cec`, pushed. One commit holds the whole runtime switch, corrections included.
+
+**What switched (plan §6.2).** Every inventoried character-core reader and writer now uses the route campaign's `campaign.campaign_character_state` row, keyed `(campaign_id, character_id)`. Each command keeps its lock order; the campaign row lock replaces the legacy row lock at the same position (R1).
+
+| Surface | Change |
+|---|---|
+| `initialize_character_state` | Inserts the route campaign's row (`origin_id` = `initialized`); `ON CONFLICT (campaign_id, character_id)`. |
+| `activate_character_build` | `_lock_state` and both updates key on the route campaign. **The `campaign_build_activation_requires_isolation` guard stays** (its comment now points to S02-T02). |
+| `_adjust_hit_points_impl`, `adjust_hit_points` | `campaign_id` is required (IF-C17-4); row keyed on it; safe message "…in this campaign" (R7); code unchanged. |
+| `_resolve_combat_turn_impl`, `_character_hit_points` | Damage reads and writes the locked encounter's campaign row and sets `last_event_id` to the damage event (X13). New `EncounterCampaignRequiredError`, 409 `encounter_campaign_required`, refuses unscoped damage after the encounter lock and before any write, the turn included (§3.5, R5). `resolve_combat_turn`'s docstring updated. A target with no row is untracked (R4). |
+| Foundry combat sync | Reaches the switched turn command; its replay is unchanged. |
+| Corrections | `_assess_effect` and `_compensate` read and write the route campaign's row for `current_hit_points` and `character_build_id`; **only today's value comparison** (§3.7); no OD-C17-1 condition. |
+| `get_character_view` (and AI context through it) | Core fields from `read_campaign_character_core`; conditions and resources stay legacy (IF-C17-6, documented). |
+| `get_character_sheet_view`, `get_character_builds` | `resolve_campaign_active_build`; only `usable` is active. `campaign_id` is required on the sheet. |
+| `get_encounter_preparation` | Participant HP joins on the route campaign. |
+| `queries/character_build_resolution.py` | Deleted, with its imports. |
+| Audit | The initialize, activate and HP routes log `campaign.campaign_character_state` (R6). |
+| `scripts/setup_phase13c_dev_data.py` | Creates state only through `initialize_character_state` and activates only through `activate_character_build`; a drifted row is reported "left as is" (R10). |
+
+**Inventories.**
+- **Staging guard:** G1 removed; G2 and G3 stay staged. S01-T01's staged-reader allowance and its two no-import tests are removed with it (their contract ended with the switch); a test that G1 is no longer staged is added.
+- **New `tests/unit/test_character_core_legacy_unused.py`:** no runtime file under `src/dnd_ai` or `scripts/` names `campaign.character_state` (also when wrapped across a line) or the SQLAlchemy table's columns, except the metadata package, data classification and entity-reference classification. **No corrections allowance** (§3.10 and S9).
+- **Scripts guard:** a new test refuses any direct `INSERT`, `UPDATE` or `DELETE` of `campaign.campaign_character_state` in `scripts/`, with no marker exception (§3.10, R10).
+- **R01 manifest:** regenerated; the only difference is `campaign.character_state` → `campaign.campaign_character_state` in `command_writes`. `r01_pending_routes.py` was regenerated unchanged.
+- **Docs (§3.11):** CHARACTER_SHEET §2, §2.1 (campaign resolution, with the replaced tests named), §6–§8; DATABASE_MODEL §7.4 and §17; DATABASE_CONVENTIONS §13.6; ENTITY_LIFECYCLE §9 and §8.2 (corrections on the origin campaign's row); play and integrations (HP, encounter damage, `encounter_campaign_required`); ACCESS_CONTROL §3ac (state per route campaign).
+
+**Acceptance.**
+
+| Case | Test | What it shows |
+|---|---|---|
+| S1, S2 | `test_character_core_campaign_isolation.py::test_s1_s2_…` | A and B on one timeline, NPC K, a legacy row with HP and a build. Uninitialized everywhere; K initialized only in A → B's HP 409, activation 409, view HP `null`, builds `initialized: false`, empty sheet, preparation HP `null`; A works. B initializes; an A HP change leaves B's row byte-identical; different builds per campaign on the sheet and list. The legacy row is byte-identical after every write. |
+| S3 | `…::test_s3_…` | C on a branch of T (branched at A's clock, after A's event activation) is uninitialized on every surface; A's later change never appears; C initializes and activates independently. |
+| S4 | `test_character_core_encounter_damage.py` (3 tests) | A's damage writes A's row and its token; an uninitialized target gets the turn only; B and legacy rows untouched; unscoped damage raises `encounter_campaign_required` with no round, turn, interaction or row change, and an unscoped non-damaging turn works; a scoped Foundry sync writes A's row only (`{A: (13, event), B: (11, None)}`) and its replay writes nothing. |
+| S5 | `…::test_s5_…` (2 tests) | A's player, B's GM on A's routes, another world's GM, and an A-only GM for a draft PC of B: identical non-disclosing answers on all six surfaces before and after any initialization (correlation ids ignored); never an "uninitialized" code. B's answers do not change when A initializes. |
+| S6 | `…::test_s6_…` (2 tests, committed `build_race` fixture) | An HP write with its attribution skipped is refused at COMMIT by A5: no row change, event or effect. With A's activation holding its row lock uncommitted, B's activation on the same timeline succeeds under `lock_timeout = 2s`. The existing one-view race stays in `test_character_build_concurrency.py`. |
+| S7 | `…::test_s7_…` | Keyed HP replay: same receipt, no row change, no new event. |
+| S8 | `test_character_build_version_guard.py` (adapted, passing) | Per-campaign version check against campaign rows. No new test. |
+| S9 | guards above; `…::test_s9_…` | Audit rows of the three routes name `campaign_character_state`; dev-data tests pass; `test_character_build_scope.py::test_b8_…` (the transitional 409) passes. |
+| S10 | `test_character_core_correction_coherence.py` (4 tests) | a: correcting E (20→15) with the legacy row also at 15 succeeds, view and builds list return 20, legacy byte-identical, token = the correcting event. b: A at 12, legacy at 15 → preview `state_changed`, void and correct 409, nothing written. c: a build activation matching only the legacy row's build, likewise. d: a C16-era event attributed to A, legacy-only, no campaign row, likewise. "Nothing written" covers both rows, correction links, correcting events, effects, attributions and void/correct audit rows, and the readers' answers. |
+
+**Probes.** Each mutated one file, ran the three new acceptance files and the legacy-unused guard (18 tests), and restored the file byte-identically, comparing SHA-256.
+
+| # | Mutation | Failed | Restored file, SHA-256 |
+|---|---|---|---|
+| 1 | HP command reads the legacy row | 5: S1/S2, S3, S6 refused-commit, S10a, the guard | `src/dnd_ai/commands/character_state.py` `6e2f65429908913b69dd5f917cb32e7f010ea44511bfaa3c9151bf7759cd33ae` |
+| 2 | Encounter preparation joins on the timeline | 1: S1/S2 | `src/dnd_ai/queries/encounter_preparation.py` `08ef6fbd6f7211ae024218a6c3c9aa99106a426c728a8481f63724133a0ffd59` |
+| 3 | Damage update drops `last_event_id` | 2: S4 token, S4 Foundry sync | `src/dnd_ai/commands/encounters.py` `152a326ba3500bfc0f5b5eab64a7bc722a7920b45bc4e45b74e8581cb9635be1` |
+| 4 | Unscoped refusal removed | 1: S4 unscoped (the error is no longer `EncounterCampaignRequiredError`) | Same file and hash |
+| 5 | The sheet inherits from a campaign on the parent timeline | 1: S3 | `src/dnd_ai/queries/character_sheet.py` `c4fa69fbc0304ff8dd90490d54a1a1d26ad9c831fdf77e4762ab117f58ad5082` |
+| 6 | `queries/character.py` names `campaign.character_state` | 1: the legacy-unused guard | `src/dnd_ai/queries/character.py` `7aa710ebb993de88b82d3f89169f5fce02d4ce25998404f8f81599a68c0130db` |
+| 7 | `_compensate`'s HP update targets the legacy row | 2: S10a, the guard | `src/dnd_ai/commands/event_corrections.py` `31e8a86526618831b0931c73e216f3136cedb2a23b39c91ff14fade2dd79aea0` |
+
+**Runs** (per-session test databases on the local PostgreSQL 18 server only). Failures and later passes are kept separate; no cause is assumed beyond what is stated.
+
+| Run | Scope | Result |
+|---|---|---|
+| 1 | 46 affected test files, after the switch | **Interrupted at collection:** 2 errors (`test_api_character_builds.py` imported the deleted resolver; `test_effect_attribution_writers.py` imports from it). No test ran. |
+| 2 | The same 46 files, after replacing the two resolver tests | **110 failed, 689 passed** (9 min 45 s): the expected pre-adaptation failures, in 21 files. |
+| New files, first runs | isolation (8) | 3 failed, 5 passed: S3's branch point was not valid (`branch_point_invalid`, a second calendar's time); both S5 comparisons differed only in error `correlation_id`. After branching at the clock's time and ignoring correlation ids: 8 passed. |
+| New files | damage (3), coherence (4), sheet query (21, adapted) | 3, 4 and 21 passed on first run. |
+| 3 | The 21 files failing in run 2, after adaptations | **23 failed, 455 passed.** 20 were in files edited after run 3 collected (scenarios, W4, dev data). Three were new: the sheet fixture's campaign pinned to another version than its build; one `_adjust_hit_points_impl` call without `campaign_id`; version-guard A4 reading A's row for B's activation. |
+| 4 | The 8 files failing in run 3 | **167 passed.** |
+| Probes | §6.2 probes 1–7 | As above. |
+| 5 | All 51 affected and new files (the run-2 set, the three acceptance files, the legacy-unused guard, and four R01/attribution structure units) | **833 passed**, none failed (8 min 41 s). |
+| Units | 12 guard and structure files (staging, legacy-unused, scripts, attribution producers, R01 pending call sites, Foundry scope mapping, R01 manifest, authorization structure, E3 and S4b route shapes, public tier, persistence package) | 113 passed |
+| Clients | Portal vitest (PowerShell, `C:\` cwd): `characterSheet`, `CharacterSheetBoundary`, `NpcRuntimePanel`, `useCharacterSheet`, `CharacterSheetPage`, `characterSheetPresentation`, `EncounterPages`, `App.characterBuilds`; Foundry `node --test` | Portal 8 files, 123 passed; Foundry 77 passed |
+| Static | `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, documentation checker, `git diff --check`, `git diff --cached --check` | Clean |
+
+**Adaptations** (permitted factory and read switches, each to the route campaign's row):
+- `test_api_character_state.py` (fixture row, three HP reads, the refusal snapshot, the purge);
+- `test_api_characters.py`, `test_api_encounters.py`, `test_api_integration.py` (fixture rows, reads, purges);
+- `test_api_character_sheet.py` (rows; the fixture campaign is now created after the ruleset lookup and pinned to the build's version, so the build is `usable`);
+- `test_api_encounter_operations.py` `hp()`, `test_api_event_corrections.py` `hp_state()`, `test_api_character_builds.py` `state_row()`;
+- `test_api_npc_authoring.py` (the "writes no state" list gains the campaign table; one direct `_adjust_hit_points_impl` call gains the now-required `campaign_id`);
+- `test_character_build_concurrency.py` `active()`, `test_character_build_scope.py` (written-rows count), `test_character_build_version_guard.py` (`snapshot` takes a campaign; A4 asserts B's row and that A has none);
+- `test_event_correction_concurrency.py` (race gate and reads), `test_r01_e3_combat_sync.py` (snapshot HP), `test_r01_s4b_routes.py`;
+- `test_query_character_sheet.py` (each test reads through a campaign on its timeline pinned to its build's version; `timeline_id` dropped from calls);
+- scenarios `test_encounter_commands.py`, `test_foundry_adapter_e2e.py`, `test_foundry_sync_commands.py` (fixture rows and reads; one fixture creates the row after its campaign);
+- the audit table name, the R01 manifest and the HP message, as permitted.
+
+**Committed-fixture purges.** Ten purges of committed fixtures run with triggers off and delete campaigns without cascading. They now also delete `campaign_character_state` rows: `test_authoring_concurrency._purge_user_worlds`, the fixtures of `test_api_characters`, `test_api_character_sheet`, `test_api_character_state`, `test_api_encounters`, `test_api_integration` and `test_effect_attribution_writers`, and the three scenario fixtures. This is test cleanup only.
+
+**Replaced or retired tests** (test-grading: each superseded claim is withdrawn by the plan or ADR, and the replacing case is named):
+- **Branch inheritance (ADR 0021 §3.4, T24; permitted):** the five tests named in CHARACTER_SHEET (`test_query_character_sheet.py`), replaced by S3. Exposure was low because the behavior is withdrawn, and S3 now fails on any inheritance (probe 5).
+- **Branch inheritance outside the listed files (deviation):**
+  - `test_api_character_builds.py::test_a_branch_made_before_a_later_activation_keeps_the_build_active_at_the_branch_point` asserted the same contract through the deleted resolver; replaced by S3.
+  - C16's `test_event_origin_visibility.py::test_v9_…` tested RC10 inside that resolver, which lapses with it (§8.6); retired, and S3 covers it.
+  - Both are left as pointer comments.
+  - `test_character_timeline_state.py` tests only the legacy table's own schema rules and was unchanged. `test_api_character_sheet.py` had no branch test.
+- **S01-T01's staged contract (plan design):** F4 (`test_f4_…`) and the guard's two staged-reader tests ended when the module went live; retired with pointers.
+- **W4 unscoped damage (§3.5, §3.9 item 5):** `test_w4_an_unscoped_encounter_turn_cannot_commit_damage_and_leaves_nothing` now expects `EncounterCampaignRequiredError` (was A5 or E1 `IntegrityError` at COMMIT). "Leaves nothing" and the turn-row check are kept. A5 at a real COMMIT is now covered by S6.
+- **Development-data script (deviation, R10 with IF-C17-1):**
+  - No command writes temporary hit points, exhaustion or death saves, so Character A's documented 2, 1 and 1 cannot be produced through the commands. They read as defaults, and the test asserts 0.
+  - `test_rerun_reconciles_character_a_state_condition_and_resource_after_drift` is replaced by `test_rerun_reconciles_condition_and_resource_and_leaves_drifted_character_core_as_is`. The condition and the resource are still reconciled. A drifted HP stays as is, reported "left as is", because resetting it would need an invented event.
+  - The two sheet calls read Campaign A.
+
+**Deviations.**
+- §6.2's inventory line still says "corrections allowed for now", which §10.2 withdrew; S9 and §3.10 were followed (no allowance).
+- The R01 manifest changed **7** `command_writes` entries, not the 6 §2.5 counts: activate, initialize, HP, the encounter turn, correct, void and the Foundry combat sync.
+- S01-T01's reviewed `queries/campaign_character_core.py` changed in its docstring only (no longer staged; the legacy name reworded for the guard); code identical.
+- Runtime docstrings no longer spell the legacy table's qualified name, so the guard can stay strict.
+- Unused `timeline_id` parameters were removed from `get_character_builds`, `get_character_sheet_view` and two script helpers (Ruff ARG001); no route changed.
+- S4's unscoped case calls `_resolve_combat_turn_impl`, the body of `resolve_combat_turn`, on the test transaction.
+- S6 uses the committed build-race fixture with one monkeypatched attribution call.
+- S8 relies on the adapted version-guard file.
+
+**Not done:** no local full suite, broad duplicate run or harness work; no migration, revision 161, write block, guard lift, G2/G3, controller, lineage or copy change; no development database, owner server or port 5433 project; no PR, merge, reset, deployment or G1 activation.
+
+**Open items.**
+- The portal's `CharacterBuildPages` activation description still says "on this timeline". The plan makes no client change; this is wording only.
+- On interim heads, the value rule's gaps stay as §3.7 records (ABA; an equal-valued pre-switch event against a re-initialized row).
+- Both plan findings keep their historical scores (9/10, 8/10) and verdicts. E4 concurrency and the full W1a–W1g matrix remain mandatory S02-T01 gates.
+- OD-C17-1 (blocks S02-T01) and OD-C17-2 (activation) remain open.
+- S02 does not start before Luna's review of this task and of combined S01.
