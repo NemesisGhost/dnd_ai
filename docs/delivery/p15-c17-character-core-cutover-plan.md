@@ -1,5 +1,7 @@
 # P15-C17 plan: cut over character core state to campaign-keyed storage
 
+**Plan correction proposed (Opus, 2026-12-05), pending Luna's bounded re-review:** Luna's plan review (§10.1) was CHANGES REQUIRED with two blocking findings. Proposed resolutions are recorded separately in [§10.2](#102-proposed-resolutions-of-the-101-findings-opus-2026-12-05-pending-lunas-bounded-re-review): G1 corrections switch to campaign rows in the same commit as the row switch (S01-T02), and revision 161's write block permits only the outcome of a referential `ON DELETE SET NULL` whose referenced row no longer exists. Neither finding is confirmed resolved. OD-C17-1 and OD-C17-2 stay open at their gates.
+
 **Status:** Opus plan, 2026-12-05. Planning only. No code, schema or data change, migration run, database access or reset, runtime switch, PR, deployment, activation or acceptance. **Luna must review this plan before any task starts** ([§9.3](#93-luna-plan-review-prompt-run-once-before-s01-t01)).
 
 **Baseline:** `phase15/completion` at `523a998365ccffe074270abda2563228fe6c535c`, equal to `origin`. It contains the C16 merge `f803e0a450cf948c8b3bc70d269a7adfb04b456e` (PR #86) and the C16 merge, g4-live and cleanup records. Migration head: `160_effect_authoring_rule`. Untracked and preserved: `.g4-live-ids.json` (synthetic g4-live IDs, no credentials).
@@ -14,7 +16,7 @@
 
 - **Checkpoint entry** (register): [P15-C15](work-register.md#p15-c15) merged (met, PR #85 `a8e3911e`) and [P15-C16-S01](work-register.md#p15-c16-s01) independently reviewed (met, [C16 plan §10.10](p15-c16-origin-aware-event-visibility-plan.md#1010-bounded-re-review-of-c16-t02-f1-codex-2026-12-04)).
 - **G4 before G1.** C16 merged (PR #86, `f803e0a4`; [C16 §10.22](p15-c16-origin-aware-event-visibility-plan.md#1022-pr-86-merge-verification-codex-2026-12-05)). [g1-live](work-register.md#g1-live) requires g4-live: satisfied by the committed evidence (§8.2).
-- **Slice gates.** S01 has no gate beyond checkpoint entry and this plan's review. S02 is gated on S01's independent review (register criteria). S02-T01 is also gated on owner decision OD-C17-1 (§4.2).
+- **Slice gates.** S01 has no gate beyond checkpoint entry and this plan's review (including Luna's bounded re-review of the §10.2 corrections). S02 is gated on S01's independent review (register criteria). S02-T01 is also gated on owner decision OD-C17-1 (§4.2).
 
 ### 1.2 Disposable-data policy (A-1) carried through C17
 
@@ -77,6 +79,9 @@ Verified at the baseline by source search over `src/dnd_ai`, `scripts/`, `portal
 | `commands/encounters._resolve_combat_turn_impl` (`_character_hit_points`; encounter `turns`; Foundry `combat-sync` through `commands/integration.apply_foundry_combat_sync`) | `current_hit_points` **without `last_event_id`** (X13); event `combat_damage_dealt`, effect, attribution to the **asserted** campaign | Encounter `FOR UPDATE` with the campaign assertion, state row `FOR UPDATE` |
 | `commands/event_corrections._compensate` | `current_hit_points` or `character_build_id` restored to `previous`, `last_event_id` = correcting event | Operation scope, event row `FOR UPDATE`, C16 full-visibility gate, state rows |
 | `scripts/setup_phase13c_dev_data.py` (`_ensure_character_state`) | Calls `initialize_character_state`, then reconciles the legacy row with direct `UPDATE` | Development tooling |
+| Referential actions on the legacy row (schema, not application code) | `ON DELETE CASCADE` from `timeline_id` and `character_id` deletes the row; `ON DELETE SET NULL` from `last_event_id` (revision 066), `character_build_id` (revision 028) and `transformed_into_id` (revision 021) updates it. All three foreign keys are created inline, so they are validated and not deferrable. | Run by PostgreSQL when the referenced timeline, character, event or build is deleted |
+
+**Who the legacy write block (§5) stops.** Every SQL writer of `campaign.character_state`: the application commands above (switched away in S01-T02, so they no longer issue such statements), the development-data script, and any direct statement by `app_read_write` or `migration_owner`. It does not stop `DELETE`, which stays intentionally permitted (R8), or the referential `SET NULL` outcome it is designed to allow. A superuser, a session in `session_replication_role = replica`, or the table owner disabling the trigger bypasses it, as for every trigger in this schema.
 
 **No writer exists** for `temporary_hit_points`, `exhaustion_level`, the death saves, `initiative` or `transformed_into_id` (IF-C17-1). They are read-only columns: a campaign row gets their defaults at initialization and keeps them.
 
@@ -148,7 +153,7 @@ Verified at the baseline by source search over `src/dnd_ai`, `scripts/`, `portal
 ### 3.1 The switch
 
 - **One source of truth.** After S01-T02, character-core state is the route campaign's `campaign_character_state` row, and nothing else. Every G1 read and write is keyed `(campaign_id, character_id)` with `campaign_id` = the authorized route campaign (or, for encounter damage, the locked encounter's campaign, which must equal it; §3.5).
-- **Legacy rows.** After S01-T02 no runtime path reads `campaign.character_state` except the correction code until S02-T01. After S02-T01 none reads or writes it, and revision 161 refuses new writes at the database (§3.10).
+- **Legacy rows.** After S01-T02 no runtime path reads or writes `campaign.character_state`, corrections included (§3.7). After S02-T01 revision 161 also refuses new writes at the database (§3.10, §5). *(Corrected 2026-12-05 for finding §10.1-1; was: "After S01-T02 no runtime path reads `campaign.character_state` except the correction code until S02-T01. After S02-T01 none reads or writes it".)*
 - **No coexistence.** No reader combines a campaign row with a legacy row, another campaign's row or an ancestor's value, for any caller.
 
 ### 3.2 Resolution and read semantics
@@ -198,7 +203,7 @@ Each command keeps its existing lock order. The legacy row lock is replaced by t
 | `activate_character_build` | Operation scope → character `FOR SHARE` → build lookup (scope filter) → X4 → [the guard until S02-T02] → campaign row `FOR UPDATE` | Token `expected_active_build_id` under the lock; 409 already active; the first activation on an untouched row stays administrative (§4.3 R2); later ones write the event, effect, attribution (route campaign) and `last_event_id`. |
 | `_adjust_hit_points_impl` | Route authorization → session-campaign check → world check → campaign row `FOR UPDATE` | 409 `character_state_not_initialized`; the event, effect, attribution and row update with `last_event_id`; `campaign_id` is a **required** keyword (IF-C17-4). |
 | `_resolve_combat_turn_impl` | Encounter `FOR UPDATE` with the campaign assertion → turn rows → the encounter campaign's row `FOR UPDATE` | §3.5. |
-| Corrections (S02-T01) | Operation scope → event `FOR UPDATE` → C16 visibility gate → the origin campaign's row `FOR UPDATE` | OD-C17-1 reversibility; the correcting event's effects are attributed to the same campaign. |
+| Corrections (keying in S01-T02; decided rule in S02-T01) | Operation scope → event `FOR UPDATE` → C16 visibility gate → the origin campaign's row `FOR UPDATE` | The interim value rule, then OD-C17-1's rule (§3.7); the correcting event's effects are attributed to the same campaign. |
 
 - **Route final checks are unchanged:** R01 `plan.finalize(connection)` stays the last statement of every route; the C16 A5 trigger checks attributions at commit; E1 refuses a `last_event_id` of another campaign or a campaign-less event; K1, W1 and B1 refuse cross-campaign, cross-timeline and cross-world rows.
 - **Keyed replay is unchanged.** The HP, initialize and activate routes replay from the campaign idempotency store, with the same fingerprints. The combat sync replays from its operation record and its own event's effects. A replay never reads or writes a state row, and never a legacy row. A receipt stored before C17 replays as stored.
@@ -220,7 +225,7 @@ Each command keeps its existing lock order. The legacy row lock is replaced by t
 - **When it can safely change.** The guard is removed (S02-T02) only when all of these hold, and the review of S02-T02 confirms each:
   1. activation writes only campaign rows (S01-T02);
   2. every G1 reader resolves the build through `resolve_campaign_active_build`, which re-checks scope and version (S01-T02);
-  3. corrections restore a build only in the origin campaign's row (S02-T01);
+  3. corrections restore a build only in the origin campaign's row (S01-T02, under the rule S02-T01 records);
   4. the legacy table refuses writes at the database, so no path can place any build in a timeline-wide row (S02-T01, revision 161).
 - **Until then** (S01-T02 to S02-T01 heads), the guard stays, and its existing test stays green.
 - **After removal**, a `campaign` build activates only in its origin campaign. Elsewhere it is the 404 of an unknown build, and X4's 400 still precedes the state lock. The error class `CampaignBuildActivationRequiresIsolationError` and its code are deleted. The portal needs no change, because it never handled the code.
@@ -229,8 +234,13 @@ Each command keeps its existing lock order. The legacy row lock is replaced by t
 
 C16's gate (fully visible to the route campaign, which is the attributed origin) runs first and is unchanged. Then, for `current_hit_points` and `character_build_id` effects:
 
-- **Reads and writes** use the origin campaign's row only: `campaign_id` = the route campaign. A missing row makes the effect not reversible (`state_changed`).
-- **Reversibility** follows OD-C17-1 (§4.2). Under the recommended option (a), an effect is reversible only if the campaign row's `last_event_id` equals the corrected event **and** its component equals the effect's `new_value`.
+- **Switched with the row (S01-T02; corrected 2026-12-05 for finding §10.1-1).** `_assess_effect` and `_compensate` read and write the origin campaign's row only (`campaign_id` = the route campaign), in the **same commit** as every other G1 reader and writer. No head after S01-T02 has a correction path that reads or writes the legacy row. A missing campaign row makes the effect not reversible (`state_changed`).
+- **Why switch rather than refuse.** Luna's two options were to switch corrections with the row, or to make them refuse until S02-T01. Switching is chosen:
+  - A refusal would remove the only reversible mechanical family that C16's correction tests use as their vehicle (`test_api_event_corrections.py`, `test_event_correction_concurrency.py` and the C16 gate cases). Those tests would have to be rewritten around another family for one interim task, and then rewritten back.
+  - Switching keeps the reversal and the readers on the same row at every head. That is the coherence the finding requires: a correction that reports success changes the value the readers return.
+- **The interim rule is not a policy choice.** From S01-T02 until S02-T01 the reversibility rule stays **today's value comparison** ("the row's component equals the effect's `new_value`"), applied to the campaign row. Each OD-C17-1 option keeps that comparison and adds one condition: (a) the token, (b) the provenance floor, (c) no later effect. So the interim rule presupposes no option. S02-T01 adds the decided condition. If OD-C17-1 is still open when S01-T02 lands, nothing beyond the value comparison is implemented.
+- **Interim exposure, recorded rather than hidden.** On heads between S01-T02 and S02-T01, the known gaps of the value rule (IF-C17-5) apply to campaign rows: an ABA sequence, or a pre-switch event attributed to the campaign whose value happens to equal a re-initialized campaign row, can be reversed. Such a reversal changes the campaign row that readers return, and the correction event is attributed to that campaign, so it is coherent, not a silent success. Intermediate heads are never activation candidates (§1.4), and the merged checkpoint carries the decided rule.
+- **Reversibility (S02-T01)** follows OD-C17-1 (§4.2). Under the recommended option (a), an effect is reversible only if the campaign row's `last_event_id` equals the corrected event **and** its component equals the effect's `new_value`.
 - **Atomic.** "Nothing is reversed unless every effect is reversible" is kept. The correcting event's effects are attributed to the same campaign in the same transaction, and the row's `last_event_id` becomes the correcting event.
 - **Diagnostics** derive only from that campaign's row and the event's own effects. No other campaign's row is read, so no reason discloses one.
 
@@ -239,7 +249,7 @@ C16's gate (fully visible to the route campaign, which is the attributed origin)
 - **Never carried over.** A legacy `character_state.last_event_id` is never read, copied, compared or returned by a switched path. No campaign row ever inherits it. Nothing is rewritten in the legacy row.
 - **Not exposed today, and not added.** No route returns `last_event_id` for character state. C17 adds no such field. The activation token is `expected_active_build_id`, a build id the caller already sees.
 - **Campaign tokens are campaign events.** Every event-backed G1 writer sets the campaign row's `last_event_id`, now including encounter damage. The E1 trigger guarantees it names an event of the same campaign, so a token can never point at another campaign's event, a campaign-less event or a withheld legacy event.
-- **Pre-switch events.** An HP or build event recorded before S01-T02 changed only a legacy row. Its correction can never be reversible against a campaign row: under OD-C17-1 (a) the campaign token never names it. The preview reports `state_changed` and writes nothing. C16 still decides whether the event is reachable at all, so an unattributed retained event stays the single 404, with no reason.
+- **Pre-switch events.** An HP or build event recorded before S01-T02 changed only a legacy row. From S01-T02 its correction never reads or writes that legacy row. With no campaign row, or a different campaign value, it reports `state_changed`. Under the interim value rule it can still match a re-initialized campaign row with an equal value (§3.7). Once S02-T01 lands, OD-C17-1 (a) or (b) closes that match. Under (a) the campaign token never names a pre-switch event. When the event is not reversible, the preview reports `state_changed` and void or correct writes nothing. C16 still decides whether the event is reachable at all, so an unattributed retained event stays the single 404, with no reason.
 
 ### 3.9 Compatibility
 
@@ -257,21 +267,21 @@ C16's gate (fully visible to the route campaign, which is the attributed origin)
 
 | Item | C17 change |
 |---|---|
-| Revision 161 `161_character_core_cutover` (S02-T01) | The legacy write block and the G1 comments (§5). No table, column, index or grant. No data step. |
+| Revision 161 `161_character_core_cutover` (S02-T01) | The legacy write block and the G1 comments (§5). No table, column, index, foreign key or grant. No data step. |
 | Grants | None. `campaign_character_state` already has the campaign schema's default privileges, and `mechanical_state_origins` is read-only to `app_read_write` (revision 157). |
 | SQLAlchemy metadata | None (the tables exist). `alembic check` must stay clean. |
 | Data classification | None (no new TEXT or JSONB column). |
 | Entity lifecycle | None. Both tables' references are already `BLOCKING`. |
 | Effect registry | None. Both G1 codes are already `campaign_mechanical`. |
 | Staging guard | S01-T01 allows the new query module. S01-T02 removes the G1 entry (`campaign_character_state`, `mechanical_state_origins`); G2 and G3 stay staged. |
-| Legacy-unused guard (new, S01-T02) | `tests/unit/test_character_core_legacy_unused.py`: no runtime file names `campaign.character_state` except the metadata package, `entity_lifecycle`, `data_classification`, migrations and, **until S02-T01 only**, `commands/event_corrections.py`. |
+| Legacy-unused guard (new, S01-T02) | `tests/unit/test_character_core_legacy_unused.py`: no runtime file names `campaign.character_state` except the metadata package, `entity_lifecycle`, `data_classification` and migrations. ~~and, until S02-T01 only, `commands/event_corrections.py`~~ *(withdrawn 2026-12-05 for finding §10.1-1: corrections switch in S01-T02).* |
 | R01 route manifest | Regenerated. The only permitted difference is `campaign.character_state` → `campaign.campaign_character_state` in `command_writes`. |
 | Scripts guard | The development-data script writes campaign rows only through commands. |
 
 ### 3.11 Documentation, by task
 
-- **S01-T02:** CHARACTER_SHEET (§2.1 resolution replaced by campaign resolution; the branch note), DATABASE_MODEL §17 (live G1 table; legacy row unread), ENTITY_LIFECYCLE §9 (a branch campaign starts uninitialized), DATABASE_CONVENTIONS §13.6 (G1 switched), [play and integrations](../api/play-and-integrations.md) (HP, encounter damage and `encounter_campaign_required`), ACCESS_CONTROL §3ac (state is per route campaign).
-- **S02-T01:** DATABASE_MODEL §17 and conventions (legacy write block), ENTITY_LIFECYCLE (corrections of G1 effects).
+- **S01-T02:** CHARACTER_SHEET (§2.1 resolution replaced by campaign resolution; the branch note), DATABASE_MODEL §17 (live G1 table; legacy row unread), ENTITY_LIFECYCLE §9 (a branch campaign starts uninitialized), DATABASE_CONVENTIONS §13.6 (G1 switched), [play and integrations](../api/play-and-integrations.md) (HP, encounter damage and `encounter_campaign_required`), ACCESS_CONTROL §3ac (state is per route campaign), ENTITY_LIFECYCLE (corrections of G1 effects act on the origin campaign's row).
+- **S02-T01:** DATABASE_MODEL §17 and conventions (the legacy write block and its referential exception), ENTITY_LIFECYCLE (the decided reversibility rule).
 - **S02-T02:** ACCESS_CONTROL §3ac, play and integrations, DATABASE_MODEL §7.4 (campaign builds activate), rules foundations §5.1 (a+C) → (b) for G1.
 - Each describes the implemented behavior only, never ahead of the code.
 
@@ -296,6 +306,11 @@ Today an HP or build effect is reversible when the row's current value equals th
 
 **Recommendation: (a).** It is the rule the ADR already states, it needs no new state, and it cannot match a legacy or another campaign's event. S01-T01 to S01-T02 do not depend on it.
 
+*Clarification (2026-12-05, with the §10.2 correction; no option chosen):*
+- All three options share today's value comparison, which S01-T02 carries onto the campaign row as the interim rule (§3.7).
+- Option (c), as written, does not by itself exclude a pre-switch event when no post-switch effect of the component exists. Choosing (c) would also need (b)'s provenance floor to close that case.
+- The decision is still the owner's, and it still gates S02-T01 only.
+
 **OD-C17-2. Development-database disposition at G1 activation. Does not block implementation, review, merge or g1-live.**
 
 After activation every existing campaign reads uninitialized, and legacy rows stay unread and write-blocked (A-1). The owner chooses, at the activation event (§8.5):
@@ -313,15 +328,38 @@ No other decision is open. The remaining choices are routine (§4.3).
 - **R5. Unscoped damage is refused explicitly,** before any write, with 409 `encounter_campaign_required`.
 - **R6. The audit change log names the table actually written.**
 - **R7. The HP safe message names the campaign.** The code is unchanged.
-- **R8. The legacy write block** refuses `INSERT` and `UPDATE`, except the referential `ON DELETE SET NULL` of `last_event_id` (an update that changes only `last_event_id` to NULL and `updated_at`). `DELETE` is not blocked: no application path deletes state rows, the rows' entity references are already `BLOCKING`, and a future owner-approved cleanup stays possible.
-- **R9. Five tasks** (§6): a staged foundation, the atomic row switch, corrections with the write block, the guard lift, and the isolation acceptance. The row cannot be split further: HP and the build share it, so switching one without the other breaks the branch head.
+- **R8. The legacy write block** refuses every `INSERT` and every `UPDATE` except one that produces exactly the outcome of a referential `ON DELETE SET NULL` whose referenced row **no longer exists** (§5). ~~"except the referential `ON DELETE SET NULL` of `last_event_id` (an update that changes only `last_event_id` to NULL and `updated_at`)"~~ *(withdrawn 2026-12-05 for finding §10.1-2: a value-only predicate cannot tell the FK action from a direct `SET last_event_id = NULL`).* `DELETE` is not blocked, intentionally: no application path deletes state rows, the rows' entity references are already `BLOCKING`, the `CASCADE` foreign keys from timelines and characters must keep working, and a future owner-approved cleanup stays possible.
+- **R9. Five tasks** (§6): a staged foundation, the atomic row switch **including corrections**, the decided correction rule with the write block, the guard lift, and the isolation acceptance. The row cannot be split further: HP and the build share it, and corrections write it, so switching any of them without the others breaks the head (finding §10.1-1).
 - **R10. The development-data script** creates and changes campaign state only through the commands.
 
 ## 5. Revision 161 `161_character_core_cutover` (S02-T01)
 
 - **`down_revision`:** `160_effect_authoring_rule`. Renumber only with owner consent if another 161 appears.
 - **Upgrade:**
-  1. Create `campaign.refuse_legacy_character_state_write()` and the trigger `tr_character_state_legacy_write_block`, `BEFORE INSERT OR UPDATE ON campaign.character_state FOR EACH ROW`. It refuses `INSERT`, and `UPDATE` unless only `last_event_id` (to NULL) and `updated_at` differ (R8). It raises the project's refusal style (`object_not_in_prerequisite_state`, as revision 155), naming the table and P15-C17.
+  1. Create `campaign.refuse_legacy_character_state_write()` and the trigger `tr_character_state_legacy_write_block`, `BEFORE INSERT OR UPDATE ON campaign.character_state FOR EACH ROW`. It raises the project's refusal style (`object_not_in_prerequisite_state`, as revision 155), naming the table and P15-C17. ~~It refuses `INSERT`, and `UPDATE` unless only `last_event_id` (to NULL) and `updated_at` differ (R8).~~ *(Replaced 2026-12-05 for finding §10.1-2 by the rule below.)*
+
+     **The rule (proposed; pending Luna's re-review and the S02-T01 spike).**
+     - Every `INSERT` is refused.
+     - An `UPDATE` is permitted only if all of these hold:
+       1. every column other than `last_event_id`, `character_build_id`, `transformed_into_id` and `updated_at` is unchanged (`IS NOT DISTINCT FROM`);
+       2. at least one of those three columns changes;
+       3. each changed one goes from non-NULL in `OLD` to NULL in `NEW`;
+       4. for each changed one, the row `OLD` named **does not exist** when the trigger runs: `NOT EXISTS (SELECT 1 FROM narrative.events WHERE event_id = OLD.last_event_id)`, and likewise in `character.character_builds` and `character.characters`.
+     - Everything else is refused, including a direct `SET last_event_id = NULL` while the event exists, a no-op update, and any update of another column.
+
+     **Why this distinguishes the FK action from a direct write.** It authorizes the state transition the foreign key itself would perform, and only in the one situation in which the foreign key performs it. It does not identify the actor.
+     - **Direct writes cannot pass.** All three foreign keys are validated and not deferrable (§2.2). So, outside a referential action, every non-NULL reference names a row that exists, and condition 4 is false. A direct `UPDATE … SET last_event_id = NULL` by `app_read_write` or `migration_owner` is refused, and so is a direct NULL of the build or the transformation target.
+     - **The FK action can pass.** PostgreSQL runs `ON DELETE SET NULL` as an `UPDATE` on the referencing table, from the system `AFTER DELETE` trigger on the referenced table, after the referenced row is deleted in the same statement. That `UPDATE` fires ordinary `BEFORE UPDATE` row triggers, and a query in this trigger sees the deletion, so condition 4 is true.
+     - **No other change rides along.** Condition 1 refuses a referential update combined with any other change.
+     - **Concurrency.** A direct writer racing a concurrent event deletion either sees the event still present (refused), or, under `READ COMMITTED`, re-evaluates against the row version the committed `SET NULL` produced: that version has `OLD.last_event_id` NULL, so conditions 2 and 3 fail and it is refused. Under `REPEATABLE READ` the row's concurrent update raises a serialization failure.
+     - **What it does not rely on.** A NULL value alone is not sufficient (conditions 3 and 4 together are). `pg_trigger_depth()` is not used: trigger nesting does not identify the foreign key.
+     - **Residual equivalence.** If any other code (for example another user trigger firing in the same deleting statement) issues the identical update after the referenced row is gone, it is permitted. The result is byte-identical to what the foreign key is about to write, so no state the block protects can change.
+     - **Rejected alternatives:**
+       - *a transaction-local GUC or session marker*: any `app_read_write` session can set a custom GUC, so it is forgeable;
+       - *checking `current_user` against the table owner*: referential actions run as the referencing table's owner, but so do direct statements by `migration_owner`, which the finding requires to be refused;
+       - *a `SECURITY DEFINER` pre-delete cleanup with a private marker table, or a dedicated `NOLOGIN` cleanup role*: workable, but they add a role or table and a second trigger on `narrative.events` for the same guarantee. They stay the fallback if the spike disproves condition 4's visibility;
+       - *changing the foreign keys to `RESTRICT`/`NO ACTION`*: deleting a referenced event, build or transformation target would then fail. The task requires event deletion to keep succeeding.
+     - **`updated_at`.** Condition 1 excludes it because the legacy `tr_character_state_set_updated_at` trigger may set it on any update. The block's trigger name sorts before it, so the block sees the statement's own `NEW`. The rule does not depend on that order either way.
   2. `COMMENT ON` the legacy table: "Legacy timeline-keyed character state (read-only since the G1 cutover, P15-C17). Unread by the application; new writes refused."
   3. `COMMENT ON` `campaign_character_state` and `mechanical_state_origins`: live G1 storage, replacing the C15 "staged" text. The G2 tables keep theirs.
 - **Downgrade:** drop the trigger and function, and restore the three comments exactly as revision 157 and the legacy table's prior comment had them. No data change.
@@ -359,9 +397,11 @@ Each task is one implementation commit and one records commit, pushed to `origin
   - delete `queries/character_build_resolution.py` and its callers' imports;
   - the audit `schema_table` in `api/character_builds.py` and `api/character_state.py`, and the HP safe message;
   - `scripts/setup_phase13c_dev_data.py` (R10);
-  - the guard stays; corrections are untouched (they reach the legacy row only until S02-T01, and fail closed against campaign-only state).
+  - corrections: `commands/event_corrections._assess_effect` and `_compensate` read and write the origin campaign's row for `current_hit_points` and `character_build_id`. They keep **today's value comparison** as the interim rule (§3.7), and add no OD-C17-1 condition;
+  - the activation guard stays.
+  - ~~"corrections are untouched (they reach the legacy row only until S02-T01, and fail closed against campaign-only state)"~~ *(withdrawn 2026-12-05 for finding §10.1-1: a legacy-row correction could report success while the readers return the unchanged campaign row).*
 - **Inventories:** the staging guard drops G1; the new legacy-unused guard (§3.10, corrections allowed for now); the R01 manifest regenerated with only the table-name change; the documentation in §3.11.
-- **Tests:** new `tests/database/test_character_core_campaign_isolation.py` and `tests/database/test_character_core_encounter_damage.py`; existing files switched from `make_character_state` to `make_campaign_character_state` where they test current behavior.
+- **Tests:** new `tests/database/test_character_core_campaign_isolation.py`, `tests/database/test_character_core_encounter_damage.py` and `tests/database/test_character_core_correction_coherence.py`; existing files switched from `make_character_state` to `make_campaign_character_state` where they test current behavior, including every correction test whose HP or build fixture uses the legacy row (`test_api_event_corrections.py`, `test_event_correction_concurrency.py` and the C16 correction-gate cases).
 - **Acceptance:**
   - **S1. Same-timeline isolation (T1, T22 G1 part).** Campaigns A and B share timeline T and character K. Initialize K only in A: B's HP write is 409 `character_state_not_initialized`, B's activation 409 `character_state_missing`, B's view HP `null`, B's builds list `initialized: false`, B's sheet empty, B's encounter preparation HP `null`; A works. Initialize B with other values. An HP change in A leaves B's row byte-identical. A and B activate different world-shared builds, and each sheet and builds list shows its own.
   - **S2. Legacy rows are inert.** A legacy row for K on T, inserted by the test with HP and a build, is never read: every reader in S1 answers as if it were absent, and HP and activation refuse as uninitialized. After every S1 to S4 write, the legacy row is byte-identical.
@@ -371,37 +411,64 @@ Each task is one implementation commit and one records commit, pushed to `origin
   - **S6. Atomicity and concurrency.** An HP write forced to fail after its row update (for example by a missing attribution, rejected by A5 at commit) leaves the row, event and effect absent. Concurrent activations from one view in A give one success and one `stale_write`. Concurrent activations of K in A and B both succeed, neither waiting on the other's lock.
   - **S7. Keyed replay.** An HP request replayed with its key returns the original receipt and writes nothing.
   - **S8. Per-campaign version (T18).** With different pins on one timeline, activating A's version build in B is 400 `build_ruleset_mismatch` and writes nothing. The existing `test_character_build_version_guard.py` passes against campaign rows.
-  - **S9. Inventories.** The staging and legacy-unused guards pass; the R01 manifest differs only by the table name; the audit change log of the three routes names `campaign_character_state`; the development-data script's tests pass; the transitional guard's existing 409 test still passes.
+  - **S9. Inventories.** The staging and legacy-unused guards pass, the latter with no corrections allowance; the R01 manifest differs only by the table name; the audit change log of the three routes names `campaign_character_state`; the development-data script's tests pass; the transitional guard's existing 409 test still passes.
+  - **S10. Corrections cannot report success while changing state the readers ignore (finding §10.1-1).** In `test_character_core_correction_coherence.py`, campaign A on timeline T, character K:
+    - **Setup:** a legacy row for K on T, inserted by the test; A's campaign row for K; and an HP event E in A recorded through the HP route after the switch (A's row 20→15).
+    - **a. Reversal is visible.** Set the legacy row's HP to 15, equal to E's `new_value`. Correct E: it succeeds, A's view and builds list return 20, and the legacy row is byte-identical.
+    - **b. A legacy-only match refuses.** Change A's row to 12 by a second HP event, leaving the legacy row at 15. E's preview reports `state_changed`, and its void and correct refuse. Nothing is written: no correction event, effect, attribution or audit row; A's row and the legacy row are byte-identical.
+    - **c. Builds, likewise.** An activation event in A whose new build equals the legacy row's build, while A's row names another build: not reversible, and nothing written.
+    - **d. A pre-switch event refuses.** A C16-era HP event attributed to A changed only the legacy row (written by the test), and A has no campaign row: `state_changed`, nothing written.
+    - **The invariant asserted in every case:** a correction that reports success changes the value `get_character_view` or `get_character_builds` returns for A, and one that refuses changes no row in either table.
 - **Probes:**
   1. HP reads the legacy row → S1 and S2 fail;
   2. encounter preparation joins on the timeline → S1 fails;
   3. drop `last_event_id` from the damage update → S4's token assertion fails;
   4. remove the unscoped refusal → S4's refusal assertion fails on the error code (the A5 rollback alone must not satisfy it);
   5. restore ancestry resolution in the sheet → S3 fails;
-  6. a new query naming `campaign.character_state` in `queries/character.py` → the legacy-unused guard fails.
+  6. a new query naming `campaign.character_state` in `queries/character.py` → the legacy-unused guard fails;
+  7. point `_compensate`'s HP update (or `_assess_effect`'s HP read) back at `campaign.character_state` → S10 a or b fails, and the legacy-unused guard fails.
 - **Permitted adaptations:**
   - factory switches in existing tests, each listed;
   - the five branch-inheritance tests in `test_query_character_sheet.py` named in CHARACTER_SHEET, and any equivalents in `test_character_timeline_state.py` and `test_api_character_sheet.py`, are **replaced** by S3 and listed with a test-grading line each. This is not a coverage reduction: the superseded behavior is withdrawn by ADR §3.4, and S3 covers the claim that replaces it;
   - the R01 manifest table name; the audit table name in assertions; the HP safe-message text in assertions.
   - No other assertion is weakened or removed.
 
-### 6.3 S02-T01: corrections and the legacy write block
+### 6.3 S02-T01: the decided correction rule and the legacy write block
+
+*(Retitled 2026-12-05 for finding §10.1-1; was "corrections and the legacy write block". Campaign-row keying of corrections moved to S01-T02.)*
 
 - **Baseline:** the commit recording Luna's S01-T02 review (which completes S01's review), and OD-C17-1 recorded.
-- **Files:** `commands/event_corrections.py` (`_assess_effect`, `_compensate` for the two G1 components); `database/migrations/versions/161_character_core_cutover.py`; the legacy-unused guard (corrections allowance removed); new `tests/database/test_character_core_corrections.py` and `tests/database/test_character_core_cutover_migration.py`; the documentation in §3.11.
+- **First step, the write-block spike (record it before writing revision 161).** On a throwaway database at the baseline's head, a scratch trigger implementing §5's rule on `campaign.character_state` must show:
+  - **E1.** Deleting an event cited by a legacy row's `last_event_id` fires the trigger, and the trigger's `NOT EXISTS` sees the event as gone. Also cover several rows citing one event, and one statement deleting several events.
+  - **E2.** Deleting a build cited by `character_build_id`, and a character cited by `transformed_into_id`, behave the same. Deleting a character whose own legacy row cascades away also succeeds.
+  - **E3.** A direct `UPDATE … SET last_event_id = NULL` (and of each other reference column) as `app_read_write` and as `migration_owner` is refused while the referenced row exists.
+  - **E4.** Under `READ COMMITTED`, a direct NULL update racing an uncommitted event deletion waits, then is refused. Under `REPEATABLE READ` it raises a serialization failure. Observe the wait, as test-grading requires; no sleep.
+
+  If E1 or E2 fails, stop and report: the fallback in §5 needs a plan change and re-review.
+- **Files:** `commands/event_corrections.py` (only the OD-C17-1 condition added to the two G1 components); `database/migrations/versions/161_character_core_cutover.py`; new `tests/database/test_character_core_corrections.py` and `tests/database/test_character_core_cutover_migration.py`; the documentation in §3.11.
 - **Acceptance (stated for option (a); adjusted to the recorded decision):**
-  - **C1.** A's GM corrects an HP event in A: A's row is restored and its `last_event_id` is the correcting event, whose effect is attributed to A; B's row is unchanged.
-  - **C2.** Correcting an event activation restores the previous build in A only.
+  - **C1. Regression.** A's GM corrects an HP event in A: A's row is restored and its `last_event_id` is the correcting event, whose effect is attributed to A; B's row is unchanged. (S01-T02's S10 a is the first proof; C1 re-proves it under the decided rule.)
+  - **C2. Regression.** Correcting an event activation restores the previous build in A only.
   - **C3. Reversibility.** After a later HP change in A, correcting the earlier activation reports `state_changed` and reverses nothing. The ABA case (HP 10→7, 7→10, 10→7; correct the first) reports `state_changed`.
   - **C4. Legacy references.** A pre-switch HP event attributed to A (written to the legacy row by the test, as a C16-era write would have been), with a campaign row re-initialized to the same value, reports `state_changed`. Neither table changes.
   - **C5. Other campaigns.** B's preview, void and correct of A's event are the single 404, as C16 requires, and A's row is never read on B's behalf.
-  - **W1. Write block.** On a throwaway database, as `app_read_write` and as `migration_owner`, `INSERT` and `UPDATE` of `campaign.character_state` are refused with the named error. Deleting an event that a legacy row cites as `last_event_id` succeeds and sets it NULL. `DELETE` of a legacy row is not refused (R8).
+  - ~~**W1. Write block.** On a throwaway database, as `app_read_write` and as `migration_owner`, `INSERT` and `UPDATE` of `campaign.character_state` are refused with the named error. Deleting an event that a legacy row cites as `last_event_id` succeeds and sets it NULL. `DELETE` of a legacy row is not refused (R8).~~ *(Replaced 2026-12-05 for finding §10.1-2 by W1a–W1g.)*
+  - **Write block (W1a–W1g),** on a throwaway database, each case run as `app_read_write` and as `migration_owner` unless stated:
+    - **W1a. Inserts.** `INSERT` is refused with the named error.
+    - **W1b. Direct NULL assignment.** With legacy row R citing existing event E, `UPDATE … SET last_event_id = NULL` is refused, and R is byte-identical. The same for `character_build_id = NULL` and `transformed_into_id = NULL` while their targets exist, and for `last_event_id` set to another existing event.
+    - **W1c. Other columns.** An update of `current_hit_points` alone, and an update of `current_hit_points` together with `last_event_id = NULL`, are both refused. So is a no-op `UPDATE … SET current_hit_points = current_hit_points`.
+    - **W1d. Event deletion succeeds** (run by the role that deletes events in tests). Deleting E succeeds. R's `last_event_id` becomes NULL, and every other column of R (except `updated_at`) is byte-identical. A second legacy row citing E is nulled the same way, and a row citing another event is untouched.
+    - **W1e. Build and transformation targets.** Deleting a build cited by R's `character_build_id`, and a character cited by R's `transformed_into_id`, succeed and null only that column.
+    - **W1f. Cascades.** Deleting a timeline or character whose legacy rows cascade away succeeds. Direct `DELETE` of R is not refused (R8, stated and tested so the intent is explicit).
+    - **W1g. After a deletion.** Once E is gone and R's token is NULL, a direct `UPDATE … SET last_event_id = NULL` on R is refused (no change; condition 2), and so is an update of any other column.
   - **W2. Migration.** Upgrade, downgrade to 160, upgrade; the downgrade restores the three comments exactly; `alembic check` is clean; the G1 comments no longer say "staged".
 - **Probes:**
-  1. compensation updates the legacy table → C1 fails (and W1's trigger refuses it);
-  2. drop the token clause → C3 fails;
-  3. remove the `ON DELETE SET NULL` allowance → W1's event-deletion case fails.
-- **Permitted adaptations:** existing correction tests of HP and build effects switched to campaign rows, each listed. Tests that relied on value-only reversibility across components are rewritten to the recorded rule and listed with a grading line.
+  1. compensation updates the legacy table → C1 fails (and the trigger refuses it);
+  2. drop the decided condition (for option (a), the token clause) → C3 fails;
+  3. remove the referential allowance (refuse every `UPDATE`) → W1d and W1e fail;
+  4. drop condition 4 (the `NOT EXISTS`), keeping conditions 1–3 → W1b fails (direct NULL assignment accepted);
+  5. drop condition 1 (other columns unchanged) → W1c's combined case fails.
+- **Permitted adaptations:** tests that relied on value-only reversibility across components are rewritten to the recorded rule and listed with a grading line. (Switching correction fixtures to campaign rows is S01-T02's adaptation.)
 
 ### 6.4 S02-T02: lift the transitional activation guard
 
@@ -471,7 +538,7 @@ Each task is one implementation commit and one records commit, pushed to `origin
   2. Create synthetic data through the API: campaigns A and B on timeline T, campaign C on a branch of T, shared character K. In A: initialize (HP 20), activate a world-shared build then A's campaign build, an HP change, and encounter damage through the encounter `turns` route. In B: initialize (HP 12) and activate another world-shared build. In C: nothing. Then one legacy-shaped `campaign.character_state` row for K on T, inserted as the migration owner with triggers bypassed for that statement only (as a pre-C17 row would exist).
   3. Record the matrix through the API for A's GM, B's GM, A's player and C's GM: the character view's HP fields, the sheet's build id and label, the builds list's `state` and `active_build_id`, and encounter preparation HP.
   4. `database_recovery.py backup`; record the dump's SHA-256. `restore --mode fresh` into a second project, then `verify` with `--check` queries: revision 161; the write-block trigger present and enabled; two `campaign_character_state` rows; one legacy row, its contents unchanged.
-  5. Repeat step 3 on the restored stack: identical. Then: a new HP change in A (attributed to A, the row's token = its event); A corrects it; B's correction attempt is the 404 with B's and A's rows unchanged; C's HP write is 409 `character_state_not_initialized`, then C initializes and changes HP independently; an `INSERT` into the legacy table as `app_read_write` is refused.
+  5. Repeat step 3 on the restored stack: identical. Then: a new HP change in A (attributed to A, the row's token = its event); A corrects it; B's correction attempt is the 404 with B's and A's rows unchanged; C's HP write is 409 `character_state_not_initialized`, then C initializes and changes HP independently; an `INSERT` into the legacy table, and a direct `UPDATE … SET last_event_id = NULL` on the legacy row, both as `app_read_write`, are refused.
   6. Tear both projects down with the supported tool.
 - **Acceptance:** every comparison identical and every check true. A difference fails g1-live and is recorded as a failure. A later pass is recorded separately and never replaces it. Setup and client errors are recorded as such.
 
@@ -510,6 +577,8 @@ Stop and report, changing nothing further, if:
 - the guard would be lifted before S02-T02, or a lock order would change beyond R1;
 - a merged migration would change, or another revision 161 appears (renumber only with owner consent);
 - a C16 disclosure, attribution or correction-gate rule would change;
+- any head would leave a correction path reading or writing the legacy row after S01-T02, or S01-T02 would implement any OD-C17-1 condition beyond the value comparison;
+- the write block would rely on actor identity, a GUC or session marker, `pg_trigger_depth()` or a NULL value alone, or the S02-T01 spike (E1–E4) fails;
 - harness work, a local full suite, or any non-test database, the owner's servers or the development database would be needed.
 
 ## 9. Prompts
@@ -519,7 +588,9 @@ Stop and report, changing nothing further, if:
 > You are implementing **P15-C17-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md` and `docs/delivery/p15-c17-character-core-cutover-plan.md` (§1–§5, your §6 subsection, §7 and §8, and every §10 record so far). Also read ADR 0021 §3.2–§3.5, §3.7 and §4.9 (A-1), the C15 plan §3.3 and the C16 plan §3.3–§3.6.
 >
 > **Gate.**
-> - **Baseline:** the commit named as your task's baseline in plan §6 (for S01-T01, the commit recording Luna's review of the plan). HEAD must equal it and `origin/phase15/completion`, and the worktree must be clean apart from preserved untracked files such as `.g4-live-ids.json`; otherwise stop. For S02-T01, OD-C17-1 must be recorded in the plan; otherwise stop.
+> - **Baseline:** the commit named as your task's baseline in plan §6 (for S01-T01, the commit recording Luna's passing re-review of the plan's §10.2 corrections). HEAD must equal it and `origin/phase15/completion`, and the worktree must be clean apart from preserved untracked files such as `.g4-live-ids.json`; otherwise stop. For S02-T01, OD-C17-1 must be recorded in the plan; otherwise stop.
+> - **S01-T02:** switch corrections of `current_hit_points` and `character_build_id` to the campaign row in the same commit, keeping only today's value comparison (§3.7), and prove S10.
+> - **S02-T01:** run and record the write-block spike E1–E4 on a throwaway database before writing revision 161, and stop if E1 or E2 fails.
 > - Check `git log` and running processes for another active writer before starting and before each commit. Never run `uv run --python X` in the main checkout.
 >
 > **Implement your §6 task exactly as planned.**
@@ -536,7 +607,7 @@ Stop and report, changing nothing further, if:
 >
 > 1. **Ancestry.** Baseline → implementation → records; clean worktree; HEAD equals origin.
 > 2. **Scope.** Only the planned files changed; no G2/G3, controller, lineage or copy change; routes, payloads and the R01 manifest change only as §3.9 and §3.10 allow; lock order as R1.
-> 3. **Contract.** Campaign keying everywhere the task touches; no legacy or other-campaign read; uninitialized handling and non-disclosure per §3.2; the task's specific rules (§3.5 encounter damage, §3.6 guard preconditions, §3.7 corrections, §3.8 legacy tokens, §5 revision).
+> 3. **Contract.** Campaign keying everywhere the task touches; no legacy or other-campaign read; uninitialized handling and non-disclosure per §3.2; the task's specific rules (§3.5 encounter damage, §3.6 guard preconditions, §3.7 corrections, §3.8 legacy tokens, §5 revision). For S01-T02, confirm that no correction path reaches the legacy row and that only the value comparison is implemented, and rerun S10. For S02-T01, confirm the spike record E1–E4, rerun W1b and W1d yourself, and check that the trigger uses no actor, GUC, trigger-depth or NULL-only test.
 > 4. **A-1.** No conversion, fallback, marker, inference or implicit initialization.
 > 5. **Tests.** Run the task's acceptance files and the existing files it names. Judge each adaptation and replaced test against the test-grading rubric. Rerun at least one probe yourself.
 > 6. **Policy.** DEVELOPMENT §11.3 fit; broaden runs only for a named concern.
@@ -554,6 +625,17 @@ Stop and report, changing nothing further, if:
 > 5. **Records.** g4-live's limits and failure history are carried accurately; the register and rules-foundations edits preserve history.
 >
 > Record a verdict (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED, with scored findings) as plan §10.1, update the C17 register row, and commit and push the record. Do not implement, open a PR, merge, reset or touch any database.
+
+### 9.4 Luna bounded re-review prompt for the §10.1 findings (run once, before S01-T01)
+
+> Re-review **the two §10.1 findings of the P15-C17 plan** (bounded) in `C:\Users\nemes\dnd_ai` on `phase15/completion`, at the plan-correction commit. Read plan §10.1 (your review), §10.2 (the proposed resolutions), and the corrected §2.2, §3.1, §3.7, §3.8, §4.2 clarification, §4.3 R8–R9, §5, §6.2 (S10, probe 7), §6.3 (spike, W1a–W1g, probes 3–5), §8.7 and §9.
+>
+> 1. **Ancestry.** Your review record `734bffd2` → the correction commit; clean worktree apart from `.g4-live-ids.json`; HEAD equals origin.
+> 2. **Finding 1 (9/10).** Is every intermediate head coherent: no correction path reads or writes the legacy row after S01-T02, and corrections switch in the same commit as the readers and writers? Is the interim value rule genuinely common to every OD-C17-1 option, so that no option is silently chosen? Does S10 (a–d) fail against the pre-correction design and pass only when a successful correction is visible to the readers? Are the dependencies, tests and prompts reconciled?
+> 3. **Finding 2 (8/10).** Does §5's rule refuse every direct `UPDATE`, including a direct NULL assignment of each reference column by `app_read_write` and `migration_owner`, while permitting only the outcome of a real referential `SET NULL`? Check its reliance on validated, non-deferrable foreign keys, statement-time visibility of the deleted row, concurrency, the `updated_at` exclusion, and the rejected alternatives. Do W1a–W1g and probes 3–5 detect the regressions they name? Is the S02-T01 spike E1–E4 the right narrow experimental check, with a stop if it fails?
+> 4. **Unchanged.** OD-C17-1 and OD-C17-2 stay open at their gates; §10.1's verdict and scores are preserved; no other plan content changed in substance.
+>
+> Run only the documentation, link, table and whitespace checks, plus any narrowly scoped throwaway-database experiment you judge necessary for finding 2 (name it). Record a verdict per finding as plan §10.3, update the C17 register row, and commit and push the record. Do not implement, open a PR, merge, reset or touch any non-test database.
 
 ## 10. Records
 
@@ -574,3 +656,42 @@ Campaign-build activation is sequenced after campaign-row resolution, correction
 **Verification limits.** Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md`, this plan, ADR 0021, C15/C16 contracts and g4-live records. Confirmed branch, expected HEAD, origin HEAD and ancestry; inspected worktree and running processes. Ran source searches for legacy table references and inspected the correction SQL, setup script, and the specified G1 paths. After recording the review, ran `uv run python scripts/check_documentation.py` and `git diff --check`; the documentation checker initially identified this review-record link, which was fixed, then both checks passed. No tests were run; the two findings are established by the proposed contracts and current SQL shape. No database, reset, deployment, activation, PR or merge was accessed or performed. `.g4-live-ids.json` remains untouched.
 
 **Disposition:** S01-T01 may not start until the plan is corrected and reviewed again, because §1 says Luna must review the plan before any task starts. Preserve OD-C17-1 and OD-C17-2 as owner decisions. After correction, update the task baselines/acceptance and register without rewriting historical records.
+
+### 10.2 Proposed resolutions of the §10.1 findings (Opus, 2026-12-05): pending Luna's bounded re-review
+
+**Baseline:** `734bffd2ff981e6780400e9a4f62181f4af6bd40` (Luna's §10.1 record), equal to `origin/phase15/completion`. The worktree held only the untracked `.g4-live-ids.json`, preserved. No concurrent writer was observed. This is a plan correction only: no code, migration, database access, reset, PR or task start. §10.1's verdict (CHANGES REQUIRED), its scores (9/10 and 8/10) and its text are unchanged. **Neither finding is marked resolved;** each resolution below is a proposal for Luna's bounded re-review (§9.4).
+
+#### 10.2.1 Finding 1 (9/10): correction cutover, proposed resolution
+
+- **Chosen approach: switch, not refuse.** G1 corrections (`_assess_effect`, `_compensate` for `current_hit_points` and `character_build_id`) move to the origin campaign's row in S01-T02, the same commit as every other G1 reader and writer (§3.7, §6.2).
+  - A refusal would remove the only reversible mechanical family that C16's correction tests use as their vehicle. Those tests would be rewritten for one task and then rewritten back.
+  - Switching keeps reversal and readers on one row at every head.
+- **OD-C17-1 stays open.** S01-T02 carries today's value comparison unchanged onto the campaign row. Every OD-C17-1 option keeps that comparison and adds a condition, so the interim rule presupposes none of them. S02-T01 adds the decided condition and is still gated on the decision. The interim heads keep the value rule's known gaps on campaign rows (ABA, an equal-valued pre-switch event). These are recorded in §3.7: they are coherent, attributed and visible to readers, and intermediate heads are never activation candidates.
+- **A clarification only.** §4.2 notes that option (c), as written, would also need (b)'s provenance floor to exclude a pre-switch event. No option is chosen.
+- **Targeted proof.** S10 (a–d) in S01-T02, with the invariant that a successful correction changes what `get_character_view` or `get_character_builds` returns, and a refusal changes no row in either table. It includes the populated-legacy-row case Luna required. Probe 7 points the correction back at the legacy table and must fail S10.
+- **Reconciled.**
+  - The legacy-unused guard loses its corrections allowance (§3.10).
+  - S02-T01 is retitled "the decided correction rule and the legacy write block". C1 and C2 become regressions.
+  - The §3.6 guard precondition 3 points to S01-T02.
+  - §3.1, §3.4, §3.8, §3.11, R9, §8.7 and the §9.1 and §9.2 prompts are updated. The register's task titles and criteria are updated too.
+  - Superseded text is struck, not deleted.
+
+#### 10.2.2 Finding 2 (8/10): legacy write block, proposed resolution
+
+- **Facts checked in the migrations.** `campaign.character_state` has three validated, non-deferrable `ON DELETE SET NULL` foreign keys, all created inline: `last_event_id` (revision 066), `character_build_id` (028) and `transformed_into_id` (021). It also has two `ON DELETE CASCADE` foreign keys (`timeline_id`, `character_id`; 021). The finding's value-only exception would also have missed the build and transformation actions.
+- **Proposed mechanism (§5).** The trigger authorizes the state transition, not the actor:
+  - every `INSERT` is refused;
+  - an `UPDATE` passes only if it changes nothing but those three reference columns (and `updated_at`), each changed one goes from non-NULL to NULL, and **the row it named no longer exists** as the trigger sees it.
+- **Why direct writes fail.** Because the foreign keys are validated, a non-NULL reference names an existing row except inside the referential action that follows that row's deletion. So a direct NULL assignment by `app_read_write` or `migration_owner` is refused.
+- **What it does not rely on:** actor identity, GUCs, `pg_trigger_depth()` or a NULL value alone. A non-FK writer acting after the deletion can produce only the byte-identical outcome the foreign key is about to write.
+- **Rejected alternatives,** with reasons in §5: a GUC marker, an owner check, a `SECURITY DEFINER` marker or cleanup role (kept as the fallback), and `RESTRICT` foreign keys.
+- **Tests.** W1a–W1g cover inserts; direct NULL of each reference column and re-pointing; other columns alone and combined; event deletion (single and multiple rows); build and transformation deletion; cascades and the intentionally permitted `DELETE`; and updates after deletion. Each runs as `app_read_write` and `migration_owner`. Probes 3–5 remove the allowance, condition 4 and condition 1 respectively.
+- **Still needs a narrowly scoped experimental check.** The design rests on PostgreSQL behavior that this correction did not execute, because no database was accessed:
+  1. that the `ON DELETE SET NULL` action fires the referencing table's `BEFORE UPDATE` row trigger;
+  2. that a query in that trigger does not see the just-deleted referenced row;
+  3. the multi-row, multi-event and cascade combinations;
+  4. the concurrent-writer outcomes under `READ COMMITTED` and `REPEATABLE READ`.
+
+  S02-T01 must run and record these as spike E1–E4 on a throwaway database before writing revision 161, and stop for a plan change if E1 or E2 fails. Luna may run a narrower version during the re-review.
+
+**Checks:** the documentation checker, link and anchor check, table check and `git diff --check` (results in the commit report). **Next:** Luna's bounded re-review (§9.4). S01-T01 does not start before it passes.
