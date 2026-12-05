@@ -1,0 +1,560 @@
+# P15-C17 plan: cut over character core state to campaign-keyed storage
+
+**Status:** Opus plan, 2026-12-05. Planning only. No code, schema or data change, migration run, database access or reset, runtime switch, PR, deployment, activation or acceptance. **Luna must review this plan before any task starts** ([§9.3](#93-luna-plan-review-prompt-run-once-before-s01-t01)).
+
+**Baseline:** `phase15/completion` at `523a998365ccffe074270abda2563228fe6c535c`, equal to `origin`. It contains the C16 merge `f803e0a450cf948c8b3bc70d269a7adfb04b456e` (PR #86) and the C16 merge, g4-live and cleanup records. Migration head: `160_effect_authoring_rule`. Untracked and preserved: `.g4-live-ids.json` (synthetic g4-live IDs, no credentials).
+
+**Register rows:** [P15-C17](work-register.md#p15-c17), [S01](work-register.md#p15-c17-s01), [S01-T01](work-register.md#p15-c17-s01-t01), [S01-T02](work-register.md#p15-c17-s01-t02), [S02](work-register.md#p15-c17-s02), [S02-T01](work-register.md#p15-c17-s02-t01), [S02-T02](work-register.md#p15-c17-s02-t02), [S02-T03](work-register.md#p15-c17-s02-t03); records [g1-live](work-register.md#g1-live) and [g4-live](work-register.md#g4-live). Downstream: [P15-C18](work-register.md#p15-c18), [P15-C19](work-register.md#p15-c19), [P15-C20](work-register.md#p15-c20), [actor-s](work-register.md#actor-s), [transfer](work-register.md#transfer).
+
+**Governing sources:** [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §3.1, §3.2, §3.3 (corrections), §3.4, §3.5, §3.7, §3.9, §3.10 and amendment A-1 with its Phase 15-wide application (§4.9), §5; [rules foundations](rules-foundations.md) §5.1 (a+C), X13, the P03-S obligations and T1, T18, T22, T24, T33, T54, T55, T57, T62; the [C15 plan](p15-c15-campaign-state-staging-plan.md) §2.1, §3.1–§3.3 and §8.3; the [C16 plan](p15-c16-origin-aware-event-visibility-plan.md) §3.3–§3.6, §8.3, §8.4 and §10.22–§10.24; [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification); [test grading](test-grading.md); [DATABASE_CONVENTIONS](../DATABASE_CONVENTIONS.md) §13.6 and the sections on triggers, comments, migrations and grants, with the §34 anti-patterns.
+
+## 1. Entry, policy and boundaries
+
+### 1.1 Entry
+
+- **Checkpoint entry** (register): [P15-C15](work-register.md#p15-c15) merged (met, PR #85 `a8e3911e`) and [P15-C16-S01](work-register.md#p15-c16-s01) independently reviewed (met, [C16 plan §10.10](p15-c16-origin-aware-event-visibility-plan.md#1010-bounded-re-review-of-c16-t02-f1-codex-2026-12-04)).
+- **G4 before G1.** C16 merged (PR #86, `f803e0a4`; [C16 §10.22](p15-c16-origin-aware-event-visibility-plan.md#1022-pr-86-merge-verification-codex-2026-12-05)). [g1-live](work-register.md#g1-live) requires g4-live: satisfied by the committed evidence (§8.2).
+- **Slice gates.** S01 has no gate beyond checkpoint entry and this plan's review. S02 is gated on S01's independent review (register criteria). S02-T01 is also gated on owner decision OD-C17-1 (§4.2).
+
+### 1.2 Disposable-data policy (A-1) carried through C17
+
+| Withdrawn under A-1 | What C17 does instead |
+|---|---|
+| Conversion, copy, backfill or inference of legacy `campaign.character_state` rows into campaign rows | **None.** `campaign.campaign_character_state` starts empty. A campaign row exists only after `initialize_character_state` in that campaign. |
+| The dual-read period, the GM-only `legacy_shared_state` fallback and its label | **None.** No reader ever consults a legacy row, for any caller. |
+| The family manifest, membership hashes, markers, drift, retained-data review, stopped-writer windows | **None.** The g1-live record keeps a recovery check on synthetic disposable data (§8.4). |
+| Lineage seeding of branch campaigns | Stays disabled ([transfer](work-register.md#transfer)). A campaign without a lineage starts without character-core state (ADR §3.4 item 3, T24). |
+
+Kept: fresh-schema install and upgrade, authorization, campaign isolation, refusal, atomic writes, keyed replay, concurrency, backup and restore of the switched schema, and client compatibility. Historical rows (legacy state rows, events, effects, attributions, audit, receipts) are never rewritten or deleted. Legacy rows stay in place, **unread and write-blocked** (§3.10).
+
+### 1.3 Exact scope
+
+**In C17 (G1, character core: `campaign.campaign_character_state`).**
+- Every reader and writer of the legacy `campaign.character_state` row (§2), switched together to the route campaign's `campaign_character_state` row: starting state, hit points, the active build and its activation, encounter damage (and the Foundry combat sync that reaches it), corrections of `current_hit_points` and `character_build_id` effects, the character view, the character sheet, the builds list, encounter preparation and AI context assembly.
+- `resolve_campaign_active_build`, replacing `queries/character_build_resolution.resolve_effective_character_build_id` (C16's transitional RC10 lapses).
+- The encounter-damage `last_event_id` repair (X13) and the explicit refusal of campaign-less encounter damage.
+- Lifting the transitional `campaign_build_activation_requires_isolation` guard, once its preconditions hold (§3.6).
+- Revision 161: the legacy write block for `campaign.character_state` and the G1 table comments (§5).
+- The development-data script's G1 writes, and the G1 entries of the staging guard.
+
+**Not in C17.**
+- **G2 (C18):** `character_conditions` and `character_resources` and their commands, routes, Foundry calls and the portal `NpcRuntimePanel` condition and resource writes. They keep reading and writing the legacy timeline tables, and `campaign_character_conditions` / `campaign_character_resources` stay staged.
+- **G3 (C19):** item state, possession and attunement, split tokens, ownership intent, ED-12. Inventory and attunement on the sheet route stay legacy.
+- **C20:** controller intents, including the HP intents, and the ADR §2.8 controller lock scope.
+- **transfer (OD-21):** lineage seeding and cross-campaign copy stay disabled and unbuilt.
+- **belief-token** and every C16 disclosure rule: unchanged.
+
+**Cross-family dependencies** are stated explicitly in §8.6; none is silently absorbed.
+
+### 1.4 Stages and what each supplies
+
+| Stage | What it is | What it does not supply |
+|---|---|---|
+| Implementation | A task's implementation and records commits on `phase15/completion`, with the task's targeted checks and probes | Review, merge, recovery evidence, activation or acceptance |
+| Review | Luna's independent bounded review of a task, recorded as a dated §10 subsection | Merge or activation |
+| Merge | The C17 checkpoint PR merged by the owner after every task review and complete passing CI on its exact head; main push CI recorded | Recovery evidence, activation or acceptance |
+| Recovery verification (g1-live) | A post-merge synthetic backup/restore drill of the switched schema with an API visibility and write matrix (§8.4) | Activation or acceptance |
+| Activation | The owner-approved event that runs the merged code and revision 161 against the owner's environment (§8.5) | Acceptance |
+| Owner acceptance | [actor-s](work-register.md#actor-s), after g1-, g2- and g3-live | — |
+
+Intermediate task heads on `phase15/completion` are never activation candidates. Only the merged checkpoint is.
+
+## 2. Inventory
+
+Verified at the baseline by source search over `src/dnd_ai`, `scripts/`, `portal/src`, `foundry-module/scripts` and `tests/` for `campaign.character_state`, the commands and queries that touch it, and their callers. All access is raw SQL text.
+
+### 2.1 The table
+
+`campaign.character_state` (legacy, PK `(timeline_id, character_id)`) and its staged replacement `campaign.campaign_character_state` (PK `(campaign_id, character_id)`, revision 157) hold the same columns: `current_hit_points`, `maximum_hit_points`, `temporary_hit_points`, `exhaustion_level`, `death_save_successes`, `death_save_failures`, `initiative`, `transformed_into_id`, `character_build_id`, `last_event_id` and the timestamps. The campaign table adds `campaign_id`, the denormalized `timeline_id` (K1) and `origin_id` (`mechanical_state_origins`, seeded `initialized` only). Its triggers already enforce K1, K2, W1, B1 and E1 ([C15 §3.2](p15-c15-campaign-state-staging-plan.md#32-integrity)).
+
+### 2.2 Writers
+
+| Site | Writes | Today's lock and token |
+|---|---|---|
+| `commands/character_builds.initialize_character_state` | `INSERT … ON CONFLICT (timeline_id, character_id) DO NOTHING`; 409 `character_state_exists` | Operation scope, character `FOR SHARE`; administrative (no event, `last_event_id` NULL) |
+| `commands/character_builds.activate_character_build` (`_lock_state`) | `character_build_id`; the first activation on untouched state is administrative, later ones write a `character_build_activated` event, a `character_build_id` effect and its attribution, and `last_event_id` | Operation scope, character `FOR SHARE`, build lookup, X4 (400 `build_ruleset_mismatch`), the transitional guard (409), state row `FOR UPDATE`; token `expected_active_build_id` |
+| `commands/character_state._adjust_hit_points_impl` (route `POST …/hit-points`, also Foundry) | `current_hit_points`, `last_event_id`; event `hit_points_adjusted`, effect, attribution | Route authorization only; state row `FOR UPDATE`; no character anchor lock |
+| `commands/encounters._resolve_combat_turn_impl` (`_character_hit_points`; encounter `turns`; Foundry `combat-sync` through `commands/integration.apply_foundry_combat_sync`) | `current_hit_points` **without `last_event_id`** (X13); event `combat_damage_dealt`, effect, attribution to the **asserted** campaign | Encounter `FOR UPDATE` with the campaign assertion, state row `FOR UPDATE` |
+| `commands/event_corrections._compensate` | `current_hit_points` or `character_build_id` restored to `previous`, `last_event_id` = correcting event | Operation scope, event row `FOR UPDATE`, C16 full-visibility gate, state rows |
+| `scripts/setup_phase13c_dev_data.py` (`_ensure_character_state`) | Calls `initialize_character_state`, then reconciles the legacy row with direct `UPDATE` | Development tooling |
+
+**No writer exists** for `temporary_hit_points`, `exhaustion_level`, the death saves, `initiative` or `transformed_into_id` (IF-C17-1). They are read-only columns: a campaign row gets their defaults at initialization and keeps them.
+
+### 2.3 Readers
+
+| Site | Reads | Callers |
+|---|---|---|
+| `queries/character.get_character_view` | HP, temporary HP, exhaustion, death saves (full tier) | `GET /campaigns/{id}/characters/{id}` (portal, Foundry `GET` character); `domain/context_assembly` (AI NPC conversation, NPC full view and requester summary) |
+| `queries/character_sheet.get_character_sheet_view` | The active build through `resolve_effective_character_build_id` | `GET …/characters/{id}/sheet` (portal `api/characterSheet.ts`) |
+| `queries/character_builds.get_character_builds` | `state.initialized`, current and maximum HP, the active build through the resolver | `GET …/authoring/characters/{id}/builds` (portal `CharacterBuildPages.tsx`) |
+| `queries/character_build_resolution.resolve_effective_character_build_id` | Local row, then attributed build effects in `campaign.effective_events(timeline)` (C16 RC10), then ancestors' administrative rows | Sheet and builds list |
+| `queries/encounter_preparation.get_encounter_preparation` | Participant HP, `LEFT JOIN` on the **timeline** | `GET` encounter preparation (portal) |
+| `commands/encounters._character_hit_points` | HP `FOR UPDATE` | Encounter damage |
+| `commands/event_corrections._assess_effect` | HP and build, compared **by value** with the effect's `new_value` (IF-C17-5) | Preview, void, correct |
+
+### 2.4 Routes (paths, methods and payloads unchanged by C17)
+
+`POST /campaigns/{id}/authoring/characters/{id}/state/initialize`; `GET …/authoring/characters/{id}/builds`; `POST …/builds/{build_id}/activate`; `POST /campaigns/{id}/characters/{id}/hit-points`; `GET /campaigns/{id}/characters/{id}` and `…/sheet`; the encounter `turns`, `end` and preparation routes; `POST /campaigns/{id}/integration/foundry/combat-sync`; the event-correction preview, void and correct routes. No route is added or removed.
+
+### 2.5 Indirect callers
+
+- **AI context assembly** reads the NPC's HP through `get_character_view` with the route campaign. It switches with the view.
+- **The Foundry combat sync** applies damage through `_resolve_combat_turn_impl`, always scoped to the authorized campaign since R01 E3. Its keyed replay (`external_operation_id`) rebuilds the HP result from its own event's `current_hit_points` effect and reads no state table; it is unchanged.
+- **Idempotent replay** (`security.idempotent_requests`, campaign store) returns stored receipts and reads no state; fingerprints are unchanged.
+- **The R01 route manifest** (`tests/r01_route_manifest.json`) records each command's written tables. Six entries name `campaign.character_state` and change to `campaign.campaign_character_state`; nothing else in it may change.
+- **The audit change log**: the HP, initialize and activate routes record `schema_table=("campaign", "character_state")`.
+- **The effect registry** already classifies `current_hit_points` and `character_build_id` as `campaign_mechanical`. No new code or event type is emitted.
+
+### 2.6 Clients
+
+- **Portal:** `api/characterBuilds.ts`, `pages/CharacterBuildPages.tsx` (`state.initialized`, initialize, activate; error codes `character_state_missing`, `character_state_exists`), `api/characterSheet.ts`, `components/NpcRuntimePanel.tsx` (HP write; code `character_state_not_initialized`), the encounter preparation view. The portal has no handling for `campaign_build_activation_requires_isolation`; the code reaches its generic error path.
+- **Foundry:** `foundry-module/scripts/api-client.mjs`: `GET` character, `POST hit-points`, `POST combat-sync`, `sync-state`. Conditions and resources are G2.
+- **No client change is planned.** Each task runs the affected portal and Foundry tests to prove it (§7).
+
+### 2.7 Timeline and branch behavior
+
+| Situation | Today | After C17 |
+|---|---|---|
+| Two campaigns on one timeline | Share one row per character: HP, build and activation leak across campaigns | Each campaign has its own row or none (OD-1) |
+| A campaign on a branch timeline, no local row | The resolver inherits the parent's build (bounded ancestry; since C16 only this campaign's attributed effects or an administrative baseline) | **Uninitialized.** No ancestry read. The GM initializes and activates explicitly (ADR §3.4, T24) |
+| A parent change after the branch | Not visible (bounded history) | Not visible (nothing is read across campaigns) |
+| Branch creation, campaign creation, archival | Write no state | Unchanged. Archived campaigns keep their rows (`ON DELETE RESTRICT`) |
+| The activation event's world time | The campaign's effective clock on its timeline | Unchanged |
+
+`campaign.effective_events()` and branch ancestry are no longer used by any G1 reader. They stay for events and the disabled lineage seeding.
+
+### 2.8 Tests and shared inventories
+
+- **Tests touching the table, its commands or its factory:** 35 modules (25 database, 4 scenario, 6 unit), plus `tests/factories.make_character_state` (32 call sites). The five branch-inheritance tests named in CHARACTER_SHEET are in `test_query_character_sheet.py`; `test_character_timeline_state.py` and `test_api_character_sheet.py` may hold equivalents. The ADR supersedes them (IF-C17-9).
+- **Guards:** `tests/unit/test_campaign_state_staged_only.py` (G1 entry to be removed); `tests/unit/test_scripts_no_authored_content_direct_inserts.py`; `tests/unit/test_effect_attribution_producers.py`; `tests/unit/test_r01_pending_call_sites.py`; `tests/unit/test_foundry_scope_route_mapping.py`.
+- **Schema inventories:** `test_role_grants.py`, `test_schema_documentation.py`, `test_data_classification_schema.py`, `test_entity_reference_classification.py` and `alembic check`. C17 adds no table or column, so only revision 161's trigger and comments touch them.
+
+### 2.9 Findings
+
+- **IF-C17-1. No writer for exhaustion, temporary HP, death saves, initiative or transformation.** The S02 criteria say "HP/build/exhaustion writers", but there is no exhaustion writer. These columns switch as read-only campaign columns. Writers belong to the rules or controller work that introduces them (C20, Phase 19).
+- **IF-C17-2. Encounter damage omits `last_event_id`** (X13). Repaired in S01-T02.
+- **IF-C17-3. The HP route takes no character anchor lock** (ADR §3.5). C17 keeps each command's lock order (§4.3 R1). The anchor `FOR SHARE` arrives with the C20 controller lock scope.
+- **IF-C17-4. Campaign-optional mechanical writes.** `_adjust_hit_points_impl`, `adjust_hit_points` and `resolve_combat_turn` accept `campaign_id=None`. Since C16 such a write fails only at commit, through the A5 trigger, with a generic error. C17 makes `campaign_id` required for HP and refuses unscoped damage explicitly (§3.5).
+- **IF-C17-5. Correction reversibility for HP and builds compares values,** not tokens. It can reverse an effect whose value was later changed and restored (ABA). After the switch it could also match a legacy-era event against a re-initialized campaign row. Owner decision OD-C17-1.
+- **IF-C17-6. The character view mixes families until C18.** After S01-T02 the core fields come from the campaign row and conditions and resources from the legacy timeline tables. This is the restated (a+S) state in rules foundations §5.1, documented in the view's docstring and in CHARACTER_SHEET.
+- **IF-C17-7. g4-live limits carried.** See §8.2.
+- **IF-C17-8. The S01 title assumes dual-read** (IF-C15-3). Retitled in this commit.
+- **IF-C17-9. The superseded branch-inheritance contract.** CHARACTER_SHEET §2.1, DATABASE_MODEL §17, ENTITY_LIFECYCLE §9 and five named sheet tests describe the resolver that C17 removes. S01-T02 replaces them under ADR §3.4 and T24, listing each replaced test.
+- **IF-C17-10. The audit table name.** Three routes log `campaign.character_state`. After the switch they log `campaign.campaign_character_state` (§4.3 R6).
+- **IF-C17-11. The development-data script writes the legacy row directly.** It would fail against the write block. It switches in S01-T02 (C15 handoff).
+
+## 3. Contracts
+
+### 3.1 The switch
+
+- **One source of truth.** After S01-T02, character-core state is the route campaign's `campaign_character_state` row, and nothing else. Every G1 read and write is keyed `(campaign_id, character_id)` with `campaign_id` = the authorized route campaign (or, for encounter damage, the locked encounter's campaign, which must equal it; §3.5).
+- **Legacy rows.** After S01-T02 no runtime path reads `campaign.character_state` except the correction code until S02-T01. After S02-T01 none reads or writes it, and revision 161 refuses new writes at the database (§3.10).
+- **No coexistence.** No reader combines a campaign row with a legacy row, another campaign's row or an ancestor's value, for any caller.
+
+### 3.2 Resolution and read semantics
+
+A new module, `src/dnd_ai/queries/campaign_character_core.py` (S01-T01), owns:
+
+- `read_campaign_character_core(connection, *, campaign_id, character_id) -> CampaignCharacterCore | None`: the campaign row's columns, or `None` ("uninitialized").
+- `resolve_campaign_active_build(connection, *, campaign_id, character_id) -> ActiveBuildResolution`, with `status` one of:
+  - `usable` — the row names a build whose version equals the campaign's pin and whose scope is `world_shared`, or `campaign` with `origin_campaign_id` = this campaign;
+  - `none` — no row, or the row's `character_build_id IS NULL` ("explicitly no active build");
+  - `incompatible_ruleset_version` and `out_of_scope` — defensive only: no command can produce them under A-1 with lineage disabled (a test produces them by an administrator statement).
+
+| Reader | Initialized row | No row (uninitialized) |
+|---|---|---|
+| Character view (full tier) | The row's values | HP, temporary HP, exhaustion and death saves `null` (today's no-row shape) |
+| Builds list | `state.initialized = true`, HP, `active_build_id` if `usable` | `state.initialized = false`, HP `null`, `active_build_id` `null` |
+| Sheet | The `usable` build's sheet | Today's empty sheet (`character_build_id` `null`) |
+| Encounter preparation | Participant HP from the encounter campaign's row | `null` |
+| HP write | Applies | 409 `character_state_not_initialized` |
+| Activation | Applies | 409 `character_state_missing` |
+| Encounter damage | Applies (§3.5) | Turn recorded, no HP event (today's untracked-target rule; §4.3 R4) |
+
+A non-`usable` status other than `none` reads as no active build everywhere. No response gains a field (§4.3 R3).
+
+- **One answer for every authorized caller:** GM, player, controller, Foundry device and audience mode alike. There is no GM-only fallback.
+- **Non-disclosure first.** Each route's existing authorization, visibility and player-character gates run before any state read. An unauthorized caller gets today's non-disclosing answer, never an "uninitialized" signal. Nothing distinguishes "uninitialized here" from "initialized in another campaign".
+- **Initialization stays explicit and per campaign.** Nothing creates a row implicitly: not campaign creation, branching, activation, encounter damage, a Foundry sync, a correction or a read.
+
+### 3.3 Authorization and boundaries
+
+| Boundary | Rule after C17 |
+|---|---|
+| Campaign | State is read and written only in the route campaign (ADR §3.5). No command reads or writes another campaign's row. Corrections act only in the effect's origin campaign, which C16's gate already requires to equal the route campaign. |
+| World | The character belongs to the campaign's world. Commands check it as today, and the W1 trigger refuses otherwise. The transformation target is checked by W1. |
+| Ruleset | X4 compares the build's version with the **route campaign's** pin, so it is per campaign without change. The resolver re-checks the version on read (`incompatible_ruleset_version`). |
+| Build scope | `world_shared` builds are usable by any campaign on the world with a matching version. `campaign` builds only by their origin campaign: listed, read, activated and resolved there. Another campaign's build is the activation's 404, exactly as an unknown id. |
+| Capabilities | Unchanged: `canon.edit` (with the Foundry `character_state_sync` scope on the HP route) for writes; the existing tier rules for reads. C17 grants no player or controller a new write. |
+| Visibility | The C13 player-character reference gate on initialize, activate and the builds list is unchanged. |
+
+### 3.4 Writes: lock order, final checks, keyed replay and atomicity
+
+Each command keeps its existing lock order. The legacy row lock is replaced by the campaign row lock at the same position (§4.3 R1).
+
+| Command | Lock order after C17 | Final checks |
+|---|---|---|
+| `initialize_character_state` | Operation scope (world, membership, account, campaign `FOR SHARE`) → character `FOR SHARE` → `INSERT INTO campaign.campaign_character_state (campaign_id, timeline_id, character_id, current_hit_points, maximum_hit_points, origin_id) … ON CONFLICT (campaign_id, character_id) DO NOTHING` | 409 `character_state_exists` when not inserted. `origin_id` = `initialized`. Administrative: `last_event_id` NULL. |
+| `activate_character_build` | Operation scope → character `FOR SHARE` → build lookup (scope filter) → X4 → [the guard until S02-T02] → campaign row `FOR UPDATE` | Token `expected_active_build_id` under the lock; 409 already active; the first activation on an untouched row stays administrative (§4.3 R2); later ones write the event, effect, attribution (route campaign) and `last_event_id`. |
+| `_adjust_hit_points_impl` | Route authorization → session-campaign check → world check → campaign row `FOR UPDATE` | 409 `character_state_not_initialized`; the event, effect, attribution and row update with `last_event_id`; `campaign_id` is a **required** keyword (IF-C17-4). |
+| `_resolve_combat_turn_impl` | Encounter `FOR UPDATE` with the campaign assertion → turn rows → the encounter campaign's row `FOR UPDATE` | §3.5. |
+| Corrections (S02-T01) | Operation scope → event `FOR UPDATE` → C16 visibility gate → the origin campaign's row `FOR UPDATE` | OD-C17-1 reversibility; the correcting event's effects are attributed to the same campaign. |
+
+- **Route final checks are unchanged:** R01 `plan.finalize(connection)` stays the last statement of every route; the C16 A5 trigger checks attributions at commit; E1 refuses a `last_event_id` of another campaign or a campaign-less event; K1, W1 and B1 refuse cross-campaign, cross-timeline and cross-world rows.
+- **Keyed replay is unchanged.** The HP, initialize and activate routes replay from the campaign idempotency store, with the same fingerprints. The combat sync replays from its operation record and its own event's effects. A replay never reads or writes a state row, and never a legacy row. A receipt stored before C17 replays as stored.
+- **Atomicity.** Each command commits its state row, event, effects, attributions, audit row and idempotency completion in one transaction, or nothing. No command writes both a legacy and a campaign row. After S02-T01 the database refuses any legacy write.
+- **Concurrency.** Two campaigns' writes take different row locks and never wait on each other (T22). Two writes in one campaign serialize on that row, as today.
+
+### 3.5 Encounter damage
+
+- **State campaign.** Damage reads and writes the row of `locked.campaign_id`, the just-locked encounter's campaign.
+- **Campaign required.** When damage would apply (`hit` is not false, `damage_amount > 0` and a target is named) and the caller asserted no campaign (`campaign_id is None`, the unscoped mode), the command refuses with a new `SafeMessageError` 409 `encounter_campaign_required` **before writing anything**, including the turn rows. A campaign-less encounter can be reached only in the unscoped mode, because a scoped assertion against it is already the non-disclosing 404. No route uses the unscoped mode. The Foundry sync is always scoped (R01 E3). A turn without damage keeps working unscoped.
+- **Token repair (X13).** The damage update sets `last_event_id` to the damage event. That event's `campaign_id` equals the row's campaign (E1).
+- **Attribution.** The attribution campaign is the asserted campaign, which equals `locked.campaign_id` under the lock.
+- **Uninitialized target.** A target with no row in the encounter's campaign is treated as today's untracked target: the turn is recorded, with no event, and `previous_hit_points` and `new_hit_points` are `null` (§4.3 R4). The target's rows in other campaigns are never read.
+
+### 3.6 Build activation and the isolation guard
+
+- **Campaign-only activation.** Activation writes only the route campaign's row (ADR §3.7). Two campaigns on one timeline may activate different builds, including builds of different ruleset versions.
+- **Why the guard exists.** `campaign_build_activation_requires_isolation` stops a campaign-private build from becoming active in a timeline-wide row ([rules foundations §5.1 (a+C)](rules-foundations.md#51-actor-contract-owner-phase-15)).
+- **When it can safely change.** The guard is removed (S02-T02) only when all of these hold, and the review of S02-T02 confirms each:
+  1. activation writes only campaign rows (S01-T02);
+  2. every G1 reader resolves the build through `resolve_campaign_active_build`, which re-checks scope and version (S01-T02);
+  3. corrections restore a build only in the origin campaign's row (S02-T01);
+  4. the legacy table refuses writes at the database, so no path can place any build in a timeline-wide row (S02-T01, revision 161).
+- **Until then** (S01-T02 to S02-T01 heads), the guard stays, and its existing test stays green.
+- **After removal**, a `campaign` build activates only in its origin campaign. Elsewhere it is the 404 of an unknown build, and X4's 400 still precedes the state lock. The error class `CampaignBuildActivationRequiresIsolationError` and its code are deleted. The portal needs no change, because it never handled the code.
+
+### 3.7 Corrections
+
+C16's gate (fully visible to the route campaign, which is the attributed origin) runs first and is unchanged. Then, for `current_hit_points` and `character_build_id` effects:
+
+- **Reads and writes** use the origin campaign's row only: `campaign_id` = the route campaign. A missing row makes the effect not reversible (`state_changed`).
+- **Reversibility** follows OD-C17-1 (§4.2). Under the recommended option (a), an effect is reversible only if the campaign row's `last_event_id` equals the corrected event **and** its component equals the effect's `new_value`.
+- **Atomic.** "Nothing is reversed unless every effect is reversible" is kept. The correcting event's effects are attributed to the same campaign in the same transaction, and the row's `last_event_id` becomes the correcting event.
+- **Diagnostics** derive only from that campaign's row and the event's own effects. No other campaign's row is read, so no reason discloses one.
+
+### 3.8 Legacy references to the last state-changing event
+
+- **Never carried over.** A legacy `character_state.last_event_id` is never read, copied, compared or returned by a switched path. No campaign row ever inherits it. Nothing is rewritten in the legacy row.
+- **Not exposed today, and not added.** No route returns `last_event_id` for character state. C17 adds no such field. The activation token is `expected_active_build_id`, a build id the caller already sees.
+- **Campaign tokens are campaign events.** Every event-backed G1 writer sets the campaign row's `last_event_id`, now including encounter damage. The E1 trigger guarantees it names an event of the same campaign, so a token can never point at another campaign's event, a campaign-less event or a withheld legacy event.
+- **Pre-switch events.** An HP or build event recorded before S01-T02 changed only a legacy row. Its correction can never be reversible against a campaign row: under OD-C17-1 (a) the campaign token never names it. The preview reports `state_changed` and writes nothing. C16 still decides whether the event is reachable at all, so an unattributed retained event stays the single 404, with no reason.
+
+### 3.9 Compatibility
+
+- **Unchanged:** every route, method, path, request field, response field and type; every status code; the error codes `character_state_not_initialized`, `character_state_exists`, `character_state_missing`, `build_ruleset_mismatch`, `build_already_active`, `clock_required`, `stale_write`, the build's 404 `not_found` and the other existing 404s; the Foundry calls and the combat sync's receipt and replay; the portal pages.
+- **Intended visible changes** (ADR-approved; documented by the task that makes them):
+  1. State is per campaign: a character initialized in A reads uninitialized in B on the same timeline (OD-1, T1, T22).
+  2. A branch campaign no longer inherits a parent timeline's build; it starts uninitialized (ADR §3.4, T24).
+  3. After the upgrade every existing campaign reads uninitialized until initialized, because legacy rows are unread (A-1).
+  4. `campaign` builds activate in their origin campaign (S02-T02). The 409 `campaign_build_activation_requires_isolation` disappears.
+  5. Unscoped encounter damage is refused with 409 `encounter_campaign_required` instead of failing at commit (internal callers only).
+  6. The audit change log names `campaign.campaign_character_state` for the three routes.
+  7. The HP 409's safe message says "in this campaign" instead of "on this timeline". The code is unchanged, and the portal and Foundry key on the code (§4.3 R7).
+
+### 3.10 Schema, grants, metadata, classification, lifecycle and registry
+
+| Item | C17 change |
+|---|---|
+| Revision 161 `161_character_core_cutover` (S02-T01) | The legacy write block and the G1 comments (§5). No table, column, index or grant. No data step. |
+| Grants | None. `campaign_character_state` already has the campaign schema's default privileges, and `mechanical_state_origins` is read-only to `app_read_write` (revision 157). |
+| SQLAlchemy metadata | None (the tables exist). `alembic check` must stay clean. |
+| Data classification | None (no new TEXT or JSONB column). |
+| Entity lifecycle | None. Both tables' references are already `BLOCKING`. |
+| Effect registry | None. Both G1 codes are already `campaign_mechanical`. |
+| Staging guard | S01-T01 allows the new query module. S01-T02 removes the G1 entry (`campaign_character_state`, `mechanical_state_origins`); G2 and G3 stay staged. |
+| Legacy-unused guard (new, S01-T02) | `tests/unit/test_character_core_legacy_unused.py`: no runtime file names `campaign.character_state` except the metadata package, `entity_lifecycle`, `data_classification`, migrations and, **until S02-T01 only**, `commands/event_corrections.py`. |
+| R01 route manifest | Regenerated. The only permitted difference is `campaign.character_state` → `campaign.campaign_character_state` in `command_writes`. |
+| Scripts guard | The development-data script writes campaign rows only through commands. |
+
+### 3.11 Documentation, by task
+
+- **S01-T02:** CHARACTER_SHEET (§2.1 resolution replaced by campaign resolution; the branch note), DATABASE_MODEL §17 (live G1 table; legacy row unread), ENTITY_LIFECYCLE §9 (a branch campaign starts uninitialized), DATABASE_CONVENTIONS §13.6 (G1 switched), [play and integrations](../api/play-and-integrations.md) (HP, encounter damage and `encounter_campaign_required`), ACCESS_CONTROL §3ac (state is per route campaign).
+- **S02-T01:** DATABASE_MODEL §17 and conventions (legacy write block), ENTITY_LIFECYCLE (corrections of G1 effects).
+- **S02-T02:** ACCESS_CONTROL §3ac, play and integrations, DATABASE_MODEL §7.4 (campaign builds activate), rules foundations §5.1 (a+C) → (b) for G1.
+- Each describes the implemented behavior only, never ahead of the code.
+
+## 4. Decisions
+
+### 4.1 Already decided (reused, not reopened)
+
+- **OD-1** (per-campaign mechanical state), **OD-6** as reconciled (campaign builds permitted on any timeline), ADR §3.4 (no ancestry read; branch campaigns start empty), §3.5 (route campaign = state campaign), §3.7 (campaign-only activation, per-campaign X4), **OD-21** (seeding and copy disabled), **A-1** and its Phase 15-wide application, the C15 initialization semantics ([C15 §3.3](p15-c15-campaign-state-staging-plan.md#33-initialization-and-read-semantics-handed-to-c17c19)) and the C16 disclosure and correction rules.
+- **OD-C16-2 and OD-C16-3** are unaffected.
+
+### 4.2 Owner decisions
+
+**OD-C17-1. Correction reversibility for character-core effects. Blocks S02-T01 only.**
+
+Today an HP or build effect is reversible when the row's current value equals the effect's `new_value` (IF-C17-5). That reverses an effect whose value was later changed and changed back. After the switch, it could also match a pre-switch event against a re-initialized campaign row with the same value.
+
+| Option | Rule | Effect |
+|---|---|---|
+| **(a) Campaign token (recommended)** | Reversible only if the origin campaign's row has `last_event_id` = the corrected event **and** the component equals `new_value` | Matches ADR §3.3 corrections item 2 and R19-11 ("only if the effect's own campaign token still equals the corrected event"). Closes ABA and every legacy-era match (§3.8). Cost: one row token covers HP and build, so an activation is no longer correctable after a later HP change in that campaign; the GM activates the previous build directly instead. |
+| (b) Value rule plus a provenance floor | Today's value comparison on the origin campaign's row, plus "the event is not older than the row" | Keeps today's tolerance across components. Keeps the ABA flaw. Relies on timestamp comparison. |
+| (c) Per-component latest effect | Reversible only if no later event of this campaign changed the same component, and the value matches | Most precise, and avoids the cross-component cost of (a). More code and test surface, over the campaign's own attributed effects. |
+
+**Recommendation: (a).** It is the rule the ADR already states, it needs no new state, and it cannot match a legacy or another campaign's event. S01-T01 to S01-T02 do not depend on it.
+
+**OD-C17-2. Development-database disposition at G1 activation. Does not block implementation, review, merge or g1-live.**
+
+After activation every existing campaign reads uninitialized, and legacy rows stay unread and write-blocked (A-1). The owner chooses, at the activation event (§8.5):
+- **(a) Reset first (recommended)** with the [reset procedure](../operations/reset-development-database.md). This also discharges revision 155's standing prerequisite (reset before upgrading past 154 if the database holds builds).
+- **(b) Upgrade in place,** accepting uninitialized campaigns and inert legacy rows. This is possible only if revision 155's prerequisite is already met.
+
+No other decision is open. The remaining choices are routine (§4.3).
+
+### 4.3 Routine choices (made here; the owner may override)
+
+- **R1. Lock order is preserved.** Each command keeps its lock sequence, with the campaign row lock replacing the legacy row lock. The ADR §3.5 character anchor `FOR SHARE` for HP and encounter damage is added with the C20 controller scope, not here (IF-C17-3).
+- **R2. The first activation on an untouched campaign row stays administrative** (no event), as today.
+- **R3. No new response field.** No `state_origin` and no status field: the origin is always `initialized` until OD-21 enablement, and the non-`usable` statuses are unreachable.
+- **R4. Uninitialized encounter targets keep the untracked-target rule** (turn only, `null` HP). A refusal would break Foundry combat syncs that damage untracked creatures. A later refusal for character targets would be a separate change.
+- **R5. Unscoped damage is refused explicitly,** before any write, with 409 `encounter_campaign_required`.
+- **R6. The audit change log names the table actually written.**
+- **R7. The HP safe message names the campaign.** The code is unchanged.
+- **R8. The legacy write block** refuses `INSERT` and `UPDATE`, except the referential `ON DELETE SET NULL` of `last_event_id` (an update that changes only `last_event_id` to NULL and `updated_at`). `DELETE` is not blocked: no application path deletes state rows, the rows' entity references are already `BLOCKING`, and a future owner-approved cleanup stays possible.
+- **R9. Five tasks** (§6): a staged foundation, the atomic row switch, corrections with the write block, the guard lift, and the isolation acceptance. The row cannot be split further: HP and the build share it, so switching one without the other breaks the branch head.
+- **R10. The development-data script** creates and changes campaign state only through the commands.
+
+## 5. Revision 161 `161_character_core_cutover` (S02-T01)
+
+- **`down_revision`:** `160_effect_authoring_rule`. Renumber only with owner consent if another 161 appears.
+- **Upgrade:**
+  1. Create `campaign.refuse_legacy_character_state_write()` and the trigger `tr_character_state_legacy_write_block`, `BEFORE INSERT OR UPDATE ON campaign.character_state FOR EACH ROW`. It refuses `INSERT`, and `UPDATE` unless only `last_event_id` (to NULL) and `updated_at` differ (R8). It raises the project's refusal style (`object_not_in_prerequisite_state`, as revision 155), naming the table and P15-C17.
+  2. `COMMENT ON` the legacy table: "Legacy timeline-keyed character state (read-only since the G1 cutover, P15-C17). Unread by the application; new writes refused."
+  3. `COMMENT ON` `campaign_character_state` and `mechanical_state_origins`: live G1 storage, replacing the C15 "staged" text. The G2 tables keep theirs.
+- **Downgrade:** drop the trigger and function, and restore the three comments exactly as revision 157 and the legacy table's prior comment had them. No data change.
+- **Data:** none. Upgrading any database at 160 needs no reset (§8.3).
+
+## 6. Tasks
+
+Each task is one implementation commit and one records commit, pushed to `origin/phase15/completion`. Baselines are fixed by the preceding review record.
+
+### 6.1 S01-T01: campaign character-core resolution (staged)
+
+- **Baseline:** the commit recording Luna's review of this plan.
+- **Files:**
+  - new `src/dnd_ai/queries/campaign_character_core.py` (§3.2);
+  - `tests/factories.py`: `make_campaign_character_state(connection, campaign_id, character_id, *, current_hit_points=10, maximum_hit_points=10, character_build_id=None)`, deriving `timeline_id` from the campaign and `origin_id` from `initialized`. The legacy factory stays, for tests that prove legacy rows are ignored;
+  - the staging guard: allow exactly the new module for G1, and add an assertion that no runtime module imports it yet;
+  - new `tests/database/test_campaign_character_core_resolution.py`.
+- **Acceptance:**
+  - **F1. Local row only.** The module returns the campaign row. A `NULL` build is `none`, a world-shared build of the pinned version is `usable`, and the campaign's own `campaign` build is `usable`.
+  - **F2. Nothing else is consulted.** With no campaign row, the result is `None` and `none`, even when the same timeline holds a legacy row with HP and a build, another campaign on that timeline holds a row, and a campaign on the parent timeline holds a row.
+  - **F3. Defensive statuses.** An administrator-inserted row naming another campaign's `campaign` build is `out_of_scope`. A row whose build version differs from the pin (pin moved by an administrator statement, reusing the C14 two-version fixture) is `incompatible_ruleset_version`.
+  - **F4. Staged.** The staging guard passes, and no command, query, route or script imports the module.
+- **Probes:**
+  1. fall back to the legacy row when no campaign row exists → F2 fails;
+  2. filter by `timeline_id` instead of `campaign_id` → F2's other-campaign case fails;
+  3. treat `out_of_scope` as `usable` → F3 fails.
+- **Permitted adaptations:** the staging guard's allowance. No behavior change; every existing test passes unchanged.
+
+### 6.2 S01-T02: switch the character-core row
+
+- **Baseline:** the commit recording Luna's S01-T01 review.
+- **Production changes:**
+  - writers: `initialize_character_state`, `activate_character_build` (`_lock_state` and both updates), `_adjust_hit_points_impl` (`campaign_id` required) and its public wrapper, `_resolve_combat_turn_impl` and `_character_hit_points` (§3.5, with the new error class), and `resolve_combat_turn`'s docstring;
+  - readers: `get_character_view`, `get_character_sheet_view` (`campaign_id` required), `get_character_builds`, `get_encounter_preparation` (join on the route campaign);
+  - delete `queries/character_build_resolution.py` and its callers' imports;
+  - the audit `schema_table` in `api/character_builds.py` and `api/character_state.py`, and the HP safe message;
+  - `scripts/setup_phase13c_dev_data.py` (R10);
+  - the guard stays; corrections are untouched (they reach the legacy row only until S02-T01, and fail closed against campaign-only state).
+- **Inventories:** the staging guard drops G1; the new legacy-unused guard (§3.10, corrections allowed for now); the R01 manifest regenerated with only the table-name change; the documentation in §3.11.
+- **Tests:** new `tests/database/test_character_core_campaign_isolation.py` and `tests/database/test_character_core_encounter_damage.py`; existing files switched from `make_character_state` to `make_campaign_character_state` where they test current behavior.
+- **Acceptance:**
+  - **S1. Same-timeline isolation (T1, T22 G1 part).** Campaigns A and B share timeline T and character K. Initialize K only in A: B's HP write is 409 `character_state_not_initialized`, B's activation 409 `character_state_missing`, B's view HP `null`, B's builds list `initialized: false`, B's sheet empty, B's encounter preparation HP `null`; A works. Initialize B with other values. An HP change in A leaves B's row byte-identical. A and B activate different world-shared builds, and each sheet and builds list shows its own.
+  - **S2. Legacy rows are inert.** A legacy row for K on T, inserted by the test with HP and a build, is never read: every reader in S1 answers as if it were absent, and HP and activation refuse as uninitialized. After every S1 to S4 write, the legacy row is byte-identical.
+  - **S3. Branch (T24).** Campaign C on a branch of T reads K as uninitialized on every surface, although A has state and an event-activated build. A later change in A never appears in C. C initializes and activates independently.
+  - **S4. Encounter damage.** Damage in A's encounter writes A's row and sets its `last_event_id` to the damage event; B is unchanged. Damage to a target uninitialized in A records the turn with `null` HP and no event. Unscoped damage (`resolve_combat_turn` with `campaign_id=None`) is 409 `encounter_campaign_required` and writes nothing, not even the turn. A scoped Foundry combat sync with damage writes A's row only, and its replay returns the original receipt without a second write.
+  - **S5. Non-disclosure.** A caller without access to K in the route campaign (no `canon.edit`, another campaign's member, a hidden player character) gets today's non-disclosing answer on initialize, activate, HP, view, sheet and builds list, never an "uninitialized" signal. B's answers are identical whether or not A initialized K.
+  - **S6. Atomicity and concurrency.** An HP write forced to fail after its row update (for example by a missing attribution, rejected by A5 at commit) leaves the row, event and effect absent. Concurrent activations from one view in A give one success and one `stale_write`. Concurrent activations of K in A and B both succeed, neither waiting on the other's lock.
+  - **S7. Keyed replay.** An HP request replayed with its key returns the original receipt and writes nothing.
+  - **S8. Per-campaign version (T18).** With different pins on one timeline, activating A's version build in B is 400 `build_ruleset_mismatch` and writes nothing. The existing `test_character_build_version_guard.py` passes against campaign rows.
+  - **S9. Inventories.** The staging and legacy-unused guards pass; the R01 manifest differs only by the table name; the audit change log of the three routes names `campaign_character_state`; the development-data script's tests pass; the transitional guard's existing 409 test still passes.
+- **Probes:**
+  1. HP reads the legacy row → S1 and S2 fail;
+  2. encounter preparation joins on the timeline → S1 fails;
+  3. drop `last_event_id` from the damage update → S4's token assertion fails;
+  4. remove the unscoped refusal → S4's refusal assertion fails on the error code (the A5 rollback alone must not satisfy it);
+  5. restore ancestry resolution in the sheet → S3 fails;
+  6. a new query naming `campaign.character_state` in `queries/character.py` → the legacy-unused guard fails.
+- **Permitted adaptations:**
+  - factory switches in existing tests, each listed;
+  - the five branch-inheritance tests in `test_query_character_sheet.py` named in CHARACTER_SHEET, and any equivalents in `test_character_timeline_state.py` and `test_api_character_sheet.py`, are **replaced** by S3 and listed with a test-grading line each. This is not a coverage reduction: the superseded behavior is withdrawn by ADR §3.4, and S3 covers the claim that replaces it;
+  - the R01 manifest table name; the audit table name in assertions; the HP safe-message text in assertions.
+  - No other assertion is weakened or removed.
+
+### 6.3 S02-T01: corrections and the legacy write block
+
+- **Baseline:** the commit recording Luna's S01-T02 review (which completes S01's review), and OD-C17-1 recorded.
+- **Files:** `commands/event_corrections.py` (`_assess_effect`, `_compensate` for the two G1 components); `database/migrations/versions/161_character_core_cutover.py`; the legacy-unused guard (corrections allowance removed); new `tests/database/test_character_core_corrections.py` and `tests/database/test_character_core_cutover_migration.py`; the documentation in §3.11.
+- **Acceptance (stated for option (a); adjusted to the recorded decision):**
+  - **C1.** A's GM corrects an HP event in A: A's row is restored and its `last_event_id` is the correcting event, whose effect is attributed to A; B's row is unchanged.
+  - **C2.** Correcting an event activation restores the previous build in A only.
+  - **C3. Reversibility.** After a later HP change in A, correcting the earlier activation reports `state_changed` and reverses nothing. The ABA case (HP 10→7, 7→10, 10→7; correct the first) reports `state_changed`.
+  - **C4. Legacy references.** A pre-switch HP event attributed to A (written to the legacy row by the test, as a C16-era write would have been), with a campaign row re-initialized to the same value, reports `state_changed`. Neither table changes.
+  - **C5. Other campaigns.** B's preview, void and correct of A's event are the single 404, as C16 requires, and A's row is never read on B's behalf.
+  - **W1. Write block.** On a throwaway database, as `app_read_write` and as `migration_owner`, `INSERT` and `UPDATE` of `campaign.character_state` are refused with the named error. Deleting an event that a legacy row cites as `last_event_id` succeeds and sets it NULL. `DELETE` of a legacy row is not refused (R8).
+  - **W2. Migration.** Upgrade, downgrade to 160, upgrade; the downgrade restores the three comments exactly; `alembic check` is clean; the G1 comments no longer say "staged".
+- **Probes:**
+  1. compensation updates the legacy table → C1 fails (and W1's trigger refuses it);
+  2. drop the token clause → C3 fails;
+  3. remove the `ON DELETE SET NULL` allowance → W1's event-deletion case fails.
+- **Permitted adaptations:** existing correction tests of HP and build effects switched to campaign rows, each listed. Tests that relied on value-only reversibility across components are rewritten to the recorded rule and listed with a grading line.
+
+### 6.4 S02-T02: lift the transitional activation guard
+
+- **Baseline:** the commit recording Luna's S02-T01 review.
+- **Files:** `commands/character_builds.py` (remove the guard and its docstring text), `domain/character_builds.py` (delete the error class), `test_character_build_scope.py` (the refusal case becomes G1 below, listed), new `tests/database/test_campaign_build_activation.py`, the documentation in §3.11, and rules foundations §5.1 (a+C) → (b) for G1.
+- **Acceptance:**
+  - **G1.** A's GM activates A's `campaign` build in A: 200; A's sheet and builds list show it. B's builds list omits it, B's activation of it is the unknown-build 404, and B's row is unchanged.
+  - **G2.** A `campaign` build of another version is still 400 `build_ruleset_mismatch` first, and writes nothing.
+  - **G3.** No player, controller or Foundry device gains activation authority. The route's capability and the C13 gate are unchanged.
+  - **G4.** A correction of that activation restores the previous build in A only (with S02-T01's rule).
+- **Probes:**
+  1. reinstate the guard → G1 fails;
+  2. drop the origin-campaign filter from the activation lookup → G1's B case fails.
+- **Permitted adaptations:** the replaced refusal test, listed. Its claim (no campaign build becomes timeline-wide) is now carried by S2, W1 and G1.
+
+### 6.5 S02-T03: cross-surface isolation acceptance
+
+- **Baseline:** the commit recording Luna's S02-T02 review.
+- **Files:** new `tests/scenario/test_character_core_campaign_isolation_flow.py`. Test-only; a production change here is a stop condition.
+- **Acceptance (through the API):**
+  - **A1. T22 G1 journey.** Campaigns A and B share timeline T and character K, each with its own GM and player. Both initialize K. A activates a world-shared build, then its own campaign build; B activates another world-shared build. A adjusts HP, runs encounter damage and a Foundry combat sync, then corrects the damage. Throughout, B's view, sheet, builds list and encounter preparation are unchanged, and B's event surfaces omit A's mechanical events (C16). K's location, changed by travel in A, is shared (OD-20).
+  - **A2. T57 indirect paths for G1.** Build activation, encounter damage and the Foundry sync never read or write B's row from A's route, proven by B's row being byte-identical after each step.
+  - **A3. T54 restated, G1 part.** An uninitialized K reads the same for B's GM, player, controller and audience mode, and no answer includes a legacy or other-campaign value.
+- **Also run once:** the affected portal tests (`CharacterBuildPages`, `NpcRuntimePanel`, the character sheet and encounter preparation views) and the Foundry module tests for `api-client.mjs`, unchanged, as the client-compatibility evidence.
+- **Probe:** make the view read the timeline's first campaign row → A1 fails.
+
+## 7. Testing policy (DEVELOPMENT §11.3)
+
+- **Per task:** the task's new files; the existing files it adapts or names; the guards and inventories in §2.8 it touches; `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`; `alembic check` on a throwaway database for S02-T01; the documentation checker and `git diff --check`; the listed probes, each restored byte-identically with its hash recorded. Portal and Foundry tests where §6 names them (vitest from a PowerShell `C:\` working directory).
+- **Not in a task:** no local full suite, no broad duplicate runs, no harness or timing work, no retained-data proof. Record any failure and its single permitted rerun separately.
+- **Checkpoint.** One C17 PR after S02-T03's review. Complete passing CI on the exact final head, plus the checks CI omits (the documentation checker, the PR-range `git diff --check`, `uv lock --check`), recorded. Changed-module coverage is recorded for the owner; no threshold binds.
+- **Separate events, not PR gates:** g1-live (§8.4), activation (§8.5), actor-s, deployment.
+
+## 8. Register, prerequisites, recovery, activation and stop conditions
+
+### 8.1 Reconciliation in this planning commit
+
+- **Register:**
+  - C17: Planned; prerequisites marked met; the "?" separator corrected to "·".
+  - S01 retitled "Switch character-core readers and writers to campaign state" (was ~~"Read character core in compatibility mode"~~, IF-C15-3) and decomposed into T01–T02. S02 retitled "Correct, write-block and complete campaign build activation" (was ~~"Switch character core writers"~~) and decomposed into T01–T03. Criteria rows keep their struck history.
+  - g1-live: the g4-live gate marked met; the recovery check and activation pointed to §8.4 and §8.5.
+  - g4-live: its next action ("prepare and approve C17") now points to this plan, awaiting Luna's review. g2-live, g3-live and C20 mark their g4-live gate met.
+- **Rules foundations:** §5.1 (a+C), X13 and the P03-S encounter-repair obligation gain C17 pointers. Originals stay.
+- **Not changed here:** the topic documents (§3.11) describe implemented behavior and change only with the code. The C15 and C16 plans are history; their handoffs are carried by this plan.
+
+### 8.2 g4-live: satisfied by the committed evidence, with its limits
+
+**Status: satisfied.** The [g4-live register row](work-register.md#g4-live) records **PASS (2026-12-05)** from the synthetic recovery drill ([C16 §10.23](p15-c16-origin-aware-event-visibility-plan.md#1023-g4-live-synthetic-recovery-verification-codex-2026-12-05), [evidence](evidence/g4-live-2026-12-05/README.md)), with cleanup in [C16 §10.24](p15-c16-origin-aware-event-visibility-plan.md#1024-g4-live-disposable-resource-cleanup-codex-2026-12-05) and merge verification in §10.22. C17 relies on it, and carries these limits forward unchanged:
+
+- **Reused, not rerun.** C16 §8.3 asked for the C16 acceptance files to run once at the merged head. The record reused the earlier 57 event-visibility and effect passes and 11 transaction-identity passes without rerunning them.
+- **Build source.** The drill's images were built from `7c338989`. `src/` and `database/` are identical to the merged `f803e0a4`, so the runtime is the same.
+- **Failed attempts stay recorded:** the unrecoverable original `session_narrative` request; its reproduction (400 `validation_failed`, an invalid drill setup, no production defect); the TLS and 401 client errors; an early B capture that returned 404 with no retained body (cause undetermined, not used as evidence); an unnecessary 409 role assignment; malformed read-only metadata queries; a mistaken scratch output path.
+- **Not supplied by g4-live:** activation of any G1–G3 family, deployment, or owner acceptance.
+- **Merge CI history** is kept as recorded in C16 §10.22: failed run `47438824408`, and attempt-1 and portal-job failures before the passes.
+
+### 8.3 Fresh install and reset
+
+- Fresh install, downgrade and reinstall of revision 161 are tested in S02-T01 on throwaway databases, and CI's migration job repeats them.
+- **No C17 reset prerequisite.** Revision 161 changes no data. Existing legacy rows become inert, which A-1 accepts. The development database still carries revision 155's prerequisite, and its disposition at activation is OD-C17-2. Nothing in C17 inspects, migrates or resets it.
+
+### 8.4 g1-live: post-merge recovery verification
+
+- **When:** after the C17 PR merges and main push CI passes; before activation. Recorded as a dated §10 subsection and on the g1-live row. Not a PR gate.
+- **Isolation:** a disposable Compose project with its own name, ports and volumes, following [DATABASE_RECOVERY](../operations/DATABASE_RECOVERY.md#isolated-restore-drill). Never the owner's stack, ports 8000/5173, port 5433's project or the development database.
+- **Steps:**
+  1. Install fresh at the merged head.
+  2. Create synthetic data through the API: campaigns A and B on timeline T, campaign C on a branch of T, shared character K. In A: initialize (HP 20), activate a world-shared build then A's campaign build, an HP change, and encounter damage through the encounter `turns` route. In B: initialize (HP 12) and activate another world-shared build. In C: nothing. Then one legacy-shaped `campaign.character_state` row for K on T, inserted as the migration owner with triggers bypassed for that statement only (as a pre-C17 row would exist).
+  3. Record the matrix through the API for A's GM, B's GM, A's player and C's GM: the character view's HP fields, the sheet's build id and label, the builds list's `state` and `active_build_id`, and encounter preparation HP.
+  4. `database_recovery.py backup`; record the dump's SHA-256. `restore --mode fresh` into a second project, then `verify` with `--check` queries: revision 161; the write-block trigger present and enabled; two `campaign_character_state` rows; one legacy row, its contents unchanged.
+  5. Repeat step 3 on the restored stack: identical. Then: a new HP change in A (attributed to A, the row's token = its event); A corrects it; B's correction attempt is the 404 with B's and A's rows unchanged; C's HP write is 409 `character_state_not_initialized`, then C initializes and changes HP independently; an `INSERT` into the legacy table as `app_read_write` is refused.
+  6. Tear both projects down with the supported tool.
+- **Acceptance:** every comparison identical and every check true. A difference fails g1-live and is recorded as a failure. A later pass is recorded separately and never replaces it. Setup and client errors are recorded as such.
+
+### 8.5 Activation criteria
+
+G1 is **activated** when the owner's environment runs the merged C17 code with revision 161 applied. Activation requires all of:
+
+1. C17 merged to `main`, with exact-head PR CI and main push CI recorded;
+2. g4-live satisfied (met, §8.2);
+3. g1-live recovery verification PASS recorded (§8.4);
+4. an explicit owner approval naming the environment, the commit and OD-C17-2's disposition, with revision 155's prerequisite satisfied;
+5. an activation record: the commit, the revision, the time, and a post-activation smoke check (initialize and change HP in one campaign; another campaign on the timeline still reads uninitialized).
+
+Activation is not acceptance. Owner acceptance of mechanical isolation is [actor-s](work-register.md#actor-s), after g1-, g2- and g3-live. G1 activation unblocks the C20 HP intents ([P15-C20](work-register.md#p15-c20)), not their merge.
+
+### 8.6 Cross-family dependencies and handoffs
+
+| Family or record | Dependency | Handling |
+|---|---|---|
+| G2 (C18) | The character view combines the G1 campaign row with legacy conditions and resources (IF-C17-6). `exhaustion_level` is a G1 column; conditions are G2. | Documented as the transitional state. C18 switches conditions and resources, and owns their legacy write block. C17 never touches the G2 tables or commands. |
+| G3 (C19) | The sheet route's inventory and attunement sections, the attunement limit per (campaign, character) | Stay legacy until C19. Nothing in C17 depends on them. |
+| C20 | HP controller intents need G1 activated; the ADR §2.8 anchor lock (IF-C17-3) | C20 builds on campaign rows and adds the controller scope. |
+| C16 | RC10 build-effect filtering in the resolver | Lapses with the resolver's deletion. The disclosure predicate, attributions, A5 and correction gate are unchanged and still required. |
+| transfer (OD-21) | Branch inheritance | Disabled. Branch campaigns start uninitialized (T24). |
+| R19 P19-C04-S04-T02 | Approval activates into campaign state | Needs G1 activated. |
+| Phase 17 (T62, T69) | Restore preserves campaign rows and the write-blocked legacy table | Whole-schema dumps; nothing to add to the tool. |
+| belief-token | None | — |
+
+### 8.7 Stop conditions (every task)
+
+Stop and report, changing nothing further, if:
+- HEAD is not the task baseline, or differs from `origin/phase15/completion`, or another writer is active in the checkout;
+- the work would read or write a legacy `character_state` row from a switched path, add a fallback, dual-read, inference, conversion, backfill, copy, marker or manifest, or create state implicitly;
+- the work would touch G2 or G3 tables, commands or routes, controller intents, lineage or copy;
+- a route, method, request or response field, status code or Foundry contract would change beyond §3.9's listed changes; the R01 manifest would change beyond the table name; a new route or capability would appear;
+- the guard would be lifted before S02-T02, or a lock order would change beyond R1;
+- a merged migration would change, or another revision 161 appears (renumber only with owner consent);
+- a C16 disclosure, attribution or correction-gate rule would change;
+- harness work, a local full suite, or any non-test database, the owner's servers or the development database would be needed.
+
+## 9. Prompts
+
+### 9.1 Sonnet implementation prompt (run once per task)
+
+> You are implementing **P15-C17-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md` and `docs/delivery/p15-c17-character-core-cutover-plan.md` (§1–§5, your §6 subsection, §7 and §8, and every §10 record so far). Also read ADR 0021 §3.2–§3.5, §3.7 and §4.9 (A-1), the C15 plan §3.3 and the C16 plan §3.3–§3.6.
+>
+> **Gate.**
+> - **Baseline:** the commit named as your task's baseline in plan §6 (for S01-T01, the commit recording Luna's review of the plan). HEAD must equal it and `origin/phase15/completion`, and the worktree must be clean apart from preserved untracked files such as `.g4-live-ids.json`; otherwise stop. For S02-T01, OD-C17-1 must be recorded in the plan; otherwise stop.
+> - Check `git log` and running processes for another active writer before starting and before each commit. Never run `uv run --python X` in the main checkout.
+>
+> **Implement your §6 task exactly as planned.**
+> - **Scope:** only the files and behavior your subsection names. No G2/G3, controller, lineage or copy work. No route, payload or capability change beyond §3.9. Keep each command's lock order (R1).
+> - **Data:** A-1. No legacy-row read, fallback, conversion, backfill, inference or implicit initialization. Do not modify merged migrations. Tests run only on per-session or throwaway databases. Never touch the development database, the owner's servers (8000/5173), port 5433's project or any other database.
+> - **Tests:** implement the acceptance cases and probes; restore each probed file byte-identically and record its hash. Make only the permitted adaptations, listing each with a test-grading line where §6 asks. Run §7's checks. No local full suite, broad reruns or harness work.
+> - **Commits:** an implementation commit and a records commit, each pushed to `origin/phase15/completion`, ending with the co-author line. Never open a PR or merge. In the records commit, add a dated §10 subsection (baseline and implementation SHAs; every command with pass/fail counts; probes and hashes; failures and reruns kept separate; adaptations; deviations; open items) and set the register row to "⟨task⟩ ready for Luna".
+>
+> Stop on any §8.7 condition. **Report** the full SHAs, tests and counts, probes, adaptations, deviations and open items.
+
+### 9.2 Luna review prompt (run once per task; S01-T02's review also covers S01 combined, S02-T03's covers S02 and the checkpoint scope)
+
+> Review **P15-C17-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`, at the records HEAD Sonnet reported. Read `docs/delivery/p15-c17-character-core-cutover-plan.md` (§1–§8 and the §10 records), ADR 0021 §3.2–§3.5, §3.7 and §4.9, and DEVELOPMENT §11.3.
+>
+> 1. **Ancestry.** Baseline → implementation → records; clean worktree; HEAD equals origin.
+> 2. **Scope.** Only the planned files changed; no G2/G3, controller, lineage or copy change; routes, payloads and the R01 manifest change only as §3.9 and §3.10 allow; lock order as R1.
+> 3. **Contract.** Campaign keying everywhere the task touches; no legacy or other-campaign read; uninitialized handling and non-disclosure per §3.2; the task's specific rules (§3.5 encounter damage, §3.6 guard preconditions, §3.7 corrections, §3.8 legacy tokens, §5 revision).
+> 4. **A-1.** No conversion, fallback, marker, inference or implicit initialization.
+> 5. **Tests.** Run the task's acceptance files and the existing files it names. Judge each adaptation and replaced test against the test-grading rubric. Rerun at least one probe yourself.
+> 6. **Policy.** DEVELOPMENT §11.3 fit; broaden runs only for a named concern.
+>
+> Record a verdict (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED, with scored findings) as a dated §10 subsection, update the register row, and commit and push the record. Do not fix code, open a PR, merge, reset or touch any non-test database.
+
+### 9.3 Luna plan-review prompt (run once, before S01-T01)
+
+> Review the **P15-C17 plan** `docs/delivery/p15-c17-character-core-cutover-plan.md` in `C:\Users\nemes\dnd_ai` on `phase15/completion`, at the planning commit. Read ADR 0021 §3.1–§3.10 and §4.9, rules foundations §5.1 and T1, T18, T22, T24, T33, T54, T57, the C15 plan §2.1, §3.3 and §8.3, and the C16 plan §3.3–§3.6, §8.3 and §10.22–§10.24.
+>
+> 1. **Inventory.** Verify §2 against the source: every reader, writer, route, indirect caller and client of `campaign.character_state`. Name anything missing.
+> 2. **Contracts.** Check §3 against the ADR and A-1: the switch, uninitialized semantics, authorization and boundaries, lock order, final checks, keyed replay, atomicity, encounter damage, the guard's preconditions, corrections, legacy tokens, compatibility, and revision 161.
+> 3. **Decisions.** Are OD-C17-1 and OD-C17-2 the genuine owner decisions, and are the routine choices R1–R10 sound? Is anything decided here that the ADR leaves to the owner?
+> 4. **Tasks.** Are the five tasks independently reviewable, coherent at each head, and are their acceptance cases and probes able to detect the regressions they name? Is any adaptation a hidden coverage reduction?
+> 5. **Records.** g4-live's limits and failure history are carried accurately; the register and rules-foundations edits preserve history.
+>
+> Record a verdict (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED, with scored findings) as plan §10.1, update the C17 register row, and commit and push the record. Do not implement, open a PR, merge, reset or touch any database.
+
+## 10. Records
+
+*(None yet. Luna's plan review is §10.1.)*
