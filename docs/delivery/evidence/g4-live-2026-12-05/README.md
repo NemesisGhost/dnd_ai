@@ -79,6 +79,6 @@ The earlier 57 event-visibility/effect tests and 11 transaction-identity tests w
 
 ## Cleanup and scope
 
-After this evidence was committed and pushed, only the three named `g4live-*` drill projects, their volumes, generated per-project env files, and temporary override files were removed. The unrelated `dnd_ai` project was not operated on. `.g4-live-ids.json` was inspected: it contains synthetic IDs and API receipts, no credentials; it was preserved locally and excluded from the commit.
+After this evidence was committed and pushed, the supported teardown tool removed the three named `g4live-*` drill projects and their containers, networks and volumes. Generated per-project env files, overrides, dump, scratch files and project-tagged API/migrate images were removed. Post-cleanup inspection found no g4live project, container, volume or image. The unrelated `dnd_ai` project remained healthy on port 5433 with its existing volume. `.g4-live-ids.json` was inspected: it contains synthetic IDs and API receipts, no credentials; it was preserved locally and excluded from the commit.
 
 G1/C17, G2/C18 and G3/C19 were not started or activated. No development database reset, deployment, PR merge or owner acceptance occurred.
