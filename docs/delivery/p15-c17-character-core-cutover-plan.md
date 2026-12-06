@@ -1116,3 +1116,64 @@ The owner approved **option (a), campaign token**, on 2026-12-05. S02-T01 may pr
 **Bounded verification.** On a disposable local PostgreSQL 18.4 test instance, a bounded selection of 20 files covering G1–G4, S1–S10, build scope/version, campaign isolation, corrections/replay behavior, Foundry and API paths, W1/W2, and affected guards collected 174 tests: **174 passed, 1 deprecation warning**. Focused static review confirmed the lookup/lock ordering, removal of executable guard references, unchanged manifest, and that the portal diff is wording only. The current command file SHA-256 matches the recorded probe restoration receipt `21cda792e112d525fe8557adee4505d464eb8209d7213472df1deaca76fcf26e`; both probe receipts and their before/after hashes were reviewed, not replayed. Prior portal evidence (10 tests, TypeScript and ESLint clean) was reused. No broad suite or additional portal run was needed.
 
 **Open gates and limits.** S02-T01-F1 remains open at 7/10: committed W1h coverage and a discriminating probe-5 replay are required before the C17 checkpoint PR. OD-C17-2 remains open. S02-T03 is the next permitted implementation task; this verdict does not claim combined S02 completion or authorize a reset, deployment or G1 activation. Historical failures and probe receipts remain as recorded in §10.11. The review did not access a non-test database, open a PR, merge, reset or activate G1.
+
+### 10.13 S02-T03 implementation: cross-surface isolation acceptance and the S02-T01-F1 coverage (Sonnet, 2026-12-05): ready for Luna's task and combined-S02 review
+
+**Ancestry.**
+- **Baseline:** `f997f43ffbe5ba5d4dccd8a7129879b7ad92efd9` (the S02-T02 review, §10.12), equal to `origin/phase15/completion`. Tracked files were clean; untracked `.g4-live-ids.json` was preserved and is untouched.
+- **No concurrent writer** before starting or before either commit: `origin` matched, no Git lock, and no other Git or Python process was running.
+- **Test commit:** `ebb9e412d43070aa50bae5bdc9c4997a28f5b649`, pushed. It adds one new file and extends two existing ones, all under `tests/`.
+- **Test-only, verified:** `git diff` over `src/`, `database/` and every migration is empty. Revision 161's SHA-256 is `EAAA63B60600F188186CC7E417771024B6A1388972B73F945F441355E20171F1`, the same as the §10.9 and §10.10 receipts. No production defect was found, so there was nothing to stop for.
+
+**Acceptance A1–A3** (new `tests/scenario/test_character_core_campaign_isolation_flow.py`; campaigns A and B share a timeline and K, a published NPC; a legacy timeline row for K with HP and a build sits there throughout).
+
+| Case | Test | What it shows |
+|---|---|---|
+| A1 (harness journey) | `test_a1_a2_the_t22_g1_journey_leaves_campaign_b_untouched_at_every_step` | Both initialize K. B activates a world-shared build and a pending encounter of B names K. A then activates a world-shared build, then its own `campaign` build (an event), adjusts HP, runs encounter damage, and **voids the damage**. After every step B's view, sheet, builds list and encounter-preparation HP, and B's row and the legacy row, are unchanged (compared whole). B's GM gets 404 for each of A's three mechanical events (campaign-build activation, HP change, damage) and none is in B's event search (C16). After a travel in A, B's view of K shows the same new location (OD-20), and B's row is still unchanged. |
+| A1 / A2 (Foundry step) | `test_a1_a_scoped_foundry_sync_and_its_correction_leave_campaign_b_untouched` | On the committed integration fixture with a second campaign B on the timeline: the scoped sync writes A's row (HP 20→13, token = the sync event) and its replay writes nothing. B's row, B's character view and sheet (read through the query layer) and B's event count are identical after each step. |
+| A2 | the two tests above, plus `test_a2_a_campaign_with_no_state_gains_none_…` | Activation, encounter damage and the sync never read or write B's row from A's route. The third test runs activation and damage in A against a campaign with no row, which still has none. |
+| A3 | `test_a3_an_uninitialized_character_reads_alike_…` | With K initialized, built and hurt in A and a legacy row present, B's GM and B's player (also K's controller) read uninitialized: HP fields `null`, no build id (A's, the legacy row's or any other) appears in any answer, the builds list is `initialized: false` with no active build, the sheet is empty, and B's HP write is 409 `character_state_not_initialized`. B's row is absent. |
+
+**Limits and deviations of A1–A3.**
+- **The Foundry combat sync cannot run on the authoring harness's single rolled-back transaction:** the route opens its own lock connections and cannot see uncommitted data (its first run failed with a foreign-key error on the system registration, kept as a setup finding, not a defect). The sync is therefore a second test on the committed integration fixture, where B's surfaces are read through the query layer (view and sheet), not the HTTP routes, and the builds list and preparation are not compared. Combined with the harness journey, every surface the plan names is covered, but not in one run.
+- **A correction of the sync is not exercised.** That fixture's campaign is `pending`, which the correction routes refuse ("campaign_archived"). The journey voids the damage event instead, and S10 and C1–C5 cover corrections of the same effect shape. The plan says "corrects the damage"; the sync correction is a limit.
+- **"Audience mode" in A3** has no separate character-view parameter in this API. The two tiers, full for the GM and summary for the player and controller, are what A3 compares.
+
+**S02-T01-F1 coverage (finding 7/10, historical score retained).** Tests added to `tests/database/test_character_core_cutover_migration.py`, all on the per-test transaction and the legacy fixture scene:
+- **`test_w1h_the_probe_trigger_runs_before_the_foreign_key_cleanup` (ordering and execution path).** A test-only `AFTER DELETE` trigger `A_w1h_before_fk_cleanup` on `narrative.events` is installed in the test's transaction. The catalog shows it sorts, in C-collation name order, before every `RI_ConstraintTrigger_a_…` AFTER DELETE trigger on the table, and that such triggers exist. An observing variant (no refusal) records, at trigger time, that the deleted event is already gone and the legacy row still cites it. After the delete the foreign key's cleanup has nulled the reference. So the trigger acts after the event row is gone and before the cleanup.
+- **`test_w1h_a_pre_cleanup_update_that_only_nulls_the_reference_is_the_permitted_outcome` (control).** The same trigger writing only `last_event_id = NULL`, exactly the foreign key's own outcome, is not refused and the delete succeeds. The refusal below is therefore caused by the protected-column change.
+- **`test_w1h_a_pre_cleanup_trigger_cannot_change_a_protected_column_with_the_reference` (the regression).** The trigger nulls the reference and also decrements `current_hit_points`. With revision 161 intact the delete is refused with SQLSTATE `55000`; the message names `campaign.character_state` and P15-C17; and the error context names the probe trigger's function, so the refusal is raised by the guard inside the trigger's own `UPDATE`, not by anything unrelated. Atomic: the event still exists, the citing row (all columns, including `updated_at`) is byte-identical, and a full ordered read of every legacy row is unchanged.
+
+**Probes** (each file restored byte-identically, SHA-256 compared).
+
+| # | Mutation | Result | Restored file, SHA-256 |
+|---|---|---|---|
+| 5 replay (S02-T01 probe 5) | In revision 161's function, `IF (to_jsonb(NEW) - ARRAY[…` becomes `IF false AND (…`, i.e. the "no other column changes" condition removed. The per-session database is built from the mutated file. | **1 failed, 25 passed** in `test_character_core_cutover_migration.py`: only the W1h regression (the delete succeeds and the protected change commits). W1a–W1g, the control, the observer and W2 pass, as expected. | `database/migrations/versions/161_character_core_cutover.py` `eaaa63b60600f188186cc7e417771024b6a1388972b73f945f441355e20171f1`, equal to the §10.9 and §10.10 receipts |
+| A (plan probe) | The character view reads a sibling campaign's row on the timeline first (`ORDER BY (campaign_id = :c) ASC LIMIT 1`; "first campaign row" is not deterministic when two rows are created in one transaction, so the probe takes another campaign's row) | **4 failed:** A1's journey, A2's no-state check, A3 and the Foundry step | `src/dnd_ai/queries/character.py` `7aa710ebb993de88b82d3f89169f5fce02d4ce25998404f8f81599a68c0130db`, equal to the §10.6 receipt |
+
+The original probe 5 result (§10.9: W1c did not fail) is unchanged history and remains true; it is why W1h exists.
+
+**Activation keyed replay.** New `test_g5_a_keyed_activation_replay_returns_the_receipt_and_writes_nothing` in `test_campaign_build_activation.py` (the absence noted in §10.12). An event activation is replayed with its key: it returns the stored 200 receipt (same body) and changes no state row, event, effect, attribution, activation audit row or idempotency row (compared as counts and the whole row). The same key with a changed payload is 409 and writes nothing. It was not mutation-probed; it passed on first run.
+
+**Runs** (per-session test databases on the local PostgreSQL 18 server only).
+
+| Command | Result |
+|---|---|
+| Scenario file (first run) | 1 failed (the Foundry step, see the harness limit above), 2 passed after the dependency fix |
+| Scenario file, after restructuring | 2 failed, 2 passed: a leftover reference to a removed helper in A3, and the correction refusal ("campaign_archived") in the Foundry step |
+| Scenario file, after both fixes | 4 passed |
+| W1h | 3 passed on first run |
+| `test_campaign_build_activation.py` with G5 | 5 passed |
+| Targeted selection, 21 files: the full W1/W2 revision-161 file, corrections C1–C5, S10 coherence, S1–S9 isolation, encounter damage, activation and build scope, version guard, the build API, event-origin corrections, the new scenario file, the three Foundry and encounter scenarios, the legacy schema tests, and the unit guards | **199 passed** |
+| Portal vitest, the 8 files named in §6.5 (`CharacterBuildPages` through `App.characterBuilds`, `NpcRuntimePanel`, the sheet and encounter views) | 123 passed |
+| Foundry `node --test` (`api-client` included), unchanged | 77 passed |
+| `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --check`, `git diff --cached --check` | Clean |
+
+No full suite, broad rerun or harness change; the scenario file reuses the existing fixtures.
+
+**Adaptations.** None to existing assertions. The new tests extend two existing files (W1h in the migration file; G5 in the activation file).
+
+**Open items and status.**
+- **S02-T01-F1:** coverage corrected, pending independent confirmation. Its historical score (7/10) and the original probe-5 result are retained. Luna should rerun probe 5 against W1h.
+- **OD-C17-2** remains open. The C17 checkpoint PR needs Luna's task and combined-S02 review, complete CI on its exact head, and the checks CI omits, then the owner's merge. g1-live (a post-merge synthetic recovery drill) and the activation criteria (§8.4, §8.5) are separate and not done.
+- **Not done:** no PR, merge, non-test database access, reset, deployment or G1 activation.
