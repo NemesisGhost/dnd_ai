@@ -1,0 +1,2385 @@
+{
+  "A_GM": {
+    "campaign_id": "a5705ece-4911-4274-9783-ce7f7cae5709",
+    "counts": {
+      "body": {
+        "counts": {
+          "character": 1,
+          "event": 7,
+          "item": 1,
+          "location": 0,
+          "organization": 0,
+          "religion": 0
+        },
+        "total": 9
+      },
+      "status": 200
+    },
+    "details": {
+      "078a9bf0-4ed0-4f40-8878-b955a0048068": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [],
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic GM-only narrative details",
+            "effects": [],
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:49.022803Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "B shared-timeline narrative event",
+            "participants": [],
+            "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic GM-only narrative details",
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:49.022803Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "B shared-timeline narrative event",
+            "participants": [],
+            "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "406ed931-2d0f-4876-83b2-136594ac449f": {
+        "correction": {
+          "body": {
+            "can_correct": false,
+            "effects": [
+              {
+                "component": "condition_id",
+                "reason": "unsupported_effect",
+                "reversible": false,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326"
+              }
+            ],
+            "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": null,
+            "effects": [
+              {
+                "application_status": "applied",
+                "component": "condition_id",
+                "new": "58a8af12-a1aa-4dbd-a6cd-1319e8b6453d",
+                "new_name": null,
+                "previous": null,
+                "previous_name": null,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "target_name": null
+              }
+            ],
+            "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "event_type_code": "condition_applied",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.112838Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Condition applied",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "actor"
+              }
+            ],
+            "session_id": null,
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "event_status_code": "recorded",
+            "event_type_code": "condition_applied",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.112838Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Condition applied",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "actor"
+              }
+            ],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "99dd6e56-96dd-4421-8455-b40644c45e7b": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [
+              {
+                "component": "inventory_entries.location",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": "d58d5d99-1968-4a8c-8d4f-b6e3f58ca598"
+              },
+              {
+                "component": "item_ownership",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": "d58d5d99-1968-4a8c-8d4f-b6e3f58ca598"
+              },
+              {
+                "component": "item_state",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": "d58d5d99-1968-4a8c-8d4f-b6e3f58ca598"
+              }
+            ],
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic mixed item award",
+            "effects": [
+              {
+                "application_status": "applied",
+                "component": "inventory_entries.location",
+                "new": {
+                  "container_id": null,
+                  "holder_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                  "location_id": null
+                },
+                "new_name": null,
+                "previous": null,
+                "previous_name": null,
+                "target_entity_id": "d58d5d99-1968-4a8c-8d4f-b6e3f58ca598",
+                "target_name": null
+              },
+              {
+                "application_status": "applied",
+                "component": "item_ownership",
+                "new": {
+                  "owner_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326"
+                },
+                "new_name": null,
+                "previous": null,
+                "previous_name": null,
+                "target_entity_id": "d58d5d99-1968-4a8c-8d4f-b6e3f58ca598",
+                "target_name": null
+              },
+              {
+                "application_status": "applied",
+                "component": "item_state",
+                "new": {
+                  "condition_percentage": null,
+                  "is_destroyed": false,
+                  "is_equipped": false,
+                  "last_event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+                  "quantity": 1
+                },
+                "new_name": null,
+                "previous": {
+                  "condition_percentage": null,
+                  "is_destroyed": false,
+                  "is_equipped": false,
+                  "last_event_id": null,
+                  "quantity": 1
+                },
+                "previous_name": null,
+                "target_entity_id": "d58d5d99-1968-4a8c-8d4f-b6e3f58ca598",
+                "target_name": null
+              }
+            ],
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "event_type_code": "item_acquired",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:59:41.523524Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Item awarded",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "beneficiary"
+              }
+            ],
+            "session_id": null,
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic mixed item award",
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "event_status_code": "recorded",
+            "event_type_code": "item_acquired",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:59:41.523524Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Item awarded",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "beneficiary"
+              }
+            ],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "b53b477b-b00f-465f-b433-8525f06ca69c": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [
+              {
+                "component": "party_membership",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326"
+              }
+            ],
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": null,
+            "effects": [
+              {
+                "application_status": "applied",
+                "component": "party_membership",
+                "new": "3f614703-c12e-4bc3-8a2b-9816bc7ee636",
+                "new_name": null,
+                "previous": null,
+                "previous_name": null,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "target_name": null
+              }
+            ],
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "event_type_code": "party_member_joined",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+              "family": "party_member_joined",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": {
+                "entity_id": "3f614703-c12e-4bc3-8a2b-9816bc7ee636",
+                "kind": "party",
+                "name": "Synthetic A Party",
+                "openable": true,
+                "state": "named"
+              },
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.171039Z",
+              "relations": [],
+              "session": null,
+              "subject": {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "kind": "character",
+                "name": "Synthetic A Hero",
+                "openable": true,
+                "state": "named"
+              },
+              "travel": null
+            },
+            "name": "A character joined a party",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "actor"
+              }
+            ],
+            "session_id": null,
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "event_status_code": "recorded",
+            "event_type_code": "party_member_joined",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+              "family": "party_member_joined",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": {
+                "entity_id": "3f614703-c12e-4bc3-8a2b-9816bc7ee636",
+                "kind": "party",
+                "name": "Synthetic A Party",
+                "openable": true,
+                "state": "named"
+              },
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.171039Z",
+              "relations": [],
+              "session": null,
+              "subject": {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "kind": "character",
+                "name": "Synthetic A Hero",
+                "openable": true,
+                "state": "named"
+              },
+              "travel": null
+            },
+            "locations": [],
+            "name": "A character joined a party",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "actor"
+              }
+            ],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "c0042ebb-1ff0-4e29-84b4-0680617847fa": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [
+              {
+                "component": "party_discovered",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": "db4027eb-c0f0-442c-bba2-660131800886"
+              },
+              {
+                "component": "awareness_level",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": null
+              }
+            ],
+            "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic knowledge effect",
+            "effects": [
+              {
+                "application_status": "applied",
+                "component": "party_discovered",
+                "new": true,
+                "new_name": null,
+                "previous": false,
+                "previous_name": null,
+                "target_entity_id": "db4027eb-c0f0-442c-bba2-660131800886",
+                "target_name": null
+              },
+              {
+                "application_status": "applied",
+                "component": "awareness_level",
+                "new": "aware",
+                "new_name": null,
+                "previous": null,
+                "previous_name": null,
+                "target_entity_id": null,
+                "target_name": null
+              }
+            ],
+            "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "event_type_code": "knowledge_revealed",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:56:51.619488Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Knowledge revealed to party",
+            "participants": [],
+            "session_id": null,
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic knowledge effect",
+            "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "event_status_code": "recorded",
+            "event_type_code": "knowledge_revealed",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:56:51.619488Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Knowledge revealed to party",
+            "participants": [],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "c921e2b8-a3d1-46ef-9e01-c0d044bde899": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [
+              {
+                "component": "current_hit_points",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326"
+              }
+            ],
+            "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic attributed HP effect",
+            "effects": [
+              {
+                "application_status": "applied",
+                "component": "current_hit_points",
+                "new": 17,
+                "new_name": null,
+                "previous": 20,
+                "previous_name": null,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "target_name": null
+              }
+            ],
+            "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "event_type_code": "hit_points_adjusted",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:53:29.840086Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Character hit points adjusted",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "actor"
+              }
+            ],
+            "session_id": null,
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic attributed HP effect",
+            "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "event_status_code": "recorded",
+            "event_type_code": "hit_points_adjusted",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:53:29.840086Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Character hit points adjusted",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "actor"
+              }
+            ],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "cd0edbaa-5d51-414e-b617-5b261e6a4477": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        },
+        "world": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        }
+      },
+      "cd2d5795-69bc-4df5-90f8-cee35f5e1692": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [],
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic GM-only narrative details",
+            "effects": [],
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:48.941027Z",
+              "relations": [],
+              "session": {
+                "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+                "session_number": 1,
+                "title": "Synthetic A session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "name": "A shared-timeline narrative event",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "actor"
+              }
+            ],
+            "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic GM-only narrative details",
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:48.941027Z",
+              "relations": [],
+              "session": {
+                "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+                "session_number": 1,
+                "title": "Synthetic A session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "A shared-timeline narrative event",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "actor"
+              }
+            ],
+            "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      }
+    },
+    "search": {
+      "body": {
+        "items": [
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "A character joined a party",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "A shared-timeline narrative event",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "B shared-timeline narrative event",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Character hit points adjusted",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Condition applied",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Item awarded",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Knowledge revealed to party",
+            "summary": null
+          }
+        ],
+        "next_cursor": null
+      },
+      "status": 200
+    },
+    "summary": {
+      "body": {
+        "current_session": {
+          "ended_at": null,
+          "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+          "session_number": 1,
+          "started_at": "2026-12-05T15:20:48.912440Z",
+          "status_code": "active",
+          "title": "Synthetic A session"
+        },
+        "previous_session_recap": null,
+        "recent_events": [
+          {
+            "details": "Synthetic GM-only narrative details",
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:48.941027Z",
+              "relations": [],
+              "session": {
+                "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+                "session_number": 1,
+                "title": "Synthetic A session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "name": "A shared-timeline narrative event",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": "Synthetic mixed item award",
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "event_status_code": "recorded",
+            "event_type_code": "item_acquired",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:59:41.523524Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Item awarded",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": "Synthetic knowledge effect",
+            "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "event_status_code": "recorded",
+            "event_type_code": "knowledge_revealed",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:56:51.619488Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Knowledge revealed to party",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": null,
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "event_status_code": "recorded",
+            "event_type_code": "party_member_joined",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+              "family": "party_member_joined",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": {
+                "entity_id": "3f614703-c12e-4bc3-8a2b-9816bc7ee636",
+                "kind": "party",
+                "name": "Synthetic A Party",
+                "openable": true,
+                "state": "named"
+              },
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.171039Z",
+              "relations": [],
+              "session": null,
+              "subject": {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "kind": "character",
+                "name": "Synthetic A Hero",
+                "openable": true,
+                "state": "named"
+              },
+              "travel": null
+            },
+            "name": "A character joined a party",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": null,
+            "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "event_status_code": "recorded",
+            "event_type_code": "condition_applied",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.112838Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Condition applied",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": "Synthetic attributed HP effect",
+            "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "event_status_code": "recorded",
+            "event_type_code": "hit_points_adjusted",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:53:29.840086Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Character hit points adjusted",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          }
+        ]
+      },
+      "status": 200
+    }
+  },
+  "A_PLAYER": {
+    "campaign_id": "a5705ece-4911-4274-9783-ce7f7cae5709",
+    "counts": {
+      "body": {
+        "counts": {
+          "character": 0,
+          "event": 7,
+          "item": 1,
+          "location": 0,
+          "organization": 0,
+          "religion": 0
+        },
+        "total": 8
+      },
+      "status": 200
+    },
+    "details": {
+      "078a9bf0-4ed0-4f40-8878-b955a0048068": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:49.022803Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "B shared-timeline narrative event",
+            "participants": [],
+            "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "406ed931-2d0f-4876-83b2-136594ac449f": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "event_status_code": "recorded",
+            "event_type_code": "condition_applied",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.112838Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Condition applied",
+            "participants": [],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "99dd6e56-96dd-4421-8455-b40644c45e7b": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "event_status_code": "recorded",
+            "event_type_code": "item_acquired",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:59:41.523524Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Item awarded",
+            "participants": [],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "b53b477b-b00f-465f-b433-8525f06ca69c": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "event_status_code": "recorded",
+            "event_type_code": "party_member_joined",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+              "family": "party_member_joined",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": {
+                "entity_id": "3f614703-c12e-4bc3-8a2b-9816bc7ee636",
+                "kind": "party",
+                "name": "Synthetic A Party",
+                "openable": true,
+                "state": "named"
+              },
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.171039Z",
+              "relations": [],
+              "session": null,
+              "subject": {
+                "entity_id": null,
+                "kind": "character",
+                "name": null,
+                "openable": false,
+                "state": "unavailable"
+              },
+              "travel": null
+            },
+            "locations": [],
+            "name": "A character joined a party",
+            "participants": [],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "c0042ebb-1ff0-4e29-84b4-0680617847fa": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "event_status_code": "recorded",
+            "event_type_code": "knowledge_revealed",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:56:51.619488Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Knowledge revealed to party",
+            "participants": [],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "c921e2b8-a3d1-46ef-9e01-c0d044bde899": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "event_status_code": "recorded",
+            "event_type_code": "hit_points_adjusted",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:53:29.840086Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Character hit points adjusted",
+            "participants": [],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "cd0edbaa-5d51-414e-b617-5b261e6a4477": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        }
+      },
+      "cd2d5795-69bc-4df5-90f8-cee35f5e1692": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "forbidden",
+              "message": "You do not have permission to perform this action."
+            }
+          },
+          "status": 403
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:48.941027Z",
+              "relations": [],
+              "session": {
+                "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+                "session_number": 1,
+                "title": "Synthetic A session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "A shared-timeline narrative event",
+            "participants": [],
+            "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      }
+    },
+    "search": {
+      "body": {
+        "items": [
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "A character joined a party",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "A shared-timeline narrative event",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "B shared-timeline narrative event",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Character hit points adjusted",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Condition applied",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Item awarded",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Knowledge revealed to party",
+            "summary": null
+          }
+        ],
+        "next_cursor": null
+      },
+      "status": 200
+    },
+    "summary": {
+      "body": {
+        "current_session": {
+          "ended_at": null,
+          "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+          "session_number": 1,
+          "started_at": "2026-12-05T15:20:48.912440Z",
+          "status_code": "active",
+          "title": "Synthetic A session"
+        },
+        "previous_session_recap": null,
+        "recent_events": [
+          {
+            "details": null,
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:48.941027Z",
+              "relations": [],
+              "session": {
+                "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+                "session_number": 1,
+                "title": "Synthetic A session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "name": "A shared-timeline narrative event",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": null,
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "event_status_code": "recorded",
+            "event_type_code": "item_acquired",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:59:41.523524Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Item awarded",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": null,
+            "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+            "event_status_code": "recorded",
+            "event_type_code": "knowledge_revealed",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c0042ebb-1ff0-4e29-84b4-0680617847fa",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:56:51.619488Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Knowledge revealed to party",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": null,
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "event_status_code": "recorded",
+            "event_type_code": "party_member_joined",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+              "family": "party_member_joined",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": {
+                "entity_id": "3f614703-c12e-4bc3-8a2b-9816bc7ee636",
+                "kind": "party",
+                "name": "Synthetic A Party",
+                "openable": true,
+                "state": "named"
+              },
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.171039Z",
+              "relations": [],
+              "session": null,
+              "subject": {
+                "entity_id": null,
+                "kind": "character",
+                "name": null,
+                "openable": false,
+                "state": "unavailable"
+              },
+              "travel": null
+            },
+            "name": "A character joined a party",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": null,
+            "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+            "event_status_code": "recorded",
+            "event_type_code": "condition_applied",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "406ed931-2d0f-4876-83b2-136594ac449f",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.112838Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Condition applied",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          {
+            "details": null,
+            "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+            "event_status_code": "recorded",
+            "event_type_code": "hit_points_adjusted",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "c921e2b8-a3d1-46ef-9e01-c0d044bde899",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:53:29.840086Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Character hit points adjusted",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          }
+        ]
+      },
+      "status": 200
+    }
+  },
+  "B_GM": {
+    "campaign_id": "c027f2e0-a6c2-42ff-818f-0db8f9cf8366",
+    "counts": {
+      "body": {
+        "counts": {
+          "character": 1,
+          "event": 4,
+          "item": 1,
+          "location": 0,
+          "organization": 0,
+          "religion": 0
+        },
+        "total": 6
+      },
+      "status": 200
+    },
+    "details": {
+      "078a9bf0-4ed0-4f40-8878-b955a0048068": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [],
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic GM-only narrative details",
+            "effects": [],
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:49.022803Z",
+              "relations": [],
+              "session": {
+                "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+                "session_number": 1,
+                "title": "Synthetic B session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "name": "B shared-timeline narrative event",
+            "participants": [],
+            "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic GM-only narrative details",
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:49.022803Z",
+              "relations": [],
+              "session": {
+                "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+                "session_number": 1,
+                "title": "Synthetic B session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "B shared-timeline narrative event",
+            "participants": [],
+            "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "99dd6e56-96dd-4421-8455-b40644c45e7b": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic mixed item award",
+            "effects": [
+              {
+                "application_status": "applied",
+                "component": "item_ownership",
+                "new": {
+                  "owner_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326"
+                },
+                "new_name": null,
+                "previous": null,
+                "previous_name": null,
+                "target_entity_id": "d58d5d99-1968-4a8c-8d4f-b6e3f58ca598",
+                "target_name": null
+              }
+            ],
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "event_type_code": "item_acquired",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:59:41.523524Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "Item awarded",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "beneficiary"
+              }
+            ],
+            "session_id": null,
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic mixed item award",
+            "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "event_status_code": "recorded",
+            "event_type_code": "item_acquired",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:59:41.523524Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "Item awarded",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "beneficiary"
+              }
+            ],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "b53b477b-b00f-465f-b433-8525f06ca69c": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [
+              {
+                "component": "party_membership",
+                "reason": null,
+                "reversible": true,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326"
+              }
+            ],
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": null,
+            "effects": [
+              {
+                "application_status": "applied",
+                "component": "party_membership",
+                "new": "3f614703-c12e-4bc3-8a2b-9816bc7ee636",
+                "new_name": null,
+                "previous": null,
+                "previous_name": null,
+                "target_entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "target_name": null
+              }
+            ],
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "event_type_code": "party_member_joined",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+              "family": "party_member_joined",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": {
+                "entity_id": null,
+                "kind": "party",
+                "name": null,
+                "openable": false,
+                "state": "unavailable"
+              },
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.171039Z",
+              "relations": [],
+              "session": null,
+              "subject": {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "kind": "character",
+                "name": "Synthetic A Hero",
+                "openable": true,
+                "state": "named"
+              },
+              "travel": null
+            },
+            "name": "A character joined a party",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "actor"
+              }
+            ],
+            "session_id": null,
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": null,
+            "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "event_status_code": "recorded",
+            "event_type_code": "party_member_joined",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+              "family": "party_member_joined",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": {
+                "entity_id": null,
+                "kind": "party",
+                "name": null,
+                "openable": false,
+                "state": "unavailable"
+              },
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T14:54:21.171039Z",
+              "relations": [],
+              "session": null,
+              "subject": {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "kind": "character",
+                "name": "Synthetic A Hero",
+                "openable": true,
+                "state": "named"
+              },
+              "travel": null
+            },
+            "locations": [],
+            "name": "A character joined a party",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "actor"
+              }
+            ],
+            "session_id": null,
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      },
+      "cd0edbaa-5d51-414e-b617-5b261e6a4477": {
+        "correction": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        },
+        "gm": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        },
+        "world": {
+          "body": {
+            "error": {
+              "code": "not_found",
+              "message": "The requested resource does not exist or is not accessible."
+            }
+          },
+          "status": 404
+        }
+      },
+      "cd2d5795-69bc-4df5-90f8-cee35f5e1692": {
+        "correction": {
+          "body": {
+            "can_correct": true,
+            "effects": [],
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "is_correction": false,
+            "status": "recorded"
+          },
+          "status": 200
+        },
+        "gm": {
+          "body": {
+            "correction": null,
+            "corrects_event_id": null,
+            "details": "Synthetic GM-only narrative details",
+            "effects": [],
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:48.941027Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "name": "A shared-timeline narrative event",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "name": "Synthetic A Hero",
+                "role": "actor"
+              }
+            ],
+            "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+            "status": "recorded",
+            "world_time": "Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        },
+        "world": {
+          "body": {
+            "details": "Synthetic GM-only narrative details",
+            "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:48.941027Z",
+              "relations": [],
+              "session": null,
+              "subject": null,
+              "travel": null
+            },
+            "locations": [],
+            "name": "A shared-timeline narrative event",
+            "participants": [
+              {
+                "entity_id": "95ce43a8-c82e-4949-b763-0b4cb0c89326",
+                "role_code": "actor"
+              }
+            ],
+            "session_id": "a5cd6fc4-8545-4ece-9ac9-7df1a3856877",
+            "summary": null,
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          },
+          "status": 200
+        }
+      }
+    },
+    "search": {
+      "body": {
+        "items": [
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "b53b477b-b00f-465f-b433-8525f06ca69c",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "A character joined a party",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "cd2d5795-69bc-4df5-90f8-cee35f5e1692",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "A shared-timeline narrative event",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "B shared-timeline narrative event",
+            "summary": null
+          },
+          {
+            "canon_status": "canon",
+            "category": "event",
+            "entity_id": "99dd6e56-96dd-4421-8455-b40644c45e7b",
+            "entity_type_code": "event",
+            "lifecycle_status": "active",
+            "name": "Item awarded",
+            "summary": null
+          }
+        ],
+        "next_cursor": null
+      },
+      "status": 200
+    },
+    "summary": {
+      "body": {
+        "current_session": {
+          "ended_at": null,
+          "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+          "session_number": 1,
+          "started_at": "2026-12-05T15:20:48.996789Z",
+          "status_code": "active",
+          "title": "Synthetic B session"
+        },
+        "previous_session_recap": null,
+        "recent_events": [
+          {
+            "details": "Synthetic GM-only narrative details",
+            "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+            "event_status_code": "recorded",
+            "event_type_code": "session_narrative",
+            "explanation": {
+              "advance_origin": null,
+              "build_detail": null,
+              "event_id": "078a9bf0-4ed0-4f40-8878-b955a0048068",
+              "family": "other",
+              "in_world_time": "Synthetic Calendar: Year 0",
+              "member_explanation": null,
+              "new_build": null,
+              "new_time": null,
+              "party": null,
+              "previous_build": null,
+              "previous_time": null,
+              "recorded_at": "2026-12-05T15:20:49.022803Z",
+              "relations": [],
+              "session": {
+                "session_id": "c87cb392-7bcf-4656-bc4f-3c5a3029e21e",
+                "session_number": 1,
+                "title": "Synthetic B session"
+              },
+              "subject": null,
+              "travel": null
+            },
+            "name": "B shared-timeline narrative event",
+            "summary": null,
+            "world_time_display": "Synthetic Calendar: Year 0",
+            "world_time_id": "cfb46a19-2b0f-492d-9c50-4739c847ffdf"
+          }
+        ]
+      },
+      "status": 200
+    }
+  }
+}

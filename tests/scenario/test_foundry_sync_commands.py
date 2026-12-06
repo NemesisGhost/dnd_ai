@@ -137,9 +137,9 @@ from dnd_ai.domain.authorization import Requirement
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_membership,
     make_character,
-    make_character_state,
     make_membership_role,
     make_role,
     make_role_capability,
@@ -159,16 +159,16 @@ class Fixture:
         self.world_time_id = make_world_time(connection, self.world_id, 100)
         self.attacker_id = make_character(connection, self.world_id, name="Rin")
         self.defender_id = make_character(connection, self.world_id, name="Borrin")
-        make_character_state(
-            connection,
-            self.timeline_id,
-            self.defender_id,
-            current_hit_points=15,
-            maximum_hit_points=15,
-        )
         # R01 E3: every call is scoped to a campaign and judged for an actor holding `canon.edit` in it.
         self.campaign_id = make_campaign(
             connection, self.timeline_id, lifecycle_status_code="pending"
+        )
+        make_campaign_character_state(
+            connection,
+            self.campaign_id,
+            self.defender_id,
+            current_hit_points=15,
+            maximum_hit_points=15,
         )
         self.actor_user_id = make_user(connection, "Foundry Sync Actor")
         membership = make_campaign_membership(connection, self.campaign_id, self.actor_user_id)
@@ -238,6 +238,11 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             text("DELETE FROM security.campaign_memberships WHERE campaign_id = :c"),
             {"c": fixture.campaign_id},
         )
+        # P15-C17: campaign-keyed character state of these campaigns.
+        cleanup.execute(
+            text("DELETE FROM campaign.campaign_character_state WHERE timeline_id = :t"),
+            {"t": fixture.timeline_id},
+        )
         cleanup.execute(
             text("DELETE FROM campaign.campaigns WHERE timeline_id = :t"),
             {"t": fixture.timeline_id},
@@ -259,7 +264,7 @@ def _character_hit_points(
     with postgres_engine.connect() as verify:
         value = verify.execute(
             text("""
-                SELECT current_hit_points FROM campaign.character_state
+                SELECT current_hit_points FROM campaign.campaign_character_state
                 WHERE timeline_id = :t AND character_id = :c
             """),
             {"t": timeline_id, "c": character_id},
@@ -369,7 +374,7 @@ def test_an_inbound_foundry_combat_payload_updates_persistent_state(
 
         hp_row = verify.execute(
             text("""
-                SELECT current_hit_points FROM campaign.character_state
+                SELECT current_hit_points FROM campaign.campaign_character_state
                 WHERE timeline_id = :t AND character_id = :c
             """),
             {"t": f.timeline_id, "c": f.defender_id},
@@ -1037,8 +1042,8 @@ def test_two_different_operations_for_the_same_encounter_complete_independently(
         postgres_engine, world_id=f.world_id, system_type="foundry", display_name="Test Foundry"
     )
     with postgres_engine.begin() as connection:
-        make_character_state(
-            connection, f.timeline_id, f.attacker_id, current_hit_points=12, maximum_hit_points=12
+        make_campaign_character_state(
+            connection, f.campaign_id, f.attacker_id, current_hit_points=12, maximum_hit_points=12
         )
     start = start_encounter(
         postgres_engine,
@@ -1191,8 +1196,8 @@ def test_two_operations_on_the_same_target_do_not_starve_a_small_pool(
         postgres_engine, world_id=f.world_id, system_type="foundry", display_name="Test Foundry"
     )
     with postgres_engine.begin() as connection:
-        make_character_state(
-            connection, f.timeline_id, f.attacker_id, current_hit_points=12, maximum_hit_points=12
+        make_campaign_character_state(
+            connection, f.campaign_id, f.attacker_id, current_hit_points=12, maximum_hit_points=12
         )
     start = start_encounter(
         postgres_engine,

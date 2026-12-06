@@ -1,4 +1,4 @@
-"""Staging guard: no runtime path uses the campaign-keyed state tables yet (P15-C15, plan §3.5).
+"""Staging guard: no runtime path uses the still-staged campaign-keyed state tables yet (P15-C15, plan §3.5).
 
 Revisions 157 and 158 stage the campaign-keyed character- and item-state tables EMPTY. Until a family's cutover (G1 in
 P15-C17, G2 in P15-C18, G3 in P15-C19) every command, query, route and script keeps reading and writing the legacy
@@ -7,6 +7,10 @@ This test scans `src/dnd_ai` and `scripts/` for the new table names, schema-qual
 identifiers alike (a bare word match covers both), and allows them only in the metadata package, the data
 classification and the entity-reference classification. Each cutover removes its family from `_STAGED` in the same
 change that switches its readers and writers.
+
+P15-C17-S01-T02 (C17 plan §6.2, §3.10) switched G1 (`campaign_character_state`, `mechanical_state_origins`) and removed
+it here, together with S01-T01's staged-reader allowance and its no-import checks, whose contract ended with the
+switch. `tests/unit/test_character_core_legacy_unused.py` now guards the legacy G1 table instead. G2 and G3 stay staged.
 """
 
 import re
@@ -16,9 +20,8 @@ _ROOT = Path(__file__).resolve().parents[2]
 _SCANNED = (_ROOT / "src" / "dnd_ai", _ROOT / "scripts")
 _SUFFIXES = {".py", ".sql", ".sh", ".ps1", ".toml", ".json", ".yaml", ".yml", ".md", ".txt"}
 
-# Family -> the staged tables it switches. C17 removes G1, C18 removes G2, C19 removes G3.
+# Family -> the staged tables it switches. C17 removed G1; C18 removes G2, C19 removes G3.
 _STAGED: dict[str, tuple[str, ...]] = {
-    "G1": ("campaign_character_state", "mechanical_state_origins"),
     "G2": ("campaign_character_conditions", "campaign_character_resources"),
     "G3": ("campaign_item_state", "campaign_inventory_entries", "campaign_item_attunements"),
 }
@@ -36,21 +39,27 @@ def _allowed(path: Path) -> bool:
     return path in _ALLOWED_FILES or _ALLOWED_DIR in path.parents
 
 
+def _runtime_files() -> list[Path]:
+    return [
+        path
+        for base in _SCANNED
+        for path in sorted(base.rglob("*"))
+        if path.is_file() and path.suffix in _SUFFIXES and "__pycache__" not in path.parts
+    ]
+
+
 def _references() -> dict[Path, list[str]]:
     found: dict[Path, list[str]] = {}
-    for base in _SCANNED:
-        for path in sorted(base.rglob("*")):
-            if not path.is_file() or path.suffix not in _SUFFIXES or "__pycache__" in path.parts:
-                continue
-            hits = [
-                f"{number}: {line.strip()}"
-                for number, line in enumerate(
-                    path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1
-                )
-                if _PATTERN.search(line)
-            ]
-            if hits:
-                found[path] = hits
+    for path in _runtime_files():
+        hits = [
+            f"{number}: {line.strip()}"
+            for number, line in enumerate(
+                path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1
+            )
+            if _PATTERN.search(line)
+        ]
+        if hits:
+            found[path] = hits
     return found
 
 
@@ -75,3 +84,9 @@ def test_the_scan_sees_the_staged_tables_where_they_are_allowed() -> None:
     for table in _TABLES:
         assert re.search(rf"\b{table}\b", metadata_text), table
     assert set(references) & _ALLOWED_FILES == _ALLOWED_FILES
+
+
+def test_g1_is_no_longer_staged() -> None:
+    """G1 switched in P15-C17-S01-T02: its tables are not in the staged set, and runtime code reads them."""
+    assert "G1" not in _STAGED
+    assert not {"campaign_character_state", "mechanical_state_origins"} & set(_TABLES)

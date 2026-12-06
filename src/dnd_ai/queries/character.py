@@ -1,10 +1,16 @@
 """Audience-filtered effective character-state query.
 
 `character.characters` and its ruleset-scoped references (`rules.species`,
-...) describe what a character *is*; `campaign.character_state`/
-`.character_conditions`/`.character_resources`/`.character_location_history`
-describe what is currently true of it on a timeline (docs/architecture/
-DATABASE_MODEL.md §17). This module reassembles those into one effective
+...) describe what a character *is*; `campaign.campaign_character_state` (character core,
+per campaign) and `campaign.character_conditions`/`.character_resources`/
+`.character_location_history` (per timeline) describe what is currently true of it
+(docs/architecture/DATABASE_MODEL.md §17).
+
+Mixed families until P15-C18 (IF-C17-6; rules foundations §5.1). Since P15-C17-S01-T02 the core
+fields (hit points, temporary hit points, exhaustion, death saves) come only from the route
+campaign's own row (`queries.campaign_character_core`); a character uninitialized in this campaign
+has them `null`, whatever the legacy timeline row or another campaign's row holds. Conditions and
+resources still come from the legacy timeline tables until the G2 cutover. This module reassembles those into one effective
 view, tiered by how much detail the caller is authorized to see — the
 `character.view_summary`/`character.view_full` capability split this
 codebase's own seed data (`database/seeds/security.capabilities.yaml`)
@@ -45,6 +51,7 @@ from sqlalchemy import Connection, text
 
 from dnd_ai.domain.errors import DomainAuthorizationError
 
+from .campaign_character_core import read_campaign_character_core
 from .encounter import EncounterAudience, member_may_read_encounter
 from .world_explorer import discoverable_entity_ids
 
@@ -199,18 +206,8 @@ def get_character_view(
             resources=None,
         )
 
-    state_row = (
-        connection.execute(
-            text("""
-                SELECT current_hit_points, maximum_hit_points, temporary_hit_points,
-                       exhaustion_level, death_save_successes, death_save_failures
-                FROM campaign.character_state
-                WHERE timeline_id = :timeline AND character_id = :character
-            """),
-            {"timeline": timeline_id, "character": character_id},
-        )
-        .mappings()
-        .one_or_none()
+    core = read_campaign_character_core(
+        connection, campaign_id=campaign_id, character_id=character_id
     )
 
     current_location_id = connection.execute(
@@ -293,12 +290,12 @@ def get_character_view(
         character_kind=character_kind_for_type_code(row["entity_type_code"]),
         species_code=row["species_code"],
         size_category=row["size_category"],
-        current_hit_points=state_row["current_hit_points"] if state_row is not None else None,
-        maximum_hit_points=state_row["maximum_hit_points"] if state_row is not None else None,
-        temporary_hit_points=(state_row["temporary_hit_points"] if state_row is not None else None),
-        exhaustion_level=state_row["exhaustion_level"] if state_row is not None else None,
-        death_save_successes=(state_row["death_save_successes"] if state_row is not None else None),
-        death_save_failures=(state_row["death_save_failures"] if state_row is not None else None),
+        current_hit_points=core.current_hit_points if core is not None else None,
+        maximum_hit_points=core.maximum_hit_points if core is not None else None,
+        temporary_hit_points=core.temporary_hit_points if core is not None else None,
+        exhaustion_level=core.exhaustion_level if core is not None else None,
+        death_save_successes=core.death_save_successes if core is not None else None,
+        death_save_failures=core.death_save_failures if core is not None else None,
         current_location_id=current_location_id,
         active_encounter_id=active_encounter_id,
         conditions=conditions,

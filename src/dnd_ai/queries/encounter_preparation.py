@@ -3,6 +3,10 @@
 `canon.edit` only. Unlike `queries.encounter.get_encounter_view` (the audience-projected record
 of a started encounter) these name each participant and the place, and say whether the
 encounter can still be prepared (`pending`). Only encounters of the campaign are reachable.
+
+Participant hit points come from the route campaign's own `campaign_character_state` rows (P15-C17-S01-T02):
+a participant uninitialized in this campaign has `null` HP, whatever another campaign or the legacy
+timeline row holds.
 """
 
 import uuid
@@ -92,13 +96,13 @@ def get_encounter_preparation(
             FROM narrative.encounter_participants p
             JOIN core.entities e ON e.entity_id = p.participant_entity_id
             JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
-            LEFT JOIN campaign.character_state cs
-                   ON cs.character_id = p.participant_entity_id AND cs.timeline_id = :t
+            LEFT JOIN campaign.campaign_character_state cs
+                   ON cs.character_id = p.participant_entity_id AND cs.campaign_id = :c
             WHERE p.encounter_id = :e
             ORDER BY p.initiative DESC NULLS LAST, lower(e.canonical_name),
                      p.encounter_participant_id
         """),
-        {"e": encounter_id, "t": row.timeline_id},
+        {"e": encounter_id, "c": campaign_id},
     ).all()
     turns = connection.execute(
         text("""

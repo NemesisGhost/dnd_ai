@@ -9,21 +9,23 @@ campaigns, and two characters selectable as that account's perspective in
 the first campaign.
 
 Also supports the Phase 13D character Current State live-verification
-checkpoint: both characters carry deterministic `campaign.character_state`
-on Phase13C Timeline A (Character A partially hurt with temporary HP,
-exhaustion, and death saves recorded; Character B at a full, all-zero
-baseline), and Character A additionally carries one fixture-owned
+checkpoint: both characters carry character-core state in Phase13C Campaign A
+(`campaign.campaign_character_state`, P15-C17), created through
+`initialize_character_state` (Character A partially hurt, Character B at full hit
+points; temporary hit points, exhaustion and death saves at their defaults, since no
+command writes them, IF-C17-1), and Character A additionally carries one fixture-owned
 `campaign.character_conditions` row (`poisoned`) and one fixture-owned
 `campaign.character_resources` row (`spell_slot`, 2/3) — see the
 `_CHARACTER_A_STATE`/`_CHARACTER_B_STATE`/`_CONDITION_*`/`_RESOURCE_*`
 constants below. Character B deliberately gets neither, so the portal's
-empty-conditions/empty-resources states are also exercisable. These three
-kinds of row are reconciled (reset to the documented values), not merely
+empty-conditions/empty-resources states are also exercisable. The condition and
+resource rows are reconciled (reset to the documented values), not merely
 created-once: a live-testing session against this fixture is expected to
-change them via the real `dnd_ai.commands.character_state` commands (taking
-damage, spending a spell slot, ...), and re-running this script resets
-them back to the documented starting point for the next session — see
-`_ensure_character_state`/`_ensure_character_condition`/
+change them via the real `dnd_ai.commands.character_state` commands (spending a
+spell slot, ...), and re-running this script resets them back to the documented
+starting point for the next session. Character-core state is created once through
+the command and, when it has drifted, left as is and reported (`_ensure_character_state`,
+plan R10) — see `_ensure_character_condition`/
 `_ensure_character_resource` below, and `_Summary.add` for how a
 reconciling update is distinguished from a plain create/reuse in this
 script's own summary output.
@@ -40,7 +42,7 @@ one movement mode, and no proficiencies/features/spellcasting/languages/
 senses at all) — see the "Phase 13D Sheet-panel fixture" constants block
 below for the exact content and `_ensure_character_sheet_fixture` for how
 it is created/reconciled. Both builds are selected as each character's
-*active* build on Phase13C Timeline A via `campaign.character_state.
+*active* build in Phase13C Campaign A via `campaign.campaign_character_state.
 character_build_id` (`_ensure_active_build_selection`) — never a "current"
 flag on the build itself, matching `dnd_ai.queries.character_sheet`'s own
 documented active-build resolution rule. Every `rules.*` id this fixture
@@ -368,15 +370,17 @@ inserted row's shape mirrors tests/factories.py's `make_world`/
 `make_timeline`/`make_character` exactly (schema, required columns,
 lookup-code resolution), not a reinvention of it.
 
-`campaign.character_state`/`.character_conditions`/`.character_resources`
+`campaign.character_conditions`/`.character_resources`
 are also inserted (and, on a later run, reconciled) directly, the same
 "initial development state" reasoning: `dnd_ai.commands.character_state`
 exists, but every command there mutates an *already-tracked* row (it has
 no notion of first establishing one) and would require fabricating a
 narrative event this fixture data was never actually caused by — exactly
 what the task this script supports says not to do. Every inserted/
-reconciled row's shape mirrors tests/factories.py's `make_character_state`/
-`make_character_condition`/`make_character_resource` exactly.
+reconciled row's shape mirrors tests/factories.py's
+`make_character_condition`/`make_character_resource` exactly. Character-core state
+(G1, P15-C17) is the exception: it is created only through `initialize_character_state`
+and activated only through `activate_character_build` (plan R10).
 
 Relationship-type capability defaults are **production reference data** (migration
 `114_relationship_defaults`, Phase 15 checkpoint 15.2A-1), not something this fixture
@@ -450,6 +454,7 @@ from dnd_ai.domain.character_builds import (
 from dnd_ai.domain.passwords import PasswordPolicyError, validate_password_policy
 from dnd_ai.queries.access_overview import get_campaign_access_overview
 from dnd_ai.queries.bootstrap import get_session_bootstrap
+from dnd_ai.queries.campaign_character_core import read_campaign_character_core
 from dnd_ai.queries.knowledge_browse import KnowledgeListItem, list_knowledge
 from dnd_ai.queries.quest import QuestNotFoundError, get_quest_view, list_campaign_quests
 from dnd_ai.queries.world_explorer import (
@@ -551,30 +556,14 @@ _PHASE13E_REVOKED_GRANT_REASON = (
 
 @dataclass(frozen=True)
 class _CharacterStateFixture:
+    """The starting hit points `initialize_character_state` takes (P15-C17 plan R10)."""
+
     current_hit_points: int
     maximum_hit_points: int
-    temporary_hit_points: int
-    exhaustion_level: int
-    death_save_successes: int
-    death_save_failures: int
 
 
-_CHARACTER_A_STATE = _CharacterStateFixture(
-    current_hit_points=6,
-    maximum_hit_points=12,
-    temporary_hit_points=2,
-    exhaustion_level=1,
-    death_save_successes=1,
-    death_save_failures=0,
-)
-_CHARACTER_B_STATE = _CharacterStateFixture(
-    current_hit_points=20,
-    maximum_hit_points=20,
-    temporary_hit_points=0,
-    exhaustion_level=0,
-    death_save_successes=0,
-    death_save_failures=0,
-)
+_CHARACTER_A_STATE = _CharacterStateFixture(current_hit_points=6, maximum_hit_points=12)
+_CHARACTER_B_STATE = _CharacterStateFixture(current_hit_points=20, maximum_hit_points=20)
 
 _CONDITION_CODE = "poisoned"
 _CONDITION_SOURCE_DESCRIPTION = "Phase 13D portal development fixture"
@@ -2113,47 +2102,21 @@ def _ensure_character_state(
     *,
     campaign_id: uuid.UUID,
     actor_user_id: uuid.UUID,
-    timeline_id: uuid.UUID,
     character_id: uuid.UUID,
     character_label: str,
     state: _CharacterStateFixture,
 ) -> None:
-    """Create-or-reconcile `campaign.character_state` for `character_id` on
-    `timeline_id`: inserted if absent, reset to `state`'s exact values if
-    present but different (e.g. after a live-testing session adjusted HP
-    via the real commands), left untouched (and reported as "reused") if
-    already matching. Direct insert/update, no narrative event — see this
-    module's own docstring for why that is correct here rather than a gap."""
-    existing = (
-        connection.execute(
-            text("""
-                SELECT current_hit_points, maximum_hit_points, temporary_hit_points,
-                       exhaustion_level, death_save_successes, death_save_failures
-                FROM campaign.character_state
-                WHERE timeline_id = :timeline AND character_id = :character
-            """),
-            {"timeline": timeline_id, "character": character_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
-
+    """Create `character_id`'s character-core state in `campaign_id` through
+    `initialize_character_state` when it has none there (P15-C17-S01-T02, plan R10: the script
+    creates and changes campaign state only through the commands). An existing row is reused when
+    it matches `state`, and otherwise left as is and reported: resetting hit points would need an
+    `adjust_hit_points` event this fixture was never caused by, and no command writes temporary
+    hit points, exhaustion or death saves (IF-C17-1), so those stay at their defaults."""
     label = f"character state: {character_label}"
-    params = {
-        "timeline": timeline_id,
-        "character": character_id,
-        "current": state.current_hit_points,
-        "maximum": state.maximum_hit_points,
-        "temporary": state.temporary_hit_points,
-        "exhaustion": state.exhaustion_level,
-        "successes": state.death_save_successes,
-        "failures": state.death_save_failures,
-    }
-
+    existing = read_campaign_character_core(
+        connection, campaign_id=campaign_id, character_id=character_id
+    )
     if existing is None:
-        # Created through the production command (Phase 15.2B-2); the vitals it
-        # does not take (temporary hit points, exhaustion, death saves) are
-        # reconciled below, exactly as for a pre-existing row.
         initialize_character_state(
             connection,
             campaign_id=campaign_id,
@@ -2163,47 +2126,18 @@ def _ensure_character_state(
             current_hit_points=state.current_hit_points,
             plan=_script_plan(connection, campaign_id, actor_user_id),
         )
-        existing = (
-            connection.execute(
-                text("""
-                    SELECT current_hit_points, maximum_hit_points, temporary_hit_points,
-                           exhaustion_level, death_save_successes, death_save_failures
-                    FROM campaign.character_state
-                    WHERE timeline_id = :timeline AND character_id = :character
-                """),
-                {"timeline": timeline_id, "character": character_id},
-            )
-            .mappings()
-            .one()
-        )
-        created_now = True
-    else:
-        created_now = False
-
-    matches = (
-        existing["current_hit_points"] == state.current_hit_points
-        and existing["maximum_hit_points"] == state.maximum_hit_points
-        and existing["temporary_hit_points"] == state.temporary_hit_points
-        and existing["exhaustion_level"] == state.exhaustion_level
-        and existing["death_save_successes"] == state.death_save_successes
-        and existing["death_save_failures"] == state.death_save_failures
-    )
-    if matches:
-        summary.add(created=created_now, changed=False, label=label, record_id=character_id)
+        summary.add(created=True, label=label, record_id=character_id)
         return
-
-    connection.execute(
-        text("""
-            UPDATE campaign.character_state
-            SET current_hit_points = :current, maximum_hit_points = :maximum,
-                temporary_hit_points = :temporary, exhaustion_level = :exhaustion,
-                death_save_successes = :successes, death_save_failures = :failures,
-                updated_at = now()
-            WHERE timeline_id = :timeline AND character_id = :character
-        """),
-        params,
+    matches = (
+        existing.current_hit_points == state.current_hit_points
+        and existing.maximum_hit_points == state.maximum_hit_points
     )
-    summary.add(created=created_now, changed=not created_now, label=label, record_id=character_id)
+    summary.add(
+        created=False,
+        changed=False,
+        label=label if matches else f"{label} (left as is)",
+        record_id=character_id,
+    )
 
 
 def _resolve_condition_id(
@@ -2605,7 +2539,6 @@ def _ensure_active_build_selection(
     *,
     campaign_id: uuid.UUID,
     actor_user_id: uuid.UUID,
-    timeline_id: uuid.UUID,
     character_id: uuid.UUID,
     character_label: str,
     character_build_id: uuid.UUID,
@@ -2616,13 +2549,10 @@ def _ensure_active_build_selection(
     *different* active build is left alone and reported: a later change is an
     event that needs a published character and a campaign time, which a fixture
     run must not invent."""
-    existing = connection.execute(
-        text(
-            "SELECT character_build_id FROM campaign.character_state "
-            "WHERE timeline_id = :timeline AND character_id = :character"
-        ),
-        {"timeline": timeline_id, "character": character_id},
-    ).scalar()
+    core = read_campaign_character_core(
+        connection, campaign_id=campaign_id, character_id=character_id
+    )
+    existing = None if core is None else core.character_build_id
     label = f"active build selection: {character_label}"
     if existing is not None:
         summary.add(
@@ -6064,7 +5994,6 @@ def _run(connection: Connection, *, user_id: uuid.UUID, dev_password: str) -> _S
         summary,
         campaign_id=campaign_a_id,
         actor_user_id=user.user_id,
-        timeline_id=timeline_a_id,
         character_id=character_a_id,
         character_label=_CHARACTER_A_NAME,
         state=_CHARACTER_A_STATE,
@@ -6074,7 +6003,6 @@ def _run(connection: Connection, *, user_id: uuid.UUID, dev_password: str) -> _S
         summary,
         campaign_id=campaign_a_id,
         actor_user_id=user.user_id,
-        timeline_id=timeline_a_id,
         character_id=character_b_id,
         character_label=_CHARACTER_B_NAME,
         state=_CHARACTER_B_STATE,
@@ -6115,7 +6043,6 @@ def _run(connection: Connection, *, user_id: uuid.UUID, dev_password: str) -> _S
         ruleset_version_id=ruleset_version_id,
         campaign_id=campaign_a_id,
         actor_user_id=user.user_id,
-        timeline_id=timeline_a_id,
         character_a_id=character_a_id,
         character_b_id=character_b_id,
     )
@@ -6227,7 +6154,6 @@ def _ensure_character_sheet_fixture(
     ruleset_version_id: uuid.UUID,
     campaign_id: uuid.UUID,
     actor_user_id: uuid.UUID,
-    timeline_id: uuid.UUID,
     character_a_id: uuid.UUID,
     character_b_id: uuid.UUID,
 ) -> None:
@@ -6368,7 +6294,6 @@ def _ensure_character_sheet_fixture(
         summary,
         campaign_id=campaign_id,
         actor_user_id=actor_user_id,
-        timeline_id=timeline_id,
         character_id=character_a_id,
         character_label=_CHARACTER_A_NAME,
         character_build_id=build_a_id,
@@ -6407,7 +6332,6 @@ def _ensure_character_sheet_fixture(
         summary,
         campaign_id=campaign_id,
         actor_user_id=actor_user_id,
-        timeline_id=timeline_id,
         character_id=character_b_id,
         character_label=_CHARACTER_B_NAME,
         character_build_id=build_b_id,

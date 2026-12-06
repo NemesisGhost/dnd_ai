@@ -379,7 +379,7 @@ function BuildList({
             <ConfirmDialog
                 open={target !== null}
                 title="Activate this build?"
-                description="This becomes the build the character sheet uses on this timeline. A change after the first activation is recorded in the campaign's history."
+                description="This becomes the build the character sheet uses in this campaign. A change after the first activation is recorded in the campaign's history."
                 confirmLabel="Activate build"
                 pending={pending}
                 error={

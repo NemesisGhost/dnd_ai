@@ -30,7 +30,11 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import IntegrityError
 
 from dnd_ai.commands.ai_proposals import _apply_proposal
-from dnd_ai.commands.encounters import resolve_combat_turn, start_encounter
+from dnd_ai.commands.encounters import (
+    EncounterCampaignRequiredError,
+    resolve_combat_turn,
+    start_encounter,
+)
 from dnd_ai.domain.effect_classes import ATTRIBUTED_CLASSES
 from tests.authoring_support import AuthoringHarness, harness_fixture_factory
 from tests.content_support import ContentSetup
@@ -43,9 +47,9 @@ from tests.database.test_api_routes_travel import clock_at
 from tests.factories import (
     make_area_hazard,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_party,
     make_character,
-    make_character_state,
     make_dungeon,
     make_dungeon_area,
     make_event,
@@ -533,6 +537,10 @@ def w(postgres_engine: Engine) -> Iterator[World]:
             text("DELETE FROM campaign.character_state WHERE timeline_id = :t"),
             {"t": world.timeline_id},
         )
+        cleanup.execute(  # P15-C17: campaign-keyed state, written by the switched commands
+            text("DELETE FROM campaign.campaign_character_state WHERE timeline_id = :t"),
+            {"t": world.timeline_id},
+        )
         cleanup.execute(
             text("DELETE FROM interaction.interactions WHERE timeline_id = :t"),
             {"t": world.timeline_id},
@@ -597,11 +605,14 @@ def test_w4_an_unscoped_encounter_turn_cannot_commit_damage_and_leaves_nothing(
     postgres_engine: Engine, w: World
 ) -> None:
     """The unscoped encounter mode has no route campaign: its damage is never attributed from the event's
-    campaign read back, so the commit is refused, for a campaign-less and for a campaign-owned encounter alike."""
+    campaign read back, so it is refused, for a campaign-less and for a campaign-owned encounter alike.
+    P15-C17-S01-T02 adaptation (plan §3.5, §3.9 item 5): the refusal is now the explicit 409
+    `encounter_campaign_required`, before any write, instead of A5's or E1's refusal at COMMIT; "leaves nothing" is
+    unchanged and the HP read is the campaign row."""
     with postgres_engine.begin() as connection:
         attacker = make_character(connection, w.world_id, name="Rin")
-        make_character_state(
-            connection, w.timeline_id, w.subject, current_hit_points=20, maximum_hit_points=20
+        make_campaign_character_state(
+            connection, w.campaign_id, w.subject, current_hit_points=20, maximum_hit_points=20
         )
     for campaign_id in (None, w.campaign_id):
         start = start_encounter(
@@ -611,7 +622,7 @@ def test_w4_an_unscoped_encounter_turn_cannot_commit_damage_and_leaves_nothing(
             participant_entity_ids=(attacker, w.subject),
             campaign_id=campaign_id,
         )
-        with pytest.raises(IntegrityError, match="campaign-less event|has no origin attribution"):
+        with pytest.raises(EncounterCampaignRequiredError):
             resolve_combat_turn(
                 postgres_engine,
                 encounter_id=start.encounter_id,
@@ -627,10 +638,10 @@ def test_w4_an_unscoped_encounter_turn_cannot_commit_damage_and_leaves_nothing(
             assert (
                 verify.execute(
                     text(
-                        "SELECT current_hit_points FROM campaign.character_state "
-                        "WHERE timeline_id = :t AND character_id = :c"
+                        "SELECT current_hit_points FROM campaign.campaign_character_state "
+                        "WHERE campaign_id = :campaign AND character_id = :c"
                     ),
-                    {"t": w.timeline_id, "c": w.subject},
+                    {"campaign": w.campaign_id, "c": w.subject},
                 ).scalar()
                 == 20
             )

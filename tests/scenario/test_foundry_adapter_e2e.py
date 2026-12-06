@@ -66,9 +66,9 @@ from dnd_ai.domain.foundry_pairing import FOUNDRY_SCOPES
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_membership,
     make_character,
-    make_character_state,
     make_external_system,
     make_membership_role,
     make_role,
@@ -94,9 +94,9 @@ class Fixture:
 
         self.attacker_id = make_character(connection, self.world_id, name="Foundry Attacker")
         self.defender_id = make_character(connection, self.world_id, name="Foundry Defender")
-        make_character_state(
+        make_campaign_character_state(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.defender_id,
             current_hit_points=20,
             maximum_hit_points=20,
@@ -183,6 +183,15 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
                 DELETE FROM security.campaign_memberships WHERE campaign_id IN (
                     SELECT campaign_id FROM campaign.campaigns
                     WHERE timeline_id IN (SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds))
+                )
+            """),
+            {"worlds": worlds},
+        )
+        # P15-C17: campaign-keyed character state of these campaigns.
+        cleanup.execute(
+            text("""
+                DELETE FROM campaign.campaign_character_state WHERE timeline_id IN (
+                    SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
                 )
             """),
             {"worlds": worlds},
@@ -323,7 +332,7 @@ def test_claim_1_a_real_encounter_updates_canonical_state_only_through_the_api(
     with postgres_engine.connect() as verify:
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
                 "WHERE timeline_id = :t AND character_id = :c"
             ),
             {"t": f.timeline_id, "c": f.defender_id},
@@ -351,7 +360,7 @@ def test_claim_1b_a_non_combat_hp_change_updates_canonical_state_only_through_th
     with postgres_engine.connect() as verify:
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
                 "WHERE timeline_id = :t AND character_id = :c"
             ),
             {"t": f.timeline_id, "c": f.defender_id},

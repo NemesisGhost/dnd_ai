@@ -11,6 +11,7 @@ being allowed for the character's own world (revision 029).
 """
 
 import uuid
+from collections.abc import Iterator
 
 import pytest
 from sqlalchemy import Connection, text
@@ -42,6 +43,39 @@ class Fixture:
 @pytest.fixture
 def f(db_connection: Connection) -> Fixture:
     return Fixture(db_connection, "state-world")
+
+
+@pytest.fixture(autouse=True)
+def disable_c17_legacy_write_block_for_schema_tests(db_connection: Connection) -> Iterator[None]:
+    """These tests exercise the legacy table's revision 021 constraints; the new block is covered by revision 161 tests."""
+    installed = bool(
+        db_connection.execute(
+            text("""
+            SELECT EXISTS (
+                SELECT 1 FROM pg_trigger
+                WHERE tgrelid = 'campaign.character_state'::regclass
+                  AND tgname = 'tr_character_state_legacy_write_block'
+                  AND NOT tgisinternal
+            )
+        """)
+        ).scalar_one()
+    )
+    if installed:
+        db_connection.execute(
+            text(
+                "ALTER TABLE campaign.character_state DISABLE TRIGGER tr_character_state_legacy_write_block"
+            )
+        )
+    test_transaction = db_connection.begin_nested()
+    yield
+    if test_transaction.is_active:
+        test_transaction.rollback()
+    if installed:
+        db_connection.execute(
+            text(
+                "ALTER TABLE campaign.character_state ENABLE TRIGGER tr_character_state_legacy_write_block"
+            )
+        )
 
 
 def _make_condition(connection: Connection, version: uuid.UUID, code: str) -> uuid.UUID:

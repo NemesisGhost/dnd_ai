@@ -15,6 +15,8 @@ lands, rather than growing them into a parallel write path.
 import hashlib
 import json
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 
 from sqlalchemy import Connection, text
@@ -3379,6 +3381,41 @@ def make_encounter_turn(
     return value
 
 
+@contextmanager
+def legacy_character_state_fixture_write(connection: Connection) -> Iterator[None]:
+    """Allow a test to seed historical legacy rows after revision 161.
+
+    The bypass disables only the cutover refusal trigger, inside a savepoint; all FK, CHECK, and other row triggers
+    remain active. Runtime code and production scripts must never use this fixture helper.
+    """
+    with connection.begin_nested():
+        guarded = bool(
+            connection.execute(
+                text("""
+                SELECT EXISTS (
+                    SELECT 1 FROM pg_trigger
+                    WHERE tgrelid = 'campaign.character_state'::regclass
+                      AND tgname = 'tr_character_state_legacy_write_block'
+                      AND NOT tgisinternal
+                )
+            """)
+            ).scalar_one()
+        )
+        if guarded:
+            connection.execute(
+                text(
+                    "ALTER TABLE campaign.character_state DISABLE TRIGGER tr_character_state_legacy_write_block"
+                )
+            )
+        yield
+        if guarded:
+            connection.execute(
+                text(
+                    "ALTER TABLE campaign.character_state ENABLE TRIGGER tr_character_state_legacy_write_block"
+                )
+            )
+
+
 def make_character_state(
     connection: Connection,
     timeline_id: uuid.UUID,
@@ -3393,21 +3430,56 @@ def make_character_state(
     queries.character_sheet's own docstring for why this is the sole
     active-build resolution rule. None (the default) leaves no active
     build selected, matching every prior caller's expectation."""
-    connection.execute(
+    with legacy_character_state_fixture_write(connection):
+        connection.execute(
+            text("""
+                INSERT INTO campaign.character_state
+                    (timeline_id, character_id, current_hit_points, maximum_hit_points,
+                     character_build_id)
+                VALUES (:timeline, :character, :current, :maximum, :build)
+            """),
+            {
+                "timeline": timeline_id,
+                "character": character_id,
+                "current": current_hit_points,
+                "maximum": maximum_hit_points,
+                "build": character_build_id,
+            },
+        )
+
+
+def make_campaign_character_state(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    character_id: uuid.UUID,
+    *,
+    current_hit_points: int = 10,
+    maximum_hit_points: int = 10,
+    character_build_id: uuid.UUID | None = None,
+) -> None:
+    """A campaign-keyed character-core row (`campaign.campaign_character_state`, revision 157; P15-C17 plan §6.1).
+    `timeline_id` is the campaign's own (K1) and the origin is `initialized`, as `initialize_character_state` will
+    write it after the G1 switch. `make_character_state` stays for tests that prove legacy rows are ignored."""
+    inserted = connection.execute(
         text("""
-            INSERT INTO campaign.character_state
-                (timeline_id, character_id, current_hit_points, maximum_hit_points,
-                 character_build_id)
-            VALUES (:timeline, :character, :current, :maximum, :build)
+            INSERT INTO campaign.campaign_character_state
+                (campaign_id, timeline_id, character_id, current_hit_points, maximum_hit_points,
+                 character_build_id, origin_id)
+            SELECT c.campaign_id, c.timeline_id, :character, :current, :maximum, :build,
+                   (SELECT mechanical_state_origin_id FROM campaign.mechanical_state_origins
+                    WHERE code = 'initialized')
+            FROM campaign.campaigns c
+            WHERE c.campaign_id = :campaign
         """),
         {
-            "timeline": timeline_id,
+            "campaign": campaign_id,
             "character": character_id,
             "current": current_hit_points,
             "maximum": maximum_hit_points,
             "build": character_build_id,
         },
     )
+    assert inserted.rowcount == 1, f"no campaign {campaign_id}"
 
 
 def make_condition(

@@ -34,9 +34,9 @@ from dnd_ai.domain.foundry_pairing import FOUNDRY_SCOPES
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_membership,
     make_character,
-    make_character_state,
     make_membership_role,
     make_role,
     make_role_capability,
@@ -71,9 +71,9 @@ class Fixture:
         self.world_time_id = make_world_time(connection, self.world_id, 100)
         self.attacker_id = make_character(connection, self.world_id, name="Foundry Attacker")
         self.defender_id = make_character(connection, self.world_id, name="Foundry Defender")
-        make_character_state(
+        make_campaign_character_state(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.defender_id,
             current_hit_points=20,
             maximum_hit_points=20,
@@ -226,6 +226,14 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
                     WHERE timeline_id IN (
                         SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
                     )
+                )
+            """),
+            {"worlds": [fixture.world_id, fixture.other_world_id]},
+        )
+        cleanup.execute(  # P15-C17: campaign-keyed state (the defender's row, and any test's own)
+            text("""
+                DELETE FROM campaign.campaign_character_state WHERE timeline_id IN (
+                    SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
                 )
             """),
             {"worlds": [fixture.world_id, fixture.other_world_id]},
@@ -773,10 +781,10 @@ def test_a_foundry_combat_sync_updates_persistent_character_state(
     with postgres_engine.connect() as verify:
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
-                "WHERE timeline_id = :t AND character_id = :c"
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c"
             ),
-            {"t": f.timeline_id, "c": f.defender_id},
+            {"campaign": f.campaign_id, "c": f.defender_id},
         ).scalar()
     assert hp == 13
 

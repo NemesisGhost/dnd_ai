@@ -93,8 +93,8 @@ authorization path, and — like inventory — does not opt into Foundry
 access (`allow_foundry_access` omitted): it is portal-only until a
 documented requirement demands otherwise. See `dnd_ai.queries.
 character_sheet`'s own docstring for the active-build resolution rule
-(`campaign.character_state.character_build_id` only, never a caller
-input, the newest build, or a guess) and `docs/
+(the route campaign's `campaign.campaign_character_state.character_build_id` only, never a
+caller input, another campaign's or a legacy row, branch ancestry, the newest build, or a guess) and `docs/
 docs/api/CHARACTER_SHEET.md` for the full response contract, raw-
 vs-derived field policy, and known data-model limitations.
 
@@ -445,8 +445,8 @@ class CharacterSheetResponse(BaseModel):
     species_code: str
     species_display_name: str
     size_category: str
-    # None/empty below when the character has no active build selected on
-    # this timeline (campaign.character_state.character_build_id IS NULL)
+    # None/empty below when the character has no active build in the route
+    # campaign (no campaign_character_state row, or no usable build in it)
     # — a legitimate, successful "no active build" result, not an error.
     # See dnd_ai.queries.character_sheet's own docstring.
     character_build_id: uuid.UUID | None
@@ -1037,7 +1037,6 @@ def get_character_sheet_endpoint(
     view = get_character_sheet_view(
         connection,
         character_id=character_id,
-        timeline_id=access.timeline_id,
         expected_world_id=timeline_world_id(connection, access.timeline_id),
         campaign_id=access.campaign_id,
     )

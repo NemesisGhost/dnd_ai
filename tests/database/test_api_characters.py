@@ -38,13 +38,13 @@ from tests.factories import (
     make_access_group,
     make_access_group_membership,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_membership,
     make_character,
     make_character_condition,
     make_character_location_history,
     make_character_relationship_type,
     make_character_resource,
-    make_character_state,
     make_condition,
     make_encounter,
     make_encounter_participant,
@@ -82,9 +82,9 @@ class Fixture:
         self.character_id = make_character(
             connection, self.world_id, species_id=species_id, name="Aria", size_category="medium"
         )
-        make_character_state(
+        make_campaign_character_state(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.character_id,
             current_hit_points=7,
             maximum_hit_points=12,
@@ -402,6 +402,13 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             cleanup.execute(
                 text(
                     "DELETE FROM campaign.character_state WHERE timeline_id IN "
+                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
+                ),
+                {"w": world_id},
+            )
+            cleanup.execute(  # P15-C17: campaign-keyed state, written by the switched commands
+                text(
+                    "DELETE FROM campaign.campaign_character_state WHERE timeline_id IN "
                     "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
                 ),
                 {"w": world_id},

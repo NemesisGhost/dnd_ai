@@ -15,9 +15,14 @@ transaction:
    trigger refuses the move without the link).
 
 Nothing is reversed unless every effect is reversible. Originals are never edited or
-deleted; `campaign.effective_events()` already ignores events that are not `recorded`, so
-effect-derived resolution (the active build, for example) stops seeing a voided event on
-its own. Events reachable here are those of the campaign's own timeline only.
+deleted; `campaign.effective_events()` already ignores events that are not `recorded`.
+Events reachable here are those of the campaign's own timeline only.
+
+Character core is campaign-keyed (P15-C17, plan §3.7). A `current_hit_points` or
+`character_build_id` effect is assessed and reversed only on the route campaign's
+`campaign.campaign_character_state` row, which C16's gate makes the effect's origin campaign; the
+legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written. A missing campaign
+row makes the effect not reversible (`state_changed`). Per owner-approved OD-C17-1 option (a), reversibility requires both the row's `last_event_id` to equal the corrected event and the component to equal the effect's `new_value`. Because HP and builds share this token, a later HP write can make an earlier build activation non-reversible.
 
 Lock order: operation scope (world, membership rows, account, campaign `FOR SHARE`), the
 event row `FOR UPDATE`, then the state rows the reversals touch (`FOR UPDATE`).
@@ -278,6 +283,7 @@ def _assess_effect(
     connection: Connection,
     *,
     timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     event_id: uuid.UUID,
     effect: Any,
     lock: bool,
@@ -377,22 +383,27 @@ def _assess_effect(
     if component == "current_hit_points":
         current = connection.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
-                "WHERE timeline_id = :t AND character_id = :c" + suffix
+                "SELECT current_hit_points, last_event_id FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c" + suffix
             ),
-            {"t": timeline_id, "c": character},
-        ).scalar()
-        ok = current is not None and current == effect.new_value
+            {"campaign": campaign_id, "c": character},
+        ).one_or_none()
+        ok = (
+            current is not None
+            and current.last_event_id == event_id
+            and current.current_hit_points == effect.new_value
+        )
     elif component == "character_build_id":
         row = connection.execute(
             text(
-                "SELECT character_build_id FROM campaign.character_state "
-                "WHERE timeline_id = :t AND character_id = :c" + suffix
+                "SELECT character_build_id, last_event_id FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c" + suffix
             ),
-            {"t": timeline_id, "c": character},
+            {"campaign": campaign_id, "c": character},
         ).one_or_none()
         ok = row is not None and (
-            (None if row.character_build_id is None else str(row.character_build_id))
+            row.last_event_id == event_id
+            and (None if row.character_build_id is None else str(row.character_build_id))
             == effect.new_value
         )
     else:  # party_membership
@@ -470,7 +481,12 @@ def assess_event(
         name=name,
         effects=[
             _assess_effect(
-                connection, timeline_id=timeline_id, event_id=event_id, effect=e, lock=lock
+                connection,
+                timeline_id=timeline_id,
+                campaign_id=campaign_id,
+                event_id=event_id,
+                effect=e,
+                lock=lock,
             )
             for e in effects
         ],
@@ -481,6 +497,7 @@ def _compensate(
     connection: Connection,
     *,
     timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     event_id: uuid.UUID,
     correcting_event_id: uuid.UUID,
     world_time_id: uuid.UUID,
@@ -565,20 +582,30 @@ def _compensate(
     elif effect.component == "current_hit_points":
         connection.execute(
             text(
-                "UPDATE campaign.character_state SET current_hit_points = :v, "
+                "UPDATE campaign.campaign_character_state SET current_hit_points = :v, "
                 "last_event_id = :e, updated_at = now() "
-                "WHERE timeline_id = :t AND character_id = :c"
+                "WHERE campaign_id = :campaign AND character_id = :c"
             ),
-            {"v": effect.previous, "e": correcting_event_id, "t": timeline_id, "c": character},
+            {
+                "v": effect.previous,
+                "e": correcting_event_id,
+                "campaign": campaign_id,
+                "c": character,
+            },
         )
     elif effect.component == "character_build_id":
         connection.execute(
             text(
-                "UPDATE campaign.character_state SET character_build_id = :v, "
+                "UPDATE campaign.campaign_character_state SET character_build_id = :v, "
                 "last_event_id = :e, updated_at = now() "
-                "WHERE timeline_id = :t AND character_id = :c"
+                "WHERE campaign_id = :campaign AND character_id = :c"
             ),
-            {"v": effect.previous, "e": correcting_event_id, "t": timeline_id, "c": character},
+            {
+                "v": effect.previous,
+                "e": correcting_event_id,
+                "campaign": campaign_id,
+                "c": character,
+            },
         )
     elif effect.new is not None:  # undo a join: the membership never happened
         party_id = connection.execute(
@@ -763,6 +790,7 @@ def _apply(
         _compensate(
             connection,
             timeline_id=scope.timeline_id,
+            campaign_id=campaign_id,
             event_id=event_id,
             correcting_event_id=correcting_event_id,
             world_time_id=assessment.world_time_id,

@@ -35,7 +35,7 @@ from tests.r01_support import fixture_plan
 pytestmark = pytest.mark.database
 
 EVENT_ROW = "query LIKE '%narrative.events%FOR UPDATE%'"
-STATE_ROW = "query LIKE '%campaign.character_state%FOR UPDATE%'"
+STATE_ROW = "query LIKE '%campaign.campaign_character_state%FOR UPDATE%'"
 
 
 @dataclass
@@ -171,7 +171,7 @@ def test_two_voids_of_one_event_one_wins_the_other_sees_it_voided(fx: Fixture) -
     assert corrections == 1
     assert (
         fx.scalar(
-            "SELECT current_hit_points FROM campaign.character_state WHERE character_id = :c",
+            "SELECT current_hit_points FROM campaign.campaign_character_state WHERE character_id = :c",
             c=fx.character_id,
         )
         == 30
@@ -190,7 +190,7 @@ def test_a_void_that_loses_to_a_later_hit_point_change_refuses_and_changes_nothi
     assert isinstance(out.get("error"), CorrectionNotReversibleError), out
     assert (
         fx.scalar(
-            "SELECT current_hit_points FROM campaign.character_state WHERE character_id = :c",
+            "SELECT current_hit_points FROM campaign.campaign_character_state WHERE character_id = :c",
             c=fx.character_id,
         )
         == 23

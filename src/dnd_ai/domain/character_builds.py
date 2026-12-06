@@ -3,8 +3,8 @@
 A build is an immutable mechanical snapshot of a character (ability scores, class
 levels, proficiencies, features, spellcasting profiles) pinned to one ruleset
 version. There is no edit command: a change is a new build, and which build is
-*active* on a timeline is typed state (`campaign.character_state.
-character_build_id`) changed only by `activate_character_build`.
+*active* is campaign state (`campaign.campaign_character_state.character_build_id`,
+P15-C17) changed only by `activate_character_build` in the route campaign.
 
 This module is pure: input shapes, normalization, and fixed-code errors. Whether
 a referenced rule record exists in the campaign's ruleset version is the
@@ -92,15 +92,6 @@ class BuildRulesetMismatchError(SafeMessageError):
     safe_status_code = 400
     safe_error_code = "build_ruleset_mismatch"
     safe_message = "That build uses a different ruleset version than this campaign."
-
-
-class CampaignBuildActivationRequiresIsolationError(SafeMessageError):
-    """A `campaign` build is not activated until campaign-keyed state exists (P15-C15 G1): the timeline-wide state row
-    would make it active, and readable, for every campaign on the timeline (rules foundations §5.1 (a+C))."""
-
-    safe_status_code = 409
-    safe_error_code = "campaign_build_activation_requires_isolation"
-    safe_message = "A campaign build cannot be activated yet."
 
 
 class CharacterNotPublishedError(SafeMessageError):

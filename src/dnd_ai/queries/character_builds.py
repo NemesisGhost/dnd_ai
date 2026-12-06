@@ -1,8 +1,12 @@
 """Build authoring read models (Phase 15 checkpoint 15.2B-2).
 
 For `canon.edit` holders only (the route dependency enforces it first). Everything
-is read from the authored build records and the campaign's pinned ruleset version;
-the active build is the branch-aware effective value, never a raw column read.
+is read from the authored build records and the campaign's pinned ruleset version.
+
+P15-C17-S01-T02 (plan §3.2): the starting state and the active build are the route campaign's own
+`campaign_character_state` row (`queries.campaign_character_core`); with no row the character is
+uninitialized here, and only a `usable` build is the active one. No legacy row, other campaign or
+ancestor timeline is read.
 
 P15-C14-S01-T02 (plan §3.2): any character entity of the world is listed; a player
 character must be visible through the route campaign, decided by the C13 in-statement
@@ -17,7 +21,7 @@ from sqlalchemy import Connection, text
 
 from dnd_ai.domain.character_builds import BUILD_ELIGIBLE_TYPE_CODES, BUILD_SCOPE_WORLD_SHARED
 
-from .character_build_resolution import resolve_effective_character_build_id
+from .campaign_character_core import read_campaign_character_core, resolve_campaign_active_build
 from .pc_visibility import PcGate, pc_gate_params, pc_gate_sql
 
 
@@ -126,12 +130,11 @@ def get_character_builds(
     connection: Connection,
     *,
     world_id: uuid.UUID,
-    timeline_id: uuid.UUID,
     campaign_id: uuid.UUID,
     character_id: uuid.UUID,
     gate: PcGate,
 ) -> CharacterBuildsView | None:
-    """The character's builds usable through `campaign_id` and its starting state on `timeline_id`; `None` when it is
+    """The character's builds usable through `campaign_id` and its starting state in that campaign; `None` when it is
     not a character entity of `world_id`, or a player character `gate` hides."""
     head = connection.execute(
         text(f"""
@@ -149,16 +152,12 @@ def get_character_builds(
     ).one_or_none()
     if head is None:
         return None
-    state = connection.execute(
-        text(
-            "SELECT current_hit_points, maximum_hit_points FROM campaign.character_state "
-            "WHERE timeline_id = :t AND character_id = :c"
-        ),
-        {"t": timeline_id, "c": character_id},
-    ).one_or_none()
-    active = resolve_effective_character_build_id(
-        connection, character_id=character_id, timeline_id=timeline_id, campaign_id=campaign_id
+    state = read_campaign_character_core(
+        connection, campaign_id=campaign_id, character_id=character_id
     )
+    active = resolve_campaign_active_build(
+        connection, campaign_id=campaign_id, character_id=character_id
+    ).character_build_id
     rows = connection.execute(
         text("""
             SELECT b.character_build_id, b.label, b.ruleset_version_id, b.created_at,

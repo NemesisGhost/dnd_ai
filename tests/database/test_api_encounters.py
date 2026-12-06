@@ -22,9 +22,9 @@ from dnd_ai.api.deps import get_engine
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_character_state,
     make_campaign_membership,
     make_character,
-    make_character_state,
     make_membership_role,
     make_role,
     make_role_capability,
@@ -53,9 +53,9 @@ class Fixture:
         self.session_id = make_session(connection, self.campaign_id, 1)
         self.attacker_id = make_character(connection, self.world_id, name="Rin")
         self.defender_id = make_character(connection, self.world_id, name="Borrin")
-        make_character_state(
+        make_campaign_character_state(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.defender_id,
             current_hit_points=20,
             maximum_hit_points=20,
@@ -150,6 +150,11 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
                 "DELETE FROM campaign.sessions WHERE campaign_id IN "
                 "(SELECT campaign_id FROM campaign.campaigns WHERE timeline_id = :t)"
             ),
+            {"t": fixture.timeline_id},
+        )
+        # P15-C17: campaign-keyed character state of these campaigns.
+        cleanup.execute(
+            text("DELETE FROM campaign.campaign_character_state WHERE timeline_id = :t"),
             {"t": fixture.timeline_id},
         )
         cleanup.execute(
@@ -311,10 +316,10 @@ def test_a_damaging_combat_turn_updates_persistent_character_state(
     with postgres_engine.connect() as verify:
         hp = verify.execute(
             text(
-                "SELECT current_hit_points FROM campaign.character_state "
-                "WHERE timeline_id = :t AND character_id = :c"
+                "SELECT current_hit_points FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c"
             ),
-            {"t": f.timeline_id, "c": f.defender_id},
+            {"campaign": f.campaign_id, "c": f.defender_id},
         ).scalar()
         assert hp == 13
 

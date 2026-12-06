@@ -41,14 +41,12 @@ from tests.content_support import ContentSetup, add_member
 from tests.database.test_api_knowledge_runtime import learn, published_claim
 from tests.database.test_api_routes_travel import clock_at
 from tests.factories import (
-    make_campaign,
     make_character,
     make_event,
     make_event_effect,
     make_relationship,
     make_relationship_participant,
     make_session,
-    make_timeline,
     make_world_time,
 )
 
@@ -452,54 +450,10 @@ def test_v8_withheld_and_other_campaign_scoped_events_are_refused_as_grant_targe
 # --- V9: build resolution on a branch -------------------------------------------------------------------
 
 
-def test_v9_branch_build_resolution_counts_only_the_route_campaigns_build_effects(x: Two) -> None:
-    from dnd_ai.queries.character_build_resolution import (  # noqa: PLC0415
-        resolve_effective_character_build_id,
-    )
-
-    character = make_character(x.c, x.s.world_id, name="Brancher")
-    builds = [uuid.uuid4(), uuid.uuid4()]
-    earlier = make_world_time(x.c, x.s.world_id, 3)
-    branch_at = make_world_time(x.c, x.s.world_id, 4)
-    attributed = make_event(x.c, x.s.world_id, x.timeline, earlier, campaign_id=uuid.UUID(x.a))
-    make_event_effect(
-        x.c,
-        attributed,
-        target_entity_id=character,
-        target_component="character_build_id",
-        new_value=str(builds[0]),
-        attribute_to_campaign_id=uuid.UUID(x.a),
-    )
-    branch = make_timeline(
-        x.c, x.s.world_id, "Branch", parent_timeline_id=x.timeline, branch_world_time_id=branch_at
-    )
-    c_campaign = make_campaign(x.c, branch, "C", lifecycle_status_code="pending")
-
-    def resolve(campaign: uuid.UUID) -> uuid.UUID | None:
-        return resolve_effective_character_build_id(
-            x.c, character_id=character, timeline_id=branch, campaign_id=campaign
-        )
-
-    assert resolve(uuid.UUID(x.a)) == builds[0]
-    assert resolve(uuid.UUID(x.b)) is None
-    assert resolve(c_campaign) is None
-    # A retained, unattributed build effect counts for nobody.
-    other = make_character(x.c, x.s.world_id, name="Retained")
-    retained = make_event(x.c, x.s.world_id, x.timeline, earlier, campaign_id=uuid.UUID(x.a))
-    make_event_effect(
-        x.c,
-        retained,
-        target_entity_id=other,
-        target_component="character_build_id",
-        new_value=str(builds[1]),
-    )
-    for campaign in (uuid.UUID(x.a), uuid.UUID(x.b)):
-        assert (
-            resolve_effective_character_build_id(
-                x.c, character_id=other, timeline_id=branch, campaign_id=campaign
-            )
-            is None
-        )
+# V9 (`test_v9_branch_build_resolution_counts_only_the_route_campaigns_build_effects`) was retired in
+# P15-C17-S01-T02: it tested C16's RC10 filtering inside the branch resolver, which C17 deletes (C17 plan §8.6). Builds
+# are no longer resolved from effects or ancestry at all; S3 in `test_character_core_campaign_isolation.py` proves a
+# branch campaign reads no other campaign's build.
 
 
 # --- V11, V12: knowledge events and knowledge links -------------------------------------------------
