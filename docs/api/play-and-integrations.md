@@ -51,7 +51,7 @@
 | `POST /campaigns/{campaign_id}/authoring/characters/{character_id}/builds/{build_id}/activate` | ActivateBuildRequest → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/authoring/characters/{character_id}/state/initialize` | InitializeStateRequest → 201 response | canon.edit · campaign receipt |
 
-Activation refuses a build of another ruleset version than the route campaign's pin with 400 `build_ruleset_mismatch` and writes nothing. An unknown build, or one of another character, is 404 first. Since P15-C14-S01-T02 a build has a `build_scope` (`world_shared` or `campaign`; optional on create, listed per build), a `campaign` build is usable only through its origin campaign and is refused activation with 409 `campaign_build_activation_requires_isolation` until campaign-keyed state exists, and creation follows the per-character authority of [ACCESS_CONTROL §3ac](ACCESS_CONTROL.md#3ac-character-builds-scope-and-authority-p15-c14-s01-t02).
+Activation refuses a build of another ruleset version than the route campaign's pin with 400 `build_ruleset_mismatch` and writes nothing. An unknown build, or one of another character, is 404 first. Since P15-C14-S01-T02 a build has a `build_scope` (`world_shared` or `campaign`; optional on create, listed per build), a `campaign` build is usable only through its origin campaign, where it activates into that campaign's state row (since P15-C17-S02-T02; elsewhere it is the unknown-build 404 and the former 409 `campaign_build_activation_requires_isolation` no longer exists), and creation follows the per-character authority of [ACCESS_CONTROL §3ac](ACCESS_CONTROL.md#3ac-character-builds-scope-and-authority-p15-c14-s01-t02).
 
 ## Character state
 

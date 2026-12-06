@@ -30,8 +30,10 @@ for a player character (`create_build_world_shared` / `create_build_campaign`: s
 stewardship (`world.canon.edit`) for any other character. Activation and starting state need the player character to be
 visible through the route campaign. A refused character gets the answer of an unknown id: 403 `world_authority_required`
 on create to a caller without the world capability (which an unknown id needs there too), otherwise 400
-`build_character_invalid`. A `campaign` build is refused activation (409 `campaign_build_activation_requires_isolation`)
-until campaign-keyed state exists (P15-C15 G1): its timeline state row would make it active for every campaign there.
+`build_character_invalid`. A `campaign` build activates only in its origin campaign (P15-C17-S02-T02): the lookup
+finds it nowhere else, so another campaign gets the unknown-build 404, and the version check (X4) still answers before
+the state lock. Activation writes only the route campaign's row, and revision 161 refuses writes to the legacy timeline
+row, so no build can become active timeline-wide.
 
 Optimistic token for an activation: `expected_active_build_id` (the build the
 caller saw as active, or NULL), compared under the state row's `FOR UPDATE` lock,
@@ -68,7 +70,6 @@ from dnd_ai.domain.character_builds import (
     BuildOptionNotAvailableError,
     BuildRulesetMismatchError,
     BuildScope,
-    CampaignBuildActivationRequiresIsolationError,
     CharacterNotPublishedError,
     CharacterStateExistsError,
     CharacterStateMissingError,
@@ -571,12 +572,6 @@ def activate_character_build(
         # X4: the build and the campaign pin are both immutable, so no lock is needed; refused
         # before the state row lock, so nothing is written.
         raise BuildRulesetMismatchError(f"build {character_build_id} is from another version")
-    if build_row.build_scope == BUILD_SCOPE_CAMPAIGN:
-        # The transitional guard (rules foundations §5.1 (a+C)). It stays until P15-C17-S02-T02 lifts it, once
-        # every precondition in the C17 plan §3.6 holds (the legacy write block among them).
-        raise CampaignBuildActivationRequiresIsolationError(
-            f"build {character_build_id} is campaign-scoped"
-        )
     state = _lock_state(connection, campaign_id, character_id)
     if state is None:
         raise CharacterStateMissingError(f"{character_id} has no state in {campaign_id}")

@@ -94,15 +94,6 @@ class BuildRulesetMismatchError(SafeMessageError):
     safe_message = "That build uses a different ruleset version than this campaign."
 
 
-class CampaignBuildActivationRequiresIsolationError(SafeMessageError):
-    """A `campaign` build is not activated until campaign-keyed state exists (P15-C15 G1): the timeline-wide state row
-    would make it active, and readable, for every campaign on the timeline (rules foundations §5.1 (a+C))."""
-
-    safe_status_code = 409
-    safe_error_code = "campaign_build_activation_requires_isolation"
-    safe_message = "A campaign build cannot be activated yet."
-
-
 class CharacterNotPublishedError(SafeMessageError):
     """A build change during play is a recorded event, and an unpublished character
     cannot take part in one."""

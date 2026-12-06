@@ -21,7 +21,7 @@ from sqlalchemy import Connection, text
 from tests.authoring_support import Actor, AuthoringHarness, harness_fixture_factory
 from tests.database.test_character_authoring_cutover import Cut
 from tests.database.test_character_authoring_delegations import error
-from tests.factories import make_character, make_location, make_ruleset_version_for_world
+from tests.factories import make_character, make_location
 
 pytestmark = pytest.mark.database
 
@@ -330,41 +330,12 @@ def test_b7_another_campaigns_gm_gets_the_unknown_id_answer_on_every_build_route
     )  # the control: the origin campaign sees it
 
 
-# --- B8: campaign builds are not activated before C15 ---------------------------------------------------------------
-
-
-def test_b8_a_campaign_build_activates_nowhere_and_the_version_guard_answers_first(
-    s: Builds,
-) -> None:
-    s.grant(s.pc, "build_create_campaign_scoped")
-    build = s.create_build(s.plain_gm, s.pc, scope="campaign").json()["character_build_id"]
-    assert s.initialize(s.plain_gm, s.pc).status_code == 201
-    before = s.written()
-    assert _refused(s.activate(s.plain_gm, s.pc, build)) == (
-        409,
-        "campaign_build_activation_requires_isolation",
-    )
-    assert _refused(s.activate(s.gm, s.pc, build)) == (
-        409,
-        "campaign_build_activation_requires_isolation",
-    )
-    assert s.written() == before
-
-    # A campaign build of A on another ruleset version than A's pin (inserted as a fixture: no route can create one,
-    # since a build is validated against its route campaign's pin) answers the version guard first.
-    other_version = make_ruleset_version_for_world(s.connection, s.world_id)
-    mismatched = s.connection.execute(
-        text("""
-            INSERT INTO character.character_builds
-                (character_id, ruleset_version_id, build_scope_id, origin_campaign_id, created_by_user_id)
-            VALUES (:c, :v, (SELECT build_scope_id FROM character.build_scopes WHERE code = 'campaign'), :a, :u)
-            RETURNING character_build_id
-        """),
-        {"c": s.pc, "v": other_version, "a": s.cid, "u": s.gm.user_id},
-    ).scalar_one()
-    before = s.written()
-    assert _refused(s.activate(s.gm, s.pc, str(mismatched))) == (400, "build_ruleset_mismatch")
-    assert s.written() == before
+# --- B8 (replaced in P15-C17-S02-T02) ------------------------------------------------------------------------------
+# `test_b8_a_campaign_build_activates_nowhere_and_the_version_guard_answers_first` asserted the transitional 409
+# `campaign_build_activation_requires_isolation`, removed by S02-T02 (C17 plan §3.6, §6.4). Its claim, "no campaign build
+# becomes timeline-wide", is carried by G1 in `tests/database/test_campaign_build_activation.py` (the build activates in
+# its origin campaign only; B never sees it), S2 (the legacy row is inert) and W1 (revision 161 refuses legacy writes).
+# Its version half ("the version guard answers first") is G2 there.
 
 
 # --- B9: eligibility does not depend on the NPC/PC kind ---------------------------------------------------------------
