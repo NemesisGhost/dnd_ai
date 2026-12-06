@@ -353,6 +353,152 @@ def test_w1g_nulling_a_missing_reference_and_any_other_update_still_refuses(
         assert _row(db_connection, character) == before
 
 
+# --- W1h: condition 1 (no other column changes) is the only barrier before the foreign key's cleanup ------------------
+# S02-T01-F1 (7/10). Revision 161's first rule refuses any update that changes a column other than the three references
+# and `updated_at`. W1c cannot show it (its combined case is refused by the target-exists check), and W1d/W1e observe only
+# the foreign key's own outcome. Condition 1 is the sole barrier when another AFTER DELETE trigger on the referenced
+# table runs BEFORE PostgreSQL's own foreign-key cleanup: the event row is already gone, the legacy row still cites it, and
+# a trigger can null the reference while also changing a protected column. PostgreSQL fires same-timing row triggers in
+# name order, so a trigger named `A_...` precedes the `RI_ConstraintTrigger_...` that performs the cleanup.
+
+_W1H_TRIGGER = "A_w1h_before_fk_cleanup"
+_W1H_FUNCTION = "narrative.w1h_before_fk_cleanup"
+
+
+def _install_pre_fk_trigger(connection: Connection, body: str) -> None:
+    """A test-only AFTER DELETE trigger on `narrative.events` that runs `body` for the deleted event. Created in the
+    test's own transaction, so it is rolled back with it."""
+    connection.execute(
+        text(f"""
+            CREATE FUNCTION {_W1H_FUNCTION}() RETURNS trigger LANGUAGE plpgsql AS $fn$
+            BEGIN
+                {body}
+                RETURN OLD;
+            END
+            $fn$
+        """)
+    )
+    connection.execute(
+        text(
+            f'CREATE TRIGGER "{_W1H_TRIGGER}" AFTER DELETE ON narrative.events '
+            f"FOR EACH ROW EXECUTE FUNCTION {_W1H_FUNCTION}()"
+        )
+    )
+
+
+def test_w1h_the_probe_trigger_runs_before_the_foreign_key_cleanup(
+    db_connection: Connection, legacy_scene: dict[str, object]
+) -> None:
+    """The ordering and execution path, observed without refusing anything: when the probe trigger runs, the deleted
+    event is already gone and the legacy row still cites it; afterwards the foreign key's cleanup nulls the reference."""
+    character = legacy_scene["characters"][3]
+    db_connection.execute(
+        text("CREATE TEMP TABLE w1h_seen (cited uuid, event_gone boolean) ON COMMIT DROP")
+    )
+    _install_pre_fk_trigger(
+        db_connection,
+        """
+        INSERT INTO pg_temp.w1h_seen
+        SELECT cs.last_event_id,
+               NOT EXISTS (SELECT 1 FROM narrative.events WHERE event_id = OLD.event_id)
+        FROM campaign.character_state cs WHERE cs.last_event_id = OLD.event_id;
+        """,
+    )
+    # By name order the probe trigger fires before every foreign-key action trigger on the same event.
+    fired = (
+        db_connection.execute(
+            text("""
+            SELECT tgname FROM pg_trigger
+            WHERE tgrelid = 'narrative.events'::regclass AND (tgtype & 1) = 1 AND (tgtype & 64) = 0
+              AND (tgtype & 8) = 8 AND (tgtype & 2) = 0
+            ORDER BY tgname COLLATE "C"
+        """)
+        )
+        .scalars()
+        .all()
+    )
+    assert _W1H_TRIGGER in fired
+    assert all(name > _W1H_TRIGGER for name in fired if name.startswith("RI_ConstraintTrigger_a_"))
+    assert any(name.startswith("RI_ConstraintTrigger_a_") for name in fired)
+
+    db_connection.execute(
+        text("DELETE FROM narrative.events WHERE event_id = :e"), {"e": legacy_scene["event_two"]}
+    )
+    seen = db_connection.execute(text("SELECT cited, event_gone FROM pg_temp.w1h_seen")).all()
+    assert [tuple(row) for row in seen] == [(legacy_scene["event_two"], True)]
+    assert (
+        db_connection.execute(
+            text("SELECT last_event_id FROM campaign.character_state WHERE character_id = :c"),
+            {"c": character},
+        ).scalar_one()
+        is None
+    )
+
+
+def test_w1h_a_pre_cleanup_update_that_only_nulls_the_reference_is_the_permitted_outcome(
+    db_connection: Connection, legacy_scene: dict[str, object]
+) -> None:
+    """The control: the same trigger, writing exactly what the foreign key itself would, is not refused. So the refusal
+    in the next test is caused by the protected-column change and not by the trigger's mere presence."""
+    character = legacy_scene["characters"][3]
+    _install_pre_fk_trigger(
+        db_connection,
+        "UPDATE campaign.character_state SET last_event_id = NULL WHERE last_event_id = OLD.event_id;",
+    )
+    db_connection.execute(
+        text("DELETE FROM narrative.events WHERE event_id = :e"), {"e": legacy_scene["event_two"]}
+    )
+    assert (
+        db_connection.execute(
+            text("SELECT last_event_id FROM campaign.character_state WHERE character_id = :c"),
+            {"c": character},
+        ).scalar_one()
+        is None
+    )
+
+
+def test_w1h_a_pre_cleanup_trigger_cannot_change_a_protected_column_with_the_reference(
+    db_connection: Connection, legacy_scene: dict[str, object]
+) -> None:
+    """With revision 161 intact, deleting the event is refused atomically when a trigger that fires before the foreign
+    key's cleanup nulls the reference while also changing a protected column. The refusal is the guard's (55000, naming
+    the table and P15-C17) raised inside the probe trigger's own UPDATE, so no unrelated error can supply the pass."""
+    character = legacy_scene["characters"][3]
+    event = legacy_scene["event_two"]
+    all_rows = db_connection.execute(
+        text("SELECT * FROM campaign.character_state ORDER BY character_id")
+    ).all()
+    before_row = _row(db_connection, character)
+    _install_pre_fk_trigger(
+        db_connection,
+        "UPDATE campaign.character_state SET last_event_id = NULL, "
+        "current_hit_points = current_hit_points - 1 WHERE last_event_id = OLD.event_id;",
+    )
+    with pytest.raises(DBAPIError) as raised, db_connection.begin_nested():
+        db_connection.execute(
+            text("DELETE FROM narrative.events WHERE event_id = :e"), {"e": event}
+        )
+    error = raised.value
+    assert _sqlstate(error) == _REFUSED
+    assert "campaign.character_state" in str(error) and "P15-C17" in str(error)
+    # The refusal came from the probe trigger's UPDATE inside the delete (its function is in the error context).
+    assert "w1h_before_fk_cleanup" in str(getattr(error.orig.diag, "context", ""))  # type: ignore[union-attr]
+    # Atomic: the event survives, the citing row is byte-identical, and no legacy row changed.
+    assert (
+        db_connection.execute(
+            text("SELECT count(*) FROM narrative.events WHERE event_id = :e"), {"e": event}
+        ).scalar_one()
+        == 1
+    )
+    assert _row(db_connection, character) == before_row
+    assert (
+        db_connection.execute(
+            text("SELECT * FROM campaign.character_state ORDER BY character_id")
+        ).all()
+        == all_rows
+    )
+
+
 def _current(connection: Connection) -> str:
     return str(
         connection.execute(text("SELECT version_num FROM core.alembic_version")).scalar_one()

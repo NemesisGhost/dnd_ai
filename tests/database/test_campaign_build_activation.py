@@ -183,3 +183,43 @@ def test_g4_a_correction_of_the_activation_restores_the_previous_build_in_a_only
     ).scalar_one()
     assert str(token) == voided.json()["correcting_event_id"]
     assert _row(s, s.b) == b_row
+
+
+def test_g5_a_keyed_activation_replay_returns_the_receipt_and_writes_nothing(s: Builds) -> None:
+    """Activation-specific keyed replay (S02-T03; review §10.12 noted its absence): replaying an event activation with its
+    key returns the stored receipt, and changes no state row, event, effect, attribution, audit or idempotency row. A
+    replay with a changed payload under the same key is refused."""
+    shared = s.create_build(s.gm, s.pc)
+    assert shared.status_code == 201, shared.text
+    shared_build = str(shared.json()["character_build_id"])
+    build = _campaign_build(s)
+    assert s.initialize(s.gm, s.pc).status_code == 201
+    assert s.activate(s.gm, s.pc, shared_build).status_code == 200  # the administrative baseline
+    assert _advance(s, Times(s).at(3), 0).status_code == 200
+
+    def snapshot() -> tuple:
+        counts = s.connection.execute(
+            text("""
+                SELECT
+                  (SELECT count(*) FROM narrative.events),
+                  (SELECT count(*) FROM narrative.event_effects),
+                  (SELECT count(*) FROM campaign.event_effect_attributions),
+                  (SELECT count(*) FROM audit.change_log WHERE command_name = 'activate_character_build'),
+                  (SELECT count(*) FROM security.idempotent_requests)
+            """)
+        ).one()
+        return (_row(s, s.cid), tuple(counts))
+
+    path = s.url(s.pc, s.cid, f"/builds/{build}/activate")
+    key = s.gm.fresh_key()
+    first = s.gm.post_raw(path, {"expected_active_build_id": shared_build}, key=key)
+    assert first.status_code == 200, first.text
+    assert first.json()["event_id"] is not None
+    after_first = snapshot()
+    assert after_first[1][1] >= 1  # the activation's own effect and attribution exist
+    replay = s.gm.post_raw(path, {"expected_active_build_id": shared_build}, key=key)
+    assert (replay.status_code, replay.json()) == (200, first.json())
+    assert snapshot() == after_first
+    changed = s.gm.post_raw(path, {"expected_active_build_id": None}, key=key)
+    assert changed.status_code == 409, changed.text
+    assert snapshot() == after_first
