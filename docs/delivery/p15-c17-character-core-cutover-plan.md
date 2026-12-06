@@ -4,6 +4,8 @@
 
 **Status (2026-12-05):** S01 and combined S02 are independently reviewed. The C15 A2 schema-test correction is reviewed in §10.16; checkpoint preparation may resume, subject to exact-head CI and the checks CI omits. OD-C17-2 remains open. No reset, G1 activation, deployment, PR or merge is authorized by this plan record.
 
+**Status update (2026-12-06):** Combined g1-live acceptance is PASS with verification limits; the original Section 10.18 INCOMPLETE verdict is preserved and the supplemental three-case completion is recorded in Section 10.19. OD-C17-2, operational activation and actor-s acceptance remain pending; this update authorizes no development reset, deployment or activation.
+
 **Baseline:** `phase15/completion` at `523a998365ccffe074270abda2563228fe6c535c`, equal to `origin`. It contains the C16 merge `f803e0a450cf948c8b3bc70d269a7adfb04b456e` (PR #86) and the C16 merge, g4-live and cleanup records. Migration head: `160_effect_authoring_rule`. Untracked and preserved: `.g4-live-ids.json` (synthetic g4-live IDs, no credentials).
 
 **Register rows:** [P15-C17](work-register.md#p15-c17), [S01](work-register.md#p15-c17-s01), [S01-T01](work-register.md#p15-c17-s01-t01), [S01-T02](work-register.md#p15-c17-s01-t02), [S02](work-register.md#p15-c17-s02), [S02-T01](work-register.md#p15-c17-s02-t01), [S02-T02](work-register.md#p15-c17-s02-t02), [S02-T03](work-register.md#p15-c17-s02-t03); records [g1-live](work-register.md#g1-live) and [g4-live](work-register.md#g4-live). Downstream: [P15-C18](work-register.md#p15-c18), [P15-C19](work-register.md#p15-c19), [P15-C20](work-register.md#p15-c20), [actor-s](work-register.md#actor-s), [transfer](work-register.md#transfer).
@@ -1331,3 +1333,36 @@ The legacy row remained 77/80 across restore. B's correction attempt against A's
 **Verification limits.** The required A-player read matrix was not exercised. The drill queried encounter detail, but did not create a session or capture encounter-preparation HP. It demonstrated shared character identity in B and C, but did not exercise a shared location. These are acceptance gaps; therefore the drill is not a g1-live PASS and no activation readiness is inferred. The A-player and encounter-preparation cases, plus shared-location behavior, must be completed in a subsequent separately recorded run. No development database access, reset, deployment, activation, or actor-s acceptance occurred. OD-C17-2 remains open.
 
 **Cleanup.** Evidence was committed and pushed before cleanup. The supported teardown tool then removed only the two named drill projects, their containers, networks and volumes; generated env files, passwords, overrides and dump were removed. The unrelated Compose project and `.g4-live-ids.json` were preserved. No branch history rewrite or CI trigger occurred.
+
+
+### 10.19 Supplemental completion of post-merge g1-live verification (Codex, 2026-12-06)
+
+**Verdict: SUPPLEMENTAL PASS; combined g1-live PASS with verification limits.** The original Section 10.18 INCOMPLETE verdict and its historical limits remain unchanged. This separately recorded attempt completes only its three omissions: A-player reads, encounter-preparation HP, and actual shared-location behavior. Together with Section 10.18's still-valid evidence, every planned Section 8.4 criterion is satisfied. This does not authorize operational activation; OD-C17-2 remains open.
+
+**Starting state and implementation identity.** Baseline HEAD and origin agreed at `6b5ff97423077afb2d3f43ce91b055186d219b76`. The starting worktree contained only the pre-existing untracked `.g4-live-ids.json`, which was preserved. The actual merged implementation is `96968be38e761616e885deb400f1432c801b6c72`; current checkout descends from that merge, and the `src`, `database`, `scripts` and `tests` trees are byte-for-byte unchanged from it. Source and destination API images were built from that code-equivalent tree. No served-SHA API exists. Both source and restored DBs report `161_character_core_cutover`.
+
+**Isolated supplemental exercise.** Source `g1suppsrcaa9be6eb` served on loopback port 19281; fresh restore destination `g1suppdstaa9be6eb` served on 19282. Each had a separate Compose network/volume and generated credentials; PostgreSQL ports were unpublished. Only synthetic data was used. The unrelated `dnd_ai` project/port 5433, `.g4-live-ids.json` and all unrelated files were preserved.
+
+A player account joined A through invitation and was linked to K. K was initialized in A at 17/24 HP. A session and pending encounter were created; the encounter-preparation response reported K at 17/24. A shared-world settlement was created and published, then the supported travel route moved K there in A. B shares A's timeline. A and B both read the same location details, and both character views returned the same `current_location_id`; B's campaign HP stayed `null/null`.
+
+| Check | Expected and actual before backup | After fresh restore | Disposition |
+|---|---|---|---|
+| A-player character view | 200; HP 17/24 and shared location ID | Byte-identical response | Pass |
+| A-player sheet | 200; build fields null in this fixture | Byte-identical response | Pass |
+| A-player builds list | 403 `forbidden`; no `canon.edit`, so no build state disclosure | Same status/code/message | Pass; expected authorization refusal |
+| A-GM encounter preparation | 200; participant HP 17/24 | Byte-identical response | Pass |
+| A-player encounter-preparation request | 403 `forbidden`; GM authoring surface | Same status/code/message | Pass; expected authorization refusal |
+| Location detail in A and B | 200, same shared location and canon/lifecycle values | A and B remain equal; each matches source | Pass |
+| Character location in A and B after travel | Same location ID; A HP 17/24, B HP uninitialized | Both responses byte-identical to source | Pass |
+
+Exact response-body hashes and comparison results are in [supplemental matrix](evidence/g1-live-2026-12-06/supplemental-2026-12-06/matrix.json). Successful bodies matched byte-for-byte. For 403 refusals, status and safe code/message matched; request correlation IDs were excluded.
+
+**Backup and restore.** The supported `database_recovery.py backup` command ran after the travel event. The final custom-format archive SHA-256 is `428ABB14B2F9245B0E063C3B9C397F2AFB3D3A82017F8F3A7D8CAF434CC06D40`. Supported `restore --mode fresh --confirm-drop --confirm-restore` restored it to the separate destination. The supported verifier returned `OVERALL: PASS` at revision 161 and confirmed the 17/24 campaign row and open location-history row. Destination `/healthz` returned `ok` and the API matrix was repeated.
+
+A first supplemental archive (`E7E41341BC8D0E84EF8FC5625CEA35F6A6A748B4083396460ABB1BE6FB03F6B9`) was made and restored before the actual travel check was added. It is retained as an intermediate attempt only; the final backup and restore were repeated after travel and the final matrix uses the later archive.
+
+**Failures and corrections, kept distinct.** The earlier drill's ruleset UUID did not exist in this clean seed; its world-creation request was refused before writing, and the correct current canon UUID was then used. A downstream campaign request with null timeline and a session request missing its title were validation-refused; corrected requests succeeded. Encounter preparation first returned `clock_required`; setting campaign time through supported calendar/world-time/clock routes corrected it. The first restored API start used a source password rather than the independently generated destination role password and failed readiness; the role password was reset from the destination's own generated URL, after which health checks passed. The initial pre-travel backup is not treated as final evidence. No production defect was demonstrated.
+
+**Combined disposition and limits.** Section 10.18's campaign-local state, legacy blocking, correction/replay, attribution, write refusal and post-restore operation evidence is reused; this supplemental attempt does not repeat that full matrix or broad suites. Its scope is only the three prior gaps. With these results, combined g1-live is PASS. This is synthetic recovery evidence only. It does not perform development-database access/reset, deployment, operational G1 activation or actor-s acceptance. OD-C17-2 remains an owner decision. Activation still requires the separate explicit owner approval and record under Section 8.5.
+
+**Cleanup.** At this record revision, the sanitized evidence is ready to push and the named supplemental projects, volumes, generated credentials, temporary files and archive remain disposable and isolated. Cleanup will be recorded after the evidence push. The original owner Compose project, `.g4-live-ids.json` and unrelated files remain preserved.
