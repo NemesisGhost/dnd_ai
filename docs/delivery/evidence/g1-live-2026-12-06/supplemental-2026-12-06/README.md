@@ -70,4 +70,4 @@ The earlier §10.18 drill supplies the campaign-local character-core, legacy-wri
 
 This supplemental run intentionally does not repeat the original full matrix or broad suites. Its conclusion depends on the §10.18 evidence for those other cases. It uses synthetic disposable data only. No development-database access, development reset, deployment, operational activation or actor-s acceptance occurred. OD-C17-2 remains an owner decision. G1 activation still requires the separate §8.5 approval and activation record.
 
-Cleanup status will be recorded in a follow-up after the sanitized evidence is pushed; until then, only the two named disposable projects and this run's generated scratch files remain.
+After the sanitized evidence was pushed, the supported teardown removed only `g1suppsrcaa9be6eb` and `g1suppdstaa9be6eb`, including containers, networks and volumes. The four named API/migrate images, the two generated env files and `.tmp/g1supp-aa9be6eb` were removed. The unrelated `dnd_ai` owner project remains running. `.g4-live-ids.json` remains unchanged at SHA-256 `5C5E6B53C7CD45D0EEC528412E0B2B2198F1D121ABE595588B43714C2069C6C2`.
