@@ -1035,3 +1035,68 @@ The owner approved **option (a), campaign token**, on 2026-12-05. S02-T01 may pr
 - E1–E3 were reused from §10.9 and from the committed W1 cases; only E4 and condition 1 were re-observed.
 - The earlier implementation-time failures, reruns and setup defects in §10.9 remain separate history.
 - Static checks (ruff, mypy, `uv lock --check`) were reused from §10.9; no code changed since.
+
+### 10.11 S02-T02 implementation: lift the campaign-build activation guard (Sonnet, 2026-12-05): ready for Luna's review
+
+**Ancestry.**
+- **Baseline:** `91a59167dc73a965b0d47a98c3b7ad90730b8808` (the S02-T01 review record, §10.10), equal to `origin/phase15/completion`. Tracked files were clean; untracked `.g4-live-ids.json` was preserved and is untouched.
+- **No concurrent writer** before starting or before either commit: `origin` matched, no Git lock, and no other Git or Python process was running.
+- **Implementation:** `a14efd8ddf168f98aaf260e7b4a0cbd563e87da6`, pushed.
+
+**The §3.6 preconditions, as this task relied on them** (Luna's review confirms each):
+1. Activation writes only the route campaign's row: S01-T02 (§10.6, §10.7).
+2. Every G1 reader resolves the build through `resolve_campaign_active_build`: S01-T02.
+3. Corrections restore a build only in the origin campaign's row: S01-T02, with the token rule from S02-T01 (§10.9, §10.10).
+4. Revision 161 refuses legacy writes at the database: S02-T01. §10.10 verified the production behavior, including condition 1, with a reviewer experiment. The repository does not yet prove condition 1 (finding S02-T01-F1, below).
+
+**What changed (plan §6.4).**
+- **`commands/character_builds.py`:**
+  - The guard and its import are removed; the module docstring now states that a `campaign` build activates only in its origin campaign.
+  - The activation lookup's scope filter (`s.code = :shared OR b.origin_campaign_id = :campaign`), the X4 version check before the state lock, the C13 visibility gate, the operation-scope and character locks, the campaign row lock, the token, the administrative first activation and the event, effect and attribution of later ones are all unchanged.
+- **`domain/character_builds.py`:** `CampaignBuildActivationRequiresIsolationError` and its code `campaign_build_activation_requires_isolation` are deleted. No runtime path, script, portal or Foundry file referenced them.
+- **Docs:**
+  - ACCESS_CONTROL §3ac and play and integrations now describe origin-only activation and record that the 409 no longer exists;
+  - DATABASE_MODEL §7.4 is updated;
+  - rules foundations §5.1 (a+C) gains a dated note that G1 has moved to (b), while G2 and G3 stay in (a+C).
+- **Portal:** the activation dialog in `CharacterBuildPages.tsx` says "…the character sheet uses in this campaign" instead of "on this timeline", closing the §10.6/§10.7 wording item for the page this task owns. No other client change.
+- **Inventories:** the R01 manifest and `r01_pending_routes.py` were regenerated with no difference; the guard changed no route, capability or written table. No migration.
+
+**Acceptance** (new `tests/database/test_campaign_build_activation.py`, on C14's build-scope scene: A and B on one timeline, one ruleset pin).
+
+| Case | What it shows |
+|---|---|
+| G1 | A's GM activates A's `campaign` build in A: 200. A's builds list and sheet show it. B's list omits it. B's GM and the world steward get the unknown-build 404 activating it in B, the same as a random id. No build, state or audit row is written, and B's row is byte-identical. |
+| G2 | A `campaign` build of another ruleset version (inserted as a fixture) is still 400 `build_ruleset_mismatch`, and writes nothing. |
+| G3 | A player (`world_reviewer_player`), a player holding an ongoing `primary_controller` assignment for the character, and a Foundry device principal with `character_state_sync` each get 403. Nothing is written and A's row is unchanged. |
+| G4 | After A's administrative baseline, a world-shared build, and an event activation of A's campaign build, voiding that activation restores the world-shared build in A, with the correcting event as A's token. B's row (its own baseline) is byte-identical. |
+
+**Probes.** Each mutated `src/dnd_ai/commands/character_builds.py`, ran the new acceptance file, and restored the file byte-identically (SHA-256 `21cda792e112d525fe8557adee4505d464eb8209d7213472df1deaca76fcf26e` before and after both).
+1. **Reinstate the guard:** 2 failed, 2 passed (G1, and G4, whose event activation is of the campaign build). The deleted error class no longer exists, so the probe reinstated the same campaign-scope refusal with an existing class (`BuildAlreadyActiveError`). The refusal condition is what is probed, not the code.
+2. **Drop the origin-campaign filter from the activation lookup:** 1 failed, 3 passed. G1's B case got 200 instead of 404.
+
+**Runs** (per-session test databases on the local PostgreSQL 18 server only). There were no failing runs in this task; every run below passed the first time.
+
+| Command | Result |
+|---|---|
+| `test_campaign_build_activation.py` (first run) | 4 passed |
+| Targeted selection, 19 files: the new file, build scope (including B10's keyed replay), version guard, the build API (including replay), `test_character_builds.py`, build concurrency, campaign isolation (S1–S7, S9), C1–C5 corrections, S10 coherence, resolution F1–F3, sheet query, sheet API; units: legacy-unused, staged-only, scripts, R01 manifest, R01 pending call sites, R01 authorization structure, attribution producers | **149 passed** |
+| Portal `App.characterBuilds.test.tsx` (PowerShell, `C:\` cwd), `tsc --noEmit`, `eslint` on the page | 10 passed; clean |
+| `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --check`, `git diff --cached --check` | Clean |
+
+**Adaptations.** `test_character_build_scope.py::test_b8_a_campaign_build_activates_nowhere_and_the_version_guard_answers_first` is replaced and left as a pointer comment (permitted by §6.4).
+- **Replacement rule:** its claim, "no campaign build becomes timeline-wide", is carried by G1 (B never sees it), S2 (the legacy row is inert) and W1 (revision 161 refuses legacy writes).
+- **Version half:** its "the version guard answers first" half is G2.
+- **Test grading:** exposure is low, because the refused behavior is now the intended one. Probe 1 shows G1 fails if a guard returns.
+- Ruff removed the scope file's now-unused `make_ruleset_version_for_world` import. No other test changed.
+
+**Deviations.**
+- **Probe 1** uses a stand-in error class, as above.
+- **G3** asserts the 403 for each caller rather than distinguishing why. The activation route's capability (`canon.edit`) and human-principal requirement are unchanged by this task.
+- **The activation lookup still selects `build_scope`,** which is now unused. The lookup and its filter are left byte-for-byte as reviewed, so that probe 2 targets the filter that matters.
+
+**Open items.**
+- **S02-T01-F1, 7/10, stays open and visible.** A committed W1h regression (a trigger that runs before the foreign key's cleanup and tries to change a protected legacy column) and a discriminating replay of probe 5 against it must land before the C17 checkpoint PR. §10.10's temporary reviewer experiment is not repository coverage. This task does not resolve the finding.
+- **OD-C17-2 remains open.** Enabling this code path is not G1 operational activation and not owner acceptance.
+- **Next:** S02-T03 (cross-surface isolation acceptance) waits for Luna's review of this task.
+
+**Not done:** no S02-T03, PR, merge, non-test database access, reset, deployment or G1 activation; no full suite, broad rerun or harness work.
