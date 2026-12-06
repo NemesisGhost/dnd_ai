@@ -1196,3 +1196,41 @@ No full suite, broad rerun or harness change; the scenario file reuses the exist
 **Bounded verification.** The stable-tree selection of the new journey, Foundry sync command path, activation/G5, W1h and migration controls, and correction paths collected **61 passed, 1 deprecation warning**. Three additional targeted S1 and uninitialized/authorization API cases passed. Probe 5 was run separately as described above. Prior portal evidence (123 passed) and Foundry client evidence (77 passed) were reused because those files and interfaces are unchanged. `git diff` confirms the task's implementation commit changes tests only; the restored migration matches its full SHA receipt. The disposable database container was removed. No broad suite or non-test database was used.
 
 **Open decisions and limits.** OD-C17-2 remains open; no reset, deployment or G1 activation occurred. W1h resolves S02-T01-F1 for the C17 PR, while its historical score and nondiscriminating original probe remain visible. Foundry event correction and the specific uninitialized player/controller HP refusal combination were not directly exercised. S02 completion does not include g1-live, OD-C17-2 activation, actor-s acceptance or deployment. Checkpoint PR preparation may start; complete CI on its exact head and the plan's omitted checks remain required. No PR was opened, no merge was performed, and no production implementation was changed.
+
+### 10.15 C15 schema-test correction for revision 161 (Sonnet, 2026-12-05): ready for Luna's review
+
+**Why.** While preparing the C17 checkpoint PR, the changed-module coverage run on `13d59950b0fc6f823db526f944613a3a4fa28fa3` found a deterministic test failure on the head. PR preparation stopped before any readiness record, PR or CI run. This is a test-only correction; the checkpoint resumes on the resulting head after independent review.
+
+**Failures preserved (separate from the corrected passes).**
+- **Coverage run, grouped:** **871 passed, 1 failed** (55 test files, `coverage run --branch --source=src/dnd_ai`, 15 min 6 s) at `13d59950b0fc6f823db526f944613a3a4fa28fa3`. The one failure was `tests/database/test_campaign_character_state_schema.py::test_a2_two_campaigns_on_one_timeline_hold_their_own_state`. This is a failed run, not an entirely passing one.
+- **Isolated rerun of that file:** **1 failed, 5 passed.** The failure reproduced alone, so it is deterministic, not an ordering effect. Error: `Writes to legacy timeline-keyed table campaign.character_state are disabled by P15-C17` (SQLSTATE `55000`, raised by `campaign.refuse_legacy_character_state_write()`), from the test's direct `INSERT INTO campaign.character_state`.
+- **Cause:** C15's A2 test deliberately inserts a legacy row, and a duplicate, to show the legacy `(timeline, character)` key holds one row for both campaigns (X3). Revision 161 (S02-T01) refuses every ordinary legacy write, so the first insert is now refused.
+
+**Missed test selection (a coverage gap in the evidence, not in production).** No S02 task selection included `test_campaign_character_state_schema.py`: S02-T01's recorded selections (§10.9, §10.10) named the correction, migration, S10, correction-concurrency, correction-API, event-origin and legacy-schema (`test_character_timeline_state.py`) files, and S02-T02 and S02-T03 reused those selections. The C15 schema file was in S01-T02's affected set, but that ran before revision 161 existed, so it passed then. Nothing between S02-T01 and the coverage run executed it. A search for every test file naming the legacy table found no other file affected: all but the item-state files, the staged-only guard and the factory helper ran in the coverage run, and those ran separately (10 passed).
+
+**Correction** (`1e4a2c3ee6ac5a98a68193ee1fd6642c4b6f91c8`, baseline `13d59950b0fc6f823db526f944613a3a4fa28fa3`). One file, `tests/database/test_campaign_character_state_schema.py`; no production, migration or helper change.
+- **Setup changed:** the two deliberate legacy inserts (the row, then the duplicate) now run inside `legacy_character_state_fixture_write(c)`, imported from `tests.factories`.
+- **What the helper bypasses.** It runs `ALTER TABLE campaign.character_state DISABLE TRIGGER tr_character_state_legacy_write_block` inside a savepoint and re-enables that one trigger on exit. The primary key, every CHECK and foreign key, and the other row triggers stay active. The helper is unchanged.
+- **Assertions kept:** the legacy key's primary-key refusal (`character_state_pkey`) and every campaign-isolation assertion in the test (two campaigns' own rows, conditions and resources, and the in-campaign duplicates).
+- **Assertion added:** after the context exits, an ordinary legacy insert is refused again with the guard's message (`P15-C17`). The write block is therefore re-enabled and is not left bypassed.
+
+**Probe.** Mutation: insert `ALTER TABLE campaign.character_state DROP CONSTRAINT character_state_pkey` before the helper block (the legacy uniqueness removed, in the test's own transaction). Result: **1 failed, 5 passed**, the intended assertion: `Failed: DID NOT RAISE DBAPIError`, because the duplicate legacy insert no longer violates the key. Restored byte-identically: `tests/database/test_campaign_character_state_schema.py` SHA-256 `e63f46121b66fb62c0631b08891a4706219599ab5a28046be6a2a7b3560ff5bf` before and after.
+
+**Corrected passes** (per-session test databases only):
+
+| Command | Result |
+|---|---|
+| `test_campaign_character_state_schema.py` (full file), after the first edit | 6 passed |
+| The same file after the added assertion, with `test_character_core_cutover_migration.py` (W1a–W1h, W2: ordinary inserts, updates and direct NULL writes still refused outside the context) | 32 passed |
+| `ruff format --check` and `ruff check` on the file, the documentation checker, `git diff --check` | Clean |
+
+Revision 161's SHA-256 is unchanged (`EAAA63B6…71F1`). Nothing under `src/` or `database/` changed.
+
+**The coverage measurement, preserved.**
+- **Revision and tool:** run at `13d59950b0fc6f823db526f944613a3a4fa28fa3`, a transient `uv run --with coverage` overlay (`--branch --source=src/dnd_ai`), data kept outside the repository; no lockfile or environment change.
+- **Scope:** 55 test files (the union of the C17 task selections, the new S02 files and the legacy-schema and structural guards), a targeted selection and not a full suite.
+- **Exclusions:** revision 161 and other migrations run in `alembic` subprocesses outside the measured process; `scripts/` and the portal are outside `--source`; the metadata file `persistence/tables/campaign.py` changed only a comment.
+- **Result:** the 14 changed live `src` modules at 95.2% of statements combined (1914 of 2011); 65 of 65 changed statements covered. Per module: `api/character_builds` 98.6, `api/character_state` 90.1, `api/characters` 83.2, `commands/character_builds` 99.1, `commands/character_state` 95.2, `commands/encounters` 98.9, `commands/event_corrections` 89.1, `domain/character_builds` 87.2, `persistence/tables/campaign` 100, `queries/campaign_character_core` 100, `queries/character` 97.4, `queries/character_builds` 100, `queries/character_sheet` 97.0, `queries/encounter_preparation` 97.0. No numeric threshold binds.
+- **Reuse:** this correction changes one test file and no production code, so the production-coverage figures above stay applicable to the corrected head. The checkpoint record should cite them with the revision, scope and the one failed run recorded here; they are not described as an all-passing run.
+
+**Not done.** No readiness record, PR, CI run, merge, non-test database access, reset, deployment or G1 activation. OD-C17-2, g1-live, activation and actor-s acceptance are unchanged and pending. After Luna's review, checkpoint preparation resumes on the resulting head.
