@@ -1248,3 +1248,54 @@ Revision 161's SHA-256 is unchanged (`EAAA63B6…71F1`). Nothing under `src/` or
 **Coverage reuse and limits.** Reuse of the 95.2% combined changed-live-module statement coverage and 65/65 changed statements from §10.15 is justified because this correction changes only one test file; production modules, migrations, the fixture helper and metadata are unchanged. Preserve the original run's exclusions: migrations executed in Alembic subprocesses, scripts and portal outside `--source`, and the metadata file's comment-only change. The reused coverage is a targeted measurement, not a full-suite result, and its 871/1 run is not described as all passing. I reviewed the uniqueness omission-probe result and its before/after SHA-256 receipt `e63f46121b66fb62c0631b08891a4706219599ab5a28046be6a2a7b3560ff5bf`; current file SHA matches. Documentation and whitespace checks passed after this record. No broad suite, non-test database, CI, PR, merge, reset, deployment or activation was run or performed. OD-C17-2, g1-live and activation remain open.
 
 Checkpoint preparation may resume on the reviewed head. This does not open a PR or start CI; those remain separate owner-authorized steps with exact-head CI required.
+
+### 10.17 C17 checkpoint readiness and the checks CI omits (Sonnet, 2026-12-05)
+
+**Ancestry.**
+- **Start.** HEAD = `origin/phase15/completion` = `edf6d532c17d3acbd8d4a5992b188df18f0b4f6a` (Luna's §10.16 record). Tracked files were clean; untracked `.g4-live-ids.json` is preserved and was never staged. No Git lock and no other writer.
+- **PR base.** `main` at `f803e0a450cf948c8b3bc70d269a7adfb04b456e` (the C16 merge), an ancestor of HEAD. At this point the range has 26 commits, 73 files and 16 changed files under `src/`, `scripts/` and `database/`; this record adds two documentation files.
+
+**Readiness.** Nothing blocks opening the C17 checkpoint PR as a draft. Every task, slice and correction below passed independent review with its recorded limits; none is described as better than that.
+
+| Record | Verdict (score) |
+|---|---|
+| Plan review ([§10.1](#p15-c17-plan-review)) | CHANGES REQUIRED, with two blocking findings: **9/10** (corrections not switched with the row) and **8/10** (a forgeable cascade exception). Verdict and scores unchanged. |
+| Bounded re-review of the corrections (§10.3) | Finding 1 PASS; finding 2 PASS WITH VERIFICATION LIMITS. Historical scores 9/10 and 8/10 preserved. |
+| S01-T01 ([§10.5](#p15-c17-s01-t01-review)) | PASS WITH VERIFICATION LIMITS, 9/10 |
+| S01-T02 and combined S01 (§10.7) | PASS WITH VERIFICATION LIMITS, 8/10 each |
+| S02-T01 ([§10.10](#p15-c17-s02-t01-review)) | PASS WITH VERIFICATION LIMITS, 8/10 |
+| S02-T02 (§10.12) | PASS WITH VERIFICATION LIMITS, 8/10 |
+| S02-T03 and combined S02 (§10.14) | PASS WITH VERIFICATION LIMITS, 8/10 each |
+| C15 schema-test correction (§10.16) | PASS WITH VERIFICATION LIMITS, 8/10; fixture-bypass finding 7/10 |
+
+**Findings and decisions, preserved.**
+- **Both original plan findings** (9/10, 8/10) keep their text, scores and verdict at §10.1; §10.2 and §10.3 are their proposed resolution and re-review.
+- **S02-T01-F1 (7/10)** is resolved by the committed W1h regression and an independent probe-5 replay (§10.14). Its original probe-5 result is kept as history: the specified mutation did not fail W1c (§10.9), which is why W1h exists. The W1h replay failed only W1h, 1 failed and 25 passed, and the migration was restored with SHA-256 `eaaa63b6…71f1`.
+- **OD-C17-1, option (a)**, is recorded (§10.8) and implemented: a character-core effect is reversible only when the campaign row's `last_event_id` equals the corrected event and the component still equals the effect's value. The accepted consequence is that a later HP write makes an earlier build activation non-reversible.
+
+**Failed and grouped runs, kept apart from later passes** (the causes are stated only where established):
+- **S01-T01:** probe 4's first run caught a vacuous guard pattern, fixed before committing (§10.4).
+- **S01-T02:** the first run was interrupted at collection (2 errors); the second had 110 failed, 689 passed; the third had 23 failed, 455 passed (20 in files edited after collection, 3 real adaptation misses); the review's bounded selection was 388 passed, 2 failed, both global-count failures that passed together in isolation, causes not established (§10.6, §10.7).
+- **S02-T01:** probe 1's first edit caused a SQL column error and was not counted; probe 5 did not discriminate; earlier spike attempts were setup defects (§10.9).
+- **S02-T03:** the combat sync failed on the harness's uncommitted data (a setup finding), and a leftover helper reference failed A3 once (§10.13).
+- **C15 schema test:** the coverage run was **871 passed, 1 failed** (55 files, at `13d59950`) and the isolated rerun **1 failed, 5 passed**, both deterministic consequences of a direct legacy insert after revision 161; the correction then passed 6 and 32 tests (§10.15, §10.16). The test selection that missed the file is recorded there.
+
+**Checks CI omits** (DEVELOPMENT §11.3; plan §7), at the head before this record (`edf6d532`):
+- **Documentation checker:** clean.
+- **`uv lock --check`:** clean (54 packages).
+- **`git diff --check` over the PR range** (`origin/main..HEAD`): clean, plain and with `core.whitespace=cr-at-eol`.
+- **Changed-module coverage: reused from §10.15, not rerun.**
+  - **Revision and tool:** measured at `13d59950b0fc6f823db526f944613a3a4fa28fa3` with a transient `coverage` overlay (`--branch --source=src/dnd_ai`).
+  - **Scope:** a targeted selection of 55 test files, not a full suite.
+  - **Exclusions:** revision 161 and other migrations ran in `alembic` subprocesses outside the measured process; `scripts/` and the portal are outside `--source`; the metadata file `persistence/tables/campaign.py` changed only a comment.
+  - **Result:** the 14 changed live modules reached **95.2%** of statements combined (1914 of 2011), and **65 of 65** changed statements were covered. That run produced **871 passed, 1 failed**; it is not described as an all-passing run.
+  - **Reuse:** the only change since is one test file (§10.15, 32 passed after the correction), and no production module, migration, helper or metadata changed, so the figures stay applicable. The broad selection was not rerun to obtain a clean label. No numeric threshold binds this merge; the values are recorded for the owner.
+- Reviewed implementation evidence is reused unchanged. No local full suite, duplicate broad run, harness work or additional review was done.
+
+**Still pending, not claimed.**
+- **OD-C17-2** (the development database's disposition at activation: reset first, or upgrade in place; revision 155's prerequisite stands) remains open. **No development-database reset was performed.**
+- **g1-live** (§8.4): a post-merge synthetic backup/restore and visibility drill, required before activation and not a PR gate. Not done.
+- **Operational activation** (§8.5) and **owner acceptance** (actor-s, after g1-, g2- and g3-live): not done.
+- Conditions and resources (P15-C18), item state (P15-C19), controller intents (P15-C20), lineage seeding and copy are outside C17.
+
+**PR.** One draft PR from `phase15/completion` into `main`. Merging needs complete passing CI on its exact head and the owner's merge. The final CI result is reported with the PR, not recorded by a further commit.
