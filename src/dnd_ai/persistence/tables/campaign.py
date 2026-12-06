@@ -629,10 +629,8 @@ character_state = Table(
     PrimaryKeyConstraint("timeline_id", "character_id"),
     schema="campaign",
     comment=(
-        "Current combat/vitals state for a character on a timeline: HP, exhaustion, "
-        "death saves, initiative when in an encounter, and current transformed form. "
-        "One row per (timeline, character) — see the module docstring on why there is "
-        "no event-linked history yet."
+        "Legacy timeline-keyed character state (read-only since the G1 cutover, P15-C17). "
+        "Unread by the application; new writes refused."
     ),
 )
 
@@ -882,7 +880,7 @@ campaign_character_state = Table(
     comment=(
         "Current combat/vitals state for a character in one campaign (ADR 0021 OD-1): HP, exhaustion, "
         "death saves, initiative, the transformed form and the active build. One row per (campaign, "
-        "character); no row means uninitialized in that campaign. " + _CAMPAIGN_STATE_STAGED
+        "character); no row means uninitialized in that campaign."
     ),
 )
 

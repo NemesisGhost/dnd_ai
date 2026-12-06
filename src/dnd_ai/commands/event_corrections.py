@@ -18,13 +18,11 @@ Nothing is reversed unless every effect is reversible. Originals are never edite
 deleted; `campaign.effective_events()` already ignores events that are not `recorded`.
 Events reachable here are those of the campaign's own timeline only.
 
-Character core is campaign-keyed (P15-C17-S01-T02, plan §3.7). A `current_hit_points` or
+Character core is campaign-keyed (P15-C17, plan §3.7). A `current_hit_points` or
 `character_build_id` effect is assessed and reversed only on the route campaign's
 `campaign.campaign_character_state` row, which C16's gate makes the effect's origin campaign; the
 legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written. A missing campaign
-row makes the effect not reversible (`state_changed`). The interim reversibility rule is the value
-comparison (the row's component equals the effect's `new_value`); owner decision OD-C17-1 adds its
-condition in S02-T01.
+row makes the effect not reversible (`state_changed`). Per owner-approved OD-C17-1 option (a), reversibility requires both the row's `last_event_id` to equal the corrected event and the component to equal the effect's `new_value`. Because HP and builds share this token, a later HP write can make an earlier build activation non-reversible.
 
 Lock order: operation scope (world, membership rows, account, campaign `FOR SHARE`), the
 event row `FOR UPDATE`, then the state rows the reversals touch (`FOR UPDATE`).
@@ -385,22 +383,27 @@ def _assess_effect(
     if component == "current_hit_points":
         current = connection.execute(
             text(
-                "SELECT current_hit_points FROM campaign.campaign_character_state "
+                "SELECT current_hit_points, last_event_id FROM campaign.campaign_character_state "
                 "WHERE campaign_id = :campaign AND character_id = :c" + suffix
             ),
             {"campaign": campaign_id, "c": character},
-        ).scalar()
-        ok = current is not None and current == effect.new_value
+        ).one_or_none()
+        ok = (
+            current is not None
+            and current.last_event_id == event_id
+            and current.current_hit_points == effect.new_value
+        )
     elif component == "character_build_id":
         row = connection.execute(
             text(
-                "SELECT character_build_id FROM campaign.campaign_character_state "
+                "SELECT character_build_id, last_event_id FROM campaign.campaign_character_state "
                 "WHERE campaign_id = :campaign AND character_id = :c" + suffix
             ),
             {"campaign": campaign_id, "c": character},
         ).one_or_none()
         ok = row is not None and (
-            (None if row.character_build_id is None else str(row.character_build_id))
+            row.last_event_id == event_id
+            and (None if row.character_build_id is None else str(row.character_build_id))
             == effect.new_value
         )
     else:  # party_membership

@@ -34,7 +34,12 @@ from tests.content_support import ContentSetup
 from tests.database.test_api_character_builds import create_build
 from tests.database.test_api_knowledge_runtime import published_npc
 from tests.database.test_api_routes_travel import clock_at
-from tests.factories import make_character_state, make_event, make_event_effect
+from tests.factories import (
+    legacy_character_state_fixture_write,
+    make_character_state,
+    make_event,
+    make_event_effect,
+)
 
 pytestmark = pytest.mark.database
 
@@ -78,10 +83,11 @@ class Scene:
 
     def set_legacy(self, **values: Any) -> None:
         sets = ", ".join(f"{column} = :{column}" for column in values)
-        self.c.execute(
-            text(f"UPDATE {_LEGACY} SET {sets} WHERE timeline_id = :t AND character_id = :k"),
-            {"t": self.timeline, "k": self.k, **values},
-        )
+        with legacy_character_state_fixture_write(self.c):
+            self.c.execute(
+                text(f"UPDATE {_LEGACY} SET {sets} WHERE timeline_id = :t AND character_id = :k"),
+                {"t": self.timeline, "k": self.k, **values},
+            )
 
     # --- what the readers return, and every row the invariant watches ---------------------------
     def readers(self, character: str | None = None) -> tuple:

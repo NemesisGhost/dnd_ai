@@ -266,9 +266,14 @@ def test_a_hit_point_correction_is_refused_once_the_state_has_moved_on(s: Conten
         and refused.json()["error"]["code"] == "correction_not_reversible"
     )
     assert status_of(s, first) == "recorded" and hp_state(s, pc)[0] == 12
-    # The later one is still the latest change, so it can be undone, and then the first.
+    # Undoing the later event writes the correcting event as the campaign token. Under the
+    # owner-approved shared-token rule, the earlier event cannot then be corrected.
     assert void(s, later).status_code == 200 and hp_state(s, pc)[0] == 15
-    assert void(s, first).status_code == 200 and hp_state(s, pc)[0] == 20
+    earlier = s.gm.get(events_url(s, first, "/correction-preview")).json()
+    assert earlier["can_correct"] is False
+    refused_again = void(s, first)
+    assert refused_again.status_code == 409
+    assert status_of(s, first) == "recorded" and hp_state(s, pc)[0] == 15
 
 
 def test_voiding_an_activation_event_restores_the_previous_build(s: ContentSetup) -> None:
@@ -422,7 +427,10 @@ def test_replay_returns_the_same_receipt_and_one_correction(s: ContentSetup) -> 
     first = s.gm.post_raw(events_url(s, event, "/void"), {"reason": "x"}, key=key)
     again = s.gm.post_raw(events_url(s, event, "/void"), {"reason": "x"}, key=key)
     assert first.status_code == again.status_code == 200 and first.json() == again.json()
-    count = s.connection.execute(text("SELECT count(*) FROM narrative.event_corrections")).scalar()
+    count = s.connection.execute(
+        text("SELECT count(*) FROM narrative.event_corrections WHERE corrected_event_id=:event"),
+        {"event": event},
+    ).scalar()
     assert count == 1
 
 
