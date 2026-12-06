@@ -964,3 +964,74 @@ The owner approved **option (a), campaign token**, on 2026-12-05. S02-T01 may pr
 **Mutation probes and restoration receipts.** Probe 1's initial table-name-only edit caused a SQL column error and is not counted as the meaningful result. The corrected compensation mutation targeted the legacy row; S10a failed rather than demonstrating campaign-visible success. Probe 2 (remove the campaign-token condition) made C3 fail. Probe 3 (refuse every UPDATE) made W1d and W1e fail. Probe 4 (remove the event `NOT EXISTS`) made W1b fail for both roles. For Probes 1-2, `event_corrections.py` was restored to SHA-256 `653F6B7F05666498D8C87F53FE0BB0EACED568C871EE8AA5B47C74B60DCBAB03`; for Probes 3-5, revision 161 was restored to SHA-256 `EAAA63B60600F188186CC7E417771024B6A1388972B73F945F441355E20171F1`. Each before/after hash matched. Probe 5's specified W1c mutation (remove the unchanged-columns comparison) did **not** fail: all six W1c role/case combinations passed because the target-exists check independently refused them. A temporary AFTER DELETE trigger experiment also did not raise: PostgreSQL's FK cleanup had already cleared the reference before the user AFTER DELETE trigger queried it. The probe list is corrected in §6.3; W1c is not evidence for condition 1. W1d/W1e still compare the actual FK outcome against all non-reference columns. This is an evidence limit for condition-1 mutation discrimination, not a migration or FK-cleanup failure.
 
 **Limits and gates.** All database operations were against the separate throwaway container and its per-session test databases. No development/non-test database was accessed, and no reset, activation, deployment, PR or merge occurred. OD-C17-1 is recorded and implemented as option (a). OD-C17-2 remains open. The implementation is ready for independent S02-T01 review; S02-T02 remains gated on that review. This task record is not an independent review or activation approval.
+
+### 10.10 <a id="p15-c17-s02-t01-review"></a>Independent review of S02-T01 (Opus, 2026-12-05)
+
+**Verdict: PASS WITH VERIFICATION LIMITS, 8/10.** S02-T02 may start from this record. One test-coverage finding (S02-T01-F1, 7/10) stays open: it is a test-only addition, required before the C17 checkpoint PR, and does not block S02-T02. Production behaviour was verified correct for the case it concerns.
+
+**Ancestry and state.**
+- HEAD and `origin/phase15/completion` both equal the expected records HEAD `83eed5fdf5cf2151d49b82b617d7dab1d92d6150`.
+- The chain from the prior review is linear: `68c21c939213dc2eeb20f38ebbe151a7046a3fb5` (S01-T02 review), then `12daed0cfeacd86fd63ffd0dc16333aaf98bedaf` (owner decision OD-C17-1, §10.8), then the implementation `14fdb496307f08cb69c91f9ff86d65d292c1a675`, then the records `83eed5fd`.
+- The starting worktree held only the untracked `.g4-live-ids.json`, which is preserved. No concurrent git, Python, uv or node process was running.
+- Hashes match the §10.9 receipts before and after this review: revision 161 `EAAA63B6…71F1` and `event_corrections.py` `653F6B7F…AB03`. No implementation file was modified.
+
+**Correction policy (OD-C17-1 option (a)).**
+- **Recorded faithfully.** §4.2 and §10.8 record option (a) with its cross-component consequence accepted. They also state that OD-C17-2 stays open and that no reset or activation is authorized.
+- **Implemented under the lock.** `_assess_effect` requires `last_event_id = event_id` and the value check, for both `current_hit_points` and `character_build_id`. It reads the route/origin campaign row, adding `FOR UPDATE` when `lock` is set (void and correct). The unlocked read serves only the preview. `_compensate` writes the correcting event as the new token on the same campaign row. The legacy row is never touched.
+- **Covered cases:**
+  - ABA (C3b);
+  - a later HP change making an earlier activation irreversible (C3a);
+  - a pre-switch event against a re-initialized, equal-valued campaign row (C4);
+  - token advance and attribution of the compensating effect to A (C1);
+  - campaign-only build restoration (C2);
+  - atomic refusal, which writes no correction, event, effect, attribution or audit row, and leaves the core row byte-identical (C3/C4 `_durable_counts`);
+  - S10 coherence;
+  - replay, scoped to its event (`test_api_event_corrections.py`, and C16's `test_a_replayed_void_returns_its_receipt_and_corrects_once`).
+- **C5 has no new test.** It is carried by C16's `test_event_origin_corrections.py` X1/X5 on HP events: the visibility gate answers B with the 404 before any state read. I ran that file.
+
+**Revision 161.**
+- **Inserts and direct writes.** Every `INSERT` is refused. Every `UPDATE` that changes no reference column is refused, and so is any change that is not non-NULL→NULL with an absent target.
+- **The exception.**
+  - It covers all three `SET NULL` references (`last_event_id` → events, `character_build_id` → builds, `transformed_into_id` → characters). Each has its own existence check.
+  - Condition 1 compares `to_jsonb(NEW)` and `to_jsonb(OLD)` with the three references and `updated_at` removed. Any future legacy column is therefore protected by default.
+  - Re-pointing is refused, because NEW must be NULL (W1b re-point case). A NULL→value change is refused, because OLD must be non-NULL.
+- **Downgrade.** It drops the trigger and function and restores the prior comments. W2 ran in my selection: up → down to 160 → up, with the comments restored and `alembic check` clean.
+- **Bypass.** The fixture helper `legacy_character_state_fixture_write` disables only this trigger, inside a savepoint, for tests. Runtime and script guards still forbid any reference to the legacy table.
+
+**E1–E4 and W1a–W1g.**
+- **W1a–W1g** cover both roles for inserts, direct NULL of each reference while its target exists, re-pointing, protected and no-op updates, and updates after a deletion. They also cover multi-row and multi-event cleanup (W1d compares every non-reference column of all citing rows and an untouched row), build and transformation deletion (W1e), and timeline/character cascades plus the permitted `DELETE` (W1f).
+- **E1–E4** are recorded in §10.9 from a scratch spike that is not in the repository. To have repository-independent PostgreSQL evidence for the concurrency orderings, I reproduced E4 myself (below).
+
+**Reviewer checks (bounded).**
+- **Selection 1: 71 passed.** On the per-session test database: `test_character_core_corrections.py`, `test_character_core_cutover_migration.py` (including W2), `test_character_core_correction_coherence.py`, `test_event_correction_concurrency.py`, `test_api_event_corrections.py`, `test_character_build_scope.py`, and the unit guards `test_character_core_legacy_unused.py`, `test_campaign_state_staged_only.py` and `test_scripts_no_authored_content_direct_inserts.py`.
+- **Selection 2: 33 passed.** `test_event_origin_corrections.py` and `test_character_timeline_state.py`.
+- **Temporary reviewer scratch file** (`tests/database/test_zz_c17_review_scratch.py`, deleted after the run, never committed). It used only per-session and throwaway databases on the local test server.
+  - **First run, a setup defect of mine.** The condition-1 probe added 1 HP to a 10/10 row and hit `ck_character_state_current_within_max` under the mutated guard. That run's two E4 cases passed. The defect is recorded here and was not used as evidence.
+  - **Second run: 3 passed.**
+  - **E4, `READ COMMITTED`.** The deleting transaction removes a draft event cited by a committed legacy row. The `app_read_write` direct `SET last_event_id = NULL` was observed waiting on the row lock (`pg_stat_activity.wait_event_type = 'Lock'`, polled). After the delete committed, the write was refused with `55000`, and the token is NULL.
+  - **E4, `REPEATABLE READ`.** The same ordering, with the snapshot taken first, raised `40001`, and the token is NULL.
+  - **The opposite ordering** (the direct write first, while the event exists) is refused by W1b without waiting.
+
+**Probe 5 and condition 1 (finding S02-T01-F1, 7/10: exposure 1 + consequence 2 + additional evidence 4).**
+- **Preserved from §10.9.** Probe 5 (remove the unchanged-columns comparison) did not fail W1c, and W1c is not evidence for condition 1. Its combined case is refused by the existence check (the event still exists), and its HP-only and no-op cases by the "no referential change" rule.
+- **No other committed assertion covers condition 1 independently** (by inspection, not inferred from any failure):
+  - W1d and W1e observe only the foreign key's own outcome, which never changes another column;
+  - W1g's updates either change no reference or find the target still present.
+- **Condition 1 is reachable.** It is the only barrier when, inside the deleting statement, after the referenced row is gone but before PostgreSQL's FK cleanup, another actor updates the legacy row. PostgreSQL fires same-timing row triggers in name order. A trigger whose name sorts before `RI_ConstraintTrigger_a_…` (for example `A_…`) runs before the cleanup.
+  - The §10.9 AFTER DELETE experiment observed the opposite order, consistent with a trigger name sorting after `RI_…`.
+  - In my scratch check, a temporary `AFTER DELETE` trigger `"A_c17_review_probe"` on `narrative.events` updated the citing legacy row with `last_event_id = NULL, current_hit_points = current_hit_points - 1`.
+  - **With the real guard,** the event deletion was refused with `55000`, and the row (10 HP, token) was unchanged.
+  - **With condition 1 removed in-database** (`pg_get_functiondef` with the `to_jsonb` block cut; the migration file was untouched), the deletion succeeded and the row became (9 HP, NULL). A protected legacy column changed.
+- **The production rule is correct.** The repository does not prove it.
+- **Disposition: open, test-only.** Add a committed W1h that uses such a pre-FK trigger, with the real guard refusing and the row unchanged. Probe 5 should then be replayed against W1h. This is required before the C17 checkpoint PR. S02-T03 (test-only) or a separate bounded test-only correction may carry it. It does not block S02-T02, because the guard-lift precondition (§3.6 item 4: the database refuses legacy writes) is met by the verified production behaviour.
+
+**Scope confirmations.**
+- **Campaign-build activation remains blocked.** `commands/character_builds.py` still raises `CampaignBuildActivationRequiresIsolationError`, and `test_character_build_scope.py` passed.
+- **G2/G3 are unchanged.** The implementation range touches no condition, resource, item, inventory or attunement code, and no portal or Foundry file.
+- **OD-C17-2 is still open.** No reset, activation, deployment, PR or merge occurred.
+
+**Verification limits.**
+- No broad suite, client suite or mutation replay of probes 1–4. Their receipts and restoration hashes were checked against §10.9.
+- E1–E3 were reused from §10.9 and from the committed W1 cases; only E4 and condition 1 were re-observed.
+- The earlier implementation-time failures, reruns and setup defects in §10.9 remain separate history.
+- Static checks (ruff, mypy, `uv lock --check`) were reused from §10.9; no code changed since.
