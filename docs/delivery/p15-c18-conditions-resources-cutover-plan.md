@@ -349,7 +349,7 @@ The other options are in §4.2. S01-T02 implements whichever option is recorded.
 - **R4. No read-time version filter.** Rows are campaign state, as written under V1.
 - **R5. No new response field.** No origin and no status.
 - **R6. The audit change log names the table actually written.**
-- **R7. The development-data script** applies its condition through `_apply_character_condition_impl`, in its campaign at the campaign's current world time, and tracks its resource through the OD-C18-1 path. If the script's campaign has no usable world time, stop and report; do not invent one.
+- **R7. The development-data script** applies its condition through `_apply_character_condition_impl`, in its campaign at the campaign's current world time, and tracks its resource through the OD-C18-1 path. If the script's campaign has no usable world time, stop and report; do not invent one. *(Clarified 2026-12-07 after S01-T01 stopped on this rule, §10.1: the condition is applied after `_ensure_world_and_knowledge_fixtures`, once the script's own campaign clock exists, at the clock's current world time read at that step. If the clock is still missing, the step refuses explicitly. It never creates a world time or moves the clock.)*
 - **R8. The legacy write block** follows C17's reviewed rule, reduced to the one `SET NULL` reference (§5). `DELETE` stays permitted (cascades; no application path deletes legacy rows after the switch).
 - **R9. Four tasks** (§6):
   - conditions switch;
@@ -408,17 +408,17 @@ Each task is one implementation commit and one records commit, pushed to `origin
   - `tests/factories.make_campaign_character_condition(connection, campaign_id, character_id, condition_id, *, source_description=None, last_event_id=None)`, deriving `timeline_id` from the campaign. The legacy factory stays, for tests that prove legacy rows are inert;
   - the condition cases in `test_api_character_state.py` and `test_api_characters.py` switched to the campaign factory where they test current behavior, each listed.
 - **Acceptance:**
-  - **K1. Same-timeline isolation (T22, G2 part).** Campaigns A and B share timeline T and character K. A applies `poisoned`. A's view lists it, and B's view lists none. B's removal of `poisoned` is `changed: false`, and A's row is byte-identical. B applies `stunned`; A's set is unchanged. A removes `poisoned` and B's set is unchanged. Both campaigns' events are attributed to their own campaign.
+  - **K1. Same-timeline isolation (T22, G2 part).** Campaigns A and B share timeline T and character K. A applies `poisoned`. A's view lists it, and B's view lists none. B's removal of `poisoned` is `changed: false`, and A's row is byte-identical. B applies `stunned`; A's set is unchanged. *(Added in §10.1: B also applies, then removes, the very condition A holds, with A's row byte-identical. The plan's steps alone use different conditions, so probe 4 could not fail K1.)* A removes `poisoned` and B's set is unchanged. Both campaigns' events are attributed to their own campaign.
   - **K2. Legacy rows are inert.** A legacy condition row for K on T, inserted by the test, is never read. A's and B's views ignore it. A's apply of the same condition is a real change (event, row). A's remove of a condition present only in the legacy table is a no-op. The legacy row is byte-identical after every K1–K5 write.
   - **K3. Branch.** Campaign C on a branch of T lists no conditions although A has some. C applies independently.
-  - **K4. Ruleset boundary (C14 two-version fixture).** A, pinned to version 1, applying a version-2 condition the world allows is 400 `condition_ruleset_mismatch`, and nothing is written (no event, effect, attribution, audit or idempotency completion, no row). B, pinned to version 2, applies it. A nonexistent condition ID is still 400 `validation_failed`.
+  - **K4. Ruleset boundary (C14 two-version fixture).** A, pinned to version 1, applying a version-2 condition the world allows is 400 `condition_ruleset_mismatch`, and nothing is written (no event, effect, attribution, audit or idempotency completion, no row). B, pinned to version 2, applies it. A nonexistent condition ID is still 400 `validation_failed`. *(Implementation note, §10.1: the campaign table's V1 trigger runs before the foreign key and would make this a 500, so the apply command checks the id first and raises the same 400 body. K4 asserts the exact response and the absence of durable effects.)*
   - **K5. Non-disclosure and authorization.** A caller without `canon.edit`, another campaign's member, a Foundry device without `character_state_sync`, and a device paired to B get today's 403 or 404 on apply and remove. B's answers are identical whether or not A holds the condition.
   - **K6. Atomicity, replay and concurrency.**
     - An apply forced to fail after its insert (a missing attribution, rejected by A5 at commit) leaves no row, event or effect.
     - A keyed replay returns the original receipt and writes nothing.
     - Concurrent applies of one condition in A and B both succeed without either waiting on the other.
     - Concurrent duplicate applies in A: the second is observed waiting on the first's uncommitted key. After the first commits, the second is 409 and writes nothing (IF-C18-7; observed wait, no sleep).
-  - **K7. Corrections are unchanged.** For A's `condition_applied` event, the preview reason is `unsupported`. Void refuses and writes nothing, and both condition tables are byte-identical. B's preview of A's event is C16's 404.
+  - **K7. Corrections are unchanged.** For A's `condition_applied` event, the preview reason is ~~`unsupported`~~ `unsupported_effect` *(the code's existing value, §10.1)*. Void refuses and writes nothing, and both condition tables are byte-identical. B's preview of A's event is C16's 404.
   - **K8. Inventories.** The staging and legacy-unused guards pass; the R01 manifest differs only by the table name; the audit log names `campaign_character_conditions`; the development-data script's tests pass with the condition in its campaign.
 - **Probes:**
   1. the view reads the legacy table → K1 and K2 fail, and the guard fails;
@@ -645,7 +645,7 @@ Stop and report, changing nothing further, if:
 - **Migrations:** a merged migration would change, or another revision 162 appears.
 - **C16:** a disclosure, attribution or correction-gate rule would change.
 - **Write block:** it would rely on actor identity, a GUC, `pg_trigger_depth()` or a NULL value alone, or spike E0–E2 fails.
-- **The development-data script** would need a world time or campaign it does not have (R7).
+- **The development-data script** would need a world time or campaign it does not have (R7, as clarified: after the clock-creating section, at the clock's time; refuse if still missing). S01-T01 stopped here once, §10.1.
 - **Environment:** harness work, a local full suite, or any non-test database, the owner's servers or the development database would be needed.
 
 ## 9. Prompts
@@ -686,4 +686,90 @@ Stop and report, changing nothing further, if:
 
 ## 10. Records
 
-*(None yet. Each task adds its implementation and review records here, dated, with failures and reruns kept separate.)*
+### 10.1 S01-T01 implementation: switch conditions to the route campaign's rows (Sonnet, 2026-12-07): ready for Luna's review
+
+**Ancestry.**
+- **Baseline:** `61f44ea8f4fcf6894a7cf9418e94a1d639577f09` (the C18 planning commit), equal to `origin/phase15/completion`. Tracked files were clean; untracked `.g4-live-ids.json` is preserved and was never staged. No other writer: before starting and before the commit, `origin` matched, there was no Git lock, and no other Git or Python process was running.
+- **Implementation:** `13903be3cc81f6be5449d9bd0b3c24f63f871f38`, pushed.
+- **Stop and resume.** The task first stopped on a §8.8 condition (below), with the implementation uncommitted. The planner authorized an R7 clarification, and the same worktree edits were resumed, not recreated. The stop is recorded here, not rewritten.
+
+**The R7 stop and its clarification.**
+- **The stop.** R7 says the script applies its condition "at the campaign's current world time" and, if there is no usable world time, to stop and report. In the first implementation the condition was applied beside the character state, before `_ensure_world_and_knowledge_fixtures`. That section is the one that gives the fixture timeline its clock, and only when none exists. On a fresh run the campaign had no clock: `_ensure_character_condition` refused with "has no campaign clock", and about 40 dev-data tests failed for that one reason. The §8.8 condition ("the script would need a world time or campaign it does not have") applied and work stopped.
+- **The clarification (authorized 2026-12-07; R7 amended in the plan).** The condition is applied **after** `_ensure_world_and_knowledge_fixtures`, once the script's own campaign clock exists. The step reads the campaign's current world time then. If it is still missing, it refuses explicitly. It never creates a world time or moves the clock.
+- **What the reorder preserved.**
+  - **Dependencies:** nothing between the old and new position reads conditions. The only moved call is `_ensure_character_condition` with its `_resolve_condition_id`; every other call and its order are unchanged. The clock is still inserted only "ON CONFLICT DO NOTHING", so an existing clock is never moved.
+  - **Repeat-run idempotency:** a second `_run` finds the campaign row and reports it reused; `test_run_is_idempotent_and_bootstrap_recognizes_the_result` and the other idempotency tests pass.
+  - **Partial failure:** the script runs in one transaction, so a refusal at the condition step aborts the whole run. New test `test_the_fixture_condition_is_refused_explicitly_when_the_campaign_has_no_clock` deletes the clock and the condition row after a run, calls the step, and asserts a `SystemExit` naming the missing clock, with the counts of world times, events, clocks and condition rows unchanged.
+
+**What changed (plan §6.1).**
+- **`commands/character_state.py`:**
+  - Apply and remove, and their wrappers, take a required `campaign_id` and use `campaign.campaign_character_conditions` keyed `(campaign_id, character_id, condition_id)`.
+  - The insert writes `campaign_id` and `timeline_id` (K1).
+  - The lock order is unchanged: authorization, session-campaign check, world check, **version check (R3)**, then the row `FOR UPDATE`.
+  - New `ConditionRulesetMismatchError`: 400 `condition_ruleset_mismatch`, raised when the definition's ruleset version differs from the campaign's pin.
+  - Docstrings no longer name the legacy table.
+- **Unknown condition id.** The plan said it "keeps today's 400 from the foreign key". On the campaign table it did not: V1's trigger runs before that foreign key, finds no definition, and raises SQLSTATE `23000`, which surfaced as a 500. The apply command now checks existence first and raises a plain `SafeMessageError`: 400 `validation_failed` with the message "The request could not be processed.", the same body the foreign key's refusal maps to. K4 asserts that exact body and that nothing durable changed.
+- **`queries/character.py`:** the conditions query is `WHERE cc.campaign_id = :campaign AND cc.character_id = :character`.
+- **`api/character_state.py`:** both condition routes log `table_name="campaign_character_conditions"`; docstrings updated. The file's CRLF line endings are preserved.
+- **`scripts/setup_phase13c_dev_data.py`:** the condition goes through `_apply_character_condition_impl` at the clock's time; an existing row is reused when its note matches and otherwise left as is and reported (changing a note would need a remove and a re-apply, two events).
+- **Inventories:** the staging guard's G2 entry is now `("campaign_character_resources",)`; new `tests/unit/test_conditions_resources_legacy_unused.py` guards `campaign.character_conditions` (and the SQLAlchemy table's columns), with the metadata, `data_classification` and `entity_lifecycle` allowances; the R01 manifest changed in two `command_writes` entries by table name only (apply and remove).
+- **Factory:** `make_campaign_character_condition(connection, campaign_id, character_id, condition_id, *, source_description=None, last_event_id=None)`, deriving `timeline_id` from the campaign. The legacy factory stays.
+- **Documentation (§3.10):** play and integrations, DATABASE_MODEL §17, DATABASE_CONVENTIONS §13.6, CHARACTER_SHEET and ACCESS_CONTROL §3ac.
+
+**Plan wording reconciled (inaccurate as written).**
+- **K7:** the plan names the reason `unsupported`; the code's value is `unsupported_effect`. K7 asserts the existing value.
+- **K4, unknown id:** as above.
+- **K1 and probe 4:** with the plan's K1 steps, A applies `poisoned` and B applies `stunned`, so a timeline-keyed lock probe never collides and probe 4 did not fail K1 (it failed K6 only). K1 now also has B apply the same condition A holds (a real change of B's own, attributed to B), then remove it, with A's row byte-identical. This strengthens K1; no assertion was weakened.
+
+**Acceptance** (`tests/database/test_conditions_campaign_isolation.py`, 9 tests).
+
+| Case | What it shows |
+|---|---|
+| K1, K2 | On a shared timeline with legacy `poisoned` and `prone` rows for K: both campaigns list none. A's apply of `poisoned` is a real change attributed to A. B's removal is `changed: false`, A's row byte-identical. B's `stunned` leaves A's set unchanged; B applies and removes `poisoned` itself with A's row byte-identical; A's removal of legacy-only `prone` is a no-op; A's removal of `poisoned` leaves B's set unchanged. The legacy rows are byte-identical throughout. |
+| K3 | A campaign on a branch lists none (although A holds one), removes `poisoned` as a no-op, and applies independently. |
+| K4 | On the C14 two-version fixture, A (version 1) applying a version-2 condition is 400 `condition_ruleset_mismatch`, with identical counts of condition rows, events, effects, attributions, audit rows and idempotency rows; B (version 2) applies it. An unknown id is 400 `validation_failed` with the exact message and no durable effect. |
+| K5 | A player, another world's GM, a Foundry device without `character_state_sync`, and a device paired to B each get 403 or 404 on apply and remove, and every answer, B's view and rows, and B's removal result are identical before and after A holds the condition. |
+| K6 | A keyed replay returns the receipt and writes nothing. An apply whose attribution is skipped is refused at COMMIT by A5 and leaves no row, effect or event. Applies in A and B for the same character, with A's uncommitted, both succeed under `lock_timeout = 2s`. A duplicate apply in A is **observed** blocked by the holder's session (`observed_race`, `pg_blocking_pids`; no sleep) and, after the holder commits, fails with SQLSTATE `23505` (the API maps it to 409) and writes nothing. |
+| K7 | For A's `condition_applied` event the preview says `unsupported_effect` and cannot correct; void and correct are 409 `correction_not_reversible` with the campaign, legacy rows and every write count unchanged; B's preview is C16's 404. |
+| K8 | The audit rows of both routes name `campaign_character_conditions`. The guards and the manifest are the unit-level evidence. |
+
+**Probes.** Each mutated one file, ran K1–K8 plus the legacy-unused guard (12 tests), and restored the file byte-identically (SHA-256 compared).
+
+| # | Mutation | Result | Restored file, SHA-256 |
+|---|---|---|---|
+| 1 | The view reads the legacy table | **4 failed:** K1/K2, K3, K5 and the guard | `src/dnd_ai/queries/character.py` `ed0b4337adf275b8b8d25d3714961052db11afa891c2ee60632104f2e523afb8` |
+| 2 | The view filters by `timeline_id` instead of `campaign_id` | **2 failed:** K1's B case and K5 | Same file and hash |
+| 3 | The version check removed | **1 failed:** K4, on the error code (V1's 500 alone does not satisfy it) | `src/dnd_ai/commands/character_state.py` `43b494fdd6d1e3e82dbc9e997e1cf6a820b43c11dbe5dd707d83fdc1ad4ba02b` |
+| 4 | The apply's `FOR UPDATE` probe keyed by timeline | First run (before K1 was extended): **1 failed, K6 only**. After the K1 extension: **2 failed, K1 and K6**. | Same file and hash (both runs) |
+
+Probes 1 to 3 ran before the K1 extension; K1 was only strengthened afterwards, so their results stand.
+
+**Runs** (per-session test databases only). The first run below is kept as a failed run, not rewritten by the later passes.
+
+| Run | Scope | Result |
+|---|---|---|
+| First affected-set run, after the switch and before adaptation | 22 files: the existing G2, API, dev-data, schema, migration, guard and manifest files | **315 passed, 51 failed.** The failures: 3 apply/remove cases in `test_api_character_state.py` and 3 view cases in `test_api_characters.py` (fixtures built on the legacy table and an auto-pinned campaign); 1 staged-scan test; and about 40 dev-data tests that failed for the single R7 cause above. |
+| K1–K8, first run | the new file | 7 passed, 2 failed (the unknown-id 500 and the K7 reason value), both reconciled above |
+| Dev-data file after the reorder | `test_setup_phase13c_dev_data.py` | 48 passed, 1 failed (the reconcile test, now adapted), then 49 passed |
+| The refusal test and the idempotency test | `-k "refused_explicitly or idempotent"` | 3 passed |
+| API state, API characters and staged guard, after the fixture adaptations | 3 files | 56 passed |
+| **Targeted set, after all adaptations** | the 29 files: K1–K8, both API files, the dev-data file, the legacy and migration schema files, G1 isolation (S1–S9), revision 161's W1/W2, the sheet API, the concurrency purge file, and the unit guards (staging, both legacy-unused guards, scripts, Foundry scope, tables package, R01 manifest, S4b shape, attribution producers, pending call sites, authorization structure) | **454 passed, none failed** (4 min 50 s) |
+| Static | `ruff format --check .`, `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --check` | Clean. `alembic check` is not needed: no migration. |
+
+**Adaptations, each with its test-grading line.**
+- **Factory switches to the campaign row (permitted).** `test_api_character_state.py` (3 factory and read sites; fixture) and `test_api_characters.py` (the fixture's condition). Both fixtures now create the campaign pinned to the ruleset version of their conditions, because conditions are campaign state of the campaign's pinned version (R3, V1); before, the campaign was created first and auto-pinned. Behavior under test (apply, no-op, remove, the view lists the condition) is unchanged; exposure is low and the assertions are kept.
+- **Staging guard (permitted).** The G2 entry drops conditions. Its scan test `test_the_scan_sees_the_staged_tables_where_they_are_allowed` required both allowed files to name a staged table; `data_classification.py` only classified the (now live) conditions table. It now requires the entity-lifecycle map to name staged tables and that every reference is in an allowed place. The "not vacuous" intent is kept; the one `data_classification` requirement lapses with the switch.
+- **Dev-data tests.** `test_rerun_reconciles_condition_and_resource_and_leaves_drifted_character_core_as_is` is replaced by `test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_character_core_as_is` (R7: the condition is applied only through the command, so a drifted note is left as is and kept; the resource is still reconciled). The new refusal test is added.
+- **R01 manifest and audit table name** (permitted), and `make_campaign_character_condition`.
+- **Test cleanup.** The committed-fixture purges in `test_authoring_concurrency.py` (`_purge_user_worlds`), `test_api_characters.py` and `test_api_character_state.py` also delete `campaign_character_conditions` rows; their cleanups run with triggers off and would otherwise leave campaign condition rows behind.
+
+**Deviations and limits.**
+- The R7 stop and clarification, and the unknown-id check, K7 reason and K1 extension above, are deviations from the plan's wording.
+- K6's concurrent-duplicate case is observed at the command level (`23505`); the 409 mapping is the generic handler's, not re-asserted here.
+- The two version-2 conditions in K4 come from `make_condition` and the two-version fixture, not from the seed.
+- Portal and Foundry client tests were not run: no client file changed and §6.1 does not name them (S02-T02 runs them).
+- Two edited files keep a CRLF working-tree ending as before (`queries/character.py`, `tests/database/test_api_characters.py`), and `api/character_state.py` is CRLF in the index; I restored its CRLF after an editing step converted it, and the diff shows only real changes.
+
+**Not done:** resources (S01-T02, which waits for OD-C18-1), revision 162, G1, G3, controller, lineage, copy, reversibility or expiry work; no PR, non-test database, reset, deployment or activation.
+
+**Open items.** Luna's review of S01-T01. S01-T02 needs that review and OD-C18-1 recorded. OD-C17-2, g2-live, activation and actor-s remain pending.
