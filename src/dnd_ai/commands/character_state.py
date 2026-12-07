@@ -31,7 +31,7 @@ redundant call as an error.
 the change came from combat or not) for hit-point adjustment;
 `'condition_id'` for condition apply/remove (no prior convention existed
 for this table, confirmed by grep — this names the column being changed
-on `campaign.character_conditions`, following the same "name the actual
+on `campaign.campaign_character_conditions`, following the same "name the actual
 column" rule `'current_hit_points'`/`'current_location_id'` already
 establish); `'current_amount'` for resource adjustment (same rule,
 naming `campaign.character_resources`' own mutated column).
@@ -39,7 +39,12 @@ naming `campaign.character_resources`' own mutated column).
 Hit points are campaign-keyed (P15-C17-S01-T02; ADR 0021 §3.5, A-1): `adjust_hit_points` reads and writes only the
 route campaign's `campaign.campaign_character_state` row, and `campaign_id` is required. The
 legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written. Conditions and resources stay on their legacy timeline
-tables until P15-C18 (G2).
+tables until P15-C18-S01-T02 (G2, resources).
+
+Conditions are campaign-keyed (P15-C18-S01-T01; C18 plan §3.3, §3.4; ADR 0021 §3.5, A-1): applying and removing a
+condition read and write only the route campaign's `campaign.campaign_character_conditions` rows, `campaign_id` is
+required, and the legacy timeline-keyed conditions table (revision 021's `character_conditions`) is never read or written. A condition
+applied in one campaign is absent in another campaign on the same timeline.
 
 World/timeline ownership: every command below resolves `world_id` from
 `timeline_id` and asserts `character_id` belongs to it, identically to
@@ -100,6 +105,18 @@ class CharacterStateNotInitializedError(SafeMessageError):
     safe_message = (
         "This character has no starting hit points in this campaign. Set the starting state first."
     )
+
+
+class ConditionRulesetMismatchError(SafeMessageError):
+    """Raised by `_apply_character_condition_impl()` when the condition definition belongs to another ruleset
+    version than the route campaign's pin (P15-C18, plan §3.3, R3; the same shape as C14's `build_ruleset_mismatch`).
+    Checked after the world check and before any row lock, so the refusal writes nothing. It replaces a database
+    refusal that surfaced as a 500: the campaign condition table's V1 trigger is only the backstop. A condition id
+    that does not exist keeps the foreign key's own 400."""
+
+    safe_status_code = 400
+    safe_error_code = "condition_ruleset_mismatch"
+    safe_message = "That condition uses a different ruleset version than this campaign."
 
 
 class CharacterResourceNotTrackedError(DomainAuthorizationError):
@@ -318,8 +335,8 @@ def _apply_character_condition_impl(
     character_id: uuid.UUID,
     condition_id: uuid.UUID,
     world_time_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     source_description: str | None = None,
-    campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,
@@ -337,16 +354,14 @@ def _apply_character_condition_impl(
     ResolveCombatTurnRequest.resulting_condition_id`/`.damage_type_id`
     already take a UUID rather than a code for this exact class of
     ruleset-scoped table. A nonexistent `condition_id` is rejected as a
-    400 by `campaign.character_conditions.condition_id`'s own foreign
-    key; one that exists but is not on the character's ruleset's own
-    allow-list is rejected by `campaign.
-    tr_character_conditions_enforce_ruleset_allowed` (migration 066) —
-    left as a database-level backstop rather than duplicated here, the
-    same "let an existing, already-triggered check do the work" reasoning
-    this module's own docstring gives for the resource-amount bounds.
+    400 `validation_failed` (here, before the row lock, because the campaign table's V1 trigger
+    would otherwise pre-empt the foreign key with a 500). One that exists but belongs to another ruleset version than the
+    route campaign's pin is refused here with 400 `condition_ruleset_mismatch`
+    (R3), after the world check and before the row lock; the campaign table's
+    V1 trigger remains the database backstop.
 
-    `campaign.character_conditions`' own primary key is `(timeline_id,
-    character_id, condition_id)` — at most one row per distinct condition
+    `campaign.campaign_character_conditions`' primary key is `(campaign_id,
+    character_id, condition_id)` — at most one row per distinct condition in a campaign
     (no stacking; exhaustion stacking is represented on `character_state.
     exhaustion_level` instead, a different table this command does not
     touch). Applying a condition already applied is therefore a no-op —
@@ -359,14 +374,31 @@ def _apply_character_condition_impl(
     world_id = _world_id_for_timeline(connection, timeline_id=timeline_id)
     _assert_character_in_world(connection, character_id=character_id, world_id=world_id)
 
+    definition_version = connection.execute(
+        text("SELECT ruleset_version_id FROM rules.conditions WHERE condition_id = :condition"),
+        {"condition": condition_id},
+    ).scalar()
+    if definition_version is None:
+        # Today's answer for an unknown id (400 `validation_failed`, the body the foreign key's refusal maps to). The
+        # campaign table's V1 trigger runs before that foreign key and would otherwise surface it as a 500.
+        raise SafeMessageError(f"condition {condition_id} does not exist")
+    pinned_version = connection.execute(
+        text("SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :campaign"),
+        {"campaign": campaign_id},
+    ).scalar()
+    if definition_version != pinned_version:
+        raise ConditionRulesetMismatchError(
+            f"condition {condition_id} is not of campaign {campaign_id}'s ruleset version"
+        )
+
     existing = connection.execute(
         text("""
-            SELECT 1 FROM campaign.character_conditions
-            WHERE timeline_id = :timeline AND character_id = :character
+            SELECT 1 FROM campaign.campaign_character_conditions
+            WHERE campaign_id = :campaign AND character_id = :character
               AND condition_id = :condition
             FOR UPDATE
         """),
-        {"timeline": timeline_id, "character": character_id, "condition": condition_id},
+        {"campaign": campaign_id, "character": character_id, "condition": condition_id},
     ).scalar()
     if existing is not None:
         return ApplyCharacterConditionResult(event_id=None, changed=False)
@@ -386,11 +418,13 @@ def _apply_character_condition_impl(
 
     connection.execute(
         text("""
-            INSERT INTO campaign.character_conditions
-                (timeline_id, character_id, condition_id, source_description, last_event_id)
-            VALUES (:timeline, :character, :condition, :source, :event)
+            INSERT INTO campaign.campaign_character_conditions
+                (campaign_id, timeline_id, character_id, condition_id, source_description,
+                 last_event_id)
+            VALUES (:campaign, :timeline, :character, :condition, :source, :event)
         """),
         {
+            "campaign": campaign_id,
             "timeline": timeline_id,
             "character": character_id,
             "condition": condition_id,
@@ -426,8 +460,8 @@ def apply_character_condition(
     character_id: uuid.UUID,
     condition_id: uuid.UUID,
     world_time_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     source_description: str | None = None,
-    campaign_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,
@@ -466,7 +500,7 @@ def _remove_character_condition_impl(
     character_id: uuid.UUID,
     condition_id: uuid.UUID,
     world_time_id: uuid.UUID,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,
@@ -485,12 +519,12 @@ def _remove_character_condition_impl(
 
     existing = connection.execute(
         text("""
-            SELECT 1 FROM campaign.character_conditions
-            WHERE timeline_id = :timeline AND character_id = :character
+            SELECT 1 FROM campaign.campaign_character_conditions
+            WHERE campaign_id = :campaign AND character_id = :character
               AND condition_id = :condition
             FOR UPDATE
         """),
-        {"timeline": timeline_id, "character": character_id, "condition": condition_id},
+        {"campaign": campaign_id, "character": character_id, "condition": condition_id},
     ).scalar()
     if existing is None:
         return RemoveCharacterConditionResult(event_id=None, changed=False)
@@ -510,11 +544,11 @@ def _remove_character_condition_impl(
 
     connection.execute(
         text("""
-            DELETE FROM campaign.character_conditions
-            WHERE timeline_id = :timeline AND character_id = :character
+            DELETE FROM campaign.campaign_character_conditions
+            WHERE campaign_id = :campaign AND character_id = :character
               AND condition_id = :condition
         """),
-        {"timeline": timeline_id, "character": character_id, "condition": condition_id},
+        {"campaign": campaign_id, "character": character_id, "condition": condition_id},
     )
     connection.execute(
         text("""
@@ -544,7 +578,7 @@ def remove_character_condition(
     character_id: uuid.UUID,
     condition_id: uuid.UUID,
     world_time_id: uuid.UUID,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,

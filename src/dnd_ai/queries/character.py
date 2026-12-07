@@ -2,8 +2,8 @@
 
 `character.characters` and its ruleset-scoped references (`rules.species`,
 ...) describe what a character *is*; `campaign.campaign_character_state` (character core,
-per campaign) and `campaign.character_conditions`/`.character_resources`/
-`.character_location_history` (per timeline) describe what is currently true of it
+per campaign), `campaign.campaign_character_conditions` (conditions, per campaign) and
+`campaign.character_resources`/`.character_location_history` (per timeline) describe what is currently true of it
 (docs/architecture/DATABASE_MODEL.md §17).
 
 Mixed families until P15-C18 (IF-C17-6; rules foundations §5.1). Since P15-C17-S01-T02 the core
@@ -249,12 +249,12 @@ def get_character_view(
     condition_rows = connection.execute(
         text("""
             SELECT rc.code AS condition_code, cc.source_description
-            FROM campaign.character_conditions cc
+            FROM campaign.campaign_character_conditions cc
             JOIN rules.conditions rc ON rc.condition_id = cc.condition_id
-            WHERE cc.timeline_id = :timeline AND cc.character_id = :character
+            WHERE cc.campaign_id = :campaign AND cc.character_id = :character
             ORDER BY rc.code
         """),
-        {"timeline": timeline_id, "character": character_id},
+        {"campaign": campaign_id, "character": character_id},
     ).mappings()
     conditions = tuple(
         CharacterConditionView(

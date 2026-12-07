@@ -273,17 +273,21 @@ def test_character_a_and_b_current_state_matches_the_documented_fixture(
     assert view_b.resources == ()
 
 
-def test_rerun_reconciles_condition_and_resource_and_leaves_drifted_character_core_as_is(
+def test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_character_core_as_is(
     db_connection: Connection,
 ) -> None:
     """Live testing changes these rows through the portal's HP/condition/resource commands. Simulates that drift
     directly (the same raw-SQL-for-setup convention `_make_local_account` already uses to build a fixture
-    precondition, not a stand-in for the real adjustment commands). A second `_run()` resets the condition and the
-    resource and reports each as "reconciled".
+    precondition, not a stand-in for the real adjustment commands). A second `_run()` resets the resource and
+    reports it as "reconciled".
 
     P15-C17-S01-T02 replacement (plan R10): character-core state is created and changed only through the commands,
     so the script no longer rewrites it; a drifted Campaign A row is reported "left as is" and keeps its value (was:
-    reset directly and reported "reconciled")."""
+    reset directly and reported "reconciled").
+
+    P15-C18-S01-T01 replacement (plan R7): the fixture condition is also applied only through the command, so a
+    drifted note is reported "left as is" and kept (was: reset directly and reported "reconciled"). The drift is now
+    written to the campaign condition row, the row the script and the view use."""
     user_id = _make_local_account(db_connection, display_name="Dev Tester Two")
     _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
 
@@ -301,11 +305,11 @@ def test_rerun_reconciles_condition_and_resource_and_leaves_drifted_character_co
     )
     db_connection.execute(
         text("""
-            UPDATE campaign.character_conditions
+            UPDATE campaign.campaign_character_conditions
             SET source_description = 'Manually adjusted during live testing'
-            WHERE timeline_id = :timeline AND character_id = :character
+            WHERE campaign_id = :campaign AND character_id = :character
         """),
-        {"timeline": timeline_a_id, "character": character_a_id},
+        {"campaign": _campaign_a_id(db_connection, user_id=user_id), "character": character_a_id},
     )
     db_connection.execute(
         text("""
@@ -318,14 +322,15 @@ def test_rerun_reconciles_condition_and_resource_and_leaves_drifted_character_co
 
     second = _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
     reconciled_lines = [line for line in second.lines if "[reconciled" in line]
-    assert len(reconciled_lines) == 2, second.lines
+    assert len(reconciled_lines) == 1, second.lines
     assert not any("character state:" in line for line in reconciled_lines), reconciled_lines
     assert any(
         "character state: Phase13C Character A (left as is)" in line for line in second.lines
     ), second.lines
-    assert any("condition 'poisoned': Phase13C Character A" in line for line in reconciled_lines), (
-        reconciled_lines
-    )
+    assert any(
+        "condition 'poisoned': Phase13C Character A (left as is)" in line for line in second.lines
+    ), second.lines
+    assert not any("condition 'poisoned'" in line for line in reconciled_lines), reconciled_lines
     assert any(
         "resource 'spell_slot': Phase13C Character A" in line for line in reconciled_lines
     ), reconciled_lines
@@ -340,8 +345,8 @@ def test_rerun_reconciles_condition_and_resource_and_leaves_drifted_character_co
     )
     assert view_a.current_hit_points == 1  # left as is: no command resets it without an event
     assert view_a.conditions is not None and view_a.conditions[0].source_description == (
-        "Phase 13D portal development fixture"
-    )
+        "Manually adjusted during live testing"
+    )  # left as is: changing a note would need a remove and a re-apply, two events
     assert view_a.resources is not None and view_a.resources[0].current_amount == 2
 
 
@@ -2447,4 +2452,69 @@ def test_rerun_creates_no_world_timeline_membership_or_audit_rows(
 
     before = counts()
     _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
+    assert counts() == before
+
+
+def test_the_fixture_condition_is_refused_explicitly_when_the_campaign_has_no_clock(
+    db_connection: Connection,
+) -> None:
+    """P15-C18-S01-T01 (plan R7, clarified): the condition is applied at the campaign clock's current world time,
+    read at that step. With no clock the script refuses explicitly; it creates no world time, event or condition row
+    and does not create or move a clock."""
+    from setup_phase13c_dev_data import (  # noqa: PLC0415
+        _CONDITION_CODE,
+        _CONDITION_SOURCE_DESCRIPTION,
+        _ensure_character_condition,
+        _resolve_condition_id,
+        _Summary,
+    )
+
+    user_id = _make_local_account(db_connection, display_name="Dev Tester Clockless")
+    _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
+    timeline_a_id, _world_id, character_a_id, _character_b_id = _resolve_campaign_a_characters(
+        db_connection, user_id=user_id
+    )
+    campaign_id = _campaign_a_id(db_connection, user_id=user_id)
+    version = db_connection.execute(
+        text("SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :c"),
+        {"c": campaign_id},
+    ).scalar_one()
+    condition = _resolve_condition_id(
+        db_connection, ruleset_version_id=version, code=_CONDITION_CODE
+    )
+    # Setup: the fixture campaign without its condition and without its clock.
+    db_connection.execute(
+        text("DELETE FROM campaign.campaign_character_conditions WHERE campaign_id = :c"),
+        {"c": campaign_id},
+    )
+    db_connection.execute(
+        text("DELETE FROM campaign.timeline_clocks WHERE timeline_id = :t"), {"t": timeline_a_id}
+    )
+
+    def counts() -> tuple:
+        return tuple(
+            db_connection.execute(
+                text("""
+                    SELECT (SELECT count(*) FROM core.world_times),
+                           (SELECT count(*) FROM narrative.events),
+                           (SELECT count(*) FROM campaign.timeline_clocks),
+                           (SELECT count(*) FROM campaign.campaign_character_conditions)
+                """)
+            ).one()
+        )
+
+    before = counts()
+    with pytest.raises(SystemExit, match="no campaign clock"):
+        _ensure_character_condition(
+            db_connection,
+            _Summary(),
+            campaign_id=campaign_id,
+            actor_user_id=user_id,
+            timeline_id=timeline_a_id,
+            character_id=character_a_id,
+            character_label="Character A",
+            condition_id=condition,
+            condition_code=_CONDITION_CODE,
+            source_description=_CONDITION_SOURCE_DESCRIPTION,
+        )
     assert counts() == before

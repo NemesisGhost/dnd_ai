@@ -38,10 +38,10 @@ from tests.factories import (
     make_access_group,
     make_access_group_membership,
     make_campaign,
+    make_campaign_character_condition,
     make_campaign_character_state,
     make_campaign_membership,
     make_character,
-    make_character_condition,
     make_character_location_history,
     make_character_relationship_type,
     make_character_resource,
@@ -73,11 +73,15 @@ class Fixture:
         self.world_id = make_world(connection, slug=slug)
         self.timeline_id = make_timeline(connection, self.world_id, is_primary=True)
         self.world_time_id = make_world_time(connection, self.world_id, 100)
-        self.campaign_id = make_campaign(
-            connection, self.timeline_id, lifecycle_status_code="pending"
-        )
-
+        # P15-C18-S01-T01 adaptation: the fixture's condition is campaign state of the campaign's pinned ruleset
+        # version (R3, V1), so the campaign is pinned to that version (was: created first, auto-pinned).
         ruleset_version_id = make_ruleset_version_for_world(connection, self.world_id)
+        self.campaign_id = make_campaign(
+            connection,
+            self.timeline_id,
+            ruleset_version_id=ruleset_version_id,
+            lifecycle_status_code="pending",
+        )
         species_id = make_species(connection, ruleset_version_id, code="elf")
         self.character_id = make_character(
             connection, self.world_id, species_id=species_id, name="Aria", size_category="medium"
@@ -90,9 +94,9 @@ class Fixture:
             maximum_hit_points=12,
         )
         condition_id = make_condition(connection, ruleset_version_id, code="poisoned")
-        make_character_condition(
+        make_campaign_character_condition(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.character_id,
             condition_id,
             source_description="stepped in ooze",
@@ -409,6 +413,13 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             cleanup.execute(  # P15-C17: campaign-keyed state, written by the switched commands
                 text(
                     "DELETE FROM campaign.campaign_character_state WHERE timeline_id IN "
+                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
+                ),
+                {"w": world_id},
+            )
+            cleanup.execute(  # P15-C18: campaign-keyed conditions
+                text(
+                    "DELETE FROM campaign.campaign_character_conditions WHERE timeline_id IN "
                     "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
                 ),
                 {"w": world_id},

@@ -3512,6 +3512,37 @@ def make_resource_definition(
     return value
 
 
+def make_campaign_character_condition(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    character_id: uuid.UUID,
+    condition_id: uuid.UUID,
+    *,
+    source_description: str | None = None,
+    last_event_id: uuid.UUID | None = None,
+) -> None:
+    """A campaign-keyed condition row (`campaign.campaign_character_conditions`, revision 157; P15-C18 plan §6.1).
+    `timeline_id` is the campaign's own (K1). `make_character_condition` stays for tests that prove legacy rows are
+    inert."""
+    inserted = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_character_conditions
+                (campaign_id, timeline_id, character_id, condition_id, source_description, last_event_id)
+            SELECT c.campaign_id, c.timeline_id, :character, :condition, :source, :event
+            FROM campaign.campaigns c
+            WHERE c.campaign_id = :campaign
+        """),
+        {
+            "campaign": campaign_id,
+            "character": character_id,
+            "condition": condition_id,
+            "source": source_description,
+            "event": last_event_id,
+        },
+    )
+    assert inserted.rowcount == 1, f"no campaign {campaign_id}"
+
+
 def make_character_condition(
     connection: Connection,
     timeline_id: uuid.UUID,
