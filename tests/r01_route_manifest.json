@@ -5893,7 +5893,7 @@
   "command_scope_markers": [],
   "command_writes": {
    "dnd_ai.commands.character_state._adjust_character_resource_impl": [
-    "campaign.character_resources",
+    "campaign.campaign_character_resources",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",

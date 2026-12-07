@@ -34,17 +34,23 @@ for this table, confirmed by grep — this names the column being changed
 on `campaign.campaign_character_conditions`, following the same "name the actual
 column" rule `'current_hit_points'`/`'current_location_id'` already
 establish); `'current_amount'` for resource adjustment (same rule,
-naming `campaign.character_resources`' own mutated column).
+naming `campaign.campaign_character_resources`' own mutated column).
 
 Hit points are campaign-keyed (P15-C17-S01-T02; ADR 0021 §3.5, A-1): `adjust_hit_points` reads and writes only the
 route campaign's `campaign.campaign_character_state` row, and `campaign_id` is required. The
-legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written. Conditions and resources stay on their legacy timeline
-tables until P15-C18-S01-T02 (G2, resources).
+legacy timeline-keyed state row (revision 021's `character_state` table) is never read or written. Conditions and resources are
+campaign-keyed as well (below).
 
 Conditions are campaign-keyed (P15-C18-S01-T01; C18 plan §3.3, §3.4; ADR 0021 §3.5, A-1): applying and removing a
 condition read and write only the route campaign's `campaign.campaign_character_conditions` rows, `campaign_id` is
 required, and the legacy timeline-keyed conditions table (revision 021's `character_conditions`) is never read or written. A condition
 applied in one campaign is absent in another campaign on the same timeline.
+
+Resources are campaign-keyed (P15-C18-S01-T02; plan §3.3-§3.5): `adjust_character_resource` reads and writes only the
+route campaign's `campaign.campaign_character_resources` row, `campaign_id` is required, and the legacy timeline-keyed
+resources table (revision 021's `character_resources`) is never read or written. A campaign begins tracking a
+resource only through `track_character_resource`, an internal administrative command with no route (owner decision
+OD-C18-1, option (a)); an untracked resource stays the non-disclosing 404.
 
 World/timeline ownership: every command below resolves `world_id` from
 `timeline_id` and asserts `character_id` belongs to it, identically to
@@ -55,7 +61,7 @@ UPDATE` trigger's own cross-world check raises the unrecognized bare
 surface as an unclassified 500 instead of the intended, non-disclosing
 404) and why `world_id` is never caller-supplied.
 
-Resource bounds (`campaign.character_resources.current_amount <=
+Resource bounds (`campaign.campaign_character_resources.current_amount <=
 maximum_amount`, `core.nonnegative_integer >= 0`) are deliberately left
 to the database's own existing `CHECK`/domain constraints rather than
 duplicated here — both SQLSTATEs (`23514`, `23001`) are already mapped
@@ -119,12 +125,31 @@ class ConditionRulesetMismatchError(SafeMessageError):
     safe_message = "That condition uses a different ruleset version than this campaign."
 
 
+class ResourceRulesetMismatchError(SafeMessageError):
+    """Raised by `track_character_resource()` when the resource definition belongs to another ruleset version than
+    the route campaign's pin (P15-C18-S01-T02, plan §3.3; the same shape as `condition_ruleset_mismatch`). Checked
+    before the insert, so the refusal writes nothing. The campaign table's V1 trigger is only the backstop."""
+
+    safe_status_code = 400
+    safe_error_code = "resource_ruleset_mismatch"
+    safe_message = "That resource uses a different ruleset version than this campaign."
+
+
+class CharacterResourceAlreadyTrackedError(SafeMessageError):
+    """Raised by `track_character_resource()` when the campaign already tracks the resource for the character
+    (P15-C18, OD-C18-1 option (a); plan §3.5). For internal callers only: no route reaches it. Nothing is written."""
+
+    safe_status_code = 409
+    safe_error_code = "character_resource_already_tracked"
+    safe_message = "This campaign already tracks that resource for the character."
+
+
 class CharacterResourceNotTrackedError(DomainAuthorizationError):
     """Raised by `adjust_character_resource()` when `character_id` has no
-    existing `campaign.character_resources` row for `resource_definition_id`
-    on `timeline_id` — there is no "default maximum" this command could
-    invent to create one; a resource must already be tracked (by whatever
-    future character-build/initialization path populates it) before its
+    existing `campaign.campaign_character_resources` row for `resource_definition_id`
+    in the route campaign — there is no "default maximum" this command could
+    invent to create one; a resource must already be tracked in the campaign (by
+    `track_character_resource`, the internal administrative command of OD-C18-1 option (a)) before its
     amount can be adjusted. Mirrors the same "confirming absence vs.
     cross-world mismatch would both be disclosures" reasoning every other
     `DomainAuthorizationError` subclass in this codebase applies, even
@@ -623,7 +648,7 @@ def _adjust_character_resource_impl(
     resource_definition_id: uuid.UUID,
     delta: int,
     world_time_id: uuid.UUID,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,
@@ -638,7 +663,8 @@ def _adjust_character_resource_impl(
     for `condition_id`.
 
     Raises `CharacterResourceNotTrackedError` when `character_id` has no
-    existing `campaign.character_resources` row for
+    existing `campaign.campaign_character_resources` row in `campaign_id`, the
+    route campaign (P15-C18-S01-T02; the legacy timeline-keyed resources table (revision 021's `character_resources`) is never read or written), for
     `resource_definition_id` — see that error's own docstring for why
     there is no default this command could fall back to creating.
 
@@ -646,7 +672,7 @@ def _adjust_character_resource_impl(
     recharge) or negative (a resource spent); this module has no separate
     "use"/"restore" command, the same single-code reasoning as
     `adjust_hit_points`. The resulting `current_amount` is *not* clamped
-    here — `campaign.character_resources`' own `ck_character_resources_
+    here — `campaign.campaign_character_resources`' own `ck_campaign_character_resources_
     current_within_max` CHECK and `core.nonnegative_integer` domain
     already reject an out-of-range result at the database level, mapped
     to a clean 400 by the existing generic `IntegrityError` handler (see
@@ -661,13 +687,13 @@ def _adjust_character_resource_impl(
     row = (
         connection.execute(
             text("""
-                SELECT current_amount FROM campaign.character_resources
-                WHERE timeline_id = :timeline AND character_id = :character
+                SELECT current_amount FROM campaign.campaign_character_resources
+                WHERE campaign_id = :campaign AND character_id = :character
                   AND resource_definition_id = :resource
                 FOR UPDATE
             """),
             {
-                "timeline": timeline_id,
+                "campaign": campaign_id,
                 "character": character_id,
                 "resource": resource_definition_id,
             },
@@ -678,7 +704,7 @@ def _adjust_character_resource_impl(
     if row is None:
         raise CharacterResourceNotTrackedError(
             f"character {character_id} has no tracked resource {resource_definition_id} "
-            f"on timeline {timeline_id}"
+            f"in campaign {campaign_id}"
         )
     previous_amount = row["current_amount"]
     new_amount = previous_amount + delta
@@ -706,15 +732,15 @@ def _adjust_character_resource_impl(
 
     connection.execute(
         text("""
-            UPDATE campaign.character_resources
+            UPDATE campaign.campaign_character_resources
             SET current_amount = :amount, last_event_id = :event, updated_at = now()
-            WHERE timeline_id = :timeline AND character_id = :character
+            WHERE campaign_id = :campaign AND character_id = :character
               AND resource_definition_id = :resource
         """),
         {
             "amount": new_amount,
             "event": event_id,
-            "timeline": timeline_id,
+            "campaign": campaign_id,
             "character": character_id,
             "resource": resource_definition_id,
         },
@@ -746,6 +772,77 @@ def _adjust_character_resource_impl(
     )
 
 
+def track_character_resource(
+    connection: Connection,
+    *,
+    campaign_id: uuid.UUID,
+    character_id: uuid.UUID,
+    resource_definition_id: uuid.UUID,
+    maximum_amount: int,
+    current_amount: int | None = None,
+) -> None:
+    """Begins tracking `resource_definition_id` for `character_id` in `campaign_id` (P15-C18-S01-T02; owner decision
+    OD-C18-1, option (a); plan §3.5).
+
+    **Internal and administrative.** There is no route. Its callers are the development-data script and tests, and
+    they are responsible for authorization, as with any `_impl`. It records no event and leaves `last_event_id` NULL,
+    like `initialize_character_state`: the row is a starting state, not a change. `current_amount` defaults to
+    `maximum_amount`; the bounds (`current <= maximum`, both non-negative) come from the table's CHECK and domain.
+
+    Checks the world (the character belongs to the campaign's world) and the version (the definition belongs to the
+    campaign's pin, else `ResourceRulesetMismatchError`, 400 `resource_ruleset_mismatch`; an unknown definition id is
+    a plain 400 `validation_failed`, which the campaign table's V1 trigger would otherwise make a 500). An existing
+    row is `CharacterResourceAlreadyTrackedError` (409) and nothing is written; it never overwrites. It takes no
+    campaign row lock beyond the insert's own key: two concurrent trackers of one resource serialize on that key."""
+    timeline_id = connection.execute(
+        text("SELECT timeline_id FROM campaign.campaigns WHERE campaign_id = :campaign"),
+        {"campaign": campaign_id},
+    ).scalar_one()
+    world_id = _world_id_for_timeline(connection, timeline_id=timeline_id)
+    _assert_character_in_world(connection, character_id=character_id, world_id=world_id)
+
+    definition_version = connection.execute(
+        text(
+            "SELECT ruleset_version_id FROM rules.resource_definitions "
+            "WHERE resource_definition_id = :resource"
+        ),
+        {"resource": resource_definition_id},
+    ).scalar()
+    if definition_version is None:
+        raise SafeMessageError(f"resource definition {resource_definition_id} does not exist")
+    pinned_version = connection.execute(
+        text("SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :campaign"),
+        {"campaign": campaign_id},
+    ).scalar()
+    if definition_version != pinned_version:
+        raise ResourceRulesetMismatchError(
+            f"resource {resource_definition_id} is not of campaign {campaign_id}'s ruleset version"
+        )
+
+    inserted = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_character_resources
+                (campaign_id, timeline_id, character_id, resource_definition_id, current_amount,
+                 maximum_amount)
+            VALUES (:campaign, :timeline, :character, :resource, :current, :maximum)
+            ON CONFLICT (campaign_id, character_id, resource_definition_id) DO NOTHING
+            RETURNING character_id
+        """),
+        {
+            "campaign": campaign_id,
+            "timeline": timeline_id,
+            "character": character_id,
+            "resource": resource_definition_id,
+            "current": maximum_amount if current_amount is None else current_amount,
+            "maximum": maximum_amount,
+        },
+    ).scalar()
+    if inserted is None:
+        raise CharacterResourceAlreadyTrackedError(
+            f"campaign {campaign_id} already tracks {resource_definition_id} for {character_id}"
+        )
+
+
 def adjust_character_resource(
     engine: Engine,
     *,
@@ -754,7 +851,7 @@ def adjust_character_resource(
     resource_definition_id: uuid.UUID,
     delta: int,
     world_time_id: uuid.UUID,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     details: str | None = None,
     actor_user_id: uuid.UUID | None = None,

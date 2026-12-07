@@ -257,7 +257,7 @@ Not duplicated onto this endpoint, per the task's explicit boundary:
   maximum/temporary hit points, exhaustion, death saves, conditions,
   resources, current location, and the active encounter. None of this is
   build-owned (it is `campaign.campaign_character_state` campaign state and
-  `campaign.campaign_character_conditions` campaign state and `campaign.character_resources` timeline state), and duplicating it here would
+  `campaign.campaign_character_conditions` and `campaign.campaign_character_resources` campaign state), and duplicating it here would
   create exactly the second copy of domain state this codebase's own
   `dnd_ai.queries.integration` docstring already explains it avoids.
   Initiative in particular stays exclusively `campaign.campaign_character_state.

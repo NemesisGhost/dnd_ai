@@ -273,13 +273,13 @@ def test_character_a_and_b_current_state_matches_the_documented_fixture(
     assert view_b.resources == ()
 
 
-def test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_character_core_as_is(
+def test_rerun_leaves_drifted_character_core_condition_and_resource_as_is(
     db_connection: Connection,
 ) -> None:
     """Live testing changes these rows through the portal's HP/condition/resource commands. Simulates that drift
     directly (the same raw-SQL-for-setup convention `_make_local_account` already uses to build a fixture
-    precondition, not a stand-in for the real adjustment commands). A second `_run()` resets the resource and
-    reports it as "reconciled".
+    precondition, not a stand-in for the real adjustment commands). A second `_run()` reports each drifted row as
+    "left as is" and keeps its value; nothing is "reconciled".
 
     P15-C17-S01-T02 replacement (plan R10): character-core state is created and changed only through the commands,
     so the script no longer rewrites it; a drifted Campaign A row is reported "left as is" and keeps its value (was:
@@ -287,7 +287,12 @@ def test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_characte
 
     P15-C18-S01-T01 replacement (plan R7): the fixture condition is also applied only through the command, so a
     drifted note is reported "left as is" and kept (was: reset directly and reported "reconciled"). The drift is now
-    written to the campaign condition row, the row the script and the view use."""
+    written to the campaign condition row, the row the script and the view use.
+
+    P15-C18-S01-T02 replacement (plan R7, OD-C18-1 option (a)): the fixture resource is tracked only through
+    `track_character_resource`, so a spent slot is reported "left as is" and kept (was: reset directly and reported
+    "reconciled"); resetting it would need an `adjust_character_resource` event this fixture was never caused by.
+    The drift is written to the campaign resource row."""
     user_id = _make_local_account(db_connection, display_name="Dev Tester Two")
     _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
 
@@ -313,16 +318,16 @@ def test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_characte
     )
     db_connection.execute(
         text("""
-            UPDATE campaign.character_resources
+            UPDATE campaign.campaign_character_resources
             SET current_amount = 0
-            WHERE timeline_id = :timeline AND character_id = :character
+            WHERE campaign_id = :campaign AND character_id = :character
         """),
-        {"timeline": timeline_a_id, "character": character_a_id},
+        {"campaign": _campaign_a_id(db_connection, user_id=user_id), "character": character_a_id},
     )
 
     second = _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
     reconciled_lines = [line for line in second.lines if "[reconciled" in line]
-    assert len(reconciled_lines) == 1, second.lines
+    assert reconciled_lines == [], second.lines
     assert not any("character state:" in line for line in reconciled_lines), reconciled_lines
     assert any(
         "character state: Phase13C Character A (left as is)" in line for line in second.lines
@@ -332,8 +337,8 @@ def test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_characte
     ), second.lines
     assert not any("condition 'poisoned'" in line for line in reconciled_lines), reconciled_lines
     assert any(
-        "resource 'spell_slot': Phase13C Character A" in line for line in reconciled_lines
-    ), reconciled_lines
+        "resource 'spell_slot': Phase13C Character A (left as is)" in line for line in second.lines
+    ), second.lines
 
     view_a = get_character_view(
         db_connection,
@@ -347,7 +352,7 @@ def test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_characte
     assert view_a.conditions is not None and view_a.conditions[0].source_description == (
         "Manually adjusted during live testing"
     )  # left as is: changing a note would need a remove and a re-apply, two events
-    assert view_a.resources is not None and view_a.resources[0].current_amount == 2
+    assert view_a.resources is not None and view_a.resources[0].current_amount == 0  # left as is
 
 
 def test_character_a_and_b_sheets_match_the_documented_fixture(db_connection: Connection) -> None:

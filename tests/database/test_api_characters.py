@@ -39,12 +39,12 @@ from tests.factories import (
     make_access_group_membership,
     make_campaign,
     make_campaign_character_condition,
+    make_campaign_character_resource,
     make_campaign_character_state,
     make_campaign_membership,
     make_character,
     make_character_location_history,
     make_character_relationship_type,
-    make_character_resource,
     make_condition,
     make_encounter,
     make_encounter_participant,
@@ -104,9 +104,9 @@ class Fixture:
         resource_definition_id = make_resource_definition(
             connection, ruleset_version_id, code="ki_points"
         )
-        make_character_resource(
+        make_campaign_character_resource(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.character_id,
             resource_definition_id,
             current_amount=2,
@@ -420,6 +420,13 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             cleanup.execute(  # P15-C18: campaign-keyed conditions
                 text(
                     "DELETE FROM campaign.campaign_character_conditions WHERE timeline_id IN "
+                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
+                ),
+                {"w": world_id},
+            )
+            cleanup.execute(  # P15-C18: campaign-keyed resources
+                text(
+                    "DELETE FROM campaign.campaign_character_resources WHERE timeline_id IN "
                     "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
                 ),
                 {"w": world_id},

@@ -2,8 +2,9 @@
 
 `character.characters` and its ruleset-scoped references (`rules.species`,
 ...) describe what a character *is*; `campaign.campaign_character_state` (character core,
-per campaign), `campaign.campaign_character_conditions` (conditions, per campaign) and
-`campaign.character_resources`/`.character_location_history` (per timeline) describe what is currently true of it
+per campaign), `campaign.campaign_character_conditions` (conditions, per campaign),
+`campaign.campaign_character_resources` (resources, per campaign) and
+`campaign.character_location_history` (per timeline) describe what is currently true of it
 (docs/architecture/DATABASE_MODEL.md §17).
 
 Mixed families until P15-C18 (IF-C17-6; rules foundations §5.1). Since P15-C17-S01-T02 the core
@@ -267,13 +268,13 @@ def get_character_view(
     resource_rows = connection.execute(
         text("""
             SELECT rr.code AS resource_code, cr.current_amount, cr.maximum_amount
-            FROM campaign.character_resources cr
+            FROM campaign.campaign_character_resources cr
             JOIN rules.resource_definitions rr
                 ON rr.resource_definition_id = cr.resource_definition_id
-            WHERE cr.timeline_id = :timeline AND cr.character_id = :character
+            WHERE cr.campaign_id = :campaign AND cr.character_id = :character
             ORDER BY rr.code
         """),
-        {"timeline": timeline_id, "character": character_id},
+        {"campaign": campaign_id, "character": character_id},
     ).mappings()
     resources = tuple(
         CharacterResourceView(

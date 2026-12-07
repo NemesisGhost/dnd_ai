@@ -22,10 +22,10 @@ from tests.factories import (
     lookup_id,
     make_campaign,
     make_campaign_character_condition,
+    make_campaign_character_resource,
     make_campaign_character_state,
     make_campaign_membership,
     make_character,
-    make_character_resource,
     make_condition,
     make_external_system,
     make_foundry_connection,
@@ -78,9 +78,9 @@ class Fixture:
         self.ki_resource_definition_id = make_resource_definition(
             connection, self.ruleset_version_id, code="ki_points"
         )
-        make_character_resource(
+        make_campaign_character_resource(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.character_id,
             self.ki_resource_definition_id,
             current_amount=2,
@@ -200,6 +200,14 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
         cleanup.execute(
             text("""
                 DELETE FROM campaign.campaign_character_conditions WHERE timeline_id IN (
+                    SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
+                )
+            """),
+            {"worlds": [fixture.world_id, fixture.other_world_id]},
+        )
+        cleanup.execute(  # P15-C18: campaign-keyed resources
+            text("""
+                DELETE FROM campaign.campaign_character_resources WHERE timeline_id IN (
                     SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
                 )
             """),
@@ -655,10 +663,10 @@ def test_spending_a_resource_decreases_the_amount(
         assert attribution.target_component == "current_amount"
         amount = verify.execute(
             text("""
-                SELECT current_amount FROM campaign.character_resources
-                WHERE timeline_id = :t AND character_id = :c AND resource_definition_id = :r
+                SELECT current_amount FROM campaign.campaign_character_resources
+                WHERE campaign_id = :t AND character_id = :c AND resource_definition_id = :r
             """),
-            {"t": f.timeline_id, "c": f.character_id, "r": f.ki_resource_definition_id},
+            {"t": f.campaign_id, "c": f.character_id, "r": f.ki_resource_definition_id},
         ).scalar()
     assert amount == 1
 
@@ -698,10 +706,10 @@ def test_spending_more_than_available_is_rejected(
     with postgres_engine.connect() as verify:
         amount = verify.execute(
             text("""
-                SELECT current_amount FROM campaign.character_resources
-                WHERE timeline_id = :t AND character_id = :c AND resource_definition_id = :r
+                SELECT current_amount FROM campaign.campaign_character_resources
+                WHERE campaign_id = :t AND character_id = :c AND resource_definition_id = :r
             """),
-            {"t": f.timeline_id, "c": f.character_id, "r": f.ki_resource_definition_id},
+            {"t": f.campaign_id, "c": f.character_id, "r": f.ki_resource_definition_id},
         ).scalar()
     assert amount == 2
 

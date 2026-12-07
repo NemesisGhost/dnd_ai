@@ -3566,6 +3566,38 @@ def make_character_condition(
     )
 
 
+def make_campaign_character_resource(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    character_id: uuid.UUID,
+    resource_definition_id: uuid.UUID,
+    *,
+    current_amount: int = 1,
+    maximum_amount: int = 1,
+) -> None:
+    """A campaign-keyed resource row (`campaign.campaign_character_resources`, revision 157; P15-C18 plan §6.2),
+    tracked as `track_character_resource` would: no event, `last_event_id` NULL. `timeline_id` is the campaign's own
+    (K1). `make_character_resource` stays for tests that prove legacy rows are inert."""
+    inserted = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_character_resources
+                (campaign_id, timeline_id, character_id, resource_definition_id, current_amount,
+                 maximum_amount)
+            SELECT c.campaign_id, c.timeline_id, :character, :resource, :current, :maximum
+            FROM campaign.campaigns c
+            WHERE c.campaign_id = :campaign
+        """),
+        {
+            "campaign": campaign_id,
+            "character": character_id,
+            "resource": resource_definition_id,
+            "current": current_amount,
+            "maximum": maximum_amount,
+        },
+    )
+    assert inserted.rowcount == 1, f"no campaign {campaign_id}"
+
+
 def make_character_resource(
     connection: Connection,
     timeline_id: uuid.UUID,

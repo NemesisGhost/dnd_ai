@@ -54,7 +54,7 @@ removing one not present, adjusting a resource by a net-zero delta)
 records neither an event nor an audit row, mirroring `enter_location_
 endpoint`'s identical "nothing changed, nothing to log" rule. `entity_id`
 is always `character_id` — none of `campaign.campaign_character_state`/
-`campaign.campaign_character_conditions`/`campaign.character_resources` is itself a `core.
+`campaign.campaign_character_conditions`/`campaign.campaign_character_resources` is itself a `core.
 entities` row, the same owning-entity indirection `dnd_ai.api.movement`
 already applies for `character_location_history`. `world_id` is resolved
 server-side from the campaign's own pinned timeline, never caller-
@@ -67,8 +67,7 @@ docstring).
 
 `record_id=None` on every call here — the first callers of `record_change_
 log` to do so. `campaign.campaign_character_state` and `campaign.campaign_character_conditions`
-(`(campaign_id, character_id, ...)`) and `campaign.character_resources`
-(`(timeline_id, character_id, ...)`) all
+and `campaign.campaign_character_resources` (all `(campaign_id, character_id, ...)`) all
 have composite primary keys, not a single surrogate id column,
 so there is no one `record_id` to name; `audit.change_log.record_id`'s
 own column comment already documents it as "unconstrained by design," and
@@ -532,7 +531,7 @@ def adjust_character_resource_endpoint(
             connection,
             change_action_code=_UPDATED_CHANGE_ACTION,
             schema_name="campaign",
-            table_name="character_resources",
+            table_name="campaign_character_resources",
             record_id=None,
             entity_id=character_id,
             world_id=timeline_world_id(connection, access.timeline_id),
