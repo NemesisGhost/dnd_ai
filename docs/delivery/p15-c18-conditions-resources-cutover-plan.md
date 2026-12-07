@@ -803,3 +803,77 @@ K1's added same-condition apply/remove in B tests the missing same-key cross-cam
 **What the decision means.** The production API is unchanged: an untracked resource is the 404 it is today, and no supported user path begins tracking. Options (b) (a GM authoring route) and (c) (no creator) are not chosen; a user-facing path is left to a later owner-approved route or to rules-engine derivation (Phase 19). Under controllers, ADR 0021 §2.5a still holds: a controller never creates a resource or changes its maximum.
 
 **What it does not do.** It does not unblock S02 (which needs S01-T02's review), and it does not decide OD-C17-2 (still open), authorize a reset, deployment, G1 or G2 activation, a PR or a merge. No code changed in this commit.
+
+### 10.4 S01-T02 implementation: switch resources to the route campaign's rows (Sonnet, 2026-12-07): ready for Luna's review
+
+**Ancestry.**
+- **Baseline:** `cc8ed9f103817d10f608d96535e468c4a1be92a1` (the OD-C18-1 decision record, §10.3), equal to `origin/phase15/completion`. Tracked files were clean at the start; untracked `.g4-live-ids.json` is preserved and was never staged. No other writer: before the commit `origin` matched, there was no Git lock, and no other Git or Python process was running.
+- **Implementation:** `cf604d40c7951c3d6a6f3173a813dfb59e646c2b`, pushed. The decision commit `cc8ed9f1` was made and pushed separately first.
+- No §8.8 condition arose.
+
+**What changed (plan §6.2, option (a)).**
+- **`commands/character_state.py`:**
+  - `adjust_character_resource` and `_adjust_character_resource_impl` take a required `campaign_id`; the row is locked (`FOR UPDATE`), read and updated in `campaign.campaign_character_resources` keyed `(campaign_id, character_id, resource_definition_id)`. The lock order is unchanged (R1): the campaign row replaces the legacy row.
+  - New `track_character_resource(connection, *, campaign_id, character_id, resource_definition_id, maximum_amount, current_amount=None)`, with **no route**. It derives the timeline from the campaign, checks the character belongs to the campaign's world, checks the definition exists, checks its ruleset version equals the campaign's pin (`ResourceRulesetMismatchError`: 400 `resource_ruleset_mismatch`), and inserts administratively (no event, `last_event_id` NULL; `current_amount` defaults to the maximum). `INSERT … ON CONFLICT DO NOTHING RETURNING` makes a duplicate `CharacterResourceAlreadyTrackedError` (409 `character_resource_already_tracked`) with nothing written.
+  - `CharacterResourceNotTrackedError` (the non-disclosing 404) now says "in campaign …".
+- **`queries/character.py`:** the view's resource query is `WHERE cr.campaign_id = :campaign AND cr.character_id = :character`.
+- **`api/character_state.py`:** the resource route logs `table_name="campaign_character_resources"`; docstrings updated. CRLF index endings preserved.
+- **`scripts/setup_phase13c_dev_data.py`:** the fixture resource is tracked through `track_character_resource`. An existing row is reused when its amounts match and otherwise left as is and reported (resetting a spent slot would need an `adjust_character_resource` event this fixture was never caused by).
+- **Guards:** `test_campaign_state_staged_only.py` drops G2 (now empty; `test_g2_is_no_longer_staged` added); `test_conditions_resources_legacy_unused.py` also matches `campaign.character_resources` and the table object's columns.
+- **R01 manifest:** one `command_writes` entry changed by table name only. **Factory:** `make_campaign_character_resource(connection, campaign_id, character_id, resource_definition_id, *, current_amount=1, maximum_amount=1)`, deriving `timeline_id` from the campaign; the legacy factory stays.
+- **Documentation (§3.10):** play and integrations, DATABASE_MODEL §17, DATABASE_CONVENTIONS §13.6, CHARACTER_SHEET and ACCESS_CONTROL §3ac. The documentation checker passes.
+
+**Acceptance** (`tests/database/test_resources_campaign_isolation.py`, 12 tests).
+
+| Case | What it shows |
+|---|---|
+| R1, R2 | On a shared timeline with a legacy resource row (1/4) for K, both campaigns list none (the adjust is the 404). Tracked in A, A's adjust is a real change attributed to A; B's adjust is still the 404, B's view lists none, and A's row, the legacy row and B's state are unchanged. The legacy row is byte-identical throughout. |
+| R3 | A campaign on a branch timeline tracks none and gets the 404 although A holds the row. |
+| R4 | Bounds are 400 and write nothing; a net-zero adjust is a 200 no-op. |
+| R5 | Tracking is administrative (no event, `last_event_id` NULL, `current_amount` defaults to the maximum); a definition of another ruleset version is refused with nothing written; a duplicate is refused with the first row unchanged; **no route begins tracking** (the OpenAPI paths contain no tracking route). |
+| R6 | Unauthorized callers get the same answer whether or not a campaign tracks the resource. A keyed replay returns the receipt and writes nothing new. An adjust whose attribution is skipped is refused at COMMIT by A5 (amount, event and effect unchanged). Adjusts in two campaigns never wait (`lock_timeout = 2s`); adjusts in one campaign serialize, observed through `pg_blocking_pids` with no sleep (final amounts 4 and 3, then 2; three events). |
+| R7 | For A's `resource_adjusted` event the preview says `unsupported_effect` and cannot correct; B's preview is C16's 404. |
+| R8 | The audit row names `campaign_character_resources`. |
+
+**Probes.** Each mutated one file, ran R1–R8 plus the legacy-unused guard (15 tests), and restored the file byte-identically (SHA-256 compared before and after).
+
+| # | Mutation | Result | Restored file, SHA-256 |
+|---|---|---|---|
+| 1 | The adjust reads and locks the legacy resource row | **7 failed:** R1/R2, R3, R4, R6 (three tests) and the guard | `src/dnd_ai/commands/character_state.py` `ffc4b11cc7b04387672b2d1c6caa76bc5be5f542119ba24c7dbe25aa14feeaaf` |
+| 2 | The view's resource query keyed by `timeline_id` | **2 failed:** R1/R2 and R6's unauthorized-caller test | `src/dnd_ai/queries/character.py` `debd8020a00dad305621db22ed7454aecfbf01507ae9537b46d2db2db80efa96` |
+| 3 | Tracking omits the version check | **1 failed:** R5's other-version test (V1's database error alone does not satisfy the 400 code) | `src/dnd_ai/commands/character_state.py` `ffc4b11cc7b04387672b2d1c6caa76bc5be5f542119ba24c7dbe25aa14feeaaf` |
+
+Probe 3 covers the version-check half of the plan's probe 3. The other half ("writes `last_event_id` from a fabricated event") was not run as a mutation: R5 asserts `last_event_id` is NULL and no event exists directly, and E1 rejects an event of another campaign at the database.
+
+**Runs** (per-session test databases only). The first run is kept as a failed run, not rewritten by the later passes.
+
+| Run | Scope | Result |
+|---|---|---|
+| First affected-set run, after the switch and before adaptation | the existing G2, API, dev-data, schema, migration, guard and manifest files | **401 passed, 7 failed.** The failures: 3 resource cases in `test_api_character_state.py` and 3 view cases in `test_api_characters.py` (fixtures built on the legacy table), and the dev-data reconcile test (below). |
+| R1–R8, first runs | the new file | A net-zero adjust and the "no route" test needed reconciling (below); then 12 passed. |
+| API state, API characters and dev-data files, after adaptation | 3 files | 103 passed |
+| **Targeted set A** | R1–R8, K1–K8, both API files, the concurrency purge file, the dev-data file, and the three unit guards (staging, both legacy-unused) | **142 passed** (1 min 12 s) |
+| **Targeted set B** | the other tests that name resources: public tier, timeline state, campaign-state schema, world ruleset dependency, R01 S0 probes, entity-type-change protection, and the unit guards for public-tier structure, Foundry scope, the tables package, R01 O2 structure, pending routes, route manifest, S4b shape and scripts | **280 passed** (3 min 18 s) |
+| Static | `ruff format --check .` (1108 files), `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --check` | Clean (line-ending warnings only). `alembic check` is not needed: no migration. |
+
+**Adaptations, each with its test-grading line.**
+- **Factory and fixture switches (permitted).** `test_api_character_state.py` and `test_api_characters.py` build their resource rows with `make_campaign_character_resource` and read the campaign table in their two read checks. Behavior under test (adjust, bounds, view lists the resource) is unchanged; the assertions are kept.
+- **Purges.** The committed-fixture cleanups in `test_authoring_concurrency.py`, `test_api_characters.py` and `test_api_character_state.py` also delete `campaign_character_resources` rows (their cleanups run with triggers off and would otherwise leave rows behind).
+- **Dev-data reconcile test (R7, OD-C18-1).** `test_rerun_reconciles_the_resource_and_leaves_drifted_condition_and_character_core_as_is` is replaced by `test_rerun_leaves_drifted_character_core_condition_and_resource_as_is`: the resource is now tracked only through the command, so a spent slot is reported "left as is" and kept (view amount 0), where it used to be reset and reported "reconciled". This weakens nothing the plan asked for; it follows R7's text.
+- **Staging and legacy guards (permitted).** G2 leaves `_STAGED`; the legacy guard's pattern and its refused and accepted spellings are extended to resources.
+- **R01 manifest and audit table name (permitted).**
+
+**Plan wording reconciled.**
+- **Unknown resource definition.** As for conditions, V1's trigger would raise SQLSTATE `23000` (a 500) before the foreign key; `track_character_resource` checks existence first and raises a plain `SafeMessageError` (400 `validation_failed`). No test pins this beyond the refusal writing nothing.
+- **Net-zero adjust (R4).** It returns 200 and stores a keyed-replay receipt (one more `security.idempotent_requests` row), so R4 asserts every other count unchanged and exactly that one receipt more, not "nothing written".
+- **R5, "no route".** `create_app().routes` does not list nested routes; the test reads `create_app().openapi()["paths"]`.
+
+**Deviations and limits.**
+- The items above are deviations from the plan's wording.
+- R6's concurrent-same-campaign case is observed at the command level; the 409 mapping is the generic handler's, as in K6.
+- Portal and Foundry client tests were not run: no client file changed and §6.2 does not name them (S02-T02 runs them).
+- Two edited files keep a CRLF working-tree ending as before (`queries/character.py`, `tests/database/test_api_characters.py`), and `api/character_state.py` is CRLF in the index; `git ls-files --eol` was checked after the edits.
+
+**Not done:** revision 162, G1, G3, controller, lineage, copy, reversibility or expiry work; no user-facing tracking path (options (b) and (c) not chosen); no PR, non-test database, reset, deployment or activation.
+
+**Open items.** Luna's review of S01-T02, which also covers combined S01 (§9.2). S02-T01 may not start before it. OD-C17-2, g2-live, activation and actor-s remain pending.
