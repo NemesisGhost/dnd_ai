@@ -561,7 +561,7 @@ Activation is not acceptance. Owner acceptance of mechanical isolation is [actor
 
 | Family or record | Dependency | Handling |
 |---|---|---|
-| G2 (C18) | The character view combines the G1 campaign row with legacy conditions and resources (IF-C17-6). `exhaustion_level` is a G1 column; conditions are G2. | Documented as the transitional state. C18 switches conditions and resources, and owns their legacy write block. C17 never touches the G2 tables or commands. |
+| G2 (C18) | The character view combines the G1 campaign row with legacy conditions and resources (IF-C17-6). `exhaustion_level` is a G1 column; conditions are G2. | Documented as the transitional state. C18 switches conditions and resources, and owns their legacy write block. C17 never touches the G2 tables or commands. *(2026-12-07: planned in the [C18 plan](p15-c18-conditions-resources-cutover-plan.md).)* |
 | G3 (C19) | The sheet route's inventory and attunement sections, the attunement limit per (campaign, character) | Stay legacy until C19. Nothing in C17 depends on them. |
 | C20 | HP controller intents need G1 activated; the ADR §2.8 anchor lock (IF-C17-3) | C20 builds on campaign rows and adds the controller scope. |
 | C16 | RC10 build-effect filtering in the resolver | Lapses with the resolver's deletion. The disclosure predicate, attributions, A5 and correction gate are unchanged and still required. |
