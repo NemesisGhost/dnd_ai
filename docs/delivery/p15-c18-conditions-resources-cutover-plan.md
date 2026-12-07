@@ -960,6 +960,7 @@ E0–E4 all held. The rule and the design were not changed.
 - **Inventories (§2.8):** `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `tests/unit/test_data_classification`.
 - **Helpers and data, not executable tests:** `tests/factories.py` (the helper and the legacy factories), `tests/r01_route_manifest.json` (names only the campaign tables; unchanged), and the non-test sources that name the legacy tables (`scripts/setup_phase13c_dev_data.py`, `src/dnd_ai/…`).
 - **Named but absent:** plan §2.8 lists `test_effect_attribution_writers.py`; no such source file exists at the baseline (only a stale compiled cache), so it was not run.
+  - **Corrected (2026-12-08, §10.7; the statement above is kept as written).** The statement was inaccurate. The independent review verified that `tests/database/test_effect_attribution_writers.py` was present at baseline `b2067de9` (`git ls-tree` returned tracked blob `3c25ff256c56d56b0a6cfa95438b7d4d3a5ef3f8`, and the same source exists at later heads) and ran it in its 153-test selection. It contains the condition apply and remove attribution route test. It was not run in the implementation's selection above, which was therefore short by that one file; it was run by the review and again in S02-T02's targeted set (§10.8). The error is in the record and the test selection, not in the product.
 
 **Runs** (per-session and throwaway test databases only). Failed runs are kept as such.
 
@@ -1015,3 +1016,57 @@ The helper's scope is exactly the two block triggers. Its savepoint makes trigge
 **Scored findings and verdict.** No production defect found (product score 0, informational). The inaccurate absent-file statement is the single Low test-selection record finding above, closed by baseline verification and test execution. Limits: the independent E4 race used the disposable test database's migration connection, not app_read_write/migration_owner; no full suite or client suite was run. **S02-T01: PASS WITH VERIFICATION LIMITS.** S02-T02 may start after this review record is committed and pushed. No production code was fixed and no non-test database, PR, merge, reset, deployment or G2 activation was used.
 
 **Open items.** Luna's review of S02-T01 (§9.2 checklist: confirm E0–E4; rerun W1b, W1d and W1g; rerun probe 3 and confirm it fails W1g; check the trigger uses no actor, GUC, trigger-depth or NULL-only test; confirm the test-selection rule). S02-T02 starts only after it.
+
+### 10.8 S02-T02 implementation: cross-surface isolation acceptance (Sonnet, 2026-12-08): ready for Luna's review
+
+This task, combined S02 and the C18 checkpoint scope (§9.2) are **ready for Luna, not passed**.
+
+**Ancestry.**
+- **Baseline:** `8ea68eac62694acea69a82493018e8c8bb2252ff` (the S02-T01 review record, §10.7), equal to `origin/phase15/completion`. Tracked files were clean; untracked `.g4-live-ids.json` is preserved and was never staged. No other writer: before the work and before each commit `origin` matched, there was no Git lock, and no other Git or Python process was running.
+- **Test commit:** `c87574ea77a2231cecf651e3f0ec0562f27985a3`, pushed. It adds one file; no production file changed.
+- No §8.8 condition arose and no test showed a production defect.
+
+**What was added.** `tests/scenario/test_conditions_resources_campaign_isolation_flow.py` (4 tests). Campaigns A and B share a timeline and one character K (a published NPC). A's GM and player are the world owner's campaign members; B's GM and player are added to B, and B's player controls K in B so the player's answer is the controller tier. Legacy condition rows (`poisoned`, `prone`) and a legacy resource row (`ki_point`, 1 of 4) for K sit on the timeline throughout, written through the revision-162 fixture helper.
+
+| Case | What it shows |
+|---|---|
+| **A1** (T22, G2) | B first applies its own `stunned` and has its own tracked `ki_point` (5 of 5); A tracks 3 of 3. Then A applies `poisoned` (held only by a legacy row) and `stunned` (held by B), a keyed replay writes nothing, A removes `poisoned`, A spends a resource, and a keyed replay of that writes nothing. Unauthorized callers (A's player, B's GM, B's player) on A's paths are refused and write nothing. A's GM's preview of each G2 event says `can_correct: false` with `unsupported_effect`, and `void` and `correct` are each 409 `correction_not_reversible` with every count unchanged. **After every step B's view (GM and player), B's `npc-runtime-options` answer, B's condition and resource rows and the legacy rows are identical, compared whole.** Every A event is attributed to A alone. B's GM gets 404 for each of A's G2 events and for their correction previews, none is in B's event search, and B's own event is. End state: A `stunned`, `ki_point` 2 of 3; B `stunned`, `ki_point` 5 of 5. |
+| **A2** (Foundry) | On the committed integration fixture with a second campaign on the timeline (same pinned version), a real paired `FoundryAccess` device scoped to A calls `applyCondition`, `adjustResource` and `removeCondition` through the paths `api-client.mjs` builds. A's rows change (and A's resource row is 2 of 3: not the legacy 1 of 4 and not B's 5 of 5), each event is attributed to A, and a replay of the apply and of the adjust writes nothing. A device paired to A used on B's path is refused (403 or 404). A device paired without `character_state_sync` is 403 on all three routes. After each step B's condition and resource rows, B's event count, the legacy rows, and B's character view and sheet read through the query layer are identical. **Surfaces compared:** exactly those; nothing about B's HTTP surfaces is claimed here (A1 covers them). The fixture's campaigns are `pending`, which the correction routes refuse as archived, so corrections are not exercised in A2 (A1 covers them). |
+| **A3** (T54, G2) | With A holding two conditions and a tracked resource, and the legacy rows present, B's GM and B's player-controller each read `conditions` and `resources` as none, and no answer contains the legacy or A's source notes, the condition ids, the resource id or `ki_point`. B's adjust is 404 (`not_found`) and writes nothing; B's removal is a no-op writing no row, event, effect, attribution or audit row. |
+| **Client contract** | The three routes keep POST as their only method and keep their request and response fields (pinned in the test); the API module's diff over C18 (`git diff 61f44ea8 HEAD -- src/dnd_ai/api/character_state.py`) is the audit table names and docstrings only. No path or operation names tracking: a resource is tracked only by the internal administrative `track_character_resource` (OD-C18-1 option (a)). |
+
+**Probe** (plan §6.4). One mutation of `src/dnd_ai/queries/character.py`, restored byte-identically (SHA-256 compared before and after):
+
+| # | Mutation | Result | Restored file, SHA-256 |
+|---|---|---|---|
+| 1 | The view's condition query reads the timeline's other campaigns' rows (`campaign_id IN` the timeline's campaigns) | **3 failed:** A1, A3 and A2 (A2's query-layer view of B shows A's condition). The client-contract test passes, as it should. | `src/dnd_ai/queries/character.py` `debd8020a00dad305621db22ed7454aecfbf01507ae9537b46d2db2db80efa96` |
+| 2 (extra) | The same for the resource query | **3 failed:** A1, A3, A2 | same file, same hash |
+
+**Runs** (per-session and throwaway test databases only; no non-test database).
+
+| Run | Scope | Result |
+|---|---|---|
+| Development runs of the new file | before the commit | Failures kept as development history, each a wrong expectation of mine and not a production behavior: (1) A1's first player comparison failed because a refusal body carries a per-request `correlation_id` (the player is now a controller, so the answer is a 200 body); (2) A3 expected a tracking-specific 404 code (the code is the non-disclosing `not_found`); (3) the contract test used a request field list I had guessed (the real fields are pinned from the models); (4) A3's removal compared a total write snapshot, but a no-op removal stores a keyed replay receipt (one more `security.idempotent_requests` row), as S01-T01 and S01-T02 recorded. After correcting those: **4 passed**. |
+| **Targeted backend set** | the new file, K1–K8, R1–R8, the revision-162 migration file, `test_effect_attribution_writers`, and the unit guards (staging, legacy-unused, scripts, R01 route manifest, Foundry scope mapping) | **91 passed** (1 min 14 s) |
+| Portal (Vitest, PowerShell, `C:\` working directory) | `NpcRuntimePanel`, `CharacterDetailPage`, `CharacterSheetPage`, `CharacterContextDetails`, `api/character` | **5 files, 116 passed**, at the baseline and again at the test commit (unchanged: no client file changed) |
+| Foundry (`node --test`) | `test/api-client.test.mjs`, `test/sync-engine.test.mjs` | **17 passed** (cwd `foundry-module`), at the baseline and at the test commit. A bare `node --test` at the baseline also ran the whole directory: 77 passed. |
+| Static | `ruff format --check .` (1111 files), `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --check` | Clean (the new file also has no trailing whitespace) |
+
+**Adaptations.** None. No existing test or fixture changed; the helper `legacy_condition_resource_fixture_write` and the legacy factories are used as S02-T01 left them.
+
+**Plan wording reconciled.**
+- The plan's "`unsupported` refusal" is the existing 409 `correction_not_reversible`, with the preview reason `unsupported_effect` (as K7 and R7).
+- The plan's "B's adjust is the 404" is asserted with the non-disclosing code `not_found`.
+
+**Corrected history.** §10.6's "Named but absent" statement about `tests/database/test_effect_attribution_writers.py` was inaccurate; the correction is recorded in §10.6 and cited to §10.7's verification (a tracked blob at the baseline, run in the reviewer's 153-test selection). That file was also in this task's targeted run (91 passed).
+
+**Deviations and limits.**
+- A1 adds steps beyond the plan's list (replays, authorization refusals, B's own tracked resource and condition); A2's device-scope and exact-campaign refusals are likewise additions. They only strengthen the listed cases.
+- **Role-specific E4 concurrency was not exercised here or in S02-T01:** the independent shipped-function race in §10.7 used the migration connection, not `app_read_write` or `migration_owner`. W1b covers those roles' direct refusal path only.
+- A2 is on the committed fixture and compares only the surfaces named above (the C17 §10.13 limit).
+- Portal and Foundry runs are compatibility evidence (the existing client tests, unchanged); no browser or live Foundry run was made.
+- No full suite, broad rerun or harness change; no non-test database was accessed.
+
+**Not done:** g2-live, the G2 activation, owner acceptance, a PR, a merge, a reset, a deployment. OD-C17-2, g2-live and owner acceptance remain separate and pending.
+
+**Open items.** Luna's review of S02-T02, combined S02 and the C18 checkpoint scope (§9.2): confirm the acceptance inventory A1–A3, rerun the probe and see it fail A1 and A3, check the restoration hash, and judge the client evidence. The checkpoint (one C18 PR, exact-head CI, changed-module coverage) starts only after that review.
