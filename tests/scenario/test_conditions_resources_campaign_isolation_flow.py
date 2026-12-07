@@ -649,10 +649,28 @@ def test_a2_scoped_foundry_calls_write_a_rows_only_and_leave_campaign_b_untouche
                                (SELECT count(*) FROM narrative.event_effects),
                                (SELECT count(*) FROM campaign.event_effect_attributions),
                                (SELECT count(*) FROM audit.change_log WHERE command_name = ANY(:n)),
-                               (SELECT count(*) FROM {_COND}), (SELECT count(*) FROM {_RES})
+                               (SELECT count(*) FROM {_COND}), (SELECT count(*) FROM {_RES}),
+                               (SELECT count(*) FROM security.idempotent_requests
+                                WHERE campaign_id = ANY(:campaigns))
                     """),
-                    {"n": list(_G2_COMMANDS)},
+                    {"n": list(_G2_COMMANDS), "campaigns": [f.campaign_id, b]},
                 ).one()
+            )
+
+    def receipts() -> tuple:
+        """Every stored receipt of the fixture's two campaigns, whole rows (status, response body, timestamps and all),
+        so a replay that rewrote, re-completed or added a receipt cannot pass. Scoped to the fixture's campaigns so that
+        unrelated receipts of the shared test database cannot affect the comparison."""
+        with postgres_engine.connect() as connection:
+            return tuple(
+                tuple(r)
+                for r in connection.execute(
+                    text(
+                        "SELECT * FROM security.idempotent_requests WHERE campaign_id = ANY(:c) "
+                        "ORDER BY campaign_id, idempotency_key"
+                    ),
+                    {"c": [f.campaign_id, b]},
+                )
             )
 
     def attributed(event: str) -> set[uuid.UUID]:
@@ -674,7 +692,7 @@ def test_a2_scoped_foundry_calls_write_a_rows_only_and_leave_campaign_b_untouche
     headers = {"Authorization": f"FoundryAccess {token}"}
     base = f"/campaigns/{f.campaign_id}/characters/{k}"
     world_time = str(f.world_time_id)
-    before_b, before_a = b_state(), a_rows()
+    before_b, before_a, before_receipts = b_state(), a_rows(), receipts()
     assert before_b[0][0] and before_b[0][1], "B holds its own condition and resource"
 
     with _foundry_client(postgres_engine) as client:
@@ -689,12 +707,14 @@ def test_a2_scoped_foundry_calls_write_a_rows_only_and_leave_campaign_b_untouche
         assert attributed(applied.json()["event_id"]) == {f.campaign_id}
         assert a_rows() != before_a and len(a_rows()[0]) == 1
         assert b_state() == before_b
-        snapshot = writes()
+        snapshot, stored = writes(), receipts()
+        assert len(stored) == len(before_receipts) + 1  # the apply stored its one receipt
         replay = client.post(
             f"{base}/conditions", json=body, headers={**headers, "Idempotency-Key": key}
         )
         assert (replay.status_code, replay.json()) == (200, applied.json())
         assert writes() == snapshot and b_state() == before_b
+        assert receipts() == stored  # the complete stored receipt, not only its count
 
         # adjustResource
         key = f"a2-{uuid.uuid4().hex[:8]}"
@@ -714,12 +734,14 @@ def test_a2_scoped_foundry_calls_write_a_rows_only_and_leave_campaign_b_untouche
             ).one()
         assert (current, maximum) == (2, 3)  # A's row, not the legacy 1 of 4 and not B's 5 of 5
         assert b_state() == before_b
-        snapshot = writes()
+        snapshot, stored = writes(), receipts()
+        assert len(stored) == len(before_receipts) + 2  # the adjust stored its own receipt
         again = client.post(
             f"{base}/resources", json=body, headers={**headers, "Idempotency-Key": key}
         )
         assert (again.status_code, again.json()) == (200, spent.json())
         assert writes() == snapshot and b_state() == before_b
+        assert receipts() == stored
 
         # removeCondition
         removed = client.post(
