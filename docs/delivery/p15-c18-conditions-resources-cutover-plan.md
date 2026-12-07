@@ -899,3 +899,95 @@ Other plan-wording reconciliations are accepted: unknown definitions are explici
 **Independent verification.** The bounded command `uv run pytest tests/database/test_conditions_campaign_isolation.py tests/database/test_resources_campaign_isolation.py tests/database/test_api_character_state.py tests/database/test_api_characters.py tests/database/test_setup_phase13c_dev_data.py tests/unit/test_campaign_state_staged_only.py tests/unit/test_conditions_resources_legacy_unused.py tests/unit/test_scripts_no_authored_content_direct_inserts.py tests/unit/test_r01_route_manifest.py` passed **144 tests**, with one Starlette/httpx deprecation warning. The temporary net-zero replay check passed separately (**1 passed**). The fabricated-reference probe failed R5 as intended (**1 expected mutation failure**). `uv run python scripts/check_documentation.py` passed; `git diff --check` passed with only the repository's LF-to-CRLF working-copy warning. No full suite, client tests or non-test database was run. Unchanged Portal and Foundry verification remains for S02-T02. A concurrent tracker race was not run; the command's unique-key conflict handling was inspected, and no R1–R8 acceptance case requires that race. The implementation's initial **401 passed / 7 failed** run remains exactly as recorded in §10.4; it is not erased by the later targeted passes. T01's **315 passed / 51 failed** run likewise remains in §10.1.
 
 **Verdicts.** **S01-T02: PASS WITH VERIFICATION LIMITS. Combined S01: PASS WITH VERIFICATION LIMITS.** Limits are deferred Portal/Foundry compatibility evidence, which S02-T02 explicitly owns, and the unrun non-required tracker-vs-tracker race; no client file changed here. The omitted same-campaign fabricated-reference probe is independently demonstrated. S02-T01 may start after this review record is committed and pushed. OD-C18-1 remains option (a). No migration, production fix, PR, merge, reset, deployment or G2 activation was performed.
+
+### 10.6 S02-T01 implementation: write-block the legacy condition and resource tables (Sonnet, 2026-12-08): ready for Luna's review
+
+**Ancestry.**
+- **Baseline:** `b2067de9e25a7669aa947f7adb972d0596cf6dd2` (the S01-T02 review record, §10.5), equal to `origin/phase15/completion`. Tracked files were clean; untracked `.g4-live-ids.json` is preserved and was never staged. No other writer: before the work and before each commit `origin` matched, there was no Git lock, and no other Git or Python process was running.
+- **Implementation:** `53acd1fb200da375359c1d7d7ea5f86d04e742f5`, pushed.
+- No §8.8 condition arose. No merged migration changed; revision 162 is the only new revision and follows 161.
+
+**The spike (run before revision 162 was written).** A throwaway database (created and dropped by the test helpers; the development database and the owner stack were never touched) was migrated to revision 161. A scratch trigger implementing §5's rule was installed on both legacy tables, with a log table recording each firing. The spike script is scratch (not in the repository); its output is summarized here.
+
+| Case | Observed |
+|---|---|
+| **E0** | `pg_constraint` on both tables: `last_event_id`'s foreign key is `confdeltype = 'n'` (`ON DELETE SET NULL`), **not deferrable and validated**, on `character_conditions_last_event_id_fkey` and `character_resources_last_event_id_fkey`. **No other** foreign key is `SET NULL` or `SET DEFAULT`: `timeline_id` and `character_id` are `CASCADE` (`c`), `condition_id` and `resource_definition_id` are `RESTRICT` (`r`). |
+| **E1** | One statement deleting **two** events cited by three rows in each table fired the trigger six times (three per table). In every firing the `NOT EXISTS` over `narrative.events` saw the event as **gone** (trigger depth 2). Every other column of the citing rows (except `updated_at`) was byte-identical afterwards, and the row citing a third event was untouched. |
+| **E2** | Deleting a timeline and deleting a character whose legacy rows (both tables) cascade away both succeeded; zero legacy rows remained. |
+| **E3** | As `app_read_write` and as `migration_owner`, on both tables, a direct `SET last_event_id = NULL` and a re-point to another existing event were each refused with SQLSTATE `55000`; the row stayed unchanged. |
+| **E4** | A holder deleted an event uncommitted; a racer's direct `SET last_event_id = NULL` on the citing row was **observed blocked by the holder's backend** through `pg_blocking_pids` (the wait was observed by polling the catalog every 50 ms, not by sleeping to decide the outcome). After the holder committed: under `READ COMMITTED` the racer was refused with `55000` (re-evaluated against the nulled row); under `REPEATABLE READ` it failed with `40001` (serialization failure). Both on both tables. |
+
+E0–E4 all held. The rule and the design were not changed.
+
+**What changed (plan §5, §6.3).**
+- **`database/migrations/versions/162_conditions_resources_cutover.py`:**
+  - Shared function `campaign.refuse_legacy_condition_resource_write()` and `BEFORE INSERT OR UPDATE … FOR EACH ROW` triggers `tr_character_conditions_legacy_write_block` and `tr_character_resources_legacy_write_block`. Every insert is refused (`object_not_in_prerequisite_state`, naming the table and P15-C18). An update is permitted only if `to_jsonb(NEW) - ARRAY['last_event_id','updated_at']` equals the same for `OLD` **and** `last_event_id` changes **and** goes from non-NULL to NULL **and** the event it named no longer exists. No actor identity, GUC, `pg_trigger_depth()` or NULL-only test is used.
+  - Comments: both legacy table comments, the two live G2 tables' comments and the two V1 functions' comments (the "staged" text becomes "Live G2 storage since the cutover (P15-C18)"). No table, column, index, foreign key or grant changes; no data step.
+  - Downgrade drops both triggers and the function and restores all six prior comments exactly.
+- **`src/dnd_ai/persistence/tables/campaign.py`:** the four table comments in the SQLAlchemy metadata match the new comments, so `alembic check` is clean (the two legacy tables' comments, and a `_CAMPAIGN_STATE_LIVE` constant for the live G2 tables; `_CAMPAIGN_STATE_STAGED` stays for the item families).
+- **`tests/factories.py`:** `legacy_condition_resource_fixture_write(connection)` disables only the two block triggers inside a savepoint and re-enables them on exit (a no-op before revision 162). `make_character_condition` and `make_character_resource` (the legacy factories) use it.
+- **New `tests/database/test_conditions_resources_cutover_migration.py`** (28 tests): W1a–W1h and W2 below.
+- **Documentation (§3.10):** DATABASE_MODEL §17, DATABASE_CONVENTIONS §13.6, and rules foundations §5.1 (G2 leaves (a+C) for (b)). The documentation checker passes.
+
+**Acceptance** (each write case runs as `app_read_write` and `migration_owner`, on both tables).
+
+| Case | What it shows |
+|---|---|
+| W1a | Inserts are refused with 55000 naming the table and P15-C18; the table is unchanged. |
+| W1b | With a row citing an existing event, `SET last_event_id = NULL` and a re-point to another existing event are refused and the row is byte-identical. |
+| W1c | `source_description`, `applied_at` (conditions) and `current_amount`, `maximum_amount` (resources) are refused alone, together with `last_event_id = NULL`, and as a no-op. |
+| W1d | One statement deleting two events nulls `last_event_id` on every citing row of **both** tables; every other column except `updated_at` is byte-identical; a row citing another event is untouched. A single-event deletion likewise. |
+| W1e | Deleting a timeline or a character cascades legacy rows away; a direct `DELETE` of a legacy row is not refused. |
+| W1f | On a row whose reference is already NULL, `SET last_event_id = NULL` and any other change are refused. |
+| W1g | A test-only `AFTER DELETE` trigger named `A_w1g_before_fk_cleanup`: (1) the catalog proves it sorts before every `RI_ConstraintTrigger_a_…` and shows that, when it runs, the event is gone and the citing rows still cite it (three rows per table); (2) control: nulling only the reference is permitted and the delete succeeds; (3) **regression:** nulling the reference **and** changing `source_description` or `current_amount` is refused with 55000 from the guard inside the trigger's own `UPDATE` (the probe function is in the error context), the event survives and every legacy row of both tables is byte-identical. |
+| W1h | Inside the helper a legacy insert succeeds and a duplicate fails on the legacy primary key (`IntegrityError`); after it exits an ordinary insert is refused (55000) and the trigger is enabled (`tgenabled = 'O'`). |
+| W2 | Upgrade 161 → 162, downgrade to 161, upgrade again, on a throwaway database holding a legacy row with a cited event in each table: the rows are byte-identical throughout; the catalog (columns, constraints, indexes, grants, other triggers) is unchanged; revision 161's trigger definition is unchanged; the downgrade restores all six comments exactly and drops the function; the G2 comments no longer say "staged"; `alembic check` is clean. A second test proves 162 is the only 162 and follows 161. |
+| W3 | The S01 acceptance files (`test_conditions_campaign_isolation.py` K1–K8, `test_resources_campaign_isolation.py` R1–R8) pass **unchanged** after the revision (second run below). |
+
+**Probes.** Each mutated one file, ran the 28 tests in the new file, and restored the file byte-identically (SHA-256 compared before and after).
+
+| # | Mutation | Result | Restored file, SHA-256 |
+|---|---|---|---|
+| 1 | Remove the referential allowance (refuse every update: `IF true OR …`) | **9 failed:** W1d (both), W1f (4), W1g ordering test and W1g control (2) | `database/migrations/versions/162_conditions_resources_cutover.py` `05bbfc4983bbc2871296bbb08fdeb277d2c2342fee74d2cd742dd3881677304e` |
+| 2 | Drop condition 4 (the event no longer exists) | **4 failed:** W1b (both tables, both roles) | same file, same hash |
+| 3 | Drop condition 1 (`IF false …`) | **2 failed: the W1g regression, on each table, and nothing else.** W1c passes (it is refused by condition 4), so it is not evidence for condition 1. | same file, same hash |
+| 4 | The helper does not re-enable the triggers | **20 failed:** W1h (both) and also W1a, W1b, W1c, W1f and the W1g regression, because the scene seeds its rows through the helper and the triggers stay off for the whole test | `tests/factories.py` `735359dcf4ceb5696d18831e0d015b371fe77ec192b9d1fe195ecc56b889dee5` |
+
+**Test-selection rule** (C17 §10.15). Before the commit, `tests/`, `scripts/`, `src/` and `database/` were searched for either legacy table name and for the legacy factories. Every executable test file found was run:
+- **Database:** `test_api_characters`, `test_api_character_state`, `test_authoring_concurrency`, `test_campaign_character_state_migration`, `test_campaign_character_state_schema`, `test_campaign_item_state_migration`, `test_character_timeline_state` (adapted), `test_conditions_campaign_isolation`, `test_resources_campaign_isolation`, `test_role_grants`, `test_setup_phase13c_dev_data`, `test_world_ruleset_dependency_and_concurrency` (adapted).
+- **Also run for the revision:** `test_character_core_cutover_migration` (adapted), `test_effect_authoring_rule_r01`, the new `test_conditions_resources_cutover_migration`.
+- **Unit:** `test_campaign_state_staged_only`, `test_conditions_resources_legacy_unused`, `test_persistence_tables_package`, `test_scripts_no_authored_content_direct_inserts`.
+- **Inventories (§2.8):** `test_schema_documentation`, `test_data_classification_schema`, `test_entity_reference_classification`, `tests/unit/test_data_classification`.
+- **Helpers and data, not executable tests:** `tests/factories.py` (the helper and the legacy factories), `tests/r01_route_manifest.json` (names only the campaign tables; unchanged), and the non-test sources that name the legacy tables (`scripts/setup_phase13c_dev_data.py`, `src/dnd_ai/…`).
+- **Named but absent:** plan §2.8 lists `test_effect_attribution_writers.py`; no such source file exists at the baseline (only a stale compiled cache), so it was not run.
+
+**Runs** (per-session and throwaway test databases only). Failed runs are kept as such.
+
+| Run | Scope | Result |
+|---|---|---|
+| **First affected-set run, after revision 162 and before any adaptation** | the 18 existing test files above plus the unit guards | **234 passed, 12 failed, 14 errors.** Failures: `test_character_timeline_state` (5: legacy inserts, the one-instance, check, and event-timeline cases), `test_world_ruleset_dependency_and_concurrency` (4: two V2 inserts and two concurrent-creation inserts), `test_campaign_character_state_migration` and `test_campaign_item_state_migration` (1 each) and `test_character_core_cutover_migration` (1): the three **alembic drift** checks, because the SQLAlchemy metadata still carried the old comments (and the 161 test's check ran at a database not at head). Errors: the setup of 6 K and 8 R acceptance tests, which seed inert legacy rows through the legacy factories (the block refused them). |
+| Adapted files | the files above, after the helper, the metadata comments and the two 161-test edits | 95 passed, 1 failed (the 161 test's `alembic check`: "Target database is not up to date", resolved by the adaptation below) |
+| New file | `test_conditions_resources_cutover_migration.py` | 28 passed |
+| Probes 1–4 | as above | as above |
+| **Second affected-set run** | the first run's 18 files plus the new file | **288 passed**, 2 warnings (2 min 26 s) |
+| Inventories | the four listed | 19 passed |
+| `alembic` cycle (throwaway database) | `upgrade head`, `check`, `downgrade 161`, `upgrade head`, `check` | all exit 0; the only head is `162_conditions_resources_cutover` |
+| Static | `ruff format --check .` (1110 files), `ruff check .`, `mypy src` (321 files), `uv lock --check`, the documentation checker, `git diff --check` | Clean (line-ending warnings only) |
+
+**Adaptations, each with a test-grading line.**
+- **Legacy factories use the helper (permitted).** `make_character_condition` and `make_character_resource` seed through `legacy_condition_resource_fixture_write`. This restores the K and R acceptance fixtures (their purpose, proving legacy rows are inert, is unchanged) and the dev-data tests; no assertion changed. Exposure 2 (the fixture is shared) + consequence 1 + distinct evidence 2.
+- **`test_character_timeline_state.py`: 11 legacy inserts wrapped in the helper** (5 were failing; the others are the negative cases that the world and ruleset triggers refuse first). Each keeps its assertion and its error type or message (`IntegrityError` for the duplicate key, `ck_character_resources_current_within_max`, "belongs to world", "not allowed for world"); the helper sits inside `pytest.raises` so a failed insert rolls back its savepoint first. The negative cases were also wrapped so that none can pass merely because the block trigger fires (or sorts) before the constraint under test. Exposure 2 + consequence 1 + distinct evidence 2.
+- **`test_world_ruleset_dependency_and_concurrency.py`: 4 legacy inserts wrapped** (two V2 cases, two concurrent-creation cases). The concurrent cases insert from the racing connection; the helper's `ALTER TABLE … DISABLE TRIGGER` precedes the blocking insert in that connection and the race is still observed through its own mechanism (the tests passed unchanged otherwise). Exposure 2 + consequence 2 + distinct evidence 2.
+- **`test_character_core_cutover_migration.py` (revision 161's test): its drift check runs at `head`.** It upgraded to 161 and ran `alembic check`, but the metadata now carries revision 162's comments, so a database at 161 cannot be drift-free. The test now upgrades to head before the check. Its other assertions (the 161 catalog, rows, comments and downgrade) are unchanged. Exposure 1 + consequence 1 + distinct evidence 2.
+- **`persistence/tables/campaign.py` metadata comments** (required by `alembic check`; the same pattern as revision 161).
+
+**Deviations and limits.**
+- The two migration-comment texts for the live G2 tables ("Live G2 storage since the cutover (P15-C18)") and for the legacy tables are mine; the plan names the intent, not the words.
+- The E4 spike observed the wait by catalog polling at 50 ms (never by a sleep that decides the result). No E4 test is in the repository: the plan's acceptance list has no concurrency case, and the rule's behavior under both isolation levels is the spike's evidence. If Luna wants a committed E4 test, it needs committed fixtures and the `LockRace` harness.
+- Probe 4 fails more than W1h because the shared scene seeds through the helper; W1h is among the failures and is the case that names the helper.
+- The spike used a scratch trigger, not the shipped function; the shipped function was exercised by W1a–W1h and W2.
+- No portal, Foundry or full-suite run (§7); no non-test database was accessed.
+
+**Not done:** S02-T02, the G2 live check (g2-live), activation, a PR, a merge, a reset, a deployment. OD-C17-2 and operational activation remain pending. No G1, G3, controller, lineage, copy, reversibility or expiry change.
+
+**Open items.** Luna's review of S02-T01 (§9.2 checklist: confirm E0–E4; rerun W1b, W1d and W1g; rerun probe 3 and confirm it fails W1g; check the trigger uses no actor, GUC, trigger-depth or NULL-only test; confirm the test-selection rule). S02-T02 starts only after it.
