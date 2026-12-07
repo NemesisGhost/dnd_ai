@@ -337,6 +337,8 @@ The other options are in §4.2. S01-T02 implements whichever option is recorded.
 
 **Recommendation: (a).** It keeps today's production behavior exactly, gives the development data a supported write path, and matches the administrative pattern of `initialize_character_state`. S01-T01 and S02 do not depend on the decision. Under (b), S01-T02 grows by one route and its R01 and API tests. Under (c), S01-T02 drops the command and changes the development data's documented example.
 
+**Decided 2026-12-07 (owner): OD-C18-1 option (a), the internal administrative command** ([§10.3](#103-owner-decision-od-c18-1-recorded-option-a-2026-12-07)). Options (b) and (c) are not chosen.
+
 **No other decision is open.**
 - **Development-database disposition** at G2 activation is OD-C17-2's (§8.5), because G2 cannot run without G1 (§1.2). Revision 162 changes no data, so no new reset question arises.
 - **Whether to activate G1 before C18 merges, or G1 and G2 together,** is the owner's choice at activation time. It does not affect any task.
@@ -789,3 +791,15 @@ K1's added same-condition apply/remove in B tests the missing same-key cross-cam
 **Independent verification.** `uv run pytest tests/database/test_conditions_campaign_isolation.py tests/database/test_api_character_state.py tests/database/test_api_characters.py tests/database/test_setup_phase13c_dev_data.py tests/unit/test_campaign_state_staged_only.py tests/unit/test_conditions_resources_legacy_unused.py tests/unit/test_scripts_no_authored_content_direct_inserts.py tests/unit/test_r01_route_manifest.py`: **131 passed**, one pre-existing Starlette/httpx deprecation warning. This includes K1–K8, affected API behavior, dev-data idempotency/refusal and structural guards. `uv run python scripts/check_documentation.py` passed; `git diff --check` passed. No client tests, full suite, migration checks or non-test database were used. The implementer's original affected-set result **315 passed / 51 failed** remains recorded in §10.1 and is not erased by later passes. The implementation's reported 454-pass broader targeted run remains implementer evidence, not this independent run.
 
 **Scored findings and disposition.** No implementation defect found (0, informational). Verification limit: the duplicate-apply test establishes command SQLSTATE `23505`, while generic 409 mapping is not asserted by that race; source mapping is consistent with the generic conflict contract and is not a blocker (engineering evidence gap, no demonstrated defect). No portal/Foundry tests were run because no client file changed and §6.1 assigns those unchanged-client checks to S02-T02. Verdict: **PASS WITH VERIFICATION LIMITS; T01 passes review.** S01-T02 still requires OD-C18-1 to be recorded. No fix, PR, migration, activation or G2 operation was performed.
+
+### 10.3 Owner decision OD-C18-1 recorded: option (a) (2026-12-07)
+
+**Decision.** The owner approved **option (a), the internal administrative command**, on 2026-12-07, at baseline `a08ea38c690a20535fcfefea51ed132cac3c200e` (the S01-T01 review record, §10.2). S01-T02 implements §3.5 as written:
+- a new internal command `track_character_resource(connection, *, campaign_id, character_id, resource_definition_id, maximum_amount, current_amount=None)`, with **no route**;
+- callers are the development-data script and tests only, and they are responsible for authorization, as with any `_impl`;
+- it checks the world and the version (400 `resource_ruleset_mismatch`), then inserts the campaign row administratively (no event, `last_event_id` NULL), defaulting `current_amount` to the maximum;
+- a duplicate is `CharacterResourceAlreadyTrackedError` (409 `character_resource_already_tracked`, for internal callers) with nothing written.
+
+**What the decision means.** The production API is unchanged: an untracked resource is the 404 it is today, and no supported user path begins tracking. Options (b) (a GM authoring route) and (c) (no creator) are not chosen; a user-facing path is left to a later owner-approved route or to rules-engine derivation (Phase 19). Under controllers, ADR 0021 §2.5a still holds: a controller never creates a resource or changes its maximum.
+
+**What it does not do.** It does not unblock S02 (which needs S01-T02's review), and it does not decide OD-C17-2 (still open), authorize a reset, deployment, G1 or G2 activation, a PR or a merge. No code changed in this commit.
