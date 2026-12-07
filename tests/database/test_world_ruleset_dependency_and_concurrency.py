@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 from tests.factories import (
     WORLD_SHARED_BUILD_INSERT,
     current_ruleset_version_id,
+    legacy_condition_resource_fixture_write,
     make_ability,
     make_action,
     make_area_connection,
@@ -107,13 +108,14 @@ def test_removing_a_ruleset_an_applied_condition_depends_on_is_rejected(
         ),
         {"v": alf.version_id},
     ).scalar()
-    db_connection.execute(
-        text(
-            "INSERT INTO campaign.character_conditions (timeline_id, character_id, condition_id) "
-            "VALUES (:t, :c, :cond)"
-        ),
-        {"t": timeline_id, "c": character_id, "cond": condition},
-    )
+    with legacy_condition_resource_fixture_write(db_connection):
+        db_connection.execute(
+            text(
+                "INSERT INTO campaign.character_conditions (timeline_id, character_id, condition_id) "
+                "VALUES (:t, :c, :cond)"
+            ),
+            {"t": timeline_id, "c": character_id, "cond": condition},
+        )
 
     with pytest.raises(CONSTRAINT_ERRORS) as exc:
         alf.delete(db_connection)
@@ -132,14 +134,15 @@ def test_removing_a_ruleset_a_tracked_resource_depends_on_is_rejected(
         ),
         {"v": alf.version_id},
     ).scalar()
-    db_connection.execute(
-        text(
-            "INSERT INTO campaign.character_resources "
-            "(timeline_id, character_id, resource_definition_id, current_amount, maximum_amount) "
-            "VALUES (:t, :c, :r, 3, 3)"
-        ),
-        {"t": timeline_id, "c": character_id, "r": resource},
-    )
+    with legacy_condition_resource_fixture_write(db_connection):
+        db_connection.execute(
+            text(
+                "INSERT INTO campaign.character_resources "
+                "(timeline_id, character_id, resource_definition_id, current_amount, maximum_amount) "
+                "VALUES (:t, :c, :r, 3, 3)"
+            ),
+            {"t": timeline_id, "c": character_id, "r": resource},
+        )
 
     with pytest.raises(CONSTRAINT_ERRORS) as exc:
         alf.delete(db_connection)
@@ -520,13 +523,14 @@ def test_concurrent_condition_creation_blocks_a_concurrent_removal(
             ).scalar()
 
         def create(conn: Connection) -> None:
-            conn.execute(
-                text(
-                    "INSERT INTO campaign.character_conditions "
-                    "(timeline_id, character_id, condition_id) VALUES (:t, :c, :cond)"
-                ),
-                {"t": cw.timeline_id, "c": cw.character_id, "cond": condition_id},
-            )
+            with legacy_condition_resource_fixture_write(conn):
+                conn.execute(
+                    text(
+                        "INSERT INTO campaign.character_conditions "
+                        "(timeline_id, character_id, condition_id) VALUES (:t, :c, :cond)"
+                    ),
+                    {"t": cw.timeline_id, "c": cw.character_id, "cond": condition_id},
+                )
 
         _assert_delete_races_dependent_creation(
             engine, cw.world_id, cw.ruleset_id, create, "applied character condition"
@@ -552,14 +556,15 @@ def test_concurrent_resource_creation_blocks_a_concurrent_removal(
             ).scalar()
 
         def create(conn: Connection) -> None:
-            conn.execute(
-                text(
-                    "INSERT INTO campaign.character_resources "
-                    "(timeline_id, character_id, resource_definition_id, current_amount, "
-                    "maximum_amount) VALUES (:t, :c, :r, 3, 3)"
-                ),
-                {"t": cw.timeline_id, "c": cw.character_id, "r": resource_id},
-            )
+            with legacy_condition_resource_fixture_write(conn):
+                conn.execute(
+                    text(
+                        "INSERT INTO campaign.character_resources "
+                        "(timeline_id, character_id, resource_definition_id, current_amount, "
+                        "maximum_amount) VALUES (:t, :c, :r, 3, 3)"
+                    ),
+                    {"t": cw.timeline_id, "c": cw.character_id, "r": resource_id},
+                )
 
         _assert_delete_races_dependent_creation(
             engine, cw.world_id, cw.ruleset_id, create, "tracked character resource"

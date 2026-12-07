@@ -688,8 +688,8 @@ character_conditions = Table(
     PrimaryKeyConstraint("timeline_id", "character_id", "condition_id"),
     schema="campaign",
     comment=(
-        "A condition currently active on a character in a timeline. source_description "
-        "provides a free-text explanation; source_event_id identifies a causal event."
+        "Legacy timeline-keyed character conditions (read-only since the G2 cutover, P15-C18). "
+        "Unread by the application; new writes refused."
     ),
 )
 
@@ -739,8 +739,8 @@ character_resources = Table(
     PrimaryKeyConstraint("timeline_id", "character_id", "resource_definition_id"),
     schema="campaign",
     comment=(
-        "Current and maximum amount of a depletable/rechargeable resource (spell "
-        "slots, ki points, rage uses, ...) a character has in a timeline."
+        "Legacy timeline-keyed character resources (read-only since the G2 cutover, P15-C18). "
+        "Unread by the application; new writes refused."
     ),
 )
 
@@ -765,9 +765,8 @@ Index(
 # live in the migration (alembic check does not compare triggers).
 # ---------------------------------------------------------------------------
 
-_CAMPAIGN_STATE_STAGED = (
-    "Staged (P15-C15); not read or written by the application until the G1/G2/G3 cutover."
-)
+_CAMPAIGN_STATE_STAGED = "Staged (P15-C15); not read or written by the application until the G1/G2/G3 cutover."  # still used by the item-family tables (G3)
+_CAMPAIGN_STATE_LIVE = "Live G2 storage since the cutover (P15-C18)."
 _CAMPAIGN_STATE_TIMELINE_COMMENT = (
     "Denormalized from the campaign: always equal to campaign.campaigns.timeline_id (the composite "
     "foreign key on (campaign_id, timeline_id))."
@@ -929,7 +928,7 @@ campaign_character_conditions = Table(
     comment=(
         "A condition currently active on a character in one campaign (ADR 0021 OD-1). The row set for "
         "(campaign, character) is authoritative; no rows means no conditions. "
-        + _CAMPAIGN_STATE_STAGED
+        + _CAMPAIGN_STATE_LIVE
     ),
 )
 
@@ -975,7 +974,7 @@ campaign_character_resources = Table(
     schema="campaign",
     comment=(
         "Current and maximum amount of a tracked resource for a character in one campaign (ADR 0021 "
-        "OD-1). No row means not tracked. " + _CAMPAIGN_STATE_STAGED
+        "OD-1). No row means not tracked. " + _CAMPAIGN_STATE_LIVE
     ),
 )
 

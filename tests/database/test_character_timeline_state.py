@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 
 from tests.factories import (
     WORLD_SHARED_BUILD_INSERT,
+    legacy_condition_resource_fixture_write,
     make_character,
     make_event,
     make_ruleset_version,
@@ -173,14 +174,15 @@ def test_a_character_has_at_most_one_instance_of_a_given_condition(
     version = make_ruleset_version_for_world(db_connection, f.world_id)
     condition = _make_condition(db_connection, version, "poisoned")
 
-    db_connection.execute(
-        text(
-            "INSERT INTO campaign.character_conditions (timeline_id, character_id, condition_id) "
-            "VALUES (:tl, :c, :cond)"
-        ),
-        {"tl": f.timeline_id, "c": f.character_id, "cond": condition},
-    )
-    with pytest.raises(IntegrityError):
+    with legacy_condition_resource_fixture_write(db_connection):
+        db_connection.execute(
+            text(
+                "INSERT INTO campaign.character_conditions (timeline_id, character_id, condition_id) "
+                "VALUES (:tl, :c, :cond)"
+            ),
+            {"tl": f.timeline_id, "c": f.character_id, "cond": condition},
+        )
+    with pytest.raises(IntegrityError), legacy_condition_resource_fixture_write(db_connection):
         db_connection.execute(
             text(
                 "INSERT INTO campaign.character_conditions "
@@ -196,7 +198,10 @@ def test_conditions_require_world_agreement(db_connection: Connection, f: Fixtur
     version = make_ruleset_version_for_world(db_connection, other_world)
     condition = _make_condition(db_connection, version, "prone")
 
-    with pytest.raises(CONSTRAINT_ERRORS) as exc:
+    with (
+        pytest.raises(CONSTRAINT_ERRORS) as exc,
+        legacy_condition_resource_fixture_write(db_connection),
+    ):
         db_connection.execute(
             text(
                 "INSERT INTO campaign.character_conditions "
@@ -216,7 +221,10 @@ def test_current_amount_cannot_exceed_maximum(db_connection: Connection, f: Fixt
     version = make_ruleset_version_for_world(db_connection, f.world_id)
     resource = _make_resource_definition(db_connection, version, "spell_slot")
 
-    with pytest.raises(IntegrityError) as exc:
+    with (
+        pytest.raises(IntegrityError) as exc,
+        legacy_condition_resource_fixture_write(db_connection),
+    ):
         db_connection.execute(
             text(
                 "INSERT INTO campaign.character_resources "
@@ -232,14 +240,15 @@ def test_current_amount_within_maximum_succeeds(db_connection: Connection, f: Fi
     version = make_ruleset_version_for_world(db_connection, f.world_id)
     resource = _make_resource_definition(db_connection, version, "ki_point")
 
-    db_connection.execute(
-        text(
-            "INSERT INTO campaign.character_resources "
-            "(timeline_id, character_id, resource_definition_id, current_amount, maximum_amount) "
-            "VALUES (:tl, :c, :r, 2, 3)"
-        ),
-        {"tl": f.timeline_id, "c": f.character_id, "r": resource},
-    )
+    with legacy_condition_resource_fixture_write(db_connection):
+        db_connection.execute(
+            text(
+                "INSERT INTO campaign.character_resources "
+                "(timeline_id, character_id, resource_definition_id, current_amount, maximum_amount) "
+                "VALUES (:tl, :c, :r, 2, 3)"
+            ),
+            {"tl": f.timeline_id, "c": f.character_id, "r": resource},
+        )
 
 
 def test_a_condition_from_a_disallowed_ruleset_is_rejected(
@@ -250,7 +259,10 @@ def test_a_condition_from_a_disallowed_ruleset_is_rejected(
     foreign_version = make_ruleset_version(db_connection)
     condition = _make_condition(db_connection, foreign_version, "stunned")
 
-    with pytest.raises(CONSTRAINT_ERRORS) as exc:
+    with (
+        pytest.raises(CONSTRAINT_ERRORS) as exc,
+        legacy_condition_resource_fixture_write(db_connection),
+    ):
         db_connection.execute(
             text(
                 "INSERT INTO campaign.character_conditions "
@@ -267,7 +279,10 @@ def test_a_resource_definition_from_a_disallowed_ruleset_is_rejected(
     foreign_version = make_ruleset_version(db_connection)
     resource = _make_resource_definition(db_connection, foreign_version, "rage_use")
 
-    with pytest.raises(CONSTRAINT_ERRORS) as exc:
+    with (
+        pytest.raises(CONSTRAINT_ERRORS) as exc,
+        legacy_condition_resource_fixture_write(db_connection),
+    ):
         db_connection.execute(
             text(
                 "INSERT INTO campaign.character_resources "
@@ -506,13 +521,14 @@ def test_character_conditions_last_event_id_on_the_same_timeline_is_accepted(
     world_time_id = make_world_time(db_connection, f.world_id, 100)
     event_id = make_event(db_connection, f.world_id, f.timeline_id, world_time_id)
 
-    db_connection.execute(
-        text(
-            "INSERT INTO campaign.character_conditions "
-            "(timeline_id, character_id, condition_id, last_event_id) VALUES (:tl, :c, :cond, :e)"
-        ),
-        {"tl": f.timeline_id, "c": f.character_id, "cond": condition, "e": event_id},
-    )
+    with legacy_condition_resource_fixture_write(db_connection):
+        db_connection.execute(
+            text(
+                "INSERT INTO campaign.character_conditions "
+                "(timeline_id, character_id, condition_id, last_event_id) VALUES (:tl, :c, :cond, :e)"
+            ),
+            {"tl": f.timeline_id, "c": f.character_id, "cond": condition, "e": event_id},
+        )
 
 
 def test_character_conditions_last_event_id_from_a_different_timeline_is_rejected(
@@ -524,7 +540,10 @@ def test_character_conditions_last_event_id_from_a_different_timeline_is_rejecte
     world_time_id = make_world_time(db_connection, f.world_id, 100)
     other_event_id = make_event(db_connection, f.world_id, other_timeline, world_time_id)
 
-    with pytest.raises(CONSTRAINT_ERRORS) as exc:
+    with (
+        pytest.raises(CONSTRAINT_ERRORS) as exc,
+        legacy_condition_resource_fixture_write(db_connection),
+    ):
         db_connection.execute(
             text(
                 "INSERT INTO campaign.character_conditions "
@@ -544,14 +563,15 @@ def test_character_resources_last_event_id_on_the_same_timeline_is_accepted(
     world_time_id = make_world_time(db_connection, f.world_id, 100)
     event_id = make_event(db_connection, f.world_id, f.timeline_id, world_time_id)
 
-    db_connection.execute(
-        text(
-            "INSERT INTO campaign.character_resources "
-            "(timeline_id, character_id, resource_definition_id, current_amount, maximum_amount, "
-            " last_event_id) VALUES (:tl, :c, :r, 2, 3, :e)"
-        ),
-        {"tl": f.timeline_id, "c": f.character_id, "r": resource, "e": event_id},
-    )
+    with legacy_condition_resource_fixture_write(db_connection):
+        db_connection.execute(
+            text(
+                "INSERT INTO campaign.character_resources "
+                "(timeline_id, character_id, resource_definition_id, current_amount, maximum_amount, "
+                " last_event_id) VALUES (:tl, :c, :r, 2, 3, :e)"
+            ),
+            {"tl": f.timeline_id, "c": f.character_id, "r": resource, "e": event_id},
+        )
 
 
 def test_character_resources_last_event_id_from_a_different_timeline_is_rejected(
@@ -563,7 +583,10 @@ def test_character_resources_last_event_id_from_a_different_timeline_is_rejected
     world_time_id = make_world_time(db_connection, f.world_id, 100)
     other_event_id = make_event(db_connection, f.world_id, other_timeline, world_time_id)
 
-    with pytest.raises(CONSTRAINT_ERRORS) as exc:
+    with (
+        pytest.raises(CONSTRAINT_ERRORS) as exc,
+        legacy_condition_resource_fixture_write(db_connection),
+    ):
         db_connection.execute(
             text(
                 "INSERT INTO campaign.character_resources "
