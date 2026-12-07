@@ -1110,3 +1110,35 @@ A2 uses a committed integration fixture and a real paired Foundry device scoped 
 **Verification.** `uv run pytest tests/scenario/test_conditions_resources_campaign_isolation_flow.py`: **4 passed**, with one Starlette/httpx deprecation warning. `uv run ruff format --check tests/scenario/test_conditions_resources_campaign_isolation_flow.py` and `uv run ruff check tests/scenario/test_conditions_resources_campaign_isolation_flow.py` passed. The documentation checker passed, and `git diff 0fc35be14bdbc2ec9a009528ba0f7896cb1f4d29..HEAD --check` passed. No mutation probe or broader suite was run; neither was needed for this bounded receipt-state assertion.
 
 **Disposition.** The §10.9 A2 receipt-evidence follow-up is **closed**. **Bounded verdict: PASS. Checkpoint preparation may resume.** This confirms only the receipt-snapshot follow-up; exact-head CI, CI-omitted checks, changed-module coverage, g2-live, G2 activation and owner acceptance remain outstanding. OD-C17-2 remains open. No PR, merge, reset, deployment, activation or non-test database access occurred.
+
+### 10.12 C18 checkpoint readiness (Sonnet, 2026-12-08)
+
+**Ancestry.** Baseline `27a18405bce60ef340d63b5f3ff16921512f5115` (§10.11), equal to `origin/phase15/completion`; the merge base with `origin/main` is `96968be38e761616e885deb400f1432c801b6c72` (the C17 merge, PR #87), so the PR range is C18's 20 commits. Tracked files were clean; `.g4-live-ids.json` is preserved and was never staged. No other writer was active.
+
+**Reviews, all confirmed in the records.**
+
+| Scope | Verdict | Record |
+|---|---|---|
+| S01 combined (T01, T02) | PASS WITH VERIFICATION LIMITS | §10.2, §10.5 |
+| S02-T01 | PASS WITH VERIFICATION LIMITS, 8/10 | §10.7 |
+| S02-T02, combined S02 and the C18 checkpoint scope | PASS WITH VERIFICATION LIMITS, 8/10 | §10.9 |
+| A2 receipt-snapshot follow-up | PASS (closed) | §10.10, §10.11 |
+
+**History kept, not rewritten.** The §10.4 (S01-T02) and §10.6 first runs: 401 passed / 7 failed and 234 passed / 12 failed / 14 errors, with the later passes recorded separately. The §10.6 "named but absent" statement about `test_effect_attribution_writers.py` stays as written, with its correction. Probe receipts and restoration hashes are in §10.1, §10.4, §10.6 and §10.8. Limits carried: role-specific E4 concurrency (`app_read_write`, `migration_owner`) was never exercised (§10.7's independent race used the migration connection); the portal and Foundry client evidence is compatibility evidence from the existing client tests only, with no browser or live Foundry run; A2 is on the committed fixture and compares only the surfaces named in §10.8; G2 corrections are not exercised on pending-campaign fixtures.
+
+**Checks CI omits** (at `27a18405`).
+
+| Check | Result |
+|---|---|
+| Documentation checker | Clean ("Local Markdown links, API operation coverage and declared table names agree") |
+| `uv lock --check` | Clean (54 packages resolved) |
+| `git diff --check origin/main..HEAD` | Clean, plain and with `core.whitespace=cr-at-eol` |
+
+**Changed-module coverage** (recorded for the owner; no threshold binds).
+- **Revision and tool:** `27a18405bce60ef340d63b5f3ff16921512f5115`; a transient `uv run --with coverage` overlay, `coverage run --branch --source=src/dnd_ai`, data file outside the repository; no lockfile or environment change.
+- **Scope:** 68 test files, a targeted selection and not a full suite: every test file changed in the PR range, every test file naming the G2 tables or commands, the §2.8 inventories and structural guards, and the R01 and integration files that touch the changed routes.
+- **Result of the passing run:** **1115 passed** in 8 min 14 s. The four changed live `src` modules reach **99.1%** of statements combined (535 of 540) and **97.2%** of branches (70 of 72): `commands/character_state` 98.6% (141/143), `api/character_state` 98.6% (137/139), `queries/character` 98.5% (64/65), `persistence/tables/campaign` 100% (193/193). **33 of 33** changed statements are covered (31 in `commands/character_state`, 2 in the table metadata; no changed line is uncovered).
+- **Exclusions and limits:** migrations (revision 162) run in `alembic` subprocesses outside the measured process; `scripts/setup_phase13c_dev_data.py` and the portal and Foundry module are outside `--source`; the changed lines in `api/character_state` and `queries/character` are docstrings and keyword arguments inside multi-line statements, which a line-based changed-statement count attributes to the statement's first line, so their 0-of-0 means "not separately countable", not "uncovered" (both modules are 98.5% to 98.6% covered as a whole).
+- **The failed first run is kept.** The first coverage run of this selection reported **1114 passed, 1 error** (9 min 21 s): the setup of `test_a2_scoped_foundry_calls_write_a_rows_only_and_leave_campaign_b_untouched` failed its own fixture assertion that campaign B pins the same ruleset version as A (two different version ids). That run overlapped a second launch of the same command that I had started by mistake (both wrote the same output and coverage data file; the coverage data of that run was not used). Per the one-rerun policy for an apparent intermittent failure the selection was rerun once, as a single process with a fresh coverage file: **1115 passed**. The cause of the first error was **not established**: the fixture lets `make_campaign` choose B's version, and a fresh world has exactly one ruleset (checked on a throwaway session database), so my first hypothesis (an unordered `LIMIT 1` across two rulesets) is **disproved**; the A2 file alone, and the three scenario and integration files together, passed. The test is unchanged. **Open item:** if A2's fixture assertion recurs in CI, the planned correction is to pass B's `ruleset_version_id` explicitly, as a test-only correction through a review cycle; it was not applied silently.
+
+**Pending, not claimed.** OD-C17-2 (the development database's disposition) remains open; post-merge g2-live (§8.4), operational activation (§8.5) and owner acceptance are not done. No non-test database was accessed and no reset, merge, deployment or G2 activation occurred. The draft PR and exact-head CI are recorded in the PR description, not in a further commit.
