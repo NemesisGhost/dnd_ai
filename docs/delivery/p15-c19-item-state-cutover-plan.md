@@ -864,3 +864,32 @@ No assertion was removed, and the only changed assertion with new semantics is A
 **Verification limits.** This review did not independently rerun ruff, mypy, lock checks, documentation checker, or changed-module coverage; the executable-code checks recorded by the implementation remain at their original revision. The review record itself requires documentation validation and whitespace checking before commit. The targeted tests do not include a regression for the missing-token keyed replay path. The implementation's earlier full-unit-inclusive selection is recorded as out of scope for the task and was not repeated.
 
 **S01-T02 may not start** until F1 is corrected and this task passes a new independent review. OD-C19-1 remains recorded as option (b); no owner-database access is authorized or was attempted.
+
+### 10.3 S01-T01 correction of F1 (Sonnet, 2026-12-08, corrected, pending Luna's confirmation)
+
+**Status.** F1 (§10.2, 5/10 Medium) is corrected and awaits Luna's confirmation. **S01-T01 remains CHANGES REQUIRED** until a fresh independent review; S01-T02 may not start. The original verdict, the F1 score, the §10.1 results (including 2704 passed / 1 failed and the adaptation failures) and the §10.2 verification are unchanged above.
+
+**Gate.** Baseline `88a7d5e5f1dd09091063e96b564634aa08f9c257`, equal to `origin/phase15/completion`; tracked files clean; only `.g4-live-ids.json` untracked (not modified, not staged); no other writer found. Correction commit: `049562eabf7804c9b0829c550c17bd575f4d99cd`.
+
+**Change.** `require_ownership_token(ownership, expected_ownership)` in `commands/item_operations.py` raises 422 `ownership_token_required` for `assign_to_holder` when the token was not supplied; `_validate_intent` calls it too, so the command-level check is unchanged. The award route (`api/item_authoring.py`) and the transfer route (`api/items.py`) now compute the supplied-or-`UNSET` token from `model_fields_set` and call it right after the intent check, before `start_campaign_idempotency` / `begin_idempotent_request`. An explicit `null` is still a supplied token (a first placement). The change-ownership route needs no change: its token is a required request field, so a missing one is a schema 422 before the handler. Current-authority checks, replay, the key-reuse conflict, locking and atomicity are untouched.
+
+**Regression evidence** (`tests/database/test_item_ownership_token_ordering.py`, 8 cases: award and transfer each for four behaviors).
+
+- Missing token, unkeyed and fresh key: 422 `ownership_token_required`, footprint (events, effects, mechanical and ownership rows, audit rows, receipts) unchanged.
+- Missing token on a key that already holds a receipt (created by a valid request with an explicit null token): 422, footprint and receipt count unchanged.
+- A valid keyed request succeeds and replays with the same body and no further effects.
+- The same key with a different valid body is still a 409 key-reuse refusal, not `stale_write`.
+- **Pre-correction run** (the unmodified baseline source, no mutation): 2 failed, 6 passed. The failures are the existing-receipt case for award and transfer, which returned 200 instead of 422. The unkeyed and fresh-key cases already passed, because the command validated before any write.
+- **Post-correction:** 8 passed.
+- **Mutation probes** on the corrected source (the call replaced by `pass`): the award route alone fails the award existing-receipt case (1 failed, 7 passed); the transfer route alone fails the transfer one (1 failed, 7 passed). Both files were restored byte-identically.
+
+| File | SHA-256 before the probes = after restore |
+| --- | --- |
+| `src/dnd_ai/api/items.py` | `b2a80f898f16b314caef38a00b604160f89c7d024222732fe8ab9041ca11a00b` |
+| `src/dnd_ai/api/item_authoring.py` | `698622f10b471fdd269c61d63c38060b0ad3abf0219967e8d7c16576cd144186` |
+
+Other hashes: `commands/item_operations.py` `7bef6e77754a00730973b220fc5c1e9466120f6fe19c6a063f1326e0f5ad02fb` (pre-correction `15c4995555ec2f485a40879ebf54fc719e417d317d6ac59f77a05935f567116d`); the new test file `c0eee4598a00b6007c74550fa9e2a7d88ce3ab6a2f3ddab158733aa3b099a633`.
+
+**Affected checks.** `uv run pytest` over the new file, `test_item_ownership_decoupling`, `test_api_item_corrections`, `test_api_items`, `test_api_item_runtime`, `test_item_runtime_concurrency`, `tests/unit/test_item_ownership_intent_signature.py` and `tests/unit/test_r01_authorization_structure.py`: **87 passed** (run before a comment-only `ruff` noqa line was added to the new test file; that file alone then passed 8). `ruff check`, `ruff format --check` (924 files), `mypy src` (321 files) and the cr-at-eol `git diff --check` are clean. No broad suite, portal, Foundry or harness run; only per-session throwaway test databases were used.
+
+**Unchanged and unresolved.** Whether `change_item_ownership` may change ownership on a destroyed item is still unresolved (§10.1 open item 1, §10.2); this fix neither chooses nor changes that policy.
