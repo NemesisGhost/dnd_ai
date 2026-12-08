@@ -296,7 +296,7 @@ class InventoryItemResponse(BaseModel):
     charges_maximum: int | None
     is_equipped: bool
     is_destroyed: bool
-    # Whether the holder is attuned (an open `campaign.item_attunements` row on this timeline).
+    # Whether the holder is attuned (an open `campaign.campaign_item_attunements` row in this campaign).
     is_attuned: bool = False
     owner_entity_id: uuid.UUID | None
     identification_level: str
@@ -951,7 +951,7 @@ def get_character_inventory_endpoint(
     items = get_inventory_view(
         connection,
         holder_entity_id=character_id,
-        timeline_id=access.timeline_id,
+        campaign_id=access.campaign_id,
         expected_world_id=timeline_world_id(connection, access.timeline_id),
         # Only the full tier reveals GM properties and unpublished instances; `inventory_only`
         # never does, whatever else the caller holds.

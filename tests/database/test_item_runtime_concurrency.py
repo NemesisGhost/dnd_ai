@@ -114,10 +114,10 @@ class Fixture:
         with self.engine.connect() as connection:
             return connection.execute(  # type: ignore[no-any-return]
                 text(
-                    "SELECT last_event_id FROM campaign.item_state "
-                    "WHERE item_instance_id = :i AND timeline_id = :t"
+                    "SELECT last_event_id FROM campaign.campaign_item_state "
+                    "WHERE item_instance_id = :i AND campaign_id = :c"
                 ),
-                {"i": item, "t": self.timeline_id},
+                {"i": item, "c": self.campaign_id},
             ).scalar()
 
     def count(self, sql: str, **params: object) -> int:
@@ -187,12 +187,15 @@ def test_two_awards_from_one_token_one_wins_one_is_stale(fx: Fixture) -> None:
     assert isinstance(out.get("error"), StaleWriteError), out
     assert (
         fx.count(
-            "SELECT count(*) FROM campaign.inventory_entries WHERE item_instance_id = :i", i=item
+            "SELECT count(*) FROM campaign.campaign_inventory_entries WHERE item_instance_id = :i",
+            i=item,
         )
         == 1
     )
     assert (
-        fx.count("SELECT count(*) FROM campaign.item_state WHERE item_instance_id = :i", i=item)
+        fx.count(
+            "SELECT count(*) FROM campaign.campaign_item_state WHERE item_instance_id = :i", i=item
+        )
         == 1
     )
 
@@ -233,7 +236,8 @@ def test_a_destroy_and_a_transfer_from_one_token_serialize(fx: Fixture) -> None:
     assert isinstance(out.get("error"), StaleWriteError), out
     assert (
         fx.count(
-            "SELECT count(*) FROM campaign.item_state WHERE item_instance_id = :i AND is_destroyed",
+            "SELECT count(*) FROM campaign.campaign_item_state "
+            "WHERE item_instance_id = :i AND is_destroyed",
             i=item,
         )
         == 1
@@ -290,8 +294,9 @@ def test_two_attunements_cannot_pass_the_three_item_limit(fx: Fixture) -> None:
     assert isinstance(out.get("error"), AttunementNotAllowedError), out
     assert (
         fx.count(
-            "SELECT count(*) FROM campaign.item_attunements "
-            "WHERE character_id = :c AND broken_world_time_id IS NULL",
+            "SELECT count(*) FROM campaign.campaign_item_attunements "
+            "WHERE campaign_id = :camp AND character_id = :c AND broken_world_time_id IS NULL",
+            camp=fx.campaign_id,
             c=fx.holder,
         )
         == 3
@@ -301,8 +306,8 @@ def test_two_attunements_cannot_pass_the_three_item_limit(fx: Fixture) -> None:
 def _token_in(connection, fx: Fixture, item: uuid.UUID) -> uuid.UUID | None:  # type: ignore[no-untyped-def]
     return connection.execute(  # type: ignore[no-any-return]
         text(
-            "SELECT last_event_id FROM campaign.item_state "
-            "WHERE item_instance_id = :i AND timeline_id = :t"
+            "SELECT last_event_id FROM campaign.campaign_item_state "
+            "WHERE item_instance_id = :i AND campaign_id = :c"
         ),
-        {"i": item, "t": fx.timeline_id},
+        {"i": item, "c": fx.campaign_id},
     ).scalar()

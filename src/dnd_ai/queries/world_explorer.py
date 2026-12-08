@@ -1297,7 +1297,7 @@ class ItemDetailView:
     summary: str | None
     item_definition_id: uuid.UUID | None
     origin_notes: str | None
-    # Current `campaign.item_state` (None when no row on this timeline).
+    # The route campaign's `campaign.campaign_item_state` (None when the campaign has no row for the item).
     quantity: int | None
     condition_percentage: int | None
     charges_current: int | None
@@ -1309,39 +1309,41 @@ class ItemDetailView:
 def item_instance_in_context(
     connection: Connection,
     *,
+    campaign_id: uuid.UUID,
     timeline_id: uuid.UUID,
     item_instance_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> bool:
-    """Whether the item instance belongs to the caller's own context: it has a recorded state, a
-    place in an inventory or an owner on `timeline_id`, or the caller created it and it has not been
-    awarded anywhere yet. Item instances are world rows with no campaign column, so this is the
-    only record of which campaign an instance was created or awarded in. Another campaign on the
-    same world sees the shared definition but not this campaign's GM-only `origin_notes` (decision
-    D8, E2). Authorship is used only to keep an author's own not-yet-awarded notes readable; it
-    grants no authority over anything."""
+    """Whether the item instance belongs to the caller's own context (plan P15-C19 R7): the route
+    campaign has a recorded item state or a place for it, or the shared timeline has an owner for it,
+    or the caller created it and no campaign has a state or place for it yet. Item instances are world
+    rows with no campaign column, so this is the only record of which campaign an instance was created
+    or awarded in. Another campaign on the same world sees the shared definition but not this
+    campaign's GM-only `origin_notes` (decision D8, E2) unless it has its own row for the item.
+    Authorship is used only to keep an author's own not-yet-awarded notes readable; it grants no
+    authority over anything."""
     return bool(
         connection.execute(
             text("""
                 SELECT EXISTS (
-                    SELECT 1 FROM campaign.item_state
-                    WHERE timeline_id = :t AND item_instance_id = :i
+                    SELECT 1 FROM campaign.campaign_item_state
+                    WHERE campaign_id = :c AND item_instance_id = :i
                     UNION ALL
-                    SELECT 1 FROM campaign.inventory_entries
-                    WHERE timeline_id = :t AND item_instance_id = :i
+                    SELECT 1 FROM campaign.campaign_inventory_entries
+                    WHERE campaign_id = :c AND item_instance_id = :i
                     UNION ALL
                     SELECT 1 FROM campaign.item_ownership
                     WHERE timeline_id = :t AND item_instance_id = :i
                     UNION ALL
                     SELECT 1 FROM core.entities e
                     WHERE e.entity_id = :i AND e.created_by_user_id = :u
-                      AND NOT EXISTS (SELECT 1 FROM campaign.item_state s
+                      AND NOT EXISTS (SELECT 1 FROM campaign.campaign_item_state s
                                       WHERE s.item_instance_id = :i)
-                      AND NOT EXISTS (SELECT 1 FROM campaign.inventory_entries x
+                      AND NOT EXISTS (SELECT 1 FROM campaign.campaign_inventory_entries x
                                       WHERE x.item_instance_id = :i)
                 )
             """),
-            {"t": timeline_id, "i": item_instance_id, "u": user_id},
+            {"c": campaign_id, "t": timeline_id, "i": item_instance_id, "u": user_id},
         ).scalar()
     )
 
@@ -1350,11 +1352,12 @@ def get_item_view(
     connection: Connection,
     *,
     item_instance_id: uuid.UUID,
-    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     expected_world_id: uuid.UUID,
     denied_entity_ids: frozenset[uuid.UUID],
 ) -> ItemDetailView:
-    """One `world.item_instances` row plus its current `campaign.item_state`.
+    """One `world.item_instances` row plus the route campaign's `campaign.campaign_item_state`
+    (the definition defaults, as `None`s, when the campaign has no row; no other campaign's row is read).
     Ownership/inventory (who currently holds it) is deliberately deferred —
     it needs its own audience design (docs/api/READ_API.md
     §9.3) and no World Explorer bullet requires it for the MVP."""
@@ -1369,12 +1372,12 @@ def get_item_view(
                        ist.charges_maximum, ist.is_equipped, ist.is_destroyed
                 FROM world.item_instances ii
                 JOIN core.entities e ON e.entity_id = ii.item_instance_id
-                LEFT JOIN campaign.item_state ist
-                       ON ist.timeline_id = :timeline
+                LEFT JOIN campaign.campaign_item_state ist
+                       ON ist.campaign_id = :campaign
                       AND ist.item_instance_id = ii.item_instance_id
                 WHERE ii.item_instance_id = :item
             """),
-            {"item": item_instance_id, "timeline": timeline_id},
+            {"item": item_instance_id, "campaign": campaign_id},
         )
         .mappings()
         .one_or_none()

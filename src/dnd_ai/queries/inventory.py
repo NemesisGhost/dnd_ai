@@ -1,15 +1,19 @@
 """Audience-filtered effective character-inventory query.
 
 `rules.item_definitions`/`world.item_instances` describe what an item is;
-`campaign.item_state`/`.item_ownership`/`.inventory_entries` describe its
-current condition, legal owner, and current possessor on a timeline
-(docs/architecture/DATABASE_MODEL.md §11). There is no maintained
-`campaign.character_inventory` index table; this module queries
-`campaign.inventory_entries` directly and joins the item-level tables.
+`campaign.campaign_item_state`/`.campaign_inventory_entries` describe its
+current condition and current possessor in the *route campaign*, and
+`campaign.item_ownership` its legal owner on the shared timeline
+(docs/architecture/DATABASE_MODEL.md §11; ADR 0021 OD-1, OD-20). There is no
+maintained `campaign.character_inventory` index table; this module queries
+`campaign.campaign_inventory_entries` directly and joins the item-level tables.
+No row of another campaign, and no legacy timeline row, is read: a campaign with
+no row for an item sees it unheld, with the definition's defaults (plan P15-C19
+section 3.2).
 
 Audience filtering: definition-level facts (name, category, rarity) and
-timeline state (quantity, condition, charges, equipped/destroyed, current
-owner) are never described as secret anywhere in this schema, so they are
+campaign state (quantity, condition, charges, equipped/destroyed) and the
+shared current owner are never described as secret anywhere in this schema, so they are
 always returned once the caller is authorized to view the holder's
 inventory at all. An item's *hidden mechanical properties*
 (`rules.item_definitions.properties_jsonb`) are different:
@@ -82,16 +86,16 @@ class InventoryItemView:
     name: str = ""
     """The instance's own name (a named sword), as opposed to its definition's `display_name`."""
     last_event_id: uuid.UUID | None = None
-    """The item's optimistic token (`campaign.item_state.last_event_id`)."""
+    """The item's optimistic token (the route campaign's `campaign_item_state.last_event_id`)."""
     ownership_last_event_id: uuid.UUID | None = None
     """The shared ownership token (`campaign.item_ownership.last_event_id`); `None` with no owner row."""
     is_published: bool = True
     """False for a draft or archived instance, which only a GM (`reveal_all_properties`) sees."""
     is_attuned: bool = False
-    """Whether the holder is currently attuned to this item on the timeline: an open
-    `campaign.item_attunements` row (`broken_world_time_id IS NULL`, the codebase's definition of
-    active, as the attune/end-attunement commands and the item editor read it) for this timeline,
-    this item and this holder. An ended attunement, another character's, and another timeline's
+    """Whether the holder is currently attuned to this item in the route campaign: an open
+    `campaign.campaign_item_attunements` row (`broken_world_time_id IS NULL`, the codebase's definition
+    of active, as the attune/end-attunement commands and the item editor read it) for this campaign,
+    this item and this holder. An ended attunement, another character's, and another campaign's
     all read `False`; nothing is inferred from the definition's attunement requirement."""
 
 
@@ -99,12 +103,13 @@ def get_inventory_view(
     connection: Connection,
     *,
     holder_entity_id: uuid.UUID,
-    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     expected_world_id: uuid.UUID,
     reveal_all_properties: bool,
 ) -> tuple[InventoryItemView, ...]:
-    """Every item `holder_entity_id` currently possesses
-    (`campaign.inventory_entries.holder_entity_id`) on `timeline_id`, each
+    """Every item `holder_entity_id` currently possesses in `campaign_id`
+    (`campaign.campaign_inventory_entries.holder_entity_id`; the shared ownership and
+    identification rows are read on that campaign's timeline), each
     with its identification-gated properties resolved from the holder's
     own `knowledge.item_identification` row. Raises
     `InventoryHolderNotFoundError` for a nonexistent holder or one
@@ -136,13 +141,13 @@ def get_inventory_view(
                    COALESCE(idn.identification_level, :default_level) AS identification_level,
                    idn.known_properties_jsonb,
                    EXISTS (
-                       SELECT 1 FROM campaign.item_attunements att
-                       WHERE att.timeline_id = ie.timeline_id
+                       SELECT 1 FROM campaign.campaign_item_attunements att
+                       WHERE att.campaign_id = ie.campaign_id
                          AND att.item_instance_id = ie.item_instance_id
                          AND att.character_id = ie.holder_entity_id
                          AND att.broken_world_time_id IS NULL
                    ) AS is_attuned
-            FROM campaign.inventory_entries ie
+            FROM campaign.campaign_inventory_entries ie
             JOIN world.item_instances ii ON ii.item_instance_id = ie.item_instance_id
             JOIN core.entities ie_ent ON ie_ent.entity_id = ii.item_instance_id
             JOIN core.canon_statuses ie_cs ON ie_cs.canon_status_id = ie_ent.canon_status_id
@@ -150,20 +155,20 @@ def get_inventory_view(
                  ON ie_ls.lifecycle_status_id = ie_ent.lifecycle_status_id
             JOIN rules.item_definitions idef ON idef.item_definition_id = ii.item_definition_id
             JOIN rules.item_categories icat ON icat.item_category_id = idef.item_category_id
-            LEFT JOIN campaign.item_state ist
-                   ON ist.timeline_id = ie.timeline_id AND ist.item_instance_id = ie.item_instance_id
+            LEFT JOIN campaign.campaign_item_state ist
+                   ON ist.campaign_id = ie.campaign_id AND ist.item_instance_id = ie.item_instance_id
             LEFT JOIN campaign.item_ownership io
                    ON io.timeline_id = ie.timeline_id AND io.item_instance_id = ie.item_instance_id
             LEFT JOIN knowledge.item_identification idn
                    ON idn.timeline_id = ie.timeline_id
                   AND idn.item_instance_id = ie.item_instance_id
                   AND idn.knower_entity_id = ie.holder_entity_id
-            WHERE ie.timeline_id = :timeline AND ie.holder_entity_id = :holder
+            WHERE ie.campaign_id = :campaign AND ie.holder_entity_id = :holder
               AND (:gm OR (ie_cs.code = 'canon' AND ie_ls.code = 'active'))
             ORDER BY lower(ie_ent.canonical_name), ii.item_instance_id
         """),
         {
-            "timeline": timeline_id,
+            "campaign": campaign_id,
             "holder": holder_entity_id,
             "default_level": _DEFAULT_IDENTIFICATION_LEVEL,
             "gm": reveal_all_properties,

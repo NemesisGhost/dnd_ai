@@ -1,9 +1,11 @@
 """Editor read models for item instances (Phase 15 checkpoint 15.3B-1b).
 
 `canon.edit` only. The view carries the instance definition (name, summary, origin notes and the
-item definition it is an example of), its lifecycle actions, and the campaign timeline's current
-state: where it is, who owns it, its condition and equipped or destroyed state, and any active
-attunement. `last_event_id` is the optimistic token every operation takes ("last event seen").
+item definition it is an example of), its lifecycle actions, and the route campaign's current
+state: where it is, its condition, equipped or destroyed state and any active attunement (all the
+campaign's own rows), and who owns it (shared timeline state). A campaign with no row for the item
+sees it unheld with the definition's defaults. `last_event_id` is the campaign's optimistic token
+every mechanical operation takes ("last event seen").
 Players read items through character and party inventories, never through this view.
 """
 
@@ -92,7 +94,7 @@ def get_item_authoring(
     connection: Connection,
     *,
     world_id: uuid.UUID,
-    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     item_instance_id: uuid.UUID,
 ) -> ItemAuthoringView | None:
     """The authoring view of an item instance in `world_id`, or `None` when it is not one there."""
@@ -111,8 +113,8 @@ def get_item_authoring(
                        COALESCE(st.is_destroyed, false) AS is_destroyed, st.last_event_id,
                        ie.holder_entity_id, ie.container_id, ie.location_id,
                        io.owner_entity_id, io.last_event_id AS ownership_last_event_id,
-                       (SELECT a.character_id FROM campaign.item_attunements a
-                        WHERE a.timeline_id = :t AND a.item_instance_id = ii.item_instance_id
+                       (SELECT a.character_id FROM campaign.campaign_item_attunements a
+                        WHERE a.campaign_id = :c AND a.item_instance_id = ii.item_instance_id
                           AND a.broken_world_time_id IS NULL) AS attuned_character_id
                 FROM core.entities e
                 JOIN core.entity_types et ON et.entity_type_id = e.entity_type_id
@@ -121,15 +123,16 @@ def get_item_authoring(
                 JOIN world.item_instances ii ON ii.item_instance_id = e.entity_id
                 JOIN rules.item_definitions d ON d.item_definition_id = ii.item_definition_id
                 JOIN rules.item_categories ic ON ic.item_category_id = d.item_category_id
-                LEFT JOIN campaign.item_state st
-                       ON st.timeline_id = :t AND st.item_instance_id = ii.item_instance_id
-                LEFT JOIN campaign.inventory_entries ie
-                       ON ie.timeline_id = :t AND ie.item_instance_id = ii.item_instance_id
+                LEFT JOIN campaign.campaign_item_state st
+                       ON st.campaign_id = :c AND st.item_instance_id = ii.item_instance_id
+                LEFT JOIN campaign.campaign_inventory_entries ie
+                       ON ie.campaign_id = :c AND ie.item_instance_id = ii.item_instance_id
                 LEFT JOIN campaign.item_ownership io
-                       ON io.timeline_id = :t AND io.item_instance_id = ii.item_instance_id
+                       ON io.timeline_id = (SELECT timeline_id FROM campaign.campaigns WHERE campaign_id = :c)
+                      AND io.item_instance_id = ii.item_instance_id
                 WHERE e.entity_id = :i AND e.world_id = :w AND et.code = 'item_instance'
             """),
-            {"i": item_instance_id, "w": world_id, "t": timeline_id},
+            {"i": item_instance_id, "w": world_id, "c": campaign_id},
         )
         .mappings()
         .one_or_none()
@@ -181,7 +184,7 @@ def list_item_instances(
     connection: Connection,
     *,
     world_id: uuid.UUID,
-    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     limit: int = 200,
 ) -> list[ItemSummary]:
     rows = connection.execute(
@@ -197,16 +200,16 @@ def list_item_instances(
             JOIN world.item_instances ii ON ii.item_instance_id = e.entity_id
             JOIN rules.item_definitions d ON d.item_definition_id = ii.item_definition_id
             JOIN rules.item_categories ic ON ic.item_category_id = d.item_category_id
-            LEFT JOIN campaign.item_state st
-                   ON st.timeline_id = :t AND st.item_instance_id = ii.item_instance_id
-            LEFT JOIN campaign.inventory_entries ie
-                   ON ie.timeline_id = :t AND ie.item_instance_id = ii.item_instance_id
+            LEFT JOIN campaign.campaign_item_state st
+                   ON st.campaign_id = :c AND st.item_instance_id = ii.item_instance_id
+            LEFT JOIN campaign.campaign_inventory_entries ie
+                   ON ie.campaign_id = :c AND ie.item_instance_id = ii.item_instance_id
             LEFT JOIN core.entities h ON h.entity_id = ie.holder_entity_id
             WHERE e.world_id = :w AND et.code = 'item_instance'
             ORDER BY lower(e.canonical_name), e.entity_id
             LIMIT :limit
         """),
-        {"w": world_id, "t": timeline_id, "limit": limit},
+        {"w": world_id, "c": campaign_id, "limit": limit},
     ).all()
     return [
         ItemSummary(

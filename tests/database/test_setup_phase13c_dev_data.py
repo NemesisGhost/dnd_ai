@@ -207,6 +207,87 @@ def _campaign_a_id(db_connection: Connection, *, user_id: uuid.UUID) -> uuid.UUI
     return next(c for c in view.campaigns if c.campaign_name == "Phase13C Campaign A").campaign_id
 
 
+def test_the_fixture_items_are_recorded_in_campaign_a_through_the_commands(
+    db_connection: Connection,
+) -> None:
+    """P15-C19-S01-T02 (plan R8, I9): the held item is possessed by Character A in Campaign A, the loose item is
+    placed at its location, both through `award_item` and the transfer command at the campaign clock with the
+    explicit `unchanged` ownership intent; no row exists in Campaign B or in the retired timeline tables, no charges
+    are seeded, and a rerun reuses the rows."""
+    user_id = _make_local_account(db_connection)
+    _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
+    _timeline_a, _world, character_a, _character_b = _resolve_campaign_a_characters(
+        db_connection, user_id=user_id
+    )
+    campaign_a = _campaign_a_id(db_connection, user_id=user_id)
+    held = db_connection.execute(
+        text("""
+            SELECT ie.holder_entity_id, ie.location_id, e.canonical_name
+            FROM campaign.campaign_inventory_entries ie
+            JOIN core.entities e ON e.entity_id = ie.item_instance_id
+            WHERE ie.campaign_id = :c ORDER BY e.canonical_name
+        """),
+        {"c": campaign_a},
+    ).all()
+    assert [r.canonical_name for r in held] == ["The Drowned Crown", "The Warden's Lantern"]
+    crown, lantern = held
+    assert crown.holder_entity_id is None and crown.location_id is not None
+    assert lantern.holder_entity_id == character_a and lantern.location_id is None
+    state = db_connection.execute(
+        text(
+            "SELECT charges_current, charges_maximum, last_event_id "
+            "FROM campaign.campaign_item_state WHERE campaign_id = :c"
+        ),
+        {"c": campaign_a},
+    ).all()
+    assert len(state) == 2 and all(r.charges_current is None and r.last_event_id for r in state)
+    # Scoped to the two fixture items (the session database may hold other tests' committed rows).
+    items = "(SELECT entity_id FROM core.entities WHERE canonical_name IN (:n1, :n2))"
+    names = {"n1": "The Drowned Crown", "n2": "The Warden's Lantern"}
+    other_campaigns = db_connection.execute(
+        text(
+            "SELECT count(*) FROM campaign.campaign_inventory_entries "  # noqa: S608 - fixed text
+            f"WHERE campaign_id <> :c AND item_instance_id IN {items}"
+        ),
+        {"c": campaign_a, **names},
+    ).scalar_one()
+    legacy = db_connection.execute(
+        text(
+            "SELECT (SELECT count(*) FROM campaign.inventory_entries "  # noqa: S608 - fixed text
+            f"WHERE item_instance_id IN {items}) "
+            "+ (SELECT count(*) FROM campaign.item_state "
+            f"WHERE item_instance_id IN {items})"
+        ),
+        names,
+    ).scalar_one()
+    assert other_campaigns == 0 and legacy == 0
+    ownership = db_connection.execute(
+        text(f"SELECT count(*) FROM campaign.item_ownership WHERE item_instance_id IN {items}"),  # noqa: S608
+        names,
+    ).scalar_one()
+    assert ownership == 0  # `unchanged`: the fixture never assigns an owner
+    events = db_connection.execute(
+        text(
+            "SELECT count(*) FROM narrative.events ev JOIN narrative.event_types et "
+            "ON et.event_type_id = ev.event_type_id "
+            "WHERE ev.campaign_id = :c AND et.code IN ('item_acquired', 'item_transferred')"
+        ),
+        {"c": campaign_a},
+    ).scalar_one()
+    assert events == 2
+    _run(db_connection, user_id=user_id, dev_password=_TEST_DEV_PASSWORD)
+    assert (
+        db_connection.execute(
+            text(
+                "SELECT count(*) FROM campaign.campaign_inventory_entries "  # noqa: S608 - fixed text
+                f"WHERE campaign_id = :c AND item_instance_id IN {items}"
+            ),
+            {"c": campaign_a, **names},
+        ).scalar_one()
+        == 2
+    )
+
+
 def test_character_a_and_b_current_state_matches_the_documented_fixture(
     db_connection: Connection,
 ) -> None:

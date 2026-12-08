@@ -36,9 +36,10 @@ check of its own.
 
 Unlike `dnd_ai.api.encounters`, there is no encounter-style "does this
 resource belong to my campaign" ownership check here: neither
-`world.item_instances` nor `campaign.inventory_entries`/`knowledge.
-item_identification` carries a `campaign_id` at all — they are scoped by
-`timeline_id`, which these routes always take from the resolved
+`world.item_instances` nor `knowledge.item_identification` carries a
+`campaign_id` — they are scoped by `timeline_id`; possession and item state
+(`campaign.campaign_inventory_entries`, `campaign_item_state`) are the route
+campaign's own rows, keyed by the `campaign_id` which these routes always take from the resolved
 `AccessContext` (the campaign's own pinned timeline), never from the
 request body. An item instance from a different world/timeline than the
 campaign's is rejected atomically by `campaign.
@@ -109,7 +110,7 @@ _IDENTIFY_COMMAND_NAME = "identify_item"
 
 # audit.change_actions.code (revision 007 seed) both routes record: each
 # call updates an existing conceptual resource's possession/identification
-# state, whether or not a campaign.inventory_entries/knowledge.
+# state, whether or not a campaign.campaign_inventory_entries/knowledge.
 # item_identification row already existed — "updated" fits a first
 # placement/identification too, the same way dnd_ai.commands.items' own
 # module docstring treats "insert vs. update the state row" as an
@@ -249,7 +250,7 @@ def transfer_item_possession_endpoint(
         connection,
         change_action_code=_UPDATED_CHANGE_ACTION,
         schema_name="campaign",
-        table_name="inventory_entries",
+        table_name="campaign_inventory_entries",
         record_id=result.inventory_entry_id,
         entity_id=item_instance_id,
         world_id=result.world_id,

@@ -187,6 +187,7 @@ def item_origin_notes_visible(
         return False
     return item_instance_in_context(
         connection,
+        campaign_id=access.campaign_id,
         timeline_id=access.timeline_id,
         item_instance_id=item_instance_id,
         user_id=access.user_id,
@@ -908,7 +909,7 @@ def get_item_endpoint(
     view = get_item_view(
         connection,
         item_instance_id=item_instance_id,
-        timeline_id=access.timeline_id,
+        campaign_id=access.campaign_id,
         expected_world_id=timeline_world_id(connection, access.timeline_id),
         denied_entity_ids=denied,
     )

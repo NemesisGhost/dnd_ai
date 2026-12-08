@@ -101,7 +101,7 @@ def ownership_row(s: ContentSetup, item_id: str) -> tuple[object, ...] | None:
 
 def mechanics(s: ContentSetup, item_id: str) -> tuple[object, ...]:
     """Every mechanical row of the item, whole: state, possession and attunements."""
-    tables = ("item_state", "inventory_entries", "item_attunements")
+    tables = ("campaign_item_state", "campaign_inventory_entries", "campaign_item_attunements")
     return tuple(
         tuple(
             tuple(r)
@@ -346,7 +346,7 @@ def test_o3_fresh_tokens_write_one_event_with_both_effects_and_two_audit_rows(
         "item_ownership",
         "item_state",
     ]
-    assert audit_tables(s, event) == ["inventory_entries", "item_ownership"]
+    assert audit_tables(s, event) == ["campaign_inventory_entries", "item_ownership"]
     assert view(s, item_id)["ownership_last_event_id"] == event
     assert view(s, item_id)["owner"]["entity_id"] == bryn
     assert event_types(s, item_id) == ["item_acquired", "item_transferred"]
@@ -511,7 +511,7 @@ def test_o6_a_keyed_replay_returns_the_receipt_and_writes_nothing(s: ContentSetu
     assert first.status_code == replay.status_code == 200
     assert replay.json() == replay_body(first.json())
     assert footprint(s, item_id) == after_first
-    assert audit_tables(s, first.json()["event_id"]) == ["item_ownership", "item_state"]
+    assert audit_tables(s, first.json()["event_id"]) == ["campaign_item_state", "item_ownership"]
 
 
 def test_o6_the_same_key_with_another_intent_or_token_is_a_key_reuse_refusal(

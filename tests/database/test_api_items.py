@@ -276,10 +276,10 @@ def test_transferring_possession_updates_the_inventory_entry(
     with postgres_engine.connect() as verify:
         row = verify.execute(
             text("""
-                SELECT holder_entity_id FROM campaign.inventory_entries
-                WHERE timeline_id = :t AND item_instance_id = :i
+                SELECT holder_entity_id FROM campaign.campaign_inventory_entries
+                WHERE campaign_id = :c AND item_instance_id = :i
             """),
-            {"t": f.timeline_id, "i": f.item_instance_id},
+            {"c": f.campaign_id, "i": f.item_instance_id},
         ).one()
         assert row.holder_entity_id == f.holder_id
 

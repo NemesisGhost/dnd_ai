@@ -1,19 +1,22 @@
 """Item runtime operations (Phase 15 checkpoint 15.3B-1b).
 
 Award, transfer, equip, unequip, consume, damage, repair, destroy, attune and end attunement.
-Each records one causal event, writes the timeline state it changes (`campaign.inventory_entries`,
-`item_ownership`, `item_state`, `item_attunements`), and records one `narrative.event_effects`
+Each records one causal event, writes the state it changes, and records one `narrative.event_effects`
 row per changed component with the previous and new values (which is what an event correction
-needs to undo it), all in the caller's transaction.
+needs to undo it), all in the caller's transaction. Possession, mechanical state and attunement are
+the route campaign's rows (`campaign.campaign_inventory_entries`, `campaign_item_state`,
+`campaign_item_attunements`; plan P15-C19 section 3.1); the shared owner (`campaign.item_ownership`) is
+timeline narrative state, the same for every campaign.
 
 Rules shared by every operation:
 
 - The item and every character, container item or place it names must be a published (`canon`,
   `active`) definition of the campaign's world; a draft or archived one is refused.
-- `campaign.item_state.last_event_id` is the item's mechanical-state token. Every operation except
-  an ownership change writes it, so `expected_last_event_id` (the event the caller last saw, `None`
-  when the item has no state yet) goes stale whichever mechanical table another operation changed.
-  A mismatch is a stale write with `detail.side` `campaign_item`.
+- `campaign.campaign_item_state.last_event_id` of the route campaign is the item's mechanical-state
+  token. Every operation except an ownership change writes it, so `expected_last_event_id` (the event
+  the caller last saw, `None` when the campaign has no state for the item yet) goes stale whichever of
+  the campaign's mechanical tables another of its operations changed, and never because of another
+  campaign. A mismatch is a stale write with `detail.side` `campaign_item`.
 - `campaign.item_ownership.last_event_id` is the separate ownership token (ADR 0021 section 3.1.1,
   R19-11). Award and transfer take a required `ownership` intent (`unchanged` or `assign_to_holder`,
   no default); only `assign_to_holder` and `change_item_ownership` read, lock and check it, and a
@@ -22,12 +25,14 @@ Rules shared by every operation:
   holder, and is not destroyed or fully consumed, until it is unequipped or its attunement ended.
 - Time is the explicit world time or the campaign clock.
 
-Lock order: operation scope (world, membership rows, account, campaign `FOR SHARE`); a per-timeline
-advisory lock when the destination is a container (it serializes placements, so two concurrent
-placements cannot form a loop) and a per-character advisory lock for attunement (the three-item
-limit); every named entity `FOR SHARE` in id order; the item instance `FOR UPDATE`; then the
-ownership row `FOR UPDATE` (only for an operation that checks or writes ownership); then the
-inventory entry, item state and attunement rows `FOR UPDATE`.
+Lock order: operation scope (world, membership rows, account, campaign `FOR SHARE`); a per-campaign
+advisory lock when the destination is a container (it serializes the campaign's placements, so two
+concurrent placements cannot form a loop) and a per-(campaign, character) advisory lock for attunement
+(the three-item limit); every named entity `FOR SHARE` in id order; the item instance `FOR UPDATE`;
+then the ownership row `FOR UPDATE` (only for an operation that checks or writes ownership); then the
+route campaign's inventory entry, item state and attunement rows `FOR UPDATE`. Attuning also refuses
+an item whose definition belongs to another ruleset version than the campaign's pin (ED-12), before
+any advisory or row lock.
 """
 
 import json
@@ -50,6 +55,7 @@ from dnd_ai.domain.item_runtime import (
     ItemAlreadyPlacedError,
     ItemAttunedError,
     ItemContainerInvalidError,
+    ItemDefinitionVersionMismatchError,
     ItemDestroyedError,
     ItemEquippedError,
     ItemHolderInvalidError,
@@ -141,7 +147,7 @@ class _Context:
     connection: Connection
     world_id: uuid.UUID
     timeline_id: uuid.UUID
-    campaign_id: uuid.UUID | None
+    campaign_id: uuid.UUID
     item_id: uuid.UUID
     state: _State
     entry: _Entry
@@ -209,13 +215,14 @@ def _load(
     *,
     world_id: uuid.UUID,
     timeline_id: uuid.UUID,
-    campaign_id: uuid.UUID | None,
+    campaign_id: uuid.UUID,
     item_id: uuid.UUID,
     with_ownership: bool,
     with_mechanics: bool,
 ) -> _Context:
-    # Plan section 3.6: the ownership row (item 5) is locked before the mechanical rows (item 6), and only
-    # by an operation that checks or writes ownership; an ownership change reads no mechanical row.
+    # Plan section 3.6: the ownership row (item 5) is locked before the route campaign's mechanical rows
+    # (item 6), and only by an operation that checks or writes ownership; an ownership change reads no
+    # mechanical row. No mechanical row of another campaign, the legacy timeline tables or an ancestor is read.
     owner_row = None
     if with_ownership:
         owner_row = connection.execute(
@@ -244,12 +251,12 @@ def _load(
     state_row = (
         connection.execute(
             text("""
-                SELECT item_state_id, quantity, condition_percentage, charges_current,
-                       charges_maximum, is_equipped, is_destroyed, last_event_id
-                FROM campaign.item_state
-                WHERE timeline_id = :t AND item_instance_id = :i FOR UPDATE
+                SELECT campaign_item_state_id AS item_state_id, quantity, condition_percentage,
+                       charges_current, charges_maximum, is_equipped, is_destroyed, last_event_id
+                FROM campaign.campaign_item_state
+                WHERE campaign_id = :c AND item_instance_id = :i FOR UPDATE
             """),
-            {"t": timeline_id, "i": item_id},
+            {"c": campaign_id, "i": item_id},
         )
         .mappings()
         .one_or_none()
@@ -257,11 +264,12 @@ def _load(
     state = _State(item_state_id=None) if state_row is None else _State(**dict(state_row))
     entry_row = connection.execute(
         text("""
-            SELECT inventory_entry_id, holder_entity_id, container_id, location_id
-            FROM campaign.inventory_entries
-            WHERE timeline_id = :t AND item_instance_id = :i FOR UPDATE
+            SELECT campaign_inventory_entry_id AS inventory_entry_id, holder_entity_id,
+                   container_id, location_id
+            FROM campaign.campaign_inventory_entries
+            WHERE campaign_id = :c AND item_instance_id = :i FOR UPDATE
         """),
-        {"t": timeline_id, "i": item_id},
+        {"c": campaign_id, "i": item_id},
     ).one_or_none()
     entry = (
         _Entry(inventory_entry_id=None)
@@ -275,11 +283,12 @@ def _load(
     )
     attunement = connection.execute(
         text("""
-            SELECT item_attunement_id, character_id FROM campaign.item_attunements
-            WHERE timeline_id = :t AND item_instance_id = :i AND broken_world_time_id IS NULL
+            SELECT campaign_item_attunement_id AS item_attunement_id, character_id
+            FROM campaign.campaign_item_attunements
+            WHERE campaign_id = :c AND item_instance_id = :i AND broken_world_time_id IS NULL
             FOR UPDATE
         """),
-        {"t": timeline_id, "i": item_id},
+        {"c": campaign_id, "i": item_id},
     ).one_or_none()
     requires = connection.execute(
         text("""
@@ -311,7 +320,7 @@ def _begin(
     *,
     world_id: uuid.UUID,
     timeline_id: uuid.UUID,
-    campaign_id: uuid.UUID | None,
+    campaign_id: uuid.UUID,
     item_id: uuid.UUID,
     others: tuple[uuid.UUID | None, ...] = (),
     expected: Token = UNSET,
@@ -424,7 +433,7 @@ def _record(
 def _write_state(
     ctx: _Context, event_id: uuid.UUID, time_id: uuid.UUID, before: dict[str, Any]
 ) -> None:
-    """Upsert `item_state` with the event as its token.
+    """Upsert the route campaign's `campaign_item_state` row with the event as its token.
 
     Every operation records an `item_state` effect, even when no field changed, because it
     carries the token before and after: an event correction restores the previous token, so the
@@ -434,13 +443,14 @@ def _write_state(
     if s.item_state_id is None:
         s.item_state_id = ctx.connection.execute(
             text("""
-                INSERT INTO campaign.item_state
-                    (timeline_id, item_instance_id, quantity, condition_percentage,
+                INSERT INTO campaign.campaign_item_state
+                    (campaign_id, timeline_id, item_instance_id, quantity, condition_percentage,
                      charges_current, charges_maximum, is_equipped, is_destroyed, last_event_id)
-                VALUES (:t, :i, :q, :c, :cc, :cm, :eq, :d, :e)
-                RETURNING item_state_id
+                VALUES (:camp, :t, :i, :q, :c, :cc, :cm, :eq, :d, :e)
+                RETURNING campaign_item_state_id
             """),
             {
+                "camp": ctx.campaign_id,
                 "t": ctx.timeline_id,
                 "i": ctx.item_id,
                 "q": s.quantity,
@@ -455,10 +465,10 @@ def _write_state(
     else:
         ctx.connection.execute(
             text("""
-                UPDATE campaign.item_state
+                UPDATE campaign.campaign_item_state
                 SET quantity = :q, condition_percentage = :c, is_equipped = :eq,
                     is_destroyed = :d, last_event_id = :e
-                WHERE item_state_id = :s
+                WHERE campaign_item_state_id = :s
             """),
             {
                 "q": s.quantity,
@@ -485,12 +495,13 @@ def _write_place(ctx: _Context, event_id: uuid.UUID, time_id: uuid.UUID, new: _E
     if ctx.entry.inventory_entry_id is None:
         entry_id = ctx.connection.execute(
             text("""
-                INSERT INTO campaign.inventory_entries
-                    (timeline_id, item_instance_id, holder_entity_id, container_id, location_id,
-                     last_event_id)
-                VALUES (:t, :i, :h, :c, :l, :e) RETURNING inventory_entry_id
+                INSERT INTO campaign.campaign_inventory_entries
+                    (campaign_id, timeline_id, item_instance_id, holder_entity_id, container_id,
+                     location_id, last_event_id)
+                VALUES (:camp, :t, :i, :h, :c, :l, :e) RETURNING campaign_inventory_entry_id
             """),
             {
+                "camp": ctx.campaign_id,
                 "t": ctx.timeline_id,
                 "i": ctx.item_id,
                 "h": new.holder_entity_id,
@@ -504,10 +515,10 @@ def _write_place(ctx: _Context, event_id: uuid.UUID, time_id: uuid.UUID, new: _E
         entry_id = ctx.entry.inventory_entry_id
         ctx.connection.execute(
             text("""
-                UPDATE campaign.inventory_entries
+                UPDATE campaign.campaign_inventory_entries
                 SET holder_entity_id = :h, container_id = :c, location_id = :l,
                     last_event_id = :e, updated_at = now()
-                WHERE inventory_entry_id = :id
+                WHERE campaign_inventory_entry_id = :id
             """),
             {
                 "h": new.holder_entity_id,
@@ -647,7 +658,8 @@ def _check_destination(
         _require_world_entity(connection, ctx.world_id, container_id, frozenset({"item_instance"}))
         if is_container is None or container_id == ctx.item_id:
             raise ItemContainerInvalidError(f"{container_id} is not a container")
-        # Walk up from the destination: reaching this item would make a loop.
+        # Walk up from the destination through the route campaign's possession rows only (another
+        # campaign's containers never make a loop here): reaching this item would make a loop.
         cursor: uuid.UUID | None = container_id
         for _ in range(_CONTAINER_DEPTH_LIMIT):
             if cursor is None:
@@ -656,10 +668,10 @@ def _check_destination(
                 raise ItemContainerInvalidError("that would place the item inside itself")
             cursor = connection.execute(
                 text("""
-                    SELECT container_id FROM campaign.inventory_entries
-                    WHERE timeline_id = :t AND item_instance_id = :c
+                    SELECT container_id FROM campaign.campaign_inventory_entries
+                    WHERE campaign_id = :camp AND item_instance_id = :c
                 """),
-                {"t": ctx.timeline_id, "c": cursor},
+                {"camp": ctx.campaign_id, "c": cursor},
             ).scalar()
         else:
             raise ItemContainerInvalidError("containers are nested too deeply")
@@ -670,7 +682,7 @@ def transfer_in_context(
     *,
     world_id: uuid.UUID,
     timeline_id: uuid.UUID,
-    campaign_id: uuid.UUID | None,
+    campaign_id: uuid.UUID,
     item_id: uuid.UUID,
     time_id: uuid.UUID,
     holder_entity_id: uuid.UUID | None,
@@ -706,7 +718,7 @@ def transfer_in_context(
         expected=expected,
         expected_ownership=expected_ownership,
         with_ownership=assign,
-        advisory=(None if container_id is None else f"campaign.item_containment:{timeline_id}"),
+        advisory=(None if container_id is None else f"campaign.item_containment:{campaign_id}"),
         actor_user_id=actor_user_id,
     )
     _require_live(ctx)
@@ -1087,10 +1099,26 @@ def attune_item(
         session_id=session_id,
         plan=plan,
     )
-    # Serialize one character's attunements (the three-item limit) before any row lock.
+    # ED-12: the item's definition must belong to the campaign's ruleset version. Checked after the scope
+    # lock and before any advisory or row lock or write; the message names no other campaign.
+    mismatched = connection.execute(
+        text("""
+            SELECT d.ruleset_version_id IS DISTINCT FROM c.ruleset_version_id
+            FROM world.item_instances ii
+            JOIN rules.item_definitions d ON d.item_definition_id = ii.item_definition_id
+            JOIN campaign.campaigns c ON c.campaign_id = :camp
+            WHERE ii.item_instance_id = :i
+        """),
+        {"camp": campaign_id, "i": item_instance_id},
+    ).scalar()
+    if mismatched:
+        raise ItemDefinitionVersionMismatchError(
+            f"item {item_instance_id} is defined under another ruleset version"
+        )
+    # Serialize one character's attunements in this campaign (the three-item limit) before any row lock.
     connection.execute(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
-        {"k": f"campaign.item_attunement:{scope.timeline_id}:{character_id}"},
+        {"k": f"campaign.item_attunement:{campaign_id}:{character_id}"},
     )
     ctx = _begin(
         connection,
@@ -1110,10 +1138,10 @@ def attune_item(
         raise ItemNotHeldError(f"item {item_instance_id} is not carried by {character_id}")
     active = connection.execute(
         text("""
-            SELECT count(*) FROM campaign.item_attunements
-            WHERE timeline_id = :t AND character_id = :c AND broken_world_time_id IS NULL
+            SELECT count(*) FROM campaign.campaign_item_attunements
+            WHERE campaign_id = :camp AND character_id = :c AND broken_world_time_id IS NULL
         """),
-        {"t": scope.timeline_id, "c": character_id},
+        {"camp": campaign_id, "c": character_id},
     ).scalar()
     if int(active or 0) >= MAX_ATTUNEMENTS_PER_CHARACTER:
         raise AttunementNotAllowedError(f"character {character_id} is at the attunement limit")
@@ -1128,11 +1156,13 @@ def attune_item(
     before = ctx.state.snapshot()
     connection.execute(
         text("""
-            INSERT INTO campaign.item_attunements
-                (timeline_id, item_instance_id, character_id, attuned_world_time_id, last_event_id)
-            VALUES (:t, :i, :c, :w, :e)
+            INSERT INTO campaign.campaign_item_attunements
+                (campaign_id, timeline_id, item_instance_id, character_id, attuned_world_time_id,
+                 last_event_id)
+            VALUES (:camp, :t, :i, :c, :w, :e)
         """),
         {
+            "camp": campaign_id,
             "t": scope.timeline_id,
             "i": item_instance_id,
             "c": character_id,
@@ -1194,8 +1224,9 @@ def end_item_attunement(
         text("""
             SELECT (SELECT sort_key FROM core.world_times WHERE world_time_id = :end)
                    >  (SELECT sort_key FROM core.world_times wt
-                       JOIN campaign.item_attunements a ON a.attuned_world_time_id = wt.world_time_id
-                       WHERE a.item_attunement_id = :a)
+                       JOIN campaign.campaign_item_attunements a
+                            ON a.attuned_world_time_id = wt.world_time_id
+                       WHERE a.campaign_item_attunement_id = :a)
         """),
         {"end": time_id, "a": ctx.attunement_id},
     ).scalar()
@@ -1213,9 +1244,9 @@ def end_item_attunement(
     before = ctx.state.snapshot()
     connection.execute(
         text("""
-            UPDATE campaign.item_attunements
+            UPDATE campaign.campaign_item_attunements
             SET broken_world_time_id = :w, last_event_id = :e
-            WHERE item_attunement_id = :a
+            WHERE campaign_item_attunement_id = :a
         """),
         {"w": time_id, "e": event_id, "a": ctx.attunement_id},
     )

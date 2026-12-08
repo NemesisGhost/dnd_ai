@@ -1,13 +1,15 @@
 """Item instance and item runtime policy (Phase 15 checkpoint 15.3B-1b).
 
 An item instance is a particular object in the world (a named sword, one healing potion in a
-chest). Authoring it writes a lifecycle-managed definition row; where it is, who owns and carries
-it, and its condition, charges, equipped and destroyed state are timeline state that only the
-operations here change, one causal event each.
+chest). Authoring it writes a lifecycle-managed definition row; where it is, who carries it, its
+condition, charges, equipped and destroyed state and any attunement (all the route campaign's own
+state), and who owns it (shared timeline state) are changed only by the operations here, one causal
+event each.
 
-`item_state.last_event_id` is the item's optimistic token for its mechanical state ("last event
-seen"): every operation except an ownership change writes it, so a caller that read the item before
-another operation ran is stale whichever table that operation touched. Shared ownership has its own
+`campaign_item_state.last_event_id` (the route campaign's row) is the item's optimistic token for its
+mechanical state ("last event seen"): every operation except an ownership change writes it, so a caller
+that read the item before another operation of the same campaign ran is stale whichever of that
+campaign's tables the operation touched. Another campaign's operations never make it stale. Shared ownership has its own
 token, `item_ownership.last_event_id` (ADR 0021 section 3.1.1, R19-11), checked only by an operation
 that assigns or changes the owner. Award and transfer take an explicit ownership intent (R19-12).
 """
@@ -111,6 +113,18 @@ class StaleOwnershipError(StaleWriteError):
     """The shared ownership token is stale. No other campaign's values are disclosed."""
 
     safe_detail = {"side": "ownership"}
+
+
+class ItemDefinitionVersionMismatchError(SafeMessageError):
+    """Attuning an item whose definition belongs to another ruleset version than the campaign's pin (ED-12).
+
+    The message names no other campaign and no version."""
+
+    safe_status_code = 400
+    safe_error_code = "item_definition_version_mismatch"
+    safe_message = (
+        "This item's definition belongs to a different ruleset version than this campaign uses."
+    )
 
 
 class ItemDefinitionInvalidError(SafeMessageError):

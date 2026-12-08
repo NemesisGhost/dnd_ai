@@ -202,7 +202,7 @@ def _load_view(
     view = get_item_authoring(
         connection,
         world_id=timeline_world_id(connection, access.timeline_id),
-        timeline_id=access.timeline_id,
+        campaign_id=access.campaign_id,
         item_instance_id=item_id,
     )
     if view is None:
@@ -226,7 +226,7 @@ def list_items_endpoint(access: _Access, connection: _Conn) -> dict[str, Any]:
     items = list_item_instances(
         connection,
         world_id=timeline_world_id(connection, access.timeline_id),
-        timeline_id=access.timeline_id,
+        campaign_id=access.campaign_id,
     )
     return {
         "items": [
@@ -429,7 +429,7 @@ def _operate(
             connection,
             change_action_code="updated",
             schema_name="campaign",
-            table_name="item_state",
+            table_name="campaign_item_state",
             record_id=result.item_instance_id,
             entity_id=result.item_instance_id,
             world_id=result.world_id,
@@ -703,7 +703,7 @@ def party_inventory_endpoint(party_id: uuid.UUID, access: _Access, connection: _
                     for item in get_inventory_view(
                         connection,
                         holder_entity_id=member.character_id,
-                        timeline_id=access.timeline_id,
+                        campaign_id=access.campaign_id,
                         expected_world_id=world_id,
                         reveal_all_properties=True,
                     )

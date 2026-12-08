@@ -4,7 +4,7 @@ knower currently knows about one, atomically.
 
 Mirrors dnd_ai.commands.relationships.evolve_relationship_reaction's shape:
 lock a structural row that always exists (world.item_instances) before
-touching the possibly-absent campaign.inventory_entries /
+touching the possibly-absent campaign.campaign_inventory_entries /
 knowledge.item_identification row, then record the causing narrative.events
 row, update the state table to match, and link the two through a
 narrative.event_effects row — all in one transaction.
@@ -89,7 +89,7 @@ def _item_instance_world(connection: Connection, item_instance_id: uuid.UUID) ->
 def _lock_item_instance(connection: Connection, item_instance_id: uuid.UUID) -> None:
     """Acquire an exclusive row lock on the item instance itself (a
     structural row that always exists, unlike its possibly-absent
-    campaign.inventory_entries / knowledge.item_identification row) before
+    campaign.campaign_inventory_entries / knowledge.item_identification row) before
     touching either — the same first-write concurrency guard
     evolve_relationship_reaction applies via _lock_relationship."""
     connection.execute(
@@ -111,7 +111,7 @@ def _transfer_item_possession_impl(
     container_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
     actor_entity_id: uuid.UUID | None = None,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
@@ -140,7 +140,8 @@ def _transfer_item_possession_impl(
     already is. The item token (`expected_last_event_id`, `None` for an item
     with no state yet) and the ownership intent are both required, with no
     default (plan R2, R19-12); `assign_to_holder` also needs the ownership
-    token."""
+    token. `campaign_id` is required: possession, item state and attunement are the route
+    campaign's rows (plan P15-C19 section 3.1)."""
     validate_session_campaign(connection, campaign_id=campaign_id, session_id=session_id)
 
     world_id = _item_instance_world(connection, item_instance_id)
@@ -189,7 +190,7 @@ def transfer_item_possession(
     container_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
     actor_entity_id: uuid.UUID | None = None,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
@@ -200,10 +201,10 @@ def transfer_item_possession(
     actor_user_id: uuid.UUID | None = None,
 ) -> TransferItemPossessionResult:
     """Record the narrative.events row that moves an item instance to a new
-    holder/container/location and update campaign.inventory_entries to
+    holder/container/location and update campaign.campaign_inventory_entries to
     match, atomically. At most one of holder_entity_id/container_id/
-    location_id may be set — campaign.inventory_entries' own
-    ck_inventory_entries_at_most_one_place CHECK rejects any other
+    location_id may be set — the campaign table's own
+    ck_campaign_inventory_entries_at_most_one_place CHECK rejects any other
     combination; all three NULL is valid (item picked up from an unplaced
     state, or removed from play without a new location yet). Public
     convenience API: opens and commits its own transaction. See

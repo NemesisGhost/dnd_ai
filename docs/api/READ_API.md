@@ -342,9 +342,10 @@ no idempotency key, no `audit.change_log` row, no mutation; same-origin
 - **`ReligionDetailResponse`**: `religion_id`, `name`, `summary`,
   `pantheon_structure`, `serving_organization_ids[]` (authorized only).
 - **`ItemDetailResponse`**: `item_instance_id`, `name`, `summary`,
-  `item_definition_id`, `origin_notes`, current `campaign.item_state`
-  (`quantity`, `condition_percentage`, `charges_current`,
-  `charges_maximum`, `is_equipped`, `is_destroyed` — null when no row).
+  `item_definition_id`, `origin_notes`, the route campaign's current
+  `campaign.campaign_item_state` (`quantity`, `condition_percentage`,
+  `charges_current`, `charges_maximum`, `is_equipped`, `is_destroyed` — null
+  when the campaign has no row; no other campaign's row is read).
 - **`EventDetailResponse`**: `event_id`, `name`, `summary`,
   `event_type_code`, `event_status_code`, `world_time_id`, `details`,
   `session_id`, `participants[]` (`{entity_id, role_code}` — each

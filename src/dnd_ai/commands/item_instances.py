@@ -2,7 +2,7 @@
 
 An item instance (`world.item_instances`) is a lifecycle-managed definition of one particular
 object: its name, summary, origin notes and the item definition it is an example of. Where it is,
-who owns and carries it, and its condition are timeline state, written only by
+who owns it (shared timeline state), who carries it and its condition (the campaign's own state) are written only by
 `commands.item_operations`. `create_item_instance` makes a draft; a draft cannot be targeted by
 any operation until it is published.
 

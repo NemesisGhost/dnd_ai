@@ -3110,6 +3110,115 @@ def make_item_state(
     return value
 
 
+def make_campaign_item_state(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    *,
+    quantity: int = 1,
+    condition_percentage: int | None = None,
+    charges_current: int | None = None,
+    charges_maximum: int | None = None,
+    is_equipped: bool = False,
+    is_destroyed: bool = False,
+    last_event_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """A campaign-keyed item-state row (`campaign.campaign_item_state`, revision 158; P15-C19 plan section 6.2).
+    `timeline_id` is the campaign's own (K1). `make_item_state` stays, for tests that prove legacy rows are inert."""
+    value = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_item_state
+                (campaign_id, timeline_id, item_instance_id, quantity, condition_percentage,
+                 charges_current, charges_maximum, is_equipped, is_destroyed, last_event_id)
+            SELECT c.campaign_id, c.timeline_id, :item, :quantity, :condition, :charges_cur,
+                   :charges_max, :equipped, :destroyed, :event
+            FROM campaign.campaigns c WHERE c.campaign_id = :campaign
+            RETURNING campaign_item_state_id
+        """),
+        {
+            "campaign": campaign_id,
+            "item": item_instance_id,
+            "quantity": quantity,
+            "condition": condition_percentage,
+            "charges_cur": charges_current,
+            "charges_max": charges_maximum,
+            "equipped": is_equipped,
+            "destroyed": is_destroyed,
+            "event": last_event_id,
+        },
+    ).scalar()
+    assert isinstance(value, uuid.UUID)
+    return value
+
+
+def make_campaign_inventory_entry(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    *,
+    holder_entity_id: uuid.UUID | None = None,
+    container_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
+    last_event_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """A campaign-keyed possession row (`campaign.campaign_inventory_entries`, revision 158; P15-C19 plan section 6.2).
+    `make_inventory_entry` stays, for tests that prove legacy rows are inert."""
+    value = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_inventory_entries
+                (campaign_id, timeline_id, item_instance_id, holder_entity_id, container_id,
+                 location_id, last_event_id)
+            SELECT c.campaign_id, c.timeline_id, :item, :holder, :container, :location, :event
+            FROM campaign.campaigns c WHERE c.campaign_id = :campaign
+            RETURNING campaign_inventory_entry_id
+        """),
+        {
+            "campaign": campaign_id,
+            "item": item_instance_id,
+            "holder": holder_entity_id,
+            "container": container_id,
+            "location": location_id,
+            "event": last_event_id,
+        },
+    ).scalar()
+    assert isinstance(value, uuid.UUID)
+    return value
+
+
+def make_campaign_item_attunement(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    character_id: uuid.UUID,
+    *,
+    attuned_world_time_id: uuid.UUID | None = None,
+    broken_world_time_id: uuid.UUID | None = None,
+    last_event_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """A campaign-keyed attunement row (`campaign.campaign_item_attunements`, revision 158; P15-C19 plan section 6.2).
+    `make_item_attunement` stays, for tests that prove legacy rows are inert."""
+    value = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_item_attunements
+                (campaign_id, timeline_id, item_instance_id, character_id, attuned_world_time_id,
+                 broken_world_time_id, last_event_id)
+            SELECT c.campaign_id, c.timeline_id, :item, :character, :attuned, :broken, :event
+            FROM campaign.campaigns c WHERE c.campaign_id = :campaign
+            RETURNING campaign_item_attunement_id
+        """),
+        {
+            "campaign": campaign_id,
+            "item": item_instance_id,
+            "character": character_id,
+            "attuned": attuned_world_time_id,
+            "broken": broken_world_time_id,
+            "event": last_event_id,
+        },
+    ).scalar()
+    assert isinstance(value, uuid.UUID)
+    return value
+
+
 def make_item_ownership(
     connection: Connection,
     timeline_id: uuid.UUID,

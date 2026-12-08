@@ -7566,10 +7566,10 @@
   "command_writes": {
    "dnd_ai.commands.event_corrections.correct_event": [
     "campaign.campaign_character_state",
-    "campaign.inventory_entries",
-    "campaign.item_attunements",
+    "campaign.campaign_inventory_entries",
+    "campaign.campaign_item_attunements",
+    "campaign.campaign_item_state",
     "campaign.item_ownership",
-    "campaign.item_state",
     "campaign.parties",
     "campaign.party_memberships",
     "core.entities",
@@ -7630,10 +7630,10 @@
   "command_writes": {
    "dnd_ai.commands.event_corrections.void_event": [
     "campaign.campaign_character_state",
-    "campaign.inventory_entries",
-    "campaign.item_attunements",
+    "campaign.campaign_inventory_entries",
+    "campaign.campaign_item_attunements",
+    "campaign.campaign_item_state",
     "campaign.item_ownership",
-    "campaign.item_state",
     "campaign.parties",
     "campaign.party_memberships",
     "core.entities",
@@ -8117,8 +8117,8 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.attune_item": [
-    "campaign.item_attunements",
-    "campaign.item_state",
+    "campaign.campaign_item_attunements",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8165,7 +8165,8 @@
     "reader:world_authority",
     "scope:authoring",
     "scope:operation"
-   ]
+   ],
+   "dnd_ai.commands.item_operations.require_ownership_token": []
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -8175,18 +8176,20 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.award_item": [
-    "campaign.inventory_entries",
+    "campaign.campaign_inventory_entries",
+    "campaign.campaign_item_state",
     "campaign.item_ownership",
-    "campaign.item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
     "narrative.event_participants",
     "narrative.events"
-   ]
+   ],
+   "dnd_ai.commands.item_operations.require_ownership_token": []
   },
   "commands": [
-   "dnd_ai.commands.item_operations.award_item"
+   "dnd_ai.commands.item_operations.award_item",
+   "dnd_ai.commands.item_operations.require_ownership_token"
   ],
   "dependencies": [
    {
@@ -8234,7 +8237,7 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.consume_item": [
-    "campaign.item_state",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8291,7 +8294,7 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.damage_item": [
-    "campaign.item_state",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8348,7 +8351,7 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.destroy_item": [
-    "campaign.item_state",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8405,8 +8408,8 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.end_item_attunement": [
-    "campaign.item_attunements",
-    "campaign.item_state",
+    "campaign.campaign_item_attunements",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8463,7 +8466,7 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.equip_item": [
-    "campaign.item_state",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8624,7 +8627,7 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.repair_item": [
-    "campaign.item_state",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8666,14 +8669,16 @@
  {
   "audit": true,
   "command_markers": {
+   "dnd_ai.commands.item_operations.require_ownership_token": [],
    "dnd_ai.commands.items._transfer_item_possession_impl": []
   },
   "command_scope_markers": [],
   "command_writes": {
+   "dnd_ai.commands.item_operations.require_ownership_token": [],
    "dnd_ai.commands.items._transfer_item_possession_impl": [
-    "campaign.inventory_entries",
+    "campaign.campaign_inventory_entries",
+    "campaign.campaign_item_state",
     "campaign.item_ownership",
-    "campaign.item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -8682,6 +8687,7 @@
    ]
   },
   "commands": [
+   "dnd_ai.commands.item_operations.require_ownership_token",
    "dnd_ai.commands.items._transfer_item_possession_impl"
   ],
   "dependencies": [
@@ -8730,7 +8736,7 @@
   ],
   "command_writes": {
    "dnd_ai.commands.item_operations.unequip_item": [
-    "campaign.item_state",
+    "campaign.campaign_item_state",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
