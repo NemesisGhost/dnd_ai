@@ -1,0 +1,35 @@
+{
+  "schema_revision": "161_character_core_cutover",
+  "comparison": {
+    "successful_responses": "byte-identical before backup and after restore",
+    "not_found_responses": "same status, code, and safe message; request correlation_id excluded"
+  },
+  "campaigns": {
+    "A": {
+      "caller": "GM",
+      "character_view": {"status": 200, "current_hit_points": 15, "maximum_hit_points": 20},
+      "sheet": {"status": 200, "character_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40", "build_label": "A Campaign Build"},
+      "builds": {"status": 200, "initialized": true, "active_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40", "active_scope": "campaign"},
+      "encounter_detail": {"status": 200, "damage_turn_present": true}
+    },
+    "B": {
+      "caller": "GM",
+      "character_view": {"status": 200, "current_hit_points": 12, "maximum_hit_points": 12},
+      "sheet": {"status": 200, "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b", "build_label": "Shared Two"},
+      "builds": {"status": 200, "initialized": true, "active_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b", "active_scope": "world_shared"},
+      "A_encounter": {"status": 404, "code": "not_found"}
+    },
+    "C_before_post_restore_initialization": {
+      "caller": "GM",
+      "character_view": {"status": 200, "current_hit_points": null, "maximum_hit_points": null},
+      "sheet": {"status": 200, "character_build_id": null, "build_label": null},
+      "builds": {"status": 200, "initialized": false, "active_build_id": null},
+      "A_encounter": {"status": 404, "code": "not_found"},
+      "pre_backup_hp_write": {"status": 409, "code": "character_state_not_initialized"}
+    }
+  },
+  "legacy_row": {"before_backup": {"current_hit_points": 77, "maximum_hit_points": 80}, "after_restore": {"current_hit_points": 77, "maximum_hit_points": 80}, "reader_fallback_observed": false},
+  "matrix_caller_gap": "A player was not exercised",
+  "encounter_preparation_hp_gap": "No session/preparation HP query was exercised; only encounter detail was read",
+  "shared_location_gap": "Shared identity was observed; shared location behavior was not exercised"
+}

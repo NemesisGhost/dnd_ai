@@ -5299,7 +5299,7 @@
   "command_scope_markers": [],
   "command_writes": {
    "dnd_ai.commands.character_state._apply_character_condition_impl": [
-    "campaign.character_conditions",
+    "campaign.campaign_character_conditions",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -5346,7 +5346,7 @@
   "command_scope_markers": [],
   "command_writes": {
    "dnd_ai.commands.character_state._remove_character_condition_impl": [
-    "campaign.character_conditions",
+    "campaign.campaign_character_conditions",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",
@@ -5893,7 +5893,7 @@
   "command_scope_markers": [],
   "command_writes": {
    "dnd_ai.commands.character_state._adjust_character_resource_impl": [
-    "campaign.character_resources",
+    "campaign.campaign_character_resources",
     "core.entities",
     "narrative.event_causes",
     "narrative.event_effects",

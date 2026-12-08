@@ -1,0 +1,1820 @@
+{
+  "a": {
+    "view": {
+      "status": 200,
+      "before_backup": {
+        "view_tier": "full",
+        "public_profile": null,
+        "authoring": {
+          "campaign_originated": false,
+          "can_read_private": true,
+          "can_edit": true,
+          "can_review": true
+        },
+        "sections": {
+          "details": true,
+          "sheet": true,
+          "relationships": true,
+          "inventory": true,
+          "parties": true,
+          "public_profile": false
+        },
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "canon_status": "canon",
+        "lifecycle_status": "active",
+        "species_code": "human",
+        "size_category": "medium",
+        "current_hit_points": 15,
+        "maximum_hit_points": 20,
+        "temporary_hit_points": 0,
+        "exhaustion_level": 0,
+        "death_save_successes": 0,
+        "death_save_failures": 0,
+        "current_location_id": null,
+        "active_encounter_id": "d2507ddb-63ce-4cc7-9199-0b16e188856a",
+        "conditions": [],
+        "resources": []
+      },
+      "after_restore": {
+        "view_tier": "full",
+        "public_profile": null,
+        "authoring": {
+          "campaign_originated": false,
+          "can_read_private": true,
+          "can_edit": true,
+          "can_review": true
+        },
+        "sections": {
+          "details": true,
+          "sheet": true,
+          "relationships": true,
+          "inventory": true,
+          "parties": true,
+          "public_profile": false
+        },
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "canon_status": "canon",
+        "lifecycle_status": "active",
+        "species_code": "human",
+        "size_category": "medium",
+        "current_hit_points": 15,
+        "maximum_hit_points": 20,
+        "temporary_hit_points": 0,
+        "exhaustion_level": 0,
+        "death_save_successes": 0,
+        "death_save_failures": 0,
+        "current_location_id": null,
+        "active_encounter_id": "d2507ddb-63ce-4cc7-9199-0b16e188856a",
+        "conditions": [],
+        "resources": []
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "sheet": {
+      "status": 200,
+      "before_backup": {
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "species_code": "human",
+        "species_display_name": "Human",
+        "size_category": "medium",
+        "character_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40",
+        "build_label": "A Campaign Build",
+        "ruleset_code": "dnd5e",
+        "ruleset_display_name": "D&D 5e",
+        "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+        "ruleset_version_label": "2024",
+        "total_level": 0,
+        "proficiency_bonus": null,
+        "class_levels": [],
+        "ability_scores": [],
+        "skills": [
+          {
+            "skill_id": "ba08e0af-0435-4e5f-b63e-2549ec8e800e",
+            "code": "acrobatics",
+            "display_name": "Acrobatics",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "31f24efa-4aca-42a0-a040-325de6c22844",
+            "code": "animal_handling",
+            "display_name": "Animal Handling",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "956e34e5-ded2-4613-bb23-5bf8b953117d",
+            "code": "arcana",
+            "display_name": "Arcana",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "65d8fb6e-23a4-46d1-a0d3-92925768b197",
+            "code": "athletics",
+            "display_name": "Athletics",
+            "governing_ability_code": "strength",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "97a843b3-84f8-4f5f-b88d-9faa9aedb41e",
+            "code": "deception",
+            "display_name": "Deception",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "bd2c74d9-d254-4877-9e2d-0d34a9018b49",
+            "code": "history",
+            "display_name": "History",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "5063c982-b630-4d6c-aa7a-6914933439f5",
+            "code": "insight",
+            "display_name": "Insight",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "fef5d70c-1e0b-4661-94ac-362aaf886da4",
+            "code": "intimidation",
+            "display_name": "Intimidation",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "cd725122-7e9f-46f3-9c98-b0ca4c9de285",
+            "code": "investigation",
+            "display_name": "Investigation",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "7f805f20-0187-4112-b4d0-a54cf46ce071",
+            "code": "medicine",
+            "display_name": "Medicine",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "2554390b-49c2-46cd-9f32-970a20065f9e",
+            "code": "nature",
+            "display_name": "Nature",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "4b7dd422-23ca-4cf7-ab1a-a49324ab89cc",
+            "code": "perception",
+            "display_name": "Perception",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "9783660c-0f55-4eb5-88c5-831ab1d7b173",
+            "code": "performance",
+            "display_name": "Performance",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d61b9445-6ea4-487a-ba13-c78280a160c3",
+            "code": "persuasion",
+            "display_name": "Persuasion",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d7df2d2f-f83f-4343-955f-65f9dfac3776",
+            "code": "religion",
+            "display_name": "Religion",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "02644891-5ef5-4e38-9fb8-bb7be3cd1851",
+            "code": "sleight_of_hand",
+            "display_name": "Sleight of Hand",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "0fcf8207-0f60-407b-8d22-9fa6cb26dc2f",
+            "code": "stealth",
+            "display_name": "Stealth",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "b846c0d8-557c-42fc-8f51-0d3b9531e911",
+            "code": "survival",
+            "display_name": "Survival",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          }
+        ],
+        "saving_throws": [
+          {
+            "ability_id": "949f8651-e5d3-49d7-879e-81a285604e2d",
+            "ability_code": "charisma",
+            "ability_display_name": "Charisma",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "878f65c2-cd16-49c1-a598-7cacd44984e6",
+            "ability_code": "constitution",
+            "ability_display_name": "Constitution",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "f5c1f373-c0b7-4f06-b109-b922243af09c",
+            "ability_code": "dexterity",
+            "ability_display_name": "Dexterity",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "0282eec4-aea5-4186-bd27-21eef43fd461",
+            "ability_code": "intelligence",
+            "ability_display_name": "Intelligence",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "b16761a5-030d-4151-a3b3-867188f84327",
+            "ability_code": "strength",
+            "ability_display_name": "Strength",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "c843495c-f344-47bb-b6e9-6ff190b7313c",
+            "ability_code": "wisdom",
+            "ability_display_name": "Wisdom",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          }
+        ],
+        "other_proficiencies": [],
+        "features": [],
+        "spellcasting_profiles": [],
+        "languages": [],
+        "senses": [],
+        "movements": []
+      },
+      "after_restore": {
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "species_code": "human",
+        "species_display_name": "Human",
+        "size_category": "medium",
+        "character_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40",
+        "build_label": "A Campaign Build",
+        "ruleset_code": "dnd5e",
+        "ruleset_display_name": "D&D 5e",
+        "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+        "ruleset_version_label": "2024",
+        "total_level": 0,
+        "proficiency_bonus": null,
+        "class_levels": [],
+        "ability_scores": [],
+        "skills": [
+          {
+            "skill_id": "ba08e0af-0435-4e5f-b63e-2549ec8e800e",
+            "code": "acrobatics",
+            "display_name": "Acrobatics",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "31f24efa-4aca-42a0-a040-325de6c22844",
+            "code": "animal_handling",
+            "display_name": "Animal Handling",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "956e34e5-ded2-4613-bb23-5bf8b953117d",
+            "code": "arcana",
+            "display_name": "Arcana",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "65d8fb6e-23a4-46d1-a0d3-92925768b197",
+            "code": "athletics",
+            "display_name": "Athletics",
+            "governing_ability_code": "strength",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "97a843b3-84f8-4f5f-b88d-9faa9aedb41e",
+            "code": "deception",
+            "display_name": "Deception",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "bd2c74d9-d254-4877-9e2d-0d34a9018b49",
+            "code": "history",
+            "display_name": "History",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "5063c982-b630-4d6c-aa7a-6914933439f5",
+            "code": "insight",
+            "display_name": "Insight",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "fef5d70c-1e0b-4661-94ac-362aaf886da4",
+            "code": "intimidation",
+            "display_name": "Intimidation",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "cd725122-7e9f-46f3-9c98-b0ca4c9de285",
+            "code": "investigation",
+            "display_name": "Investigation",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "7f805f20-0187-4112-b4d0-a54cf46ce071",
+            "code": "medicine",
+            "display_name": "Medicine",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "2554390b-49c2-46cd-9f32-970a20065f9e",
+            "code": "nature",
+            "display_name": "Nature",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "4b7dd422-23ca-4cf7-ab1a-a49324ab89cc",
+            "code": "perception",
+            "display_name": "Perception",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "9783660c-0f55-4eb5-88c5-831ab1d7b173",
+            "code": "performance",
+            "display_name": "Performance",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d61b9445-6ea4-487a-ba13-c78280a160c3",
+            "code": "persuasion",
+            "display_name": "Persuasion",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d7df2d2f-f83f-4343-955f-65f9dfac3776",
+            "code": "religion",
+            "display_name": "Religion",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "02644891-5ef5-4e38-9fb8-bb7be3cd1851",
+            "code": "sleight_of_hand",
+            "display_name": "Sleight of Hand",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "0fcf8207-0f60-407b-8d22-9fa6cb26dc2f",
+            "code": "stealth",
+            "display_name": "Stealth",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "b846c0d8-557c-42fc-8f51-0d3b9531e911",
+            "code": "survival",
+            "display_name": "Survival",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          }
+        ],
+        "saving_throws": [
+          {
+            "ability_id": "949f8651-e5d3-49d7-879e-81a285604e2d",
+            "ability_code": "charisma",
+            "ability_display_name": "Charisma",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "878f65c2-cd16-49c1-a598-7cacd44984e6",
+            "ability_code": "constitution",
+            "ability_display_name": "Constitution",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "f5c1f373-c0b7-4f06-b109-b922243af09c",
+            "ability_code": "dexterity",
+            "ability_display_name": "Dexterity",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "0282eec4-aea5-4186-bd27-21eef43fd461",
+            "ability_code": "intelligence",
+            "ability_display_name": "Intelligence",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "b16761a5-030d-4151-a3b3-867188f84327",
+            "ability_code": "strength",
+            "ability_display_name": "Strength",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "c843495c-f344-47bb-b6e9-6ff190b7313c",
+            "ability_code": "wisdom",
+            "ability_display_name": "Wisdom",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          }
+        ],
+        "other_proficiencies": [],
+        "features": [],
+        "spellcasting_profiles": [],
+        "languages": [],
+        "senses": [],
+        "movements": []
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "builds": {
+      "status": 200,
+      "before_backup": {
+        "character": {
+          "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+          "name": "Kara C17",
+          "kind": "player_character"
+        },
+        "state": {
+          "initialized": true,
+          "current_hit_points": 15,
+          "maximum_hit_points": 20
+        },
+        "active_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40",
+        "builds": [
+          {
+            "character_build_id": "6d1f1597-8b01-4318-93b4-055daf81fcab",
+            "label": "Shared One",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.355664+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          },
+          {
+            "character_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40",
+            "label": "A Campaign Build",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.431119+00:00",
+            "is_active": true,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "campaign"
+          },
+          {
+            "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+            "label": "Shared Two",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.491790+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          }
+        ]
+      },
+      "after_restore": {
+        "character": {
+          "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+          "name": "Kara C17",
+          "kind": "player_character"
+        },
+        "state": {
+          "initialized": true,
+          "current_hit_points": 15,
+          "maximum_hit_points": 20
+        },
+        "active_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40",
+        "builds": [
+          {
+            "character_build_id": "6d1f1597-8b01-4318-93b4-055daf81fcab",
+            "label": "Shared One",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.355664+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          },
+          {
+            "character_build_id": "808dbfe1-0503-47a9-84cd-a9fc7fb11e40",
+            "label": "A Campaign Build",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.431119+00:00",
+            "is_active": true,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "campaign"
+          },
+          {
+            "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+            "label": "Shared Two",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.491790+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          }
+        ]
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "prep": {
+      "status": 200,
+      "before_backup": {
+        "encounter_id": "d2507ddb-63ce-4cc7-9199-0b16e188856a",
+        "status": "active",
+        "current_round": 1,
+        "summary": "Synthetic encounter",
+        "location_id": null,
+        "world_time_id": "669af53d-ecb9-4b7d-867c-6187c38c2044",
+        "resulting_event_id": null,
+        "participants": [
+          {
+            "encounter_participant_id": "fb50f88f-c91e-4bfa-9e2f-4f66ade2392d",
+            "participant_entity_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+            "side": "party",
+            "initiative": null,
+            "outcome": null
+          }
+        ],
+        "rounds": [
+          {
+            "encounter_round_id": "7180999c-1994-4fc7-8e61-9edef27cc408",
+            "round_number": 1,
+            "turns": [
+              {
+                "encounter_turn_id": "517a8801-9b7c-444e-a1eb-2c175e70b9ce",
+                "participant_id": "fb50f88f-c91e-4bfa-9e2f-4f66ade2392d",
+                "turn_order": 0,
+                "notes": null,
+                "combat_action": {
+                  "action_kind": "attack",
+                  "item_instance_id": null,
+                  "spell_id": null,
+                  "hit": true,
+                  "damage_amount": 3,
+                  "damage_type_code": null,
+                  "resulting_condition_code": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "after_restore": {
+        "encounter_id": "d2507ddb-63ce-4cc7-9199-0b16e188856a",
+        "status": "active",
+        "current_round": 1,
+        "summary": "Synthetic encounter",
+        "location_id": null,
+        "world_time_id": "669af53d-ecb9-4b7d-867c-6187c38c2044",
+        "resulting_event_id": null,
+        "participants": [
+          {
+            "encounter_participant_id": "fb50f88f-c91e-4bfa-9e2f-4f66ade2392d",
+            "participant_entity_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+            "side": "party",
+            "initiative": null,
+            "outcome": null
+          }
+        ],
+        "rounds": [
+          {
+            "encounter_round_id": "7180999c-1994-4fc7-8e61-9edef27cc408",
+            "round_number": 1,
+            "turns": [
+              {
+                "encounter_turn_id": "517a8801-9b7c-444e-a1eb-2c175e70b9ce",
+                "participant_id": "fb50f88f-c91e-4bfa-9e2f-4f66ade2392d",
+                "turn_order": 0,
+                "notes": null,
+                "combat_action": {
+                  "action_kind": "attack",
+                  "item_instance_id": null,
+                  "spell_id": null,
+                  "hit": true,
+                  "damage_amount": 3,
+                  "damage_type_code": null,
+                  "resulting_condition_code": null
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "equal_after_correlation_id_removal": true
+    }
+  },
+  "b": {
+    "view": {
+      "status": 200,
+      "before_backup": {
+        "view_tier": "full",
+        "public_profile": null,
+        "authoring": {
+          "campaign_originated": false,
+          "can_read_private": true,
+          "can_edit": true,
+          "can_review": true
+        },
+        "sections": {
+          "details": true,
+          "sheet": true,
+          "relationships": true,
+          "inventory": true,
+          "parties": true,
+          "public_profile": false
+        },
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "canon_status": "canon",
+        "lifecycle_status": "active",
+        "species_code": "human",
+        "size_category": "medium",
+        "current_hit_points": 12,
+        "maximum_hit_points": 12,
+        "temporary_hit_points": 0,
+        "exhaustion_level": 0,
+        "death_save_successes": 0,
+        "death_save_failures": 0,
+        "current_location_id": null,
+        "active_encounter_id": null,
+        "conditions": [],
+        "resources": []
+      },
+      "after_restore": {
+        "view_tier": "full",
+        "public_profile": null,
+        "authoring": {
+          "campaign_originated": false,
+          "can_read_private": true,
+          "can_edit": true,
+          "can_review": true
+        },
+        "sections": {
+          "details": true,
+          "sheet": true,
+          "relationships": true,
+          "inventory": true,
+          "parties": true,
+          "public_profile": false
+        },
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "canon_status": "canon",
+        "lifecycle_status": "active",
+        "species_code": "human",
+        "size_category": "medium",
+        "current_hit_points": 12,
+        "maximum_hit_points": 12,
+        "temporary_hit_points": 0,
+        "exhaustion_level": 0,
+        "death_save_successes": 0,
+        "death_save_failures": 0,
+        "current_location_id": null,
+        "active_encounter_id": null,
+        "conditions": [],
+        "resources": []
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "sheet": {
+      "status": 200,
+      "before_backup": {
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "species_code": "human",
+        "species_display_name": "Human",
+        "size_category": "medium",
+        "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+        "build_label": "Shared Two",
+        "ruleset_code": "dnd5e",
+        "ruleset_display_name": "D&D 5e",
+        "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+        "ruleset_version_label": "2024",
+        "total_level": 0,
+        "proficiency_bonus": null,
+        "class_levels": [],
+        "ability_scores": [],
+        "skills": [
+          {
+            "skill_id": "ba08e0af-0435-4e5f-b63e-2549ec8e800e",
+            "code": "acrobatics",
+            "display_name": "Acrobatics",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "31f24efa-4aca-42a0-a040-325de6c22844",
+            "code": "animal_handling",
+            "display_name": "Animal Handling",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "956e34e5-ded2-4613-bb23-5bf8b953117d",
+            "code": "arcana",
+            "display_name": "Arcana",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "65d8fb6e-23a4-46d1-a0d3-92925768b197",
+            "code": "athletics",
+            "display_name": "Athletics",
+            "governing_ability_code": "strength",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "97a843b3-84f8-4f5f-b88d-9faa9aedb41e",
+            "code": "deception",
+            "display_name": "Deception",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "bd2c74d9-d254-4877-9e2d-0d34a9018b49",
+            "code": "history",
+            "display_name": "History",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "5063c982-b630-4d6c-aa7a-6914933439f5",
+            "code": "insight",
+            "display_name": "Insight",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "fef5d70c-1e0b-4661-94ac-362aaf886da4",
+            "code": "intimidation",
+            "display_name": "Intimidation",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "cd725122-7e9f-46f3-9c98-b0ca4c9de285",
+            "code": "investigation",
+            "display_name": "Investigation",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "7f805f20-0187-4112-b4d0-a54cf46ce071",
+            "code": "medicine",
+            "display_name": "Medicine",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "2554390b-49c2-46cd-9f32-970a20065f9e",
+            "code": "nature",
+            "display_name": "Nature",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "4b7dd422-23ca-4cf7-ab1a-a49324ab89cc",
+            "code": "perception",
+            "display_name": "Perception",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "9783660c-0f55-4eb5-88c5-831ab1d7b173",
+            "code": "performance",
+            "display_name": "Performance",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d61b9445-6ea4-487a-ba13-c78280a160c3",
+            "code": "persuasion",
+            "display_name": "Persuasion",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d7df2d2f-f83f-4343-955f-65f9dfac3776",
+            "code": "religion",
+            "display_name": "Religion",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "02644891-5ef5-4e38-9fb8-bb7be3cd1851",
+            "code": "sleight_of_hand",
+            "display_name": "Sleight of Hand",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "0fcf8207-0f60-407b-8d22-9fa6cb26dc2f",
+            "code": "stealth",
+            "display_name": "Stealth",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "b846c0d8-557c-42fc-8f51-0d3b9531e911",
+            "code": "survival",
+            "display_name": "Survival",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          }
+        ],
+        "saving_throws": [
+          {
+            "ability_id": "949f8651-e5d3-49d7-879e-81a285604e2d",
+            "ability_code": "charisma",
+            "ability_display_name": "Charisma",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "878f65c2-cd16-49c1-a598-7cacd44984e6",
+            "ability_code": "constitution",
+            "ability_display_name": "Constitution",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "f5c1f373-c0b7-4f06-b109-b922243af09c",
+            "ability_code": "dexterity",
+            "ability_display_name": "Dexterity",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "0282eec4-aea5-4186-bd27-21eef43fd461",
+            "ability_code": "intelligence",
+            "ability_display_name": "Intelligence",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "b16761a5-030d-4151-a3b3-867188f84327",
+            "ability_code": "strength",
+            "ability_display_name": "Strength",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "c843495c-f344-47bb-b6e9-6ff190b7313c",
+            "ability_code": "wisdom",
+            "ability_display_name": "Wisdom",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          }
+        ],
+        "other_proficiencies": [],
+        "features": [],
+        "spellcasting_profiles": [],
+        "languages": [],
+        "senses": [],
+        "movements": []
+      },
+      "after_restore": {
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "species_code": "human",
+        "species_display_name": "Human",
+        "size_category": "medium",
+        "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+        "build_label": "Shared Two",
+        "ruleset_code": "dnd5e",
+        "ruleset_display_name": "D&D 5e",
+        "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+        "ruleset_version_label": "2024",
+        "total_level": 0,
+        "proficiency_bonus": null,
+        "class_levels": [],
+        "ability_scores": [],
+        "skills": [
+          {
+            "skill_id": "ba08e0af-0435-4e5f-b63e-2549ec8e800e",
+            "code": "acrobatics",
+            "display_name": "Acrobatics",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "31f24efa-4aca-42a0-a040-325de6c22844",
+            "code": "animal_handling",
+            "display_name": "Animal Handling",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "956e34e5-ded2-4613-bb23-5bf8b953117d",
+            "code": "arcana",
+            "display_name": "Arcana",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "65d8fb6e-23a4-46d1-a0d3-92925768b197",
+            "code": "athletics",
+            "display_name": "Athletics",
+            "governing_ability_code": "strength",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "97a843b3-84f8-4f5f-b88d-9faa9aedb41e",
+            "code": "deception",
+            "display_name": "Deception",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "bd2c74d9-d254-4877-9e2d-0d34a9018b49",
+            "code": "history",
+            "display_name": "History",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "5063c982-b630-4d6c-aa7a-6914933439f5",
+            "code": "insight",
+            "display_name": "Insight",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "fef5d70c-1e0b-4661-94ac-362aaf886da4",
+            "code": "intimidation",
+            "display_name": "Intimidation",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "cd725122-7e9f-46f3-9c98-b0ca4c9de285",
+            "code": "investigation",
+            "display_name": "Investigation",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "7f805f20-0187-4112-b4d0-a54cf46ce071",
+            "code": "medicine",
+            "display_name": "Medicine",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "2554390b-49c2-46cd-9f32-970a20065f9e",
+            "code": "nature",
+            "display_name": "Nature",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "4b7dd422-23ca-4cf7-ab1a-a49324ab89cc",
+            "code": "perception",
+            "display_name": "Perception",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "9783660c-0f55-4eb5-88c5-831ab1d7b173",
+            "code": "performance",
+            "display_name": "Performance",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d61b9445-6ea4-487a-ba13-c78280a160c3",
+            "code": "persuasion",
+            "display_name": "Persuasion",
+            "governing_ability_code": "charisma",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "d7df2d2f-f83f-4343-955f-65f9dfac3776",
+            "code": "religion",
+            "display_name": "Religion",
+            "governing_ability_code": "intelligence",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "02644891-5ef5-4e38-9fb8-bb7be3cd1851",
+            "code": "sleight_of_hand",
+            "display_name": "Sleight of Hand",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "0fcf8207-0f60-407b-8d22-9fa6cb26dc2f",
+            "code": "stealth",
+            "display_name": "Stealth",
+            "governing_ability_code": "dexterity",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          },
+          {
+            "skill_id": "b846c0d8-557c-42fc-8f51-0d3b9531e911",
+            "code": "survival",
+            "display_name": "Survival",
+            "governing_ability_code": "wisdom",
+            "governing_ability_modifier": null,
+            "is_proficient": false,
+            "is_expertise": false,
+            "bonus": null,
+            "passive_score": null
+          }
+        ],
+        "saving_throws": [
+          {
+            "ability_id": "949f8651-e5d3-49d7-879e-81a285604e2d",
+            "ability_code": "charisma",
+            "ability_display_name": "Charisma",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "878f65c2-cd16-49c1-a598-7cacd44984e6",
+            "ability_code": "constitution",
+            "ability_display_name": "Constitution",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "f5c1f373-c0b7-4f06-b109-b922243af09c",
+            "ability_code": "dexterity",
+            "ability_display_name": "Dexterity",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "0282eec4-aea5-4186-bd27-21eef43fd461",
+            "ability_code": "intelligence",
+            "ability_display_name": "Intelligence",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "b16761a5-030d-4151-a3b3-867188f84327",
+            "ability_code": "strength",
+            "ability_display_name": "Strength",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          },
+          {
+            "ability_id": "c843495c-f344-47bb-b6e9-6ff190b7313c",
+            "ability_code": "wisdom",
+            "ability_display_name": "Wisdom",
+            "ability_modifier": null,
+            "is_proficient": false,
+            "bonus": null
+          }
+        ],
+        "other_proficiencies": [],
+        "features": [],
+        "spellcasting_profiles": [],
+        "languages": [],
+        "senses": [],
+        "movements": []
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "builds": {
+      "status": 200,
+      "before_backup": {
+        "character": {
+          "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+          "name": "Kara C17",
+          "kind": "player_character"
+        },
+        "state": {
+          "initialized": true,
+          "current_hit_points": 12,
+          "maximum_hit_points": 12
+        },
+        "active_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+        "builds": [
+          {
+            "character_build_id": "6d1f1597-8b01-4318-93b4-055daf81fcab",
+            "label": "Shared One",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.355664+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          },
+          {
+            "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+            "label": "Shared Two",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.491790+00:00",
+            "is_active": true,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          }
+        ]
+      },
+      "after_restore": {
+        "character": {
+          "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+          "name": "Kara C17",
+          "kind": "player_character"
+        },
+        "state": {
+          "initialized": true,
+          "current_hit_points": 12,
+          "maximum_hit_points": 12
+        },
+        "active_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+        "builds": [
+          {
+            "character_build_id": "6d1f1597-8b01-4318-93b4-055daf81fcab",
+            "label": "Shared One",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.355664+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          },
+          {
+            "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+            "label": "Shared Two",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.491790+00:00",
+            "is_active": true,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          }
+        ]
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "prep": {
+      "status": 404,
+      "before_backup": {
+        "error": {
+          "code": "not_found",
+          "message": "The requested resource does not exist or is not accessible."
+        }
+      },
+      "after_restore": {
+        "error": {
+          "code": "not_found",
+          "message": "The requested resource does not exist or is not accessible."
+        }
+      },
+      "equal_after_correlation_id_removal": true
+    }
+  },
+  "c": {
+    "view": {
+      "status": 200,
+      "before_backup": {
+        "view_tier": "full",
+        "public_profile": null,
+        "authoring": {
+          "campaign_originated": false,
+          "can_read_private": true,
+          "can_edit": true,
+          "can_review": true
+        },
+        "sections": {
+          "details": true,
+          "sheet": true,
+          "relationships": true,
+          "inventory": true,
+          "parties": true,
+          "public_profile": false
+        },
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "canon_status": "canon",
+        "lifecycle_status": "active",
+        "species_code": "human",
+        "size_category": "medium",
+        "current_hit_points": null,
+        "maximum_hit_points": null,
+        "temporary_hit_points": null,
+        "exhaustion_level": null,
+        "death_save_successes": null,
+        "death_save_failures": null,
+        "current_location_id": null,
+        "active_encounter_id": null,
+        "conditions": [],
+        "resources": []
+      },
+      "after_restore": {
+        "view_tier": "full",
+        "public_profile": null,
+        "authoring": {
+          "campaign_originated": false,
+          "can_read_private": true,
+          "can_edit": true,
+          "can_review": true
+        },
+        "sections": {
+          "details": true,
+          "sheet": true,
+          "relationships": true,
+          "inventory": true,
+          "parties": true,
+          "public_profile": false
+        },
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "canon_status": "canon",
+        "lifecycle_status": "active",
+        "species_code": "human",
+        "size_category": "medium",
+        "current_hit_points": null,
+        "maximum_hit_points": null,
+        "temporary_hit_points": null,
+        "exhaustion_level": null,
+        "death_save_successes": null,
+        "death_save_failures": null,
+        "current_location_id": null,
+        "active_encounter_id": null,
+        "conditions": [],
+        "resources": []
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "sheet": {
+      "status": 200,
+      "before_backup": {
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "species_code": "human",
+        "species_display_name": "Human",
+        "size_category": "medium",
+        "character_build_id": null,
+        "build_label": null,
+        "ruleset_code": null,
+        "ruleset_display_name": null,
+        "ruleset_version_id": null,
+        "ruleset_version_label": null,
+        "total_level": 0,
+        "proficiency_bonus": null,
+        "class_levels": [],
+        "ability_scores": [],
+        "skills": [],
+        "saving_throws": [],
+        "other_proficiencies": [],
+        "features": [],
+        "spellcasting_profiles": [],
+        "languages": [],
+        "senses": [],
+        "movements": []
+      },
+      "after_restore": {
+        "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+        "name": "Kara C17",
+        "character_kind": "player_character",
+        "species_code": "human",
+        "species_display_name": "Human",
+        "size_category": "medium",
+        "character_build_id": null,
+        "build_label": null,
+        "ruleset_code": null,
+        "ruleset_display_name": null,
+        "ruleset_version_id": null,
+        "ruleset_version_label": null,
+        "total_level": 0,
+        "proficiency_bonus": null,
+        "class_levels": [],
+        "ability_scores": [],
+        "skills": [],
+        "saving_throws": [],
+        "other_proficiencies": [],
+        "features": [],
+        "spellcasting_profiles": [],
+        "languages": [],
+        "senses": [],
+        "movements": []
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "builds": {
+      "status": 200,
+      "before_backup": {
+        "character": {
+          "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+          "name": "Kara C17",
+          "kind": "player_character"
+        },
+        "state": {
+          "initialized": false,
+          "current_hit_points": null,
+          "maximum_hit_points": null
+        },
+        "active_build_id": null,
+        "builds": [
+          {
+            "character_build_id": "6d1f1597-8b01-4318-93b4-055daf81fcab",
+            "label": "Shared One",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.355664+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          },
+          {
+            "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+            "label": "Shared Two",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.491790+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          }
+        ]
+      },
+      "after_restore": {
+        "character": {
+          "character_id": "d1d324fc-7162-48ce-858a-76a6c39167d2",
+          "name": "Kara C17",
+          "kind": "player_character"
+        },
+        "state": {
+          "initialized": false,
+          "current_hit_points": null,
+          "maximum_hit_points": null
+        },
+        "active_build_id": null,
+        "builds": [
+          {
+            "character_build_id": "6d1f1597-8b01-4318-93b4-055daf81fcab",
+            "label": "Shared One",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.355664+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          },
+          {
+            "character_build_id": "4b52dad3-f677-42ba-8fb9-cbd119f4fc7b",
+            "label": "Shared Two",
+            "ruleset_version_id": "d937311e-5931-473c-8176-965d88560422",
+            "created_at": "2026-12-06T14:10:50.491790+00:00",
+            "is_active": false,
+            "counts": {
+              "abilities": 0,
+              "classes": 0,
+              "proficiencies": 0,
+              "features": 0,
+              "spellcasting": 0
+            },
+            "build_scope": "world_shared"
+          }
+        ]
+      },
+      "equal_after_correlation_id_removal": true
+    },
+    "prep": {
+      "status": 404,
+      "before_backup": {
+        "error": {
+          "code": "not_found",
+          "message": "The requested resource does not exist or is not accessible."
+        }
+      },
+      "after_restore": {
+        "error": {
+          "code": "not_found",
+          "message": "The requested resource does not exist or is not accessible."
+        }
+      },
+      "equal_after_correlation_id_removal": true
+    }
+  }
+}

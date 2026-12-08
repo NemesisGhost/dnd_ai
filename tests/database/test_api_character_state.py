@@ -21,11 +21,11 @@ from dnd_ai.domain.access import FOUNDRY_ACCESS_AUTH_METHOD, AuthenticatedPrinci
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_character_condition,
+    make_campaign_character_resource,
     make_campaign_character_state,
     make_campaign_membership,
     make_character,
-    make_character_condition,
-    make_character_resource,
     make_condition,
     make_external_system,
     make_foundry_connection,
@@ -50,11 +50,16 @@ class Fixture:
         self.world_id = make_world(connection, slug=slug)
         self.timeline_id = make_timeline(connection, self.world_id, is_primary=True)
         self.world_time_id = make_world_time(connection, self.world_id, 100)
-        self.campaign_id = make_campaign(
-            connection, self.timeline_id, lifecycle_status_code="pending"
-        )
-
+        # P15-C18-S01-T01 adaptation: conditions are campaign state and must come from the campaign's pinned ruleset
+        # version (R3), so the campaign is pinned to the version this fixture's conditions belong to (was: created
+        # first, auto-pinned).
         self.ruleset_version_id = make_ruleset_version_for_world(connection, self.world_id)
+        self.campaign_id = make_campaign(
+            connection,
+            self.timeline_id,
+            ruleset_version_id=self.ruleset_version_id,
+            lifecycle_status_code="pending",
+        )
         self.character_id = make_character(connection, self.world_id, name="Aria")
         make_campaign_character_state(
             connection,
@@ -73,9 +78,9 @@ class Fixture:
         self.ki_resource_definition_id = make_resource_definition(
             connection, self.ruleset_version_id, code="ki_points"
         )
-        make_character_resource(
+        make_campaign_character_resource(
             connection,
-            self.timeline_id,
+            self.campaign_id,
             self.character_id,
             self.ki_resource_definition_id,
             current_amount=2,
@@ -183,10 +188,26 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             """),
             {"worlds": [fixture.world_id, fixture.other_world_id]},
         )
-        # P15-C17: campaign-keyed character state of these campaigns.
+        # P15-C17: campaign-keyed character state of these campaigns (P15-C18: and their conditions).
         cleanup.execute(
             text("""
                 DELETE FROM campaign.campaign_character_state WHERE timeline_id IN (
+                    SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
+                )
+            """),
+            {"worlds": [fixture.world_id, fixture.other_world_id]},
+        )
+        cleanup.execute(
+            text("""
+                DELETE FROM campaign.campaign_character_conditions WHERE timeline_id IN (
+                    SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
+                )
+            """),
+            {"worlds": [fixture.world_id, fixture.other_world_id]},
+        )
+        cleanup.execute(  # P15-C18: campaign-keyed resources
+            text("""
+                DELETE FROM campaign.campaign_character_resources WHERE timeline_id IN (
                     SELECT timeline_id FROM campaign.timelines WHERE world_id = ANY(:worlds)
                 )
             """),
@@ -504,10 +525,10 @@ def test_applying_a_condition_creates_the_row(
     with postgres_engine.connect() as verify:
         row = verify.execute(
             text("""
-                SELECT source_description FROM campaign.character_conditions
-                WHERE timeline_id = :t AND character_id = :c AND condition_id = :cond
+                SELECT source_description FROM campaign.campaign_character_conditions
+                WHERE campaign_id = :t AND character_id = :c AND condition_id = :cond
             """),
-            {"t": f.timeline_id, "c": f.character_id, "cond": f.poisoned_condition_id},
+            {"t": f.campaign_id, "c": f.character_id, "cond": f.poisoned_condition_id},
         ).one()
     assert row.source_description == "stepped in ooze"
 
@@ -516,7 +537,9 @@ def test_applying_an_already_applied_condition_is_a_no_op(
     client_factory: Callable[[uuid.UUID], TestClient], f: Fixture, postgres_engine: Engine
 ) -> None:
     with postgres_engine.begin() as connection:
-        make_character_condition(connection, f.timeline_id, f.character_id, f.stunned_condition_id)
+        make_campaign_character_condition(
+            connection, f.campaign_id, f.character_id, f.stunned_condition_id
+        )
 
     with client_factory(f.gm_user_id) as client:
         response = client.post(
@@ -534,10 +557,10 @@ def test_applying_an_already_applied_condition_is_a_no_op(
     with postgres_engine.connect() as verify:
         count = verify.execute(
             text("""
-                SELECT count(*) FROM campaign.character_conditions
-                WHERE timeline_id = :t AND character_id = :c AND condition_id = :cond
+                SELECT count(*) FROM campaign.campaign_character_conditions
+                WHERE campaign_id = :t AND character_id = :c AND condition_id = :cond
             """),
-            {"t": f.timeline_id, "c": f.character_id, "cond": f.stunned_condition_id},
+            {"t": f.campaign_id, "c": f.character_id, "cond": f.stunned_condition_id},
         ).scalar_one()
     assert count == 1
 
@@ -546,7 +569,9 @@ def test_removing_a_present_condition_deletes_the_row(
     client_factory: Callable[[uuid.UUID], TestClient], f: Fixture, postgres_engine: Engine
 ) -> None:
     with postgres_engine.begin() as connection:
-        make_character_condition(connection, f.timeline_id, f.character_id, f.poisoned_condition_id)
+        make_campaign_character_condition(
+            connection, f.campaign_id, f.character_id, f.poisoned_condition_id
+        )
 
     with client_factory(f.gm_user_id) as client:
         response = client.post(
@@ -561,10 +586,10 @@ def test_removing_a_present_condition_deletes_the_row(
     with postgres_engine.connect() as verify:
         count = verify.execute(
             text("""
-                SELECT count(*) FROM campaign.character_conditions
-                WHERE timeline_id = :t AND character_id = :c AND condition_id = :cond
+                SELECT count(*) FROM campaign.campaign_character_conditions
+                WHERE campaign_id = :t AND character_id = :c AND condition_id = :cond
             """),
-            {"t": f.timeline_id, "c": f.character_id, "cond": f.poisoned_condition_id},
+            {"t": f.campaign_id, "c": f.character_id, "cond": f.poisoned_condition_id},
         ).scalar_one()
     assert count == 0
 
@@ -638,10 +663,10 @@ def test_spending_a_resource_decreases_the_amount(
         assert attribution.target_component == "current_amount"
         amount = verify.execute(
             text("""
-                SELECT current_amount FROM campaign.character_resources
-                WHERE timeline_id = :t AND character_id = :c AND resource_definition_id = :r
+                SELECT current_amount FROM campaign.campaign_character_resources
+                WHERE campaign_id = :t AND character_id = :c AND resource_definition_id = :r
             """),
-            {"t": f.timeline_id, "c": f.character_id, "r": f.ki_resource_definition_id},
+            {"t": f.campaign_id, "c": f.character_id, "r": f.ki_resource_definition_id},
         ).scalar()
     assert amount == 1
 
@@ -681,10 +706,10 @@ def test_spending_more_than_available_is_rejected(
     with postgres_engine.connect() as verify:
         amount = verify.execute(
             text("""
-                SELECT current_amount FROM campaign.character_resources
-                WHERE timeline_id = :t AND character_id = :c AND resource_definition_id = :r
+                SELECT current_amount FROM campaign.campaign_character_resources
+                WHERE campaign_id = :t AND character_id = :c AND resource_definition_id = :r
             """),
-            {"t": f.timeline_id, "c": f.character_id, "r": f.ki_resource_definition_id},
+            {"t": f.campaign_id, "c": f.character_id, "r": f.ki_resource_definition_id},
         ).scalar()
     assert amount == 2
 

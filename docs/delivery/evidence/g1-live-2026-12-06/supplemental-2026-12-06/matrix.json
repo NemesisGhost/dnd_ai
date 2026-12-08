@@ -1,0 +1,313 @@
+{
+  "attempt": "supplemental completion attempt; historical Section 10.18 INCOMPLETE verdict retained",
+  "merged_code_sha": "96968be38e761616e885deb400f1432c801b6c72",
+  "review_head_code_tree_matches_merge": true,
+  "schema_revision": "161_character_core_cutover",
+  "source_project": "g1suppsrcaa9be6eb",
+  "restore_project": "g1suppdstaa9be6eb",
+  "api_ports": [
+    19281,
+    19282
+  ],
+  "backup_sha256": "428ABB14B2F9245B0E063C3B9C397F2AFB3D3A82017F8F3A7D8CAF434CC06D40",
+  "travel": {
+    "status": 200,
+    "changed": true,
+    "moved": [
+      "f2e8e1b7-8b24-463f-850e-04913e642069"
+    ],
+    "event_id": "139bb37f-2080-415b-98db-aafdfac0d082",
+    "acceptance_pass": true
+  },
+  "cases": {
+    "A_player_character_view": {
+      "expected": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24,
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001"
+        }
+      },
+      "before_backup": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24,
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001"
+        },
+        "sha256": "1251ac2b9f8473ea781441d80dd33e3462152874fbb6f69b31f71516a53f6f74"
+      },
+      "after_restore": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24,
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001"
+        },
+        "sha256": "1251ac2b9f8473ea781441d80dd33e3462152874fbb6f69b31f71516a53f6f74"
+      },
+      "comparison": "byte-identical",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "A_player_character_sheet": {
+      "expected": {
+        "status": 200,
+        "value": {
+          "character_build_id": null,
+          "build_label": null
+        }
+      },
+      "before_backup": {
+        "status": 200,
+        "value": {
+          "character_build_id": null,
+          "build_label": null
+        },
+        "sha256": "67aa416e128237a05e0f45f8a0150b600a044fcde77dcdf9cd3449022c069bd7"
+      },
+      "after_restore": {
+        "status": 200,
+        "value": {
+          "character_build_id": null,
+          "build_label": null
+        },
+        "sha256": "67aa416e128237a05e0f45f8a0150b600a044fcde77dcdf9cd3449022c069bd7"
+      },
+      "comparison": "byte-identical",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "A_player_builds_list_access_refusal": {
+      "expected": {
+        "status": 403,
+        "value": {
+          "code": "forbidden",
+          "message": "You do not have permission to perform this action."
+        }
+      },
+      "before_backup": {
+        "status": 403,
+        "value": {
+          "code": "forbidden",
+          "message": "You do not have permission to perform this action."
+        },
+        "sha256": "f8dcd9b1fd688832cd21ac3d66e1829e1230f50329ba45c956ba6924a231f55f"
+      },
+      "after_restore": {
+        "status": 403,
+        "value": {
+          "code": "forbidden",
+          "message": "You do not have permission to perform this action."
+        },
+        "sha256": "0fc2805fe2e14248cdf430a108741698da3c554d29e8442d96946cb134b27d24"
+      },
+      "comparison": "same status/code/message; correlation_id ignored",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "A_GM_encounter_preparation_HP": {
+      "expected": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24
+        }
+      },
+      "before_backup": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24
+        },
+        "sha256": "8d11143bcef87868af342d6ce5df1d08f14605703357488c96e3927829bbd1b1"
+      },
+      "after_restore": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24
+        },
+        "sha256": "8d11143bcef87868af342d6ce5df1d08f14605703357488c96e3927829bbd1b1"
+      },
+      "comparison": "byte-identical",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "A_player_encounter_preparation_access_refusal": {
+      "expected": {
+        "status": 403,
+        "value": {
+          "code": "forbidden",
+          "message": "You do not have permission to perform this action."
+        }
+      },
+      "before_backup": {
+        "status": 403,
+        "value": {
+          "code": "forbidden",
+          "message": "You do not have permission to perform this action."
+        },
+        "sha256": "1ae44adcf54c3278e59fe609140ee56a17b7e96dd0b68f728f0141b76d8d2e54"
+      },
+      "after_restore": {
+        "status": 403,
+        "value": {
+          "code": "forbidden",
+          "message": "You do not have permission to perform this action."
+        },
+        "sha256": "7492cde341ba3e61190c140e5deb084045c20287fc9c650fa1ddecd7a01a9b3d"
+      },
+      "comparison": "same status/code/message; correlation_id ignored",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "A_shared_location_read": {
+      "expected": {
+        "status": 200,
+        "value": {
+          "location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "name": "Supplemental Shared Place",
+          "canon_status": "canon",
+          "lifecycle_status": "active"
+        }
+      },
+      "before_backup": {
+        "status": 200,
+        "value": {
+          "location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "name": "Supplemental Shared Place",
+          "canon_status": "canon",
+          "lifecycle_status": "active"
+        },
+        "sha256": "bbb8107daa65d8b9564f36679330756089be1a2260733472f0af250220f6a341"
+      },
+      "after_restore": {
+        "status": 200,
+        "value": {
+          "location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "name": "Supplemental Shared Place",
+          "canon_status": "canon",
+          "lifecycle_status": "active"
+        },
+        "sha256": "bbb8107daa65d8b9564f36679330756089be1a2260733472f0af250220f6a341"
+      },
+      "comparison": "byte-identical",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "B_shared_location_read": {
+      "expected": {
+        "status": 200,
+        "value": {
+          "location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "name": "Supplemental Shared Place",
+          "canon_status": "canon",
+          "lifecycle_status": "active"
+        }
+      },
+      "before_backup": {
+        "status": 200,
+        "value": {
+          "location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "name": "Supplemental Shared Place",
+          "canon_status": "canon",
+          "lifecycle_status": "active"
+        },
+        "sha256": "bbb8107daa65d8b9564f36679330756089be1a2260733472f0af250220f6a341"
+      },
+      "after_restore": {
+        "status": 200,
+        "value": {
+          "location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "name": "Supplemental Shared Place",
+          "canon_status": "canon",
+          "lifecycle_status": "active"
+        },
+        "sha256": "bbb8107daa65d8b9564f36679330756089be1a2260733472f0af250220f6a341"
+      },
+      "comparison": "byte-identical",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "A_GM_character_view_shared_location": {
+      "expected": {
+        "status": 200,
+        "value": {
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "current_hit_points": 17,
+          "maximum_hit_points": 24
+        }
+      },
+      "before_backup": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24,
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001"
+        },
+        "sha256": "ff21ef71c29bf95b8ab2d1d9c8e0c0f869b8f8638a607520a272b1a0fa23c4e6"
+      },
+      "after_restore": {
+        "status": 200,
+        "value": {
+          "current_hit_points": 17,
+          "maximum_hit_points": 24,
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001"
+        },
+        "sha256": "ff21ef71c29bf95b8ab2d1d9c8e0c0f869b8f8638a607520a272b1a0fa23c4e6"
+      },
+      "comparison": "byte-identical",
+      "equal": true,
+      "acceptance_pass": true
+    },
+    "B_GM_character_view_shared_location": {
+      "expected": {
+        "status": 200,
+        "value": {
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001",
+          "current_hit_points": null,
+          "maximum_hit_points": null
+        }
+      },
+      "before_backup": {
+        "status": 200,
+        "value": {
+          "current_hit_points": null,
+          "maximum_hit_points": null,
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001"
+        },
+        "sha256": "1ee727d0a32bd1d404c9237e0f2e84d399a16600af817735d4dff9b8310edb9f"
+      },
+      "after_restore": {
+        "status": 200,
+        "value": {
+          "current_hit_points": null,
+          "maximum_hit_points": null,
+          "current_location_id": "149cc17e-030a-4c22-84f4-b20f7ae12001"
+        },
+        "sha256": "1ee727d0a32bd1d404c9237e0f2e84d399a16600af817735d4dff9b8310edb9f"
+      },
+      "comparison": "byte-identical",
+      "equal": true,
+      "acceptance_pass": true
+    }
+  },
+  "shared_location_detail_cross_campaign": {
+    "before_backup_equal": true,
+    "after_restore_equal": true,
+    "same_location_id": true
+  },
+  "supplemental_acceptance_pass": true,
+  "visibility_note": "The A player may read the character and sheet through its owner relationship. The builds list (canon.edit) and encounter preparation (GM authoring) correctly return 403 with a safe message; no state is disclosed.",
+  "correlation_ids_removed_from_comparison": true,
+  "api_image_ids": {
+    "source": "sha256:9357a21cad898eaa48113242995f77f51a56f6ac5a6b1a8e4dc6e8657164299c",
+    "restore": "sha256:b9a4ef673f12030abd1871ae744a61bd510c27867cbd21c995ba887f07d26b6d"
+  },
+  "health_checks": {
+    "source": "ok",
+    "restore": "ok"
+  }
+}

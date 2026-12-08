@@ -3416,6 +3416,41 @@ def legacy_character_state_fixture_write(connection: Connection) -> Iterator[Non
             )
 
 
+_LEGACY_G2_BLOCK_TRIGGERS = (
+    ("campaign.character_conditions", "tr_character_conditions_legacy_write_block"),
+    ("campaign.character_resources", "tr_character_resources_legacy_write_block"),
+)
+
+
+@contextmanager
+def legacy_condition_resource_fixture_write(connection: Connection) -> Iterator[None]:
+    """Allow a test to seed historical legacy condition and resource rows after revision 162 (P15-C18-S02-T01).
+
+    The bypass disables only the two G2 write-block triggers, inside a savepoint, and re-enables them on exit; every
+    foreign key, CHECK and other row trigger stays active. Runtime code and production scripts must never use it.
+    Before revision 162 the triggers do not exist and the helper changes nothing.
+    """
+    with connection.begin_nested():
+        guarded = [
+            (table, trigger)
+            for table, trigger in _LEGACY_G2_BLOCK_TRIGGERS
+            if connection.execute(
+                text("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM pg_trigger
+                        WHERE tgrelid = CAST(:table AS regclass) AND tgname = :trigger AND NOT tgisinternal
+                    )
+                """),
+                {"table": table, "trigger": trigger},
+            ).scalar_one()
+        ]
+        for table, trigger in guarded:
+            connection.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER {trigger}"))
+        yield
+        for table, trigger in guarded:
+            connection.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER {trigger}"))
+
+
 def make_character_state(
     connection: Connection,
     timeline_id: uuid.UUID,
@@ -3512,6 +3547,37 @@ def make_resource_definition(
     return value
 
 
+def make_campaign_character_condition(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    character_id: uuid.UUID,
+    condition_id: uuid.UUID,
+    *,
+    source_description: str | None = None,
+    last_event_id: uuid.UUID | None = None,
+) -> None:
+    """A campaign-keyed condition row (`campaign.campaign_character_conditions`, revision 157; P15-C18 plan §6.1).
+    `timeline_id` is the campaign's own (K1). `make_character_condition` stays for tests that prove legacy rows are
+    inert."""
+    inserted = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_character_conditions
+                (campaign_id, timeline_id, character_id, condition_id, source_description, last_event_id)
+            SELECT c.campaign_id, c.timeline_id, :character, :condition, :source, :event
+            FROM campaign.campaigns c
+            WHERE c.campaign_id = :campaign
+        """),
+        {
+            "campaign": campaign_id,
+            "character": character_id,
+            "condition": condition_id,
+            "source": source_description,
+            "event": last_event_id,
+        },
+    )
+    assert inserted.rowcount == 1, f"no campaign {campaign_id}"
+
+
 def make_character_condition(
     connection: Connection,
     timeline_id: uuid.UUID,
@@ -3520,19 +3586,53 @@ def make_character_condition(
     *,
     source_description: str | None = None,
 ) -> None:
-    connection.execute(
+    """A legacy condition row, seeded through the revision-162 fixture helper (tests that prove legacy rows are inert)."""
+    with legacy_condition_resource_fixture_write(connection):
+        connection.execute(
+            text("""
+                INSERT INTO campaign.character_conditions
+                    (timeline_id, character_id, condition_id, source_description)
+                VALUES (:timeline, :character, :condition, :source)
+            """),
+            {
+                "timeline": timeline_id,
+                "character": character_id,
+                "condition": condition_id,
+                "source": source_description,
+            },
+        )
+
+
+def make_campaign_character_resource(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    character_id: uuid.UUID,
+    resource_definition_id: uuid.UUID,
+    *,
+    current_amount: int = 1,
+    maximum_amount: int = 1,
+) -> None:
+    """A campaign-keyed resource row (`campaign.campaign_character_resources`, revision 157; P15-C18 plan §6.2),
+    tracked as `track_character_resource` would: no event, `last_event_id` NULL. `timeline_id` is the campaign's own
+    (K1). `make_character_resource` stays for tests that prove legacy rows are inert."""
+    inserted = connection.execute(
         text("""
-            INSERT INTO campaign.character_conditions
-                (timeline_id, character_id, condition_id, source_description)
-            VALUES (:timeline, :character, :condition, :source)
+            INSERT INTO campaign.campaign_character_resources
+                (campaign_id, timeline_id, character_id, resource_definition_id, current_amount,
+                 maximum_amount)
+            SELECT c.campaign_id, c.timeline_id, :character, :resource, :current, :maximum
+            FROM campaign.campaigns c
+            WHERE c.campaign_id = :campaign
         """),
         {
-            "timeline": timeline_id,
+            "campaign": campaign_id,
             "character": character_id,
-            "condition": condition_id,
-            "source": source_description,
+            "resource": resource_definition_id,
+            "current": current_amount,
+            "maximum": maximum_amount,
         },
     )
+    assert inserted.rowcount == 1, f"no campaign {campaign_id}"
 
 
 def make_character_resource(
@@ -3544,20 +3644,22 @@ def make_character_resource(
     current_amount: int = 1,
     maximum_amount: int = 1,
 ) -> None:
-    connection.execute(
-        text("""
-            INSERT INTO campaign.character_resources
-                (timeline_id, character_id, resource_definition_id, current_amount, maximum_amount)
-            VALUES (:timeline, :character, :resource, :current, :maximum)
-        """),
-        {
-            "timeline": timeline_id,
-            "character": character_id,
-            "resource": resource_definition_id,
-            "current": current_amount,
-            "maximum": maximum_amount,
-        },
-    )
+    """A legacy resource row, seeded through the revision-162 fixture helper (tests that prove legacy rows are inert)."""
+    with legacy_condition_resource_fixture_write(connection):
+        connection.execute(
+            text("""
+                INSERT INTO campaign.character_resources
+                    (timeline_id, character_id, resource_definition_id, current_amount, maximum_amount)
+                VALUES (:timeline, :character, :resource, :current, :maximum)
+            """),
+            {
+                "timeline": timeline_id,
+                "character": character_id,
+                "resource": resource_definition_id,
+                "current": current_amount,
+                "maximum": maximum_amount,
+            },
+        )
 
 
 def make_character_location_history(

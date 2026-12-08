@@ -14,16 +14,15 @@ checkpoint: both characters carry character-core state in Phase13C Campaign A
 `initialize_character_state` (Character A partially hurt, Character B at full hit
 points; temporary hit points, exhaustion and death saves at their defaults, since no
 command writes them, IF-C17-1), and Character A additionally carries one fixture-owned
-`campaign.character_conditions` row (`poisoned`) and one fixture-owned
-`campaign.character_resources` row (`spell_slot`, 2/3) — see the
+`campaign.campaign_character_conditions` row (`poisoned`, P15-C18) and one fixture-owned
+`campaign.campaign_character_resources` row (`spell_slot`, 2/3, P15-C18) — see the
 `_CHARACTER_A_STATE`/`_CHARACTER_B_STATE`/`_CONDITION_*`/`_RESOURCE_*`
 constants below. Character B deliberately gets neither, so the portal's
-empty-conditions/empty-resources states are also exercisable. The condition and
-resource rows are reconciled (reset to the documented values), not merely
-created-once: a live-testing session against this fixture is expected to
-change them via the real `dnd_ai.commands.character_state` commands (spending a
-spell slot, ...), and re-running this script resets them back to the documented
-starting point for the next session. Character-core state is created once through
+empty-conditions/empty-resources states are also exercisable. The condition is applied once
+through `_apply_character_condition_impl` at the campaign clock's time, and the resource is
+tracked once through `track_character_resource` (OD-C18-1 option (a)); when either has drifted
+(a note changed, a slot spent during live testing), re-running the script leaves it as is and
+reports it (`_ensure_character_condition`, `_ensure_character_resource`, plan R7). Character-core state is created once through
 the command and, when it has drifted, left as is and reported (`_ensure_character_state`,
 plan R10) — see `_ensure_character_condition`/
 `_ensure_character_resource` below, and `_Summary.add` for how a
@@ -370,17 +369,11 @@ inserted row's shape mirrors tests/factories.py's `make_world`/
 `make_timeline`/`make_character` exactly (schema, required columns,
 lookup-code resolution), not a reinvention of it.
 
-`campaign.character_conditions`/`.character_resources`
-are also inserted (and, on a later run, reconciled) directly, the same
-"initial development state" reasoning: `dnd_ai.commands.character_state`
-exists, but every command there mutates an *already-tracked* row (it has
-no notion of first establishing one) and would require fabricating a
-narrative event this fixture data was never actually caused by — exactly
-what the task this script supports says not to do. Every inserted/
-reconciled row's shape mirrors tests/factories.py's
-`make_character_condition`/`make_character_resource` exactly. Character-core state
-(G1, P15-C17) is the exception: it is created only through `initialize_character_state`
-and activated only through `activate_character_build` (plan R10).
+Character-mechanical state is the exception: it is created and changed only through the
+commands. Character-core state (G1, P15-C17) through `initialize_character_state` and
+`activate_character_build` (plan R10); a condition (G2, P15-C18-S01-T01) through
+`_apply_character_condition_impl`; a resource (G2, P15-C18-S01-T02) through
+`track_character_resource`, the internal administrative command of OD-C18-1 option (a).
 
 Relationship-type capability defaults are **production reference data** (migration
 `114_relationship_defaults`, Phase 15 checkpoint 15.2A-1), not something this fixture
@@ -420,6 +413,10 @@ from dnd_ai.commands.character_builds import (
     create_character_build,
     initialize_character_state,
 )
+from dnd_ai.commands.character_state import (
+    _apply_character_condition_impl,
+    track_character_resource,
+)
 from dnd_ai.commands.entity_lifecycle import (
     approve_entity,
     publish_entity_as_canon,
@@ -455,6 +452,7 @@ from dnd_ai.domain.passwords import PasswordPolicyError, validate_password_polic
 from dnd_ai.queries.access_overview import get_campaign_access_overview
 from dnd_ai.queries.bootstrap import get_session_bootstrap
 from dnd_ai.queries.campaign_character_core import read_campaign_character_core
+from dnd_ai.queries.campaign_clock import resolve_effective_clock
 from dnd_ai.queries.knowledge_browse import KnowledgeListItem, list_knowledge
 from dnd_ai.queries.quest import QuestNotFoundError, get_quest_view, list_campaign_quests
 from dnd_ai.queries.world_explorer import (
@@ -2168,6 +2166,8 @@ def _ensure_character_condition(
     connection: Connection,
     summary: _Summary,
     *,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
     timeline_id: uuid.UUID,
     character_id: uuid.UUID,
     character_label: str,
@@ -2175,65 +2175,55 @@ def _ensure_character_condition(
     condition_code: str,
     source_description: str,
 ) -> None:
-    """Create-or-reconcile the single fixture-owned `campaign.
-    character_conditions` row for `character_id`/`condition_id` on
-    `timeline_id` — reset to `source_description` if the row exists with a
-    different one (e.g. removed and reapplied during live testing with a
-    different note), left untouched if already matching. Does not touch any
-    other condition a character may have picked up during live testing —
-    only this fixture's own exact `(timeline_id, character_id,
-    condition_id)` row."""
+    """Apply the single fixture-owned condition to `character_id` in `campaign_id` through
+    `_apply_character_condition_impl` (P15-C18-S01-T01, plan R7: the script creates and changes
+    campaign state only through the commands), at the campaign's current world time. An existing
+    row is reused when its note matches and otherwise left as is and reported: changing a note
+    would need a remove and a re-apply, two events this fixture was never caused by. No other
+    condition a character picked up during live testing is touched. The world time is the campaign's own
+    clock, read at this step: `_run` calls this after `_ensure_world_and_knowledge_fixtures`, which gives the
+    fixture timeline its clock when it has none. A campaign with no clock has no usable world time, and the script
+    refuses explicitly rather than creating a time or moving the clock (plan R7, clarified 2026-12-07 after the first
+    ordering, before that section, found no clock)."""
+    label = f"condition {condition_code!r}: {character_label}"
     existing = (
         connection.execute(
             text("""
-                SELECT source_description FROM campaign.character_conditions
-                WHERE timeline_id = :timeline AND character_id = :character
+                SELECT source_description FROM campaign.campaign_character_conditions
+                WHERE campaign_id = :campaign AND character_id = :character
                   AND condition_id = :condition
             """),
-            {"timeline": timeline_id, "character": character_id, "condition": condition_id},
+            {"campaign": campaign_id, "character": character_id, "condition": condition_id},
         )
         .mappings()
         .one_or_none()
     )
-
-    label = f"condition {condition_code!r}: {character_label}"
-
-    if existing is None:
-        connection.execute(
-            text("""
-                INSERT INTO campaign.character_conditions
-                    (timeline_id, character_id, condition_id, source_description)
-                VALUES (:timeline, :character, :condition, :source)
-            """),
-            {
-                "timeline": timeline_id,
-                "character": character_id,
-                "condition": condition_id,
-                "source": source_description,
-            },
+    if existing is not None:
+        matches = existing["source_description"] == source_description
+        summary.add(
+            created=False,
+            changed=False,
+            label=label if matches else f"{label} (left as is)",
+            record_id=character_id,
         )
-        summary.add(created=True, label=label, record_id=character_id)
         return
-
-    if existing["source_description"] == source_description:
-        summary.add(created=False, changed=False, label=label, record_id=character_id)
-        return
-
-    connection.execute(
-        text("""
-            UPDATE campaign.character_conditions
-            SET source_description = :source
-            WHERE timeline_id = :timeline AND character_id = :character
-              AND condition_id = :condition
-        """),
-        {
-            "timeline": timeline_id,
-            "character": character_id,
-            "condition": condition_id,
-            "source": source_description,
-        },
+    clock = resolve_effective_clock(connection, timeline_id=timeline_id)
+    if clock is None:
+        raise SystemExit(
+            f"campaign {campaign_id} has no campaign clock, so the fixture condition has no world time "
+            "to be applied at; set the clock first (this script does not invent one)."
+        )
+    _apply_character_condition_impl(
+        connection,
+        timeline_id=timeline_id,
+        character_id=character_id,
+        condition_id=condition_id,
+        world_time_id=clock.world_time_id,
+        source_description=source_description,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
     )
-    summary.add(created=False, changed=True, label=label, record_id=character_id)
+    summary.add(created=True, label=label, record_id=character_id)
 
 
 def _resolve_resource_definition_id(
@@ -2264,7 +2254,7 @@ def _ensure_character_resource(
     connection: Connection,
     summary: _Summary,
     *,
-    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     character_id: uuid.UUID,
     character_label: str,
     resource_definition_id: uuid.UUID,
@@ -2272,20 +2262,21 @@ def _ensure_character_resource(
     current_amount: int,
     maximum_amount: int,
 ) -> None:
-    """Create-or-reconcile the single fixture-owned `campaign.
-    character_resources` row for `character_id`/`resource_definition_id` on
-    `timeline_id` — reset to `current_amount`/`maximum_amount` if the row
-    exists with different amounts (e.g. a spell slot spent during live
-    testing), left untouched if already matching."""
+    """Begin tracking the single fixture-owned resource for `character_id` in `campaign_id` through
+    `track_character_resource` (P15-C18-S01-T02, plan R7 and OD-C18-1 option (a): the script creates and changes
+    campaign state only through the commands). The row is a starting state, so no event and no world time is needed.
+    An existing row is reused when its amounts match and otherwise left as is and reported: resetting a spent slot
+    would need an `adjust_character_resource` event this fixture was never caused by."""
+    label = f"resource {resource_code!r}: {character_label}"
     existing = (
         connection.execute(
             text("""
-                SELECT current_amount, maximum_amount FROM campaign.character_resources
-                WHERE timeline_id = :timeline AND character_id = :character
+                SELECT current_amount, maximum_amount FROM campaign.campaign_character_resources
+                WHERE campaign_id = :campaign AND character_id = :character
                   AND resource_definition_id = :resource
             """),
             {
-                "timeline": timeline_id,
+                "campaign": campaign_id,
                 "character": character_id,
                 "resource": resource_definition_id,
             },
@@ -2293,47 +2284,27 @@ def _ensure_character_resource(
         .mappings()
         .one_or_none()
     )
-
-    label = f"resource {resource_code!r}: {character_label}"
-    params = {
-        "timeline": timeline_id,
-        "character": character_id,
-        "resource": resource_definition_id,
-        "current": current_amount,
-        "maximum": maximum_amount,
-    }
-
-    if existing is None:
-        connection.execute(
-            text("""
-                INSERT INTO campaign.character_resources
-                    (timeline_id, character_id, resource_definition_id, current_amount,
-                     maximum_amount)
-                VALUES (:timeline, :character, :resource, :current, :maximum)
-            """),
-            params,
+    if existing is not None:
+        matches = (
+            existing["current_amount"] == current_amount
+            and existing["maximum_amount"] == maximum_amount
         )
-        summary.add(created=True, label=label, record_id=character_id)
+        summary.add(
+            created=False,
+            changed=False,
+            label=label if matches else f"{label} (left as is)",
+            record_id=character_id,
+        )
         return
-
-    matches = (
-        existing["current_amount"] == current_amount
-        and existing["maximum_amount"] == maximum_amount
+    track_character_resource(
+        connection,
+        campaign_id=campaign_id,
+        character_id=character_id,
+        resource_definition_id=resource_definition_id,
+        maximum_amount=maximum_amount,
+        current_amount=current_amount,
     )
-    if matches:
-        summary.add(created=False, changed=False, label=label, record_id=character_id)
-        return
-
-    connection.execute(
-        text("""
-            UPDATE campaign.character_resources
-            SET current_amount = :current, maximum_amount = :maximum, updated_at = now()
-            WHERE timeline_id = :timeline AND character_id = :character
-              AND resource_definition_id = :resource
-        """),
-        params,
-    )
-    summary.add(created=False, changed=True, label=label, record_id=character_id)
+    summary.add(created=True, label=label, record_id=character_id)
 
 
 def _resolve_ruleset_code_id(
@@ -6008,27 +5979,13 @@ def _run(connection: Connection, *, user_id: uuid.UUID, dev_password: str) -> _S
         state=_CHARACTER_B_STATE,
     )
 
-    condition_id = _resolve_condition_id(
-        connection, ruleset_version_id=ruleset_version_id, code=_CONDITION_CODE
-    )
-    _ensure_character_condition(
-        connection,
-        summary,
-        timeline_id=timeline_a_id,
-        character_id=character_a_id,
-        character_label=_CHARACTER_A_NAME,
-        condition_id=condition_id,
-        condition_code=_CONDITION_CODE,
-        source_description=_CONDITION_SOURCE_DESCRIPTION,
-    )
-
     resource_definition_id = _resolve_resource_definition_id(
         connection, ruleset_version_id=ruleset_version_id, code=_RESOURCE_CODE
     )
     _ensure_character_resource(
         connection,
         summary,
-        timeline_id=timeline_a_id,
+        campaign_id=campaign_a_id,
         character_id=character_a_id,
         character_label=_CHARACTER_A_NAME,
         resource_definition_id=resource_definition_id,
@@ -6126,6 +6083,26 @@ def _run(connection: Connection, *, user_id: uuid.UUID, dev_password: str) -> _S
         campaign_b_id=campaign_b_id,
         character_a_id=character_a_id,
         character_b_id=character_b_id,
+    )
+
+    # The fixture condition is applied here, not beside the character state above: it is applied through the command
+    # at the campaign clock's current world time (P15-C18-S01-T01, plan R7 as clarified), and the script's own clock
+    # for Campaign A's timeline is created by the section just above (only when none exists). If the clock is still
+    # missing, `_ensure_character_condition` refuses explicitly; it never creates a time or moves the clock.
+    condition_id = _resolve_condition_id(
+        connection, ruleset_version_id=ruleset_version_id, code=_CONDITION_CODE
+    )
+    _ensure_character_condition(
+        connection,
+        summary,
+        campaign_id=campaign_a_id,
+        actor_user_id=user.user_id,
+        timeline_id=timeline_a_id,
+        character_id=character_a_id,
+        character_label=_CHARACTER_A_NAME,
+        condition_id=condition_id,
+        condition_code=_CONDITION_CODE,
+        source_description=_CONDITION_SOURCE_DESCRIPTION,
     )
 
     # ----------------------------------------------------------------------

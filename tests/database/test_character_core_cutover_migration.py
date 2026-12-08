@@ -621,6 +621,8 @@ def test_revision_161_upgrade_downgrade_reinstall_preserves_rows_and_comments() 
             ).scalar_one()
 
         _alembic_upgrade(test_url, _REVISION)
+        # P15-C18-S02-T01: the metadata now carries revision 162's comments, so drift is checked at head.
+        _alembic_upgrade(test_url, "head")
         checked = _alembic(test_url, "check")
         assert checked.returncode == 0, checked.stdout + checked.stderr
         engine.dispose()
