@@ -1283,7 +1283,7 @@ Once a migration applying a `database/seeds/*.yaml` file has been applied anywhe
 
 ### 25.5 Backward compatibility
 
-Before production, use expand-and-contract migrations for breaking changes:
+Before production, use expand-and-contract migrations for breaking changes *(ADR 0021 [A-2](adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#410-amendment-a-2-pre-release-until-phase-17-owner-decision-2026-12-08), 2026-12-08, recorded under the §37 process: until Phase 17 delivers the deployable application, steps 2 and 3 are not required for pre-release data, and step 5 may follow in the same checkpoint once nothing reads the old structure; merged migrations are never edited, and removal is a new revision with a tested downgrade)*:
 
 1. add new structure
 2. write both where necessary

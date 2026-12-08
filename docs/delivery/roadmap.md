@@ -606,7 +606,7 @@ Complete the self-hosted topology:
 - health/readiness checks;
 - startup migration procedure;
 - structured logs and bounded audit retention;
-- backup, restore, and rollback runbooks, including the P15-C02-S03-T04 mechanical-state tables and migration records (complete and pending families, quarantined state, the effect registry, event attributions), the stopped-writer cutover backups, and restore after post-cutover divergence;
+- backup, restore, and rollback runbooks, including the P15-C02-S03-T04 mechanical-state tables and migration records (complete and pending families, quarantined state, the effect registry, event attributions), the stopped-writer cutover backups, and restore after post-cutover divergence; *(ADR 0021 A-1 withdrew the migration records, families, quarantine and stopped-writer backups. [A-2](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#410-amendment-a-2-pre-release-until-phase-17-owner-decision-2026-12-08), 2026-12-08: this is the one consolidated backup and restore verification of the release schema, covering every campaign-keyed mechanical table, the effect registry, event attributions and per-campaign divergence; the per-family g2/g3-live drills are withdrawn.)*
 - release/version metadata;
 - upgrade verification from the previous supported release.
 

@@ -26,6 +26,13 @@
   - The provisions that existed only to preserve that data are withdrawn throughout Phase 15 (§4.9): authoring responsibility, builds, the §3.8 mechanical-state migration, legacy controller promotion and the portrayal backfill. They are marked in place, and their text is kept as history.
   - API and client compatibility and the fresh-schema, authorization, atomicity and recovery checks remain.
   - OD-C13-2, OD-C13-6, OD-C13-7, OD-C13-8 and OD-C14-1 were approved the same day (§4.9).
+
+  Owner decision recorded 2026-12-08 (**amendment A-2**, after acceptance):
+  - The application is pre-release until Phase 17 delivers the deployable application. Existing application data and intermediate designs need no preservation.
+  - Backfills, dual reads, compatibility layers and staged retirement whose only purpose is preserving pre-release installations are not required. Obsolete storage may be removed once nothing reads it.
+  - Per-family recovery drills and activation gates are withdrawn as pre-release development prerequisites. They are marked withdrawn, not passed; completed drill evidence stays.
+  - One consolidated backup and restore verification remains a Phase 17 release-readiness requirement.
+  - Targeted correctness and security checks, exact-head CI, and current client compatibility where actually required remain. Destructive operations on the owner's real databases still need explicit owner authorization (§4.10).
 - **Acceptance record**: Owner approval followed independent review at `2ca4648`; the reviewed ADR content is unchanged. R19-P0 completion separately retains the plan criterion that the primary PC acknowledge ADR 0021. P03-B/P03-C/P03-S contracts freeze only after their applicable checkpoints and acceptance gates.
 - **Date**: 2026-11-02
 - **Would amend, once accepted**: [ADR 0020](0020-scoped-system-world-and-campaign-roles.md) decision 6, for player-character identity only (§4.6). ADR 0020 remains fully in force until this ADR is accepted *and* the P03-C cutover for each character has completed.
@@ -317,7 +324,7 @@ P03-S changes every boundary:
 
 #### 3.2 Campaign-keyed storage (Phase 15, checkpoint P03-S)
 
-The new tables are additive. The legacy tables are retained.
+The new tables are additive. The legacy tables are retained. *[Superseded by A-2 (§4.10), 2026-12-08: a legacy table may be removed once its family's readers and writers have switched; P15-C19 removes all six ([C19 plan §3.10](../delivery/p15-c19-item-state-cutover-plan.md#310-removing-retired-storage-s02-t01-revision-164)).]*
 
 | New table | Key | Mirrors | Additional invariants |
 |---|---|---|---|
@@ -715,7 +722,7 @@ The supported deployment is self-hosted Docker Compose on one host (ADR 0012, AD
    - **Data rollback before a group's writer cutover:** drop or empty that group's new rows. Legacy rows are untouched.
    - **After a group's writer cutover, once any campaign row has diverged:** the only data rollback is **restoring the backup taken in that group's stopped-writer window immediately before cutover**. This discards every write made after it. The backup is verified restorable before cutover (the Phase 17 runbook).
    - A reverse copy into legacy tables is not a supported rollback.
-   - Legacy tables are never dropped in Phase 15.
+   - Legacy tables are never dropped in Phase 15. *[Superseded by A-2 (§4.10), 2026-12-08.]*
 
 #### 3.9 Affected tables, commands, resolvers and APIs
 
@@ -723,8 +730,8 @@ The owner is Phase 15, P03-S, unless noted.
 
 | Kind | Item | Change |
 |---|---|---|
-| Tables | `campaign.character_state`, `character_conditions`, `character_resources` | Legacy, read-only after cutover; replaced by the campaign tables |
-| Tables | `campaign.item_state`, `inventory_entries`, `item_attunements` | Same |
+| Tables | `campaign.character_state`, `character_conditions`, `character_resources` | Legacy, read-only after cutover; replaced by the campaign tables *(A-2, 2026-12-08: removed once unread, by P15-C19 revision 164)* |
+| Tables | `campaign.item_state`, `inventory_entries`, `item_attunements` | Same *(A-2: switched and removed in P15-C19)* |
 | Tables | `narrative.event_effects` / `narrative.events` | Campaign required for new mechanical effects (deferred trigger) |
 | Tables | `rules.world_rulesets` dependency guard (revisions 031/035/037) | Extend to the new tables |
 | Commands | `commands/character_builds.py` (`initialize_character_state`, `activate_character_build`) | Campaign rows; per-campaign version guard |
@@ -905,6 +912,21 @@ All application data that exists before release is disposable test data. Nothing
 | §7 portrayal re-key steps 2–3 (backfill, chain and count verification) and its backup gate | **Withdrawn.** The re-key is a schema change on disposable data. |
 | §8 items 1–2 (manifest, old-versus-new comparison), 3 (preserve existing UUIDs and rows) and 6 (backup-gated irreversible steps) | Withdrawn for pre-release data. Item 5 (compatibility adapters) **remains**. |
 | Acceptance scenarios for restored-copy migration, manifest dispositions, family drift and "rollback leaves the legacy tables byte-identical" | Withdrawn. The isolation, concurrency, clock, disclosure (R19-10 to R19-14 and residual), routing and OD-4a/OD-18 scenarios **remain**. |
+
+#### 4.10 Amendment A-2: pre-release until Phase 17 (owner decision 2026-12-08)
+
+The application stays pre-release until Phase 17 delivers the deployable application. Existing application data and intermediate designs need no preservation. A-1 stays in force; A-2 extends it from data to the mechanisms built to protect data.
+
+| Rule | Meaning |
+|---|---|
+| No preservation mechanisms for pre-release installations | Backfills, dual reads, compatibility layers and staged retirement whose only purpose is preserving a pre-release installation are not required. Obsolete storage and code may be removed as soon as nothing reads them, by a new migration; merged migrations are never edited. A new family switch removes its legacy storage instead of adding a write block for it. |
+| Per-family recovery drills and activation gates withdrawn | The g2-live and g3-live recovery drills, and the separate per-family activation events and criteria (P15-C17 §8.5, P15-C18 §8.4–§8.5), are withdrawn as pre-release development prerequisites. They are marked **withdrawn, not passed**. Nothing that depended on them waits for them; it waits for the family's merge instead. |
+| Completed evidence preserved | g4-live (PASS, P15-C16 §10.23) and g1-live (PASS with verification limits, P15-C17 §10.18–§10.19) and every historical result stay exactly as recorded. |
+| One consolidated recovery check | Backup and restore of the release schema, including every campaign-keyed mechanical table, the effect registry, event attributions and per-campaign divergence, is verified once as a Phase 17 release-readiness requirement ([restore](../delivery/work-register.md#restore); T62, T69 as restated). |
+| Kept | Targeted correctness and security checks, mutation probes where they discriminate, exact-head CI on every checkpoint PR, fresh-schema install and the CI downgrade round trip, and compatibility for a client that actually uses a contract today (the portal and the Foundry module). |
+| Destructive operations on the owner's databases | Still need the owner's explicit authorization. A-2 authorizes no reset, restore, deletion or migration of a real database. Agents never run one against the owner's databases; upgrading such a database past a revision that removes storage is the owner's own act, under that revision's recorded precondition. |
+
+**Effect on this ADR:** §3.2's "the legacy tables are retained" and §3.8 item 7's "legacy tables are never dropped in Phase 15" are superseded. The §3.9 legacy-table rows are removed in P15-C19 ([C19 plan](../delivery/p15-c19-item-state-cutover-plan.md)). Revisions 161 and 162 stay in history; their write blocks are removed with their tables. OD-C17-2 (the owner's development database) stays open as the owner's own choice and gates no development task.
 
 ### 5. Builds: definition scope versus activation
 

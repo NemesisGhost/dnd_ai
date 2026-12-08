@@ -1,5 +1,7 @@
 # P15-C17 plan: cut over character core state to campaign-keyed storage
 
+**Pre-release policy note (2026-12-08, ADR 0021 [A-2](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#410-amendment-a-2-pre-release-until-phase-17-owner-decision-2026-12-08)):** the §8.5 activation criteria are withdrawn as a development prerequisite (withdrawn, not passed). The g1-live records (§10.18 INCOMPLETE and §10.19 supplemental PASS, combined PASS with verification limits) are preserved unchanged. The legacy `campaign.character_state` table and revision 161's write block are removed by P15-C19 revision 164 ([C19 plan §3.10](p15-c19-item-state-cutover-plan.md#310-removing-retired-storage-s02-t01-revision-164)). OD-C17-2 stays open as the owner's own choice and gates no development task. Nothing else below is changed.
+
 **Plan review state (2026-12-05):** The two plan findings and their corrections were reviewed and recorded in §10.3; historical scores 9/10 and 8/10 remain at §10.1. The owner approved OD-C17-1 option (a) in §10.8. S02-T01–T03 and combined S02 are independently reviewed in §§10.10, 10.12 and 10.14; W1h resolves S02-T01-F1 while retaining its historical 7/10 score. OD-C17-2 remains open; these records authorize no database reset, activation, deployment, PR or merge.
 
 **Status (2026-12-05):** S01 and combined S02 are independently reviewed. The C15 A2 schema-test correction is reviewed in §10.16; checkpoint preparation may resume, subject to exact-head CI and the checks CI omits. OD-C17-2 remains open. No reset, G1 activation, deployment, PR or merge is authorized by this plan record.
@@ -546,6 +548,8 @@ Each task is one implementation commit and one records commit, pushed to `origin
 - **Acceptance:** every comparison identical and every check true. A difference fails g1-live and is recorded as a failure. A later pass is recorded separately and never replaces it. Setup and client errors are recorded as such.
 
 ### 8.5 Activation criteria
+
+*(Withdrawn as a pre-release development prerequisite by ADR 0021 A-2, 2026-12-08; not passed. Kept as history.)*
 
 G1 is **activated** when the owner's environment runs the merged C17 code with revision 161 applied. Activation requires all of:
 
