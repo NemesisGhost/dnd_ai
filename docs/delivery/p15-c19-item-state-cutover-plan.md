@@ -838,4 +838,3 @@ No assertion was removed, and the only changed assertion with new semantics is A
 3. **No race test for the ownership lock.** The plan lists none for S01-T01; I did not add one, and nothing here claims the ownership-row lock order is exercised under contention.
 4. Not run, by plan: Foundry (no item route is called), a local full suite, any harness work. No migration, reset or restore ran against any database except per-session or throwaway test databases.
 5. Still pending, unchanged: OD-C17-2, owner acceptance, and S01-T02 (which waits for Luna's review).
-
