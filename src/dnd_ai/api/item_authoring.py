@@ -425,12 +425,17 @@ def _operate(
         return idem.replay
     result = command()
     if result.operation != "change_ownership":
+        # R9: an award audits the possession row it wrote (`campaign_inventory_entries`, by that row's id);
+        # the other mechanical operations audit the item-state row.
+        awarded = result.operation == "award"
+        if awarded:
+            assert result.inventory_entry_id is not None
         record_change_log(
             connection,
             change_action_code="updated",
             schema_name="campaign",
-            table_name="campaign_item_state",
-            record_id=result.item_instance_id,
+            table_name="campaign_inventory_entries" if awarded else "campaign_item_state",
+            record_id=result.inventory_entry_id if awarded else result.item_instance_id,
             entity_id=result.item_instance_id,
             world_id=result.world_id,
             actor_user_id=access.user_id,

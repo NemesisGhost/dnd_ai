@@ -19,6 +19,7 @@ ownership effect is corrected on the ownership token alone. Mechanical rows are 
 """
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from sqlalchemy import Connection, text
@@ -145,6 +146,19 @@ def audit_tables(s: ContentSetup, event_id: str) -> list[str]:
             text("SELECT table_name FROM audit.change_log WHERE event_id = :e"), {"e": event_id}
         )
     )
+
+
+def audit_rows(s: ContentSetup, event_id: str) -> dict[str, tuple[str, Any]]:
+    """{table: (recorded row id, before/after diff)} of every audit row of the event."""
+    return {
+        str(r[0]): (str(r[1]), r[2])
+        for r in s.connection.execute(
+            text(
+                "SELECT table_name, record_id, changed_fields FROM audit.change_log WHERE event_id = :e"
+            ),
+            {"e": event_id},
+        )
+    }
 
 
 # --- O1 ---------------------------------------------------------------------------------------------------
@@ -511,7 +525,29 @@ def test_o6_a_keyed_replay_returns_the_receipt_and_writes_nothing(s: ContentSetu
     assert first.status_code == replay.status_code == 200
     assert replay.json() == replay_body(first.json())
     assert footprint(s, item_id) == after_first
-    assert audit_tables(s, first.json()["event_id"]) == ["campaign_item_state", "item_ownership"]
+    event = first.json()["event_id"]
+    assert audit_tables(s, event) == ["campaign_inventory_entries", "item_ownership"]
+    # R9: each row names the row actually written and its before/after values.
+    audited = audit_rows(s, event)
+    entry_id = s.connection.execute(
+        text(
+            "SELECT campaign_inventory_entry_id FROM campaign.campaign_inventory_entries "
+            "WHERE campaign_id = :c AND item_instance_id = :i"
+        ),
+        {"c": s.cid, "i": item_id},
+    ).scalar_one()
+    ownership_id = s.connection.execute(
+        text("SELECT item_ownership_id FROM campaign.item_ownership WHERE item_instance_id = :i"),
+        {"i": item_id},
+    ).scalar_one()
+    assert audited["campaign_inventory_entries"] == (
+        str(entry_id),
+        {"holder_entity_id": {"from": None, "to": aldric}},
+    )
+    assert audited["item_ownership"] == (
+        str(ownership_id),
+        {"owner_entity_id": {"from": None, "to": aldric}},
+    )
 
 
 def test_o6_the_same_key_with_another_intent_or_token_is_a_key_reuse_refusal(

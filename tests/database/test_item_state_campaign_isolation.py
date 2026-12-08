@@ -180,6 +180,31 @@ def audit_tables(x: Two, event: str) -> list[str]:
     )
 
 
+def audit_rows(x: Two, event: str) -> list[tuple[str, str, Any]]:
+    """(table, recorded row id, before/after diff) of every audit row of the event, by table."""
+    return sorted(
+        (str(r[0]), str(r[1]), r[2])
+        for r in x.c.execute(
+            text(
+                "SELECT table_name, record_id, changed_fields FROM audit.change_log WHERE event_id = :e"
+            ),
+            {"e": event},
+        )
+    )
+
+
+def possession_row_id(x: Two, cid: str, item_id: str) -> str:
+    return str(
+        x.c.execute(
+            text(
+                "SELECT campaign_inventory_entry_id FROM campaign.campaign_inventory_entries "
+                "WHERE campaign_id = :c AND item_instance_id = :i"
+            ),
+            {"c": cid, "i": item_id},
+        ).scalar_one()
+    )
+
+
 # --- I1 ---------------------------------------------------------------------------------------------------
 
 
@@ -587,9 +612,16 @@ def test_i9_a_keyed_replay_writes_nothing_and_the_audit_names_the_campaign_table
     replay = _send(x.a_gm, x.a, item_id, "award", body, key=key)
     assert replay.status_code == 200 and replay.json() == replay_body(first.json())
     assert (rows(x, x.a, item_id), rows(x, x.b, item_id)) == after
-    assert audit_tables(x, first.json()["event_id"]) == ["campaign_item_state"]
+    # R9: the award audits the possession row it wrote, by that row's id, with its before/after holder.
+    assert audit_rows(x, first.json()["event_id"]) == [
+        (
+            "campaign_inventory_entries",
+            possession_row_id(x, x.a, item_id),
+            {"holder_entity_id": {"from": None, "to": k}},
+        )
+    ]
     equipped = ok(op(x.a_gm, x.a, item_id, "equip", first.json()["last_event_id"]))
-    assert audit_tables(x, equipped["event_id"]) == ["campaign_item_state"]
+    assert [t for t, _, _ in audit_rows(x, equipped["event_id"])] == ["campaign_item_state"]
     unequipped = ok(op(x.a_gm, x.a, item_id, "unequip", equipped["last_event_id"]))
     j = pc(x.s, "Jory")
     moved = ok(move(x.a_gm, x.a, item_id, unequipped["last_event_id"], holder_entity_id=j))
