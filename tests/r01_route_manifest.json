@@ -8552,6 +8552,63 @@
  {
   "audit": true,
   "command_markers": {
+   "dnd_ai.commands.item_operations.change_item_ownership": [
+    "reader:access_context",
+    "reader:world_authority",
+    "scope:authoring",
+    "scope:operation"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "reader:world_authority",
+   "scope:authoring",
+   "scope:operation"
+  ],
+  "command_writes": {
+   "dnd_ai.commands.item_operations.change_item_ownership": [
+    "campaign.item_ownership",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands.item_operations.change_item_ownership"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "canon.edit",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "operation_scope",
+  "handler": "dnd_ai.api.item_authoring.change_ownership_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/items/{item_instance_id}/ownership",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign",
+   "reader:world_authority"
+  ],
+  "unresolved": [
+   "command"
+  ]
+ },
+ {
+  "audit": true,
+  "command_markers": {
    "dnd_ai.commands.item_operations.repair_item": [
     "reader:access_context",
     "reader:world_authority",

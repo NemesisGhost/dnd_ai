@@ -26,8 +26,11 @@ export interface ItemView {
     condition_percentage: number | null
     is_equipped: boolean
     is_destroyed: boolean
-    // The item's optimistic token: the last event seen; null when it has no state yet.
+    // The item's optimistic token for its mechanical state: the last event seen; null when it has no state yet.
     last_event_id: string | null
+    // The shared owner's own token (the last ownership event seen); null when the item has no owner row.
+    // Sent as expected_ownership_event_id when a command assigns the owner.
+    ownership_last_event_id: string | null
     holder: ItemReference | null
     container: ItemReference | null
     location: ItemReference | null
@@ -84,10 +87,15 @@ export interface UpdateItemBody {
     change_note: string | null
 }
 
+// Who owns the item afterwards. Award and transfer must say; there is no default (ADR 0021 R19-12).
+export type OwnershipIntent = "unchanged" | "assign_to_holder"
+
 // Every operation names the last event it saw (null when the item has no state yet) and
-// optionally a world time (omitted: the campaign clock).
+// optionally a world time (omitted: the campaign clock). Award and transfer also carry `ownership`, and
+// `expected_ownership_event_id` when they assign the owner.
 export interface OperationBody {
     expected_last_event_id: string | null
+    expected_ownership_event_id?: string | null
     world_time_id?: string
     note?: string
     [key: string]: unknown

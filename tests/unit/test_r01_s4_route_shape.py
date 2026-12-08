@@ -72,8 +72,10 @@ def _routes() -> types.MappingProxyType[Route, Callable[..., Any]]:
     return types.MappingProxyType(found)
 
 
-def test_the_s4_inventory_resolves_to_54_handlers() -> None:
-    assert len(_S4_ROUTES) == 54
+def test_the_s4_inventory_resolves_to_55_handlers() -> (
+    None
+):  # 54 + P15-C19-S01-T01 item-ownership route
+    assert len(_S4_ROUTES) == 55
     assert set(_routes()) == set(_S4_ROUTES)
 
 

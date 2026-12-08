@@ -25,6 +25,7 @@ from dnd_ai.commands.items import (
     identify_item,
     transfer_item_possession,
 )
+from dnd_ai.domain.authoring import StaleWriteError
 from tests.factories import (
     make_campaign,
     make_character,
@@ -107,6 +108,8 @@ def test_an_event_places_an_item_with_a_holder(postgres_engine: Engine, f: Fixtu
         world_time_id=f.world_time_id,
         holder_entity_id=f.holder_id,
         actor_entity_id=f.actor_id,
+        expected_last_event_id=None,
+        ownership="unchanged",
     )
 
     with postgres_engine.connect() as verify:
@@ -147,6 +150,8 @@ def test_transferring_an_already_placed_item_updates_the_same_row(
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
         holder_entity_id=f.holder_id,
+        expected_last_event_id=None,
+        ownership="unchanged",
     )
     second = transfer_item_possession(
         postgres_engine,
@@ -155,6 +160,8 @@ def test_transferring_an_already_placed_item_updates_the_same_row(
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
         location_id=f.location_id,
+        expected_last_event_id=first.event_id,
+        ownership="unchanged",
     )
 
     assert first.inventory_entry_id == second.inventory_entry_id
@@ -180,6 +187,8 @@ def test_a_second_transfer_records_the_real_previous_location_in_the_event_effec
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
         holder_entity_id=f.holder_id,
+        expected_last_event_id=None,
+        ownership="unchanged",
     )
     second = transfer_item_possession(
         postgres_engine,
@@ -188,6 +197,8 @@ def test_a_second_transfer_records_the_real_previous_location_in_the_event_effec
         timeline_id=f.timeline_id,
         world_time_id=f.world_time_id,
         location_id=f.location_id,
+        expected_last_event_id=first.event_id,
+        ownership="unchanged",
     )
 
     with postgres_engine.connect() as verify:
@@ -278,6 +289,8 @@ def test_two_concurrent_first_placements_for_the_same_item_serialize(
                 world_time_id=f.world_time_id,
                 holder_entity_id=holder_id,
                 location_id=location_id,
+                expected_last_event_id=None,
+                ownership="unchanged",
             )
         except Exception as exc:  # noqa: BLE001 - captured for the assertion below
             errors[label] = exc
@@ -291,8 +304,11 @@ def test_two_concurrent_first_placements_for_the_same_item_serialize(
     assert not thread_a.is_alive(), "transfer_item_possession for thread a did not finish"
     assert not thread_b.is_alive(), "transfer_item_possession for thread b did not finish"
 
-    assert not errors, f"expected both calls to serialize cleanly, got errors: {errors}"
-    assert len(results) == 2
+    # Adapted (plan R2: the item token is required, so the old unchecked "second first placement" is gone):
+    # both racers read "no state yet", so the serialized loser is a clean stale write, never a unique
+    # violation on the inventory entry. Exactly one placement and one event result.
+    assert len(results) == 1, f"expected exactly one winner, got {results} and errors {errors}"
+    assert len(errors) == 1 and isinstance(next(iter(errors.values())), StaleWriteError), errors
 
     with postgres_engine.connect() as verify:
         entry_count = verify.execute(
@@ -312,7 +328,7 @@ def test_two_concurrent_first_placements_for_the_same_item_serialize(
             """),
             {"t": f.timeline_id},
         ).scalar()
-        assert event_count == 2
+        assert event_count == 1
 
 
 def test_a_failed_transfer_leaves_no_partial_write(postgres_engine: Engine, f: Fixture) -> None:
@@ -370,6 +386,8 @@ def test_a_transfer_with_an_unknown_actor_leaves_no_partial_write(
             world_time_id=f.world_time_id,
             holder_entity_id=f.holder_id,
             actor_entity_id=uuid.uuid4(),
+            expected_last_event_id=None,
+            ownership="unchanged",
         )
 
     with postgres_engine.connect() as verify:

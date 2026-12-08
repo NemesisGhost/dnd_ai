@@ -91,7 +91,11 @@ def test_a_correction_is_refused_once_the_item_has_moved_on(s: ContentSetup) -> 
     later = op(s, item_id, "equip", first["last_event_id"]).json()
     preview = s.gm.get(events_url(s, first["event_id"], "/correction-preview")).json()
     assert preview["can_correct"] is False
-    assert {e["reason"] for e in preview["effects"]} == {"state_changed"}
+    # Adapted (R19-11): the award's shared-ownership effect is judged on the ownership token, which nothing
+    # changed, so only its mechanical effects are stale; the correction is still refused as a whole.
+    reasons = {e["component"]: e["reason"] for e in preview["effects"]}
+    assert reasons.pop("item_ownership") is None
+    assert set(reasons.values()) == {"state_changed"}
     refused = void(s, first["event_id"])
     assert (
         refused.status_code == 409

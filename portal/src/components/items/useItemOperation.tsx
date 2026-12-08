@@ -51,7 +51,8 @@ export interface ItemOperations {
 }
 
 // The one mutation behind every Use-in-play control. Each command names the last event this page
-// saw, so a change made elsewhere meanwhile is reported as stale instead of overwritten, and
+// saw (and, to assign the owner, the last ownership event), so a change made elsewhere meanwhile is
+// reported as stale instead of overwritten, and
 // optionally a world time (omitted: the campaign clock). Nothing here assumes a command worked:
 // the page refetches the item and shows what the server now holds.
 export function useItemOperations({
@@ -100,6 +101,10 @@ export function useItemOperations({
                 ...command,
                 request: {
                     expected_last_event_id: view.last_event_id,
+                    // Assigning the owner is checked against the shared ownership token, read with the item.
+                    ...(command.body.ownership === "assign_to_holder"
+                        ? { expected_ownership_event_id: view.ownership_last_event_id }
+                        : {}),
                     ...(when === "" ? {} : { world_time_id: when }),
                     ...command.body,
                 },

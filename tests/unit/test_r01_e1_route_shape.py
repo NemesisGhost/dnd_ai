@@ -62,8 +62,8 @@ def test_the_route_is_not_a_deferred_reservation_adopter_and_o2s_registry_is_unc
     assert ROUTE not in R01_DEFERRED_RESERVATION_ROUTES
     assert ROUTE not in R01_LATE_RESERVATION_ROUTES
     assert (
-        len(R01_DEFERRED_RESERVATION_ROUTES) == 131
-    )  # 129 + P15-C14-S02-T02 character portrayal save + P15-C12-S01-T02 controller profile edit (P15-C13-S02-T02's grant and revoke joined, then left at T03 as
+        len(R01_DEFERRED_RESERVATION_ROUTES) == 132
+    )  # +1 P15-C19-S01-T01 item-ownership route; 129 + P15-C14-S02-T02 character portrayal save + P15-C12-S01-T02 controller profile edit (P15-C13-S02-T02's grant and revoke joined, then left at T03 as
     # unkeyed pre-write routes)
     assert len(R01_LATE_RESERVATION_ROUTES) == 2
 

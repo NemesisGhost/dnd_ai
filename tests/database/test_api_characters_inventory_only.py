@@ -65,6 +65,7 @@ _WITHHELD_KEYS = {
     "charges_maximum",
     "owner_entity_id",
     "last_event_id",
+    "ownership_last_event_id",  # P15-C19-S01-T01 (O9): the shared-owner token is full-view only
     "origin_notes",
     "is_published",
 }

@@ -10,9 +10,14 @@ Rules shared by every operation:
 
 - The item and every character, container item or place it names must be a published (`canon`,
   `active`) definition of the campaign's world; a draft or archived one is refused.
-- `campaign.item_state.last_event_id` is the item's single optimistic token. Every operation
-  writes it, so `expected_last_event_id` (the event the caller last saw, `None` when the item has
-  no state yet) goes stale whichever table another operation changed. A mismatch is a stale write.
+- `campaign.item_state.last_event_id` is the item's mechanical-state token. Every operation except
+  an ownership change writes it, so `expected_last_event_id` (the event the caller last saw, `None`
+  when the item has no state yet) goes stale whichever mechanical table another operation changed.
+  A mismatch is a stale write with `detail.side` `campaign_item`.
+- `campaign.item_ownership.last_event_id` is the separate ownership token (ADR 0021 section 3.1.1,
+  R19-11). Award and transfer take a required `ownership` intent (`unchanged` or `assign_to_holder`,
+  no default); only `assign_to_holder` and `change_item_ownership` read, lock and check it, and a
+  mismatch is a stale write with `detail.side` `ownership`. Mechanical use never changes ownership.
 - A destroyed item takes no further operation. An equipped or attuned item does not change
   holder, and is not destroyed or fully consumed, until it is unequipped or its attunement ended.
 - Time is the explicit world time or the campaign clock.
@@ -21,7 +26,8 @@ Lock order: operation scope (world, membership rows, account, campaign `FOR SHAR
 advisory lock when the destination is a container (it serializes placements, so two concurrent
 placements cannot form a loop) and a per-character advisory lock for attunement (the three-item
 limit); every named entity `FOR SHARE` in id order; the item instance `FOR UPDATE`; then the
-inventory entry, item state, ownership and attunement rows `FOR UPDATE`.
+ownership row `FOR UPDATE` (only for an operation that checks or writes ownership); then the
+inventory entry, item state and attunement rows `FOR UPDATE`.
 """
 
 import json
@@ -31,13 +37,15 @@ from typing import Any, Final
 
 from sqlalchemy import Connection, text
 
-from dnd_ai.domain.authoring import StaleWriteError, normalize_description
+from dnd_ai.domain.authoring import normalize_description
 from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.content_authoring import diff_fields
 from dnd_ai.domain.item_runtime import (
     HOLDER_TYPE_CODES,
     MAX_ATTUNEMENTS_PER_CHARACTER,
     OPERATION_EVENTS,
+    OWNER_TYPE_CODES,
+    OWNERSHIP_INTENTS,
     AttunementNotAllowedError,
     ItemAlreadyPlacedError,
     ItemAttunedError,
@@ -47,6 +55,12 @@ from dnd_ai.domain.item_runtime import (
     ItemHolderInvalidError,
     ItemNotHeldError,
     ItemOperationInvalidError,
+    OwnershipHolderRequiredError,
+    OwnershipIntent,
+    OwnershipIntentRequiredError,
+    OwnershipTokenRequiredError,
+    StaleCampaignItemError,
+    StaleOwnershipError,
     normalize_percentage_amount,
     normalize_quantity,
 )
@@ -60,7 +74,7 @@ from .quest_runtime import time_or_clock
 
 
 class _Unset:
-    """Marks a token the caller did not supply (adapter calls that predate the token)."""
+    """Marks an ownership token that was not supplied (or is not checked by this operation)."""
 
 
 UNSET: Final = _Unset()
@@ -77,6 +91,10 @@ class ItemOperationResult:
     operation: str
     inventory_entry_id: uuid.UUID | None = None
     changed_fields: dict[str, object] = field(default_factory=dict)
+    #: The `item_ownership` row an operation wrote, with its own bounded audit diff (R9: one audit row
+    #: per state family). `None` when the operation did not change ownership.
+    ownership_record_id: uuid.UUID | None = None
+    ownership_changed_fields: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass
@@ -129,6 +147,7 @@ class _Context:
     entry: _Entry
     owner_row: uuid.UUID | None  # item_ownership_id, when there is a row
     owner: uuid.UUID | None
+    owner_token: uuid.UUID | None  # item_ownership.last_event_id (the ownership token)
     attunement_id: uuid.UUID | None
     attuned_character_id: uuid.UUID | None
     requires_attunement: bool
@@ -192,7 +211,36 @@ def _load(
     timeline_id: uuid.UUID,
     campaign_id: uuid.UUID | None,
     item_id: uuid.UUID,
+    with_ownership: bool,
+    with_mechanics: bool,
 ) -> _Context:
+    # Plan section 3.6: the ownership row (item 5) is locked before the mechanical rows (item 6), and only
+    # by an operation that checks or writes ownership; an ownership change reads no mechanical row.
+    owner_row = None
+    if with_ownership:
+        owner_row = connection.execute(
+            text("""
+                SELECT item_ownership_id, owner_entity_id, last_event_id FROM campaign.item_ownership
+                WHERE timeline_id = :t AND item_instance_id = :i FOR UPDATE
+            """),
+            {"t": timeline_id, "i": item_id},
+        ).one_or_none()
+    if not with_mechanics:
+        return _Context(
+            connection=connection,
+            world_id=world_id,
+            timeline_id=timeline_id,
+            campaign_id=campaign_id,
+            item_id=item_id,
+            state=_State(item_state_id=None),
+            entry=_Entry(inventory_entry_id=None),
+            owner_row=None if owner_row is None else owner_row.item_ownership_id,
+            owner=None if owner_row is None else owner_row.owner_entity_id,
+            owner_token=None if owner_row is None else owner_row.last_event_id,
+            attunement_id=None,
+            attuned_character_id=None,
+            requires_attunement=False,
+        )
     state_row = (
         connection.execute(
             text("""
@@ -225,13 +273,6 @@ def _load(
             entry_row.location_id,
         )
     )
-    owner_row = connection.execute(
-        text("""
-            SELECT item_ownership_id, owner_entity_id FROM campaign.item_ownership
-            WHERE timeline_id = :t AND item_instance_id = :i FOR UPDATE
-        """),
-        {"t": timeline_id, "i": item_id},
-    ).one_or_none()
     attunement = connection.execute(
         text("""
             SELECT item_attunement_id, character_id FROM campaign.item_attunements
@@ -258,6 +299,7 @@ def _load(
         entry=entry,
         owner_row=None if owner_row is None else owner_row.item_ownership_id,
         owner=None if owner_row is None else owner_row.owner_entity_id,
+        owner_token=None if owner_row is None else owner_row.last_event_id,
         attunement_id=None if attunement is None else attunement.item_attunement_id,
         attuned_character_id=None if attunement is None else attunement.character_id,
         requires_attunement=bool(requires),
@@ -273,6 +315,9 @@ def _begin(
     item_id: uuid.UUID,
     others: tuple[uuid.UUID | None, ...] = (),
     expected: Token = UNSET,
+    expected_ownership: Token = UNSET,
+    with_ownership: bool = False,
+    with_mechanics: bool = True,
     advisory: str | None = None,
     actor_user_id: uuid.UUID | None = None,
 ) -> _Context:
@@ -292,9 +337,19 @@ def _begin(
         timeline_id=timeline_id,
         campaign_id=campaign_id,
         item_id=item_id,
+        with_ownership=with_ownership,
+        with_mechanics=with_mechanics,
     )
+    # Both tokens are compared under the locks. A stale one refuses the whole operation, naming the side
+    # that was stale and nothing else (no other campaign's value is read into the message).
     if not isinstance(expected, _Unset) and expected != ctx.state.last_event_id:
-        raise StaleWriteError(f"item {item_id} changed since it was read")
+        raise StaleCampaignItemError(f"item {item_id} changed since it was read")
+    if (
+        with_ownership
+        and not isinstance(expected_ownership, _Unset)
+        and expected_ownership != ctx.owner_token
+    ):
+        raise StaleOwnershipError(f"ownership of item {item_id} changed since it was read")
     ctx.actor_user_id = actor_user_id
     return ctx
 
@@ -476,25 +531,29 @@ def _write_place(ctx: _Context, event_id: uuid.UUID, time_id: uuid.UUID, new: _E
 
 def _write_owner(
     ctx: _Context, event_id: uuid.UUID, time_id: uuid.UUID, owner: uuid.UUID | None
-) -> None:
+) -> uuid.UUID:
+    """Upsert the shared ownership row with the event as its token; returns the row id."""
     if ctx.owner_row is None:
-        ctx.connection.execute(
+        row_id = ctx.connection.execute(
             text("""
                 INSERT INTO campaign.item_ownership
                     (timeline_id, item_instance_id, owner_entity_id, acquired_world_time_id,
                      last_event_id)
                 VALUES (:t, :i, :o, :w, :e)
+                RETURNING item_ownership_id
             """),
             {"t": ctx.timeline_id, "i": ctx.item_id, "o": owner, "w": time_id, "e": event_id},
-        )
+        ).scalar()
+        assert isinstance(row_id, uuid.UUID)
     else:
+        row_id = ctx.owner_row
         ctx.connection.execute(
             text("""
                 UPDATE campaign.item_ownership
                 SET owner_entity_id = :o, acquired_world_time_id = :w, last_event_id = :e
                 WHERE item_ownership_id = :id
             """),
-            {"o": owner, "w": time_id, "e": event_id, "id": ctx.owner_row},
+            {"o": owner, "w": time_id, "e": event_id, "id": row_id},
         )
     _effect(
         ctx,
@@ -504,6 +563,30 @@ def _write_owner(
         previous={"owner_entity_id": _text(ctx.owner)} if ctx.owner_row is not None else None,
         new={"owner_entity_id": _text(owner)},
     )
+    ctx.owner_row = row_id
+    ctx.owner = owner
+    ctx.owner_token = event_id
+    return row_id
+
+
+def _validate_intent(
+    ownership: str,
+    expected_ownership: Token,
+    *,
+    holder_entity_id: uuid.UUID | None,
+    container_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
+) -> None:
+    """The ownership intent is explicit, and an assigning one names a holder and its token (R19-11/12).
+
+    Runs before any lock or write, so a refusal leaves nothing behind."""
+    if ownership not in OWNERSHIP_INTENTS:
+        raise OwnershipIntentRequiredError(f"unknown ownership intent {ownership!r}")
+    if ownership == "assign_to_holder":
+        if holder_entity_id is None or container_id is not None or location_id is not None:
+            raise OwnershipHolderRequiredError("assign_to_holder needs a holder")
+        if isinstance(expected_ownership, _Unset):
+            raise OwnershipTokenRequiredError("assign_to_holder needs expected_ownership_event_id")
 
 
 def _result(
@@ -513,6 +596,8 @@ def _result(
     before: dict[str, object],
     after: dict[str, object],
     entry_id: uuid.UUID | None = None,
+    ownership_record_id: uuid.UUID | None = None,
+    ownership_diff: dict[str, object] | None = None,
 ) -> ItemOperationResult:
     """`changed_fields` is the bounded audit diff: structural fields only keep their values."""
     return ItemOperationResult(
@@ -522,6 +607,8 @@ def _result(
         operation=operation,
         inventory_entry_id=entry_id or ctx.entry.inventory_entry_id,
         changed_fields=dict(diff_fields(before, after)),
+        ownership_record_id=ownership_record_id,
+        ownership_changed_fields=dict(ownership_diff or {}),
     )
 
 
@@ -582,8 +669,9 @@ def transfer_in_context(
     holder_entity_id: uuid.UUID | None,
     container_id: uuid.UUID | None,
     location_id: uuid.UUID | None,
-    transfer_ownership: bool = False,
-    expected: Token = UNSET,
+    ownership: OwnershipIntent,
+    expected: uuid.UUID | None,
+    expected_ownership: Token = UNSET,
     session_id: uuid.UUID | None = None,
     participants: tuple[EventParticipant, ...] = (),
     note: str | None = None,
@@ -593,6 +681,14 @@ def transfer_in_context(
 ) -> ItemOperationResult:
     if sum(x is not None for x in (holder_entity_id, container_id, location_id)) > 1:
         raise ItemHolderInvalidError("name at most one of holder, container and location")
+    _validate_intent(
+        ownership,
+        expected_ownership,
+        holder_entity_id=holder_entity_id,
+        container_id=container_id,
+        location_id=location_id,
+    )
+    assign = ownership == "assign_to_holder"
     ctx = _begin(
         connection,
         world_id=world_id,
@@ -601,6 +697,8 @@ def transfer_in_context(
         item_id=item_id,
         others=(holder_entity_id, container_id, location_id),
         expected=expected,
+        expected_ownership=expected_ownership,
+        with_ownership=assign,
         advisory=(None if container_id is None else f"campaign.item_containment:{timeline_id}"),
         actor_user_id=actor_user_id,
     )
@@ -638,10 +736,28 @@ def transfer_in_context(
     before = ctx.state.snapshot()
     previous_place = ctx.entry.place()
     entry_id = _write_place(ctx, event_id, time_id, new)
-    if transfer_ownership and holder_entity_id is not None and holder_entity_id != ctx.owner:
-        _write_owner(ctx, event_id, time_id, holder_entity_id)
+    owner_id: uuid.UUID | None = None
+    owner_diff: dict[str, object] | None = None
+    if assign and holder_entity_id is not None and holder_entity_id != ctx.owner:
+        previous_owner = ctx.owner
+        owner_id = _write_owner(ctx, event_id, time_id, holder_entity_id)
+        owner_diff = dict(
+            diff_fields(
+                {"owner_entity_id": _text(previous_owner)},
+                {"owner_entity_id": str(holder_entity_id)},
+            )
+        )
     _write_state(ctx, event_id, time_id, before)
-    return _result(ctx, event_id, "transfer", dict(previous_place), dict(new.place()), entry_id)
+    return _result(
+        ctx,
+        event_id,
+        "transfer",
+        dict(previous_place),
+        dict(new.place()),
+        entry_id,
+        owner_id,
+        owner_diff,
+    )
 
 
 # --- public operations -------------------------------------------------------------------------
@@ -671,8 +787,9 @@ def award_item(
     item_instance_id: uuid.UUID,
     holder_entity_id: uuid.UUID,
     expected_last_event_id: uuid.UUID | None,
+    ownership: OwnershipIntent,
+    expected_ownership_event_id: Token = UNSET,
     quantity: int = 1,
-    set_owner: bool = True,
     world_time_id: uuid.UUID | None = None,
     session_id: uuid.UUID | None = None,
     note: str | None = None,
@@ -680,6 +797,8 @@ def award_item(
 ) -> ItemOperationResult:
     amount = normalize_quantity(quantity)
     details = normalize_description(note)
+    _validate_intent(ownership, expected_ownership_event_id, holder_entity_id=holder_entity_id)
+    assign = ownership == "assign_to_holder"
     scope, time_id = _scope_and_time(
         connection,
         campaign_id=campaign_id,
@@ -696,6 +815,8 @@ def award_item(
         item_id=item_instance_id,
         others=(holder_entity_id,),
         expected=expected_last_event_id,
+        expected_ownership=expected_ownership_event_id,
+        with_ownership=assign,
         actor_user_id=actor_user_id,
     )
     _require_live(ctx)
@@ -713,8 +834,17 @@ def award_item(
     before = ctx.state.snapshot()
     ctx.state.quantity = amount
     entry_id = _write_place(ctx, event_id, time_id, _Entry(None, holder_entity_id))
-    if set_owner:
-        _write_owner(ctx, event_id, time_id, holder_entity_id)
+    owner_id: uuid.UUID | None = None
+    owner_diff: dict[str, object] | None = None
+    if assign and holder_entity_id != ctx.owner:
+        previous_owner = ctx.owner
+        owner_id = _write_owner(ctx, event_id, time_id, holder_entity_id)
+        owner_diff = dict(
+            diff_fields(
+                {"owner_entity_id": _text(previous_owner)},
+                {"owner_entity_id": str(holder_entity_id)},
+            )
+        )
     _write_state(ctx, event_id, time_id, before)
     return _result(
         ctx,
@@ -723,6 +853,82 @@ def award_item(
         {"holder_entity_id": None, "quantity": before["quantity"]},
         {"holder_entity_id": str(holder_entity_id), "quantity": amount},
         entry_id,
+        owner_id,
+        owner_diff,
+    )
+
+
+def change_item_ownership(
+    connection: Connection,
+    *,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    owner_entity_id: uuid.UUID | None,
+    expected_ownership_event_id: uuid.UUID | None,
+    world_time_id: uuid.UUID | None = None,
+    session_id: uuid.UUID | None = None,
+    note: str | None = None,
+    plan: AuthorizationPlan,
+) -> ItemOperationResult:
+    """Change the item's shared legal owner, and nothing else (ADR 0021 section 3.9, T37).
+
+    Records one `item_ownership_changed` event and one `item_ownership` effect and upserts
+    `campaign.item_ownership` with the event as its token. It checks only the ownership token, never reads
+    or writes possession, item state, attunement or the item's mechanical token, and never calls
+    `_write_state`. `None` records the item as unowned."""
+    details = normalize_description(note)
+    scope, time_id = _scope_and_time(
+        connection,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
+        world_time_id=world_time_id,
+        session_id=session_id,
+        plan=plan,
+    )
+    ctx = _begin(
+        connection,
+        world_id=scope.world_id,
+        timeline_id=scope.timeline_id,
+        campaign_id=campaign_id,
+        item_id=item_instance_id,
+        others=(owner_entity_id,),
+        expected_ownership=expected_ownership_event_id,
+        with_ownership=True,
+        with_mechanics=False,
+        actor_user_id=actor_user_id,
+    )
+    if owner_entity_id is not None:
+        _require_world_entity(connection, scope.world_id, owner_entity_id, OWNER_TYPE_CODES)
+    if ctx.owner == owner_entity_id:
+        raise ItemOperationInvalidError("the item is already owned that way")
+    previous_owner = ctx.owner
+    event_id = _record(
+        ctx,
+        "change_ownership",
+        time_id=time_id,
+        session_id=session_id,
+        note=details,
+        participants=(
+            ()
+            if owner_entity_id is None
+            else (EventParticipant(entity_id=owner_entity_id, role_code="beneficiary"),)
+        ),
+    )
+    owner_id = _write_owner(ctx, event_id, time_id, owner_entity_id)
+    owner_diff: dict[str, object] = dict(
+        diff_fields(
+            {"owner_entity_id": _text(previous_owner)},
+            {"owner_entity_id": _text(owner_entity_id)},
+        )
+    )
+    return ItemOperationResult(
+        item_instance_id=item_instance_id,
+        world_id=ctx.world_id,
+        event_id=event_id,
+        operation="change_ownership",
+        ownership_record_id=owner_id,
+        ownership_changed_fields=owner_diff,
     )
 
 

@@ -2,7 +2,7 @@ import { useState } from "react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import { fetchWorldEntities } from "../../api/world"
-import type { ItemView } from "../../types/items"
+import type { ItemView, OwnershipIntent } from "../../types/items"
 import type { WorldCategory } from "../../types/world"
 import { humanizeCode } from "../../utils/humanize"
 import { isPlaced, leavesText } from "../../utils/itemState"
@@ -108,13 +108,13 @@ export function ItemMoveSection(props: SectionProps) {
         const count = placed ? 1 : wholeNumber(drafts.quantity, 9999)
         if (count === null) return ops.reject("move", "Enter a quantity from 1 to 9999.")
         if (drafts.ownership === null) return ops.reject("move", "Choose who owns it afterwards.")
-        const makeOwner = drafts.ownership === "recipient"
+        const ownership: OwnershipIntent = drafts.ownership === "recipient" ? "assign_to_holder" : "unchanged"
         ops.run({
             section: "move",
             operation: placed ? "transfer" : "award",
             body: placed
-                ? { holder_entity_id: drafts.holder.id, transfer_ownership: makeOwner }
-                : { holder_entity_id: drafts.holder.id, quantity: count, set_owner: makeOwner },
+                ? { holder_entity_id: drafts.holder.id, ownership }
+                : { holder_entity_id: drafts.holder.id, quantity: count, ownership },
             done: placed ? "Item given" : "Item awarded",
             after: drafts.clearGive,
         })
@@ -124,7 +124,8 @@ export function ItemMoveSection(props: SectionProps) {
         ops.run({
             section: "move",
             operation: "transfer",
-            body: { location_id: drafts.place.id },
+            // Placing never changes the owner, and says so.
+            body: { location_id: drafts.place.id, ownership: "unchanged" },
             done: "Item placed",
             after: drafts.clearPlace,
         })

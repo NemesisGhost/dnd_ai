@@ -49,6 +49,7 @@ function view(overrides: object = {}) {
         is_equipped: false,
         is_destroyed: false,
         last_event_id: "e1",
+        ownership_last_event_id: "o1",
         holder: ALDRIC,
         container: null,
         location: null,
@@ -514,7 +515,7 @@ describe("give versus place", () => {
         expect(server.callsTo("POST", OP("transfer"))[0]!.body).toEqual({
             expected_last_event_id: "e1",
             holder_entity_id: "n2",
-            transfer_ownership: false,
+            ownership: "unchanged",
         })
     })
 
@@ -526,7 +527,13 @@ describe("give versus place", () => {
         fireEvent.click(within(form).getByRole("radio", { name: "Make Brea the owner" }))
         fireEvent.click(within(form).getByRole("button", { name: "Give item" }))
         await waitFor(() => expect(server.callsTo("POST", OP("transfer"))).toHaveLength(1))
-        expect(server.callsTo("POST", OP("transfer"))[0]!.body).toMatchObject({ transfer_ownership: true })
+        // Assigning the owner names the ownership token read with the item, and never the retired switch.
+        expect(server.callsTo("POST", OP("transfer"))[0]!.body).toEqual({
+            expected_last_event_id: "e1",
+            expected_ownership_event_id: "o1",
+            holder_entity_id: "n2",
+            ownership: "assign_to_holder",
+        })
     })
 
     it("refuses a give with no ownership choice or no recipient, and sends nothing", async () => {
@@ -554,11 +561,14 @@ describe("give versus place", () => {
         expect(server.callsTo("POST", OP("transfer"))[0]!.body).toEqual({
             expected_last_event_id: "e1",
             location_id: "l1",
+            ownership: "unchanged",
         })
     })
 
     it("awards an unplaced item with a quantity and an explicit owner choice", async () => {
-        const { server } = setup("/app/c1/items/i1", { current: view({ holder: null, owner: null, last_event_id: null }) })
+        const { server } = setup("/app/c1/items/i1", {
+            current: view({ holder: null, owner: null, last_event_id: null, ownership_last_event_id: null }),
+        })
         await waitReady()
         const form = await chooseGive()
         await pick(form, "Give to", /Aldric/)
@@ -568,9 +578,10 @@ describe("give versus place", () => {
         await waitFor(() => expect(server.callsTo("POST", OP("award"))).toHaveLength(1))
         expect(server.callsTo("POST", OP("award"))[0]!.body).toEqual({
             expected_last_event_id: null,
+            expected_ownership_event_id: null,
             holder_entity_id: "n1",
             quantity: 2,
-            set_owner: true,
+            ownership: "assign_to_holder",
         })
     })
 
@@ -585,7 +596,26 @@ describe("give versus place", () => {
         expect(server.callsTo("POST", OP("transfer"))[0]!.body).toEqual({
             expected_last_event_id: null,
             location_id: "l1",
+            ownership: "unchanged",
         })
+    })
+
+    it("shows the ordinary stale-write recovery when the ownership side is the stale one", async () => {
+        const { server } = setup("/app/c1/items/i1")
+        await waitReady()
+        const form = await chooseGive()
+        await pick(form, "Give to", /Brea/)
+        fireEvent.click(within(form).getByRole("radio", { name: "Make Brea the owner" }))
+        server.on("POST", OP("transfer"), {
+            status: 409,
+            body: {
+                error: { code: "stale_write", message: "m", correlation_id: "c", detail: { side: "ownership" } },
+            },
+        })
+        fireEvent.click(within(form).getByRole("button", { name: "Give item" }))
+        expect(await screen.findByRole("button", { name: /Load latest/i })).toBeInTheDocument()
+        // What was chosen stays chosen while the item is reloaded.
+        expect(within(form).getByRole("radio", { name: "Make Brea the owner" })).toBeChecked()
     })
 
     it("blocks giving or placing an equipped item and points to the step that unlocks it", async () => {

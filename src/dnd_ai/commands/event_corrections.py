@@ -95,13 +95,18 @@ _BELIEF_COLUMNS = {component: column for column, component in BELIEF_COMPONENTS.
 
 
 # Item effects are undone through the item's own rows. `campaign.item_state.last_event_id` is the
-# item's single token (every item operation writes it), so any item effect is reversible only
-# while that row still names the event, whichever table the effect changed.
+# item's mechanical token (every item operation except an ownership change writes it), so a mechanical
+# item effect is reversible only while that row still names the event, whichever table it changed.
+# The shared `item_ownership` effect has its own token (`campaign.item_ownership.last_event_id`, ADR
+# 0021 R19-11) and is reversible only while that row names the event. A mixed event is corrected
+# atomically: `EventAssessment.can_correct` needs every effect reversible, so a stale component of
+# either family refuses the whole correction.
+_ITEM_OWNERSHIP_COMPONENT = "item_ownership"
 _ITEM_COMPONENTS = frozenset(
     {
         "item_state",
         "inventory_entries.location",
-        "item_ownership",
+        _ITEM_OWNERSHIP_COMPONENT,
         "item_attuned",
         "item_attunement_ended",
     }
@@ -319,10 +324,13 @@ def _assess_effect(
                     ),
                     {"i": item},
                 )
+            token_table = (
+                "item_ownership" if component == _ITEM_OWNERSHIP_COMPONENT else "item_state"
+            )
             ok = (
                 connection.execute(
                     text(
-                        "SELECT 1 FROM campaign.item_state "
+                        f"SELECT 1 FROM campaign.{token_table} "  # noqa: S608 - fixed table names
                         "WHERE timeline_id = :t AND item_instance_id = :i AND last_event_id = :e"
                         + suffix
                     ),

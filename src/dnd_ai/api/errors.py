@@ -555,6 +555,7 @@ def _envelope(
     code: str,
     message: str,
     error_codes: list[str] | None = None,
+    detail: dict[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     error: dict[str, Any] = {
         "code": code,
@@ -563,6 +564,8 @@ def _envelope(
     }
     if error_codes is not None:
         error["error_codes"] = error_codes
+    if detail is not None:
+        error["detail"] = detail
     return {"error": error}
 
 
@@ -649,7 +652,12 @@ def install_error_handlers(app: FastAPI) -> None:
         _log_error(request, exc, status_code=exc.safe_status_code, error_code=exc.safe_error_code)
         return JSONResponse(
             status_code=exc.safe_status_code,
-            content=_envelope(request, code=exc.safe_error_code, message=exc.safe_message),
+            content=_envelope(
+                request,
+                code=exc.safe_error_code,
+                message=exc.safe_message,
+                detail=exc.safe_detail,
+            ),
         )
 
     @app.exception_handler(ValueError)

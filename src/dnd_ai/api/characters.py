@@ -306,6 +306,8 @@ class InventoryItemResponse(BaseModel):
     # The instance's own name, and the item's optimistic token (the last event seen).
     name: str = ""
     last_event_id: uuid.UUID | None = None
+    # The shared ownership token (`null` with no owner row); not part of the inventory-only allowlist.
+    ownership_last_event_id: uuid.UUID | None = None
 
 
 class RestrictedInventoryItemResponse(BaseModel):
@@ -998,6 +1000,7 @@ def get_character_inventory_endpoint(
             properties=item.properties,
             name=item.name,
             last_event_id=item.last_event_id,
+            ownership_last_event_id=item.ownership_last_event_id,
         )
         for item in items
     ]

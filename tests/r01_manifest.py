@@ -507,6 +507,7 @@ _S4_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/destroy"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/end-attunement"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/equip"),
+        ("POST", _CAMPAIGN + "/items/{item_instance_id}/ownership"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/repair"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/unequip"),
         ("POST", _CAMPAIGN + "/knowledge/knowers/{entity_knowledge_id}/belief"),

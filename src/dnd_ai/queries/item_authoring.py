@@ -47,6 +47,8 @@ class ItemAuthoringView:
     is_equipped: bool
     is_destroyed: bool
     last_event_id: uuid.UUID | None
+    #: The shared ownership token (`campaign.item_ownership.last_event_id`), `None` with no owner row.
+    ownership_last_event_id: uuid.UUID | None
     holder: Reference | None
     container: Reference | None
     location: Reference | None
@@ -108,7 +110,7 @@ def get_item_authoring(
                        COALESCE(st.is_equipped, false) AS is_equipped,
                        COALESCE(st.is_destroyed, false) AS is_destroyed, st.last_event_id,
                        ie.holder_entity_id, ie.container_id, ie.location_id,
-                       io.owner_entity_id,
+                       io.owner_entity_id, io.last_event_id AS ownership_last_event_id,
                        (SELECT a.character_id FROM campaign.item_attunements a
                         WHERE a.timeline_id = :t AND a.item_instance_id = ii.item_instance_id
                           AND a.broken_world_time_id IS NULL) AS attuned_character_id
@@ -164,6 +166,7 @@ def get_item_authoring(
         is_equipped=bool(row["is_equipped"]),
         is_destroyed=bool(row["is_destroyed"]),
         last_event_id=row["last_event_id"],
+        ownership_last_event_id=row["ownership_last_event_id"],
         holder=_reference(connection, row["holder_entity_id"]),
         container=_reference(connection, row["container_id"]),
         location=_reference(connection, row["location_id"]),

@@ -97,6 +97,16 @@ class Fixture:
             item_instance_id=item,
             holder_entity_id=self.holder,
             expected_last_event_id=token,
+            # Adapted: an award used to assign the owner implicitly (set_owner defaulted to true). It still
+            # does, now explicitly, with the ownership token read in the racer's own transaction.
+            ownership="assign_to_holder",
+            expected_ownership_event_id=connection.execute(
+                text(
+                    "SELECT last_event_id FROM campaign.item_ownership "
+                    "WHERE item_instance_id = :i AND timeline_id = :t"
+                ),
+                {"i": item, "t": self.timeline_id},
+            ).scalar(),
             plan=fixture_plan(connection, self.campaign_id),
         )
 
@@ -216,6 +226,7 @@ def test_a_destroy_and_a_transfer_from_one_token_serialize(fx: Fixture) -> None:
             container_id=None,
             location_id=None,
             expected=token,
+            ownership="unchanged",  # adapted: the old default (transfer_ownership=False), now explicit
         ),
         ITEM_LOCK,
     )

@@ -7,6 +7,7 @@
     POST /campaigns/{id}/authoring/items/{item_id}/update
 
     POST /campaigns/{id}/items/{item_id}/award          (a placed item is refused)
+    POST /campaigns/{id}/items/{item_id}/ownership      (shared owner only: change_item_ownership)
     POST /campaigns/{id}/items/{item_id}/equip | unequip
     POST /campaigns/{id}/items/{item_id}/consume | damage | repair | destroy
     POST /campaigns/{id}/items/{item_id}/attune | end-attunement
@@ -15,7 +16,10 @@
 (`/items/{item_id}/transfer` and `/identify` are in `api.items`.) All `canon.edit`. An item is a
 lifecycle-managed definition (draft until published); every operation needs it published, takes
 the item's last-event-seen token (`expected_last_event_id`, `null` when the item has no state
-yet), records one event, and runs on the campaign idempotency store with one audit row.
+yet), records one event, and runs on the campaign idempotency store with one audit row per state
+family. Shared ownership has its own token (`expected_ownership_event_id`, view field
+`ownership_last_event_id`), required, with a required `ownership` intent, when an award assigns the
+owner; an ownership change checks only that token (ADR 0021 section 3.1.1).
 """
 
 import dataclasses
@@ -30,9 +34,11 @@ from sqlalchemy import Connection
 
 from dnd_ai.commands.item_instances import create_item_instance, update_item_instance
 from dnd_ai.commands.item_operations import (
+    UNSET,
     ItemOperationResult,
     attune_item,
     award_item,
+    change_item_ownership,
     consume_item,
     damage_item,
     destroy_item,
@@ -44,7 +50,12 @@ from dnd_ai.commands.item_operations import (
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authoring import DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH, REASON_MAX_LENGTH
 from dnd_ai.domain.authorization import AuthorizationPlan
-from dnd_ai.domain.item_runtime import ORIGIN_NOTES_MAX_LENGTH, QUANTITY_MAX
+from dnd_ai.domain.item_runtime import (
+    ORIGIN_NOTES_MAX_LENGTH,
+    QUANTITY_MAX,
+    OwnershipIntent,
+    OwnershipIntentRequiredError,
+)
 from dnd_ai.queries.inventory import get_inventory_view
 from dnd_ai.queries.item_authoring import (
     ItemAuthoringView,
@@ -110,7 +121,21 @@ class OperationBase(BaseAuthoringRequest):
 class AwardRequest(OperationBase):
     holder_entity_id: uuid.UUID
     quantity: int = Field(default=1, ge=1, le=QUANTITY_MAX)
-    set_owner: bool = True
+    # Required, no default (R19-12): a missing value is 422 `ownership_intent_required`.
+    ownership: OwnershipIntent | None = None
+    # The ownership revision last seen (`null`: no owner row yet). The key is required for
+    # `assign_to_holder` (422 `ownership_token_required`), otherwise ignored.
+    expected_ownership_event_id: uuid.UUID | None = None
+
+
+class ChangeOwnershipRequest(BaseAuthoringRequest):
+    # The shared owner after the change: a character or organization, or `null` for unowned.
+    owner_entity_id: uuid.UUID | None
+    # The ownership revision the caller last saw; `null` when the item has no owner row yet.
+    expected_ownership_event_id: uuid.UUID | None
+    world_time_id: uuid.UUID | None = None
+    session_id: uuid.UUID | None = None
+    note: str | None = Field(default=None, max_length=DESCRIPTION_MAX_LENGTH)
 
 
 class AmountRequest(OperationBase):
@@ -153,6 +178,9 @@ def _view_json(view: ItemAuthoringView, *, changed: bool | None = None) -> dict[
         "is_equipped": view.is_equipped,
         "is_destroyed": view.is_destroyed,
         "last_event_id": None if view.last_event_id is None else str(view.last_event_id),
+        "ownership_last_event_id": (
+            None if view.ownership_last_event_id is None else str(view.ownership_last_event_id)
+        ),
         "holder": _reference_json(view.holder),
         "container": _reference_json(view.container),
         "location": _reference_json(view.location),
@@ -395,20 +423,38 @@ def _operate(
     if idem.replay is not None:
         return idem.replay
     result = command()
-    record_change_log(
-        connection,
-        change_action_code="updated",
-        schema_name="campaign",
-        table_name="item_state",
-        record_id=result.item_instance_id,
-        entity_id=result.item_instance_id,
-        world_id=result.world_id,
-        actor_user_id=access.user_id,
-        correlation_id=correlation_id,
-        command_name=command_name,
-        event_id=result.event_id,
-        changed_fields=result.changed_fields or None,
-    )
+    if result.operation != "change_ownership":
+        record_change_log(
+            connection,
+            change_action_code="updated",
+            schema_name="campaign",
+            table_name="item_state",
+            record_id=result.item_instance_id,
+            entity_id=result.item_instance_id,
+            world_id=result.world_id,
+            actor_user_id=access.user_id,
+            correlation_id=correlation_id,
+            command_name=command_name,
+            event_id=result.event_id,
+            changed_fields=result.changed_fields or None,
+        )
+    if result.ownership_record_id is not None:
+        # One audit row per state family (R9): a mixed operation's shared-owner change, or an
+        # ownership change on its own, is its own row with the same event and command name.
+        record_change_log(
+            connection,
+            change_action_code="updated",
+            schema_name="campaign",
+            table_name="item_ownership",
+            record_id=result.ownership_record_id,
+            entity_id=result.item_instance_id,
+            world_id=result.world_id,
+            actor_user_id=access.user_id,
+            correlation_id=correlation_id,
+            command_name=command_name,
+            event_id=result.event_id,
+            changed_fields=result.ownership_changed_fields or None,
+        )
     response = {
         **_view_json(_load_view(connection, access, item_instance_id), changed=True),
         "event_id": str(result.event_id),
@@ -438,6 +484,9 @@ def award_endpoint(
     idempotency_key: _Key,
     correlation_id: _Corr,
 ) -> Any:
+    ownership = body.ownership
+    if ownership is None:
+        raise OwnershipIntentRequiredError("ownership is required")
     return _operate(
         command_name="award_item",
         item_instance_id=item_instance_id,
@@ -453,8 +502,47 @@ def award_endpoint(
             item_instance_id=item_instance_id,
             holder_entity_id=body.holder_entity_id,
             quantity=body.quantity,
-            set_owner=body.set_owner,
+            ownership=ownership,
+            expected_ownership_event_id=(
+                body.expected_ownership_event_id
+                if "expected_ownership_event_id" in body.model_fields_set
+                else UNSET
+            ),
             **_common(body),
+            plan=plan,
+        ),
+        plan=plan,
+    )
+
+
+@router.post(_RUNTIME + "/ownership")
+def change_ownership_endpoint(
+    item_instance_id: uuid.UUID,
+    body: ChangeOwnershipRequest,
+    access: _Access,
+    plan: _Plan,
+    connection: _Conn,
+    idempotency_key: _Key,
+    correlation_id: _Corr,
+) -> Any:
+    return _operate(
+        command_name="change_item_ownership",
+        item_instance_id=item_instance_id,
+        access=access,
+        connection=connection,
+        idempotency_key=idempotency_key,
+        correlation_id=correlation_id,
+        payload=body.model_dump(mode="json"),
+        command=lambda: change_item_ownership(
+            connection,
+            campaign_id=access.campaign_id,
+            actor_user_id=access.user_id,
+            item_instance_id=item_instance_id,
+            owner_entity_id=body.owner_entity_id,
+            expected_ownership_event_id=body.expected_ownership_event_id,
+            world_time_id=body.world_time_id,
+            session_id=body.session_id,
+            note=body.note,
             plan=plan,
         ),
         plan=plan,

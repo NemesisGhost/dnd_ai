@@ -722,7 +722,13 @@ def test_a_gm_sets_up_and_runs_a_campaign(
     item_url = f"/campaigns/{s.cid}/items/{sword['item_instance_id']}"
     awarded = write(
         f"{item_url}/award",
-        {"expected_last_event_id": None, "holder_entity_id": npc["npc_id"]},
+        {
+            "expected_last_event_id": None,
+            "holder_entity_id": npc["npc_id"],
+            # Adapted: the award assigned the owner implicitly; the assertion below still expects an owner.
+            "ownership": "assign_to_holder",
+            "expected_ownership_event_id": None,
+        },
         status=200,
     )
     assert awarded["holder"]["entity_id"] == npc["npc_id"] and awarded["owner"] is not None

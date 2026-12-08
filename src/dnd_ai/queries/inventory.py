@@ -83,6 +83,8 @@ class InventoryItemView:
     """The instance's own name (a named sword), as opposed to its definition's `display_name`."""
     last_event_id: uuid.UUID | None = None
     """The item's optimistic token (`campaign.item_state.last_event_id`)."""
+    ownership_last_event_id: uuid.UUID | None = None
+    """The shared ownership token (`campaign.item_ownership.last_event_id`); `None` with no owner row."""
     is_published: bool = True
     """False for a draft or archived instance, which only a GM (`reveal_all_properties`) sees."""
     is_attuned: bool = False
@@ -130,7 +132,7 @@ def get_inventory_view(
                    ist.charges_current, ist.charges_maximum,
                    COALESCE(ist.is_equipped, false) AS is_equipped,
                    COALESCE(ist.is_destroyed, false) AS is_destroyed,
-                   io.owner_entity_id,
+                   io.owner_entity_id, io.last_event_id AS ownership_last_event_id,
                    COALESCE(idn.identification_level, :default_level) AS identification_level,
                    idn.known_properties_jsonb,
                    EXISTS (
@@ -195,6 +197,7 @@ def get_inventory_view(
                 properties=properties,
                 name=row["instance_name"],
                 last_event_id=row["last_event_id"],
+                ownership_last_event_id=row["ownership_last_event_id"],
                 is_published=bool(row["is_published"]),
                 is_attuned=bool(row["is_attuned"]),
             )
@@ -210,7 +213,7 @@ class RestrictedInventoryItemView:
     field added to `InventoryItemView` is withheld from this view until it is added here on purpose.
 
     Attunement (`is_attuned`) is part of the allowlist. Withheld: `condition_percentage`, `charges_current`/`charges_maximum` (item-instance mechanical
-    state), `last_event_id` (the mutation token), `is_published` (a restricted reader never sees an
+    state), `last_event_id` and `ownership_last_event_id` (the mutation tokens), `is_published` (a restricted reader never sees an
     unpublished instance), and `owner_entity_id` (replaced by `ownership`, so the id of an
     entity the reader may not be able to discover is not disclosed). GM-only instance fields such
     as `origin_notes` are not part of `InventoryItemView` at all.

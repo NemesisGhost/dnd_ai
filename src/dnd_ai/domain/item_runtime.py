@@ -5,18 +5,38 @@ chest). Authoring it writes a lifecycle-managed definition row; where it is, who
 it, and its condition, charges, equipped and destroyed state are timeline state that only the
 operations here change, one causal event each.
 
-`item_state.last_event_id` is the item's single optimistic token ("last event seen"): every
-operation, including a placement or an attunement, writes it, so a caller that read the item
-before another operation ran is stale whichever table that operation touched.
+`item_state.last_event_id` is the item's optimistic token for its mechanical state ("last event
+seen"): every operation except an ownership change writes it, so a caller that read the item before
+another operation ran is stale whichever table that operation touched. Shared ownership has its own
+token, `item_ownership.last_event_id` (ADR 0021 section 3.1.1, R19-11), checked only by an operation
+that assigns or changes the owner. Award and transfer take an explicit ownership intent (R19-12).
 """
 
-from .authoring import AuthoringValidationError
+from typing import Literal
+
+from .authoring import AuthoringValidationError, StaleWriteError
 from .errors import SafeMessageError
 
 ORIGIN_NOTES_MAX_LENGTH = 4000
 QUANTITY_MAX = 9999
 MAX_ATTUNEMENTS_PER_CHARACTER = 3
 HOLDER_TYPE_CODES = frozenset({"npc", "player_character", "character"})
+#: Who may own an item: a character or an organization of the world (today's holder rule extended to
+#: organizations, plan section 3.4).
+OWNER_TYPE_CODES = HOLDER_TYPE_CODES | frozenset(
+    {
+        "organization",
+        "business",
+        "government",
+        "religious_organization",
+        "military_unit",
+        "political_faction",
+    }
+)
+
+#: What award and transfer do to the shared owner. There is no default (R19-12, T51).
+OwnershipIntent = Literal["unchanged", "assign_to_holder"]
+OWNERSHIP_INTENTS: tuple[str, ...] = ("unchanged", "assign_to_holder")
 
 # operation name -> (event type recorded, event display name)
 OPERATION_EVENTS: dict[str, tuple[str, str]] = {
@@ -30,6 +50,7 @@ OPERATION_EVENTS: dict[str, tuple[str, str]] = {
     "destroy": ("item_destroyed", "Item destroyed"),
     "attune": ("item_attuned", "Item attuned"),
     "end_attunement": ("item_attunement_ended", "Item attunement ended"),
+    "change_ownership": ("item_ownership_changed", "Item ownership changed"),
 }
 
 
@@ -54,6 +75,42 @@ def normalize_percentage_amount(value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 100:
         raise AuthoringValidationError("amount must be a whole number from 1 to 100")
     return value
+
+
+class OwnershipIntentRequiredError(SafeMessageError):
+    """Award or transfer without an explicit `ownership` intent (R19-12). Nothing is written."""
+
+    safe_status_code = 422
+    safe_error_code = "ownership_intent_required"
+    safe_message = "Say whether this changes who owns the item: unchanged or assign_to_holder."
+
+
+class OwnershipTokenRequiredError(SafeMessageError):
+    """An operation that assigns the owner without `expected_ownership_event_id` (R19-11)."""
+
+    safe_status_code = 422
+    safe_error_code = "ownership_token_required"
+    safe_message = "Assigning ownership needs the ownership revision you last saw."
+
+
+class OwnershipHolderRequiredError(SafeMessageError):
+    """`assign_to_holder` needs a character holder; a container or place cannot own an item."""
+
+    safe_status_code = 422
+    safe_error_code = "validation_failed"
+    safe_message = "Assigning ownership needs a character to receive the item."
+
+
+class StaleCampaignItemError(StaleWriteError):
+    """The item's mechanical-state token is stale. `detail.side` says which check failed."""
+
+    safe_detail = {"side": "campaign_item"}
+
+
+class StaleOwnershipError(StaleWriteError):
+    """The shared ownership token is stale. No other campaign's values are disclosed."""
+
+    safe_detail = {"side": "ownership"}
 
 
 class ItemDefinitionInvalidError(SafeMessageError):

@@ -81,14 +81,38 @@ def op(s: ContentSetup, item_id: str, name: str, token: str | None, **extra: obj
     )
 
 
+def _intent(
+    s: ContentSetup, item_id: str, default: str, extra: dict[str, object]
+) -> dict[str, object]:
+    """The explicit ownership fields every award and transfer now carries (plan section 3.4).
+
+    Adapted from the old implicit values: an award defaulted to `set_owner=true` (now
+    `assign_to_holder`) and a transfer to `transfer_ownership=false` (now `unchanged`). The ownership
+    token is read from the item's view when the caller assigns and does not name one."""
+    fields = dict(extra)
+    legacy = fields.pop("transfer_ownership", None)
+    ownership = fields.pop("ownership", ("assign_to_holder" if legacy else default))
+    fields["ownership"] = ownership
+    if ownership == "assign_to_holder" and "expected_ownership_event_id" not in fields:
+        fields["expected_ownership_event_id"] = view(s, item_id)["ownership_last_event_id"]
+    return fields
+
+
 def award(s: ContentSetup, item_id: str, holder: str, token: str | None = None, **extra: object):  # type: ignore[no-untyped-def]
-    return op(s, item_id, "award", token, holder_entity_id=holder, **extra)
+    return op(
+        s,
+        item_id,
+        "award",
+        token,
+        holder_entity_id=holder,
+        **_intent(s, item_id, "assign_to_holder", extra),
+    )
 
 
 def transfer(s: ContentSetup, item_id: str, token: str | None, **extra: object):  # type: ignore[no-untyped-def]
     return s.gm.post_raw(
         f"/campaigns/{s.cid}/items/{item_id}/transfer",
-        {"expected_last_event_id": token, **extra},
+        {"expected_last_event_id": token, **_intent(s, item_id, "unchanged", extra)},
         key=s.gm.fresh_key(),
     )
 
@@ -210,7 +234,8 @@ def test_award_places_an_unplaced_published_item_with_one_event(s: ContentSetup)
     again = award(s, made["item_instance_id"], holder, body["last_event_id"])
     assert again.status_code == 409 and code(again) == "item_already_placed"
     audit = s.audit("award_item")
-    assert len(audit) == 1 and audit[0].action == "updated"
+    # One audit row per state family (R9): the item state and the shared ownership it assigned.
+    assert len(audit) == 2 and {a.action for a in audit} == {"updated"}
 
 
 def test_a_draft_item_or_holder_is_not_targetable(s: ContentSetup) -> None:
@@ -245,18 +270,26 @@ def test_transfer_is_against_the_last_event_seen(s: ContentSetup) -> None:
     assert event_types(s, made["item_instance_id"]) == ["item_acquired", "item_transferred"]
 
 
-def test_transfer_to_a_place_and_back_and_without_a_token_for_adapters(s: ContentSetup) -> None:
+def test_transfer_to_a_place_and_back_and_the_token_is_required(s: ContentSetup) -> None:
     aldric, town = pc(s, "Aldric"), place(s, "Stonebridge")
     made = item(s)
     first = award(s, made["item_instance_id"], aldric).json()
     dropped = transfer(s, made["item_instance_id"], first["last_event_id"], location_id=town)
     assert dropped.status_code == 200, dropped.text
     assert view(s, made["item_instance_id"])["location"]["entity_id"] == town
-    # An adapter that predates the token omits the key and is not checked.
-    picked = s.gm.post_raw(
+    # The token may no longer be omitted (plan R2): the old adapter path that skipped the check is gone.
+    omitted = s.gm.post_raw(
         f"/campaigns/{s.cid}/items/{made['item_instance_id']}/transfer",
-        {"holder_entity_id": aldric},
+        {"holder_entity_id": aldric, "ownership": "unchanged"},
         key=s.gm.fresh_key(),
+    )
+    assert omitted.status_code == 422, omitted.text
+    assert view(s, made["item_instance_id"])["location"]["entity_id"] == town
+    picked = transfer(
+        s,
+        made["item_instance_id"],
+        view(s, made["item_instance_id"])["last_event_id"],
+        holder_entity_id=aldric,
     )
     assert picked.status_code == 200, picked.text
     assert view(s, made["item_instance_id"])["holder"]["entity_id"] == aldric
@@ -481,7 +514,12 @@ def test_replay_returns_the_same_response_with_one_event(s: ContentSetup) -> Non
     holder = pc(s, "Aldric")
     made = item(s)
     key = s.gm.fresh_key()
-    body = {"expected_last_event_id": None, "holder_entity_id": holder}
+    body = {
+        "expected_last_event_id": None,
+        "holder_entity_id": holder,
+        "ownership": "assign_to_holder",
+        "expected_ownership_event_id": None,
+    }
     url = f"/campaigns/{s.cid}/items/{made['item_instance_id']}/award"
     first = s.gm.post_raw(url, body, key=key)
     replay = s.gm.post_raw(url, body, key=key)
@@ -489,7 +527,7 @@ def test_replay_returns_the_same_response_with_one_event(s: ContentSetup) -> Non
         first.json()
     )
     assert event_types(s, made["item_instance_id"]) == ["item_acquired"]
-    assert len(s.audit("award_item")) == 1
+    assert len(s.audit("award_item")) == 2  # one row per state family (R9)
 
 
 # --- the world explorer ------------------------------------------------------------------------------------
