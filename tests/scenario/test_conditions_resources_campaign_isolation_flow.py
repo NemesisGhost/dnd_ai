@@ -540,7 +540,15 @@ def g2(integration: Fixture, postgres_engine: Engine) -> Iterator[FoundryWorld]:
             text("SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :c"),
             {"c": f.campaign_id},
         ).scalar_one()
-        b = make_campaign(setup, f.timeline_id, "G2 B", lifecycle_status_code="pending")
+        # B pins A's version explicitly: with `ruleset_version_id` given, `make_campaign` skips its own selection and inserts
+        # that pin, so the same-version setup A2 needs is established directly and does not depend on the default choice.
+        b = make_campaign(
+            setup,
+            f.timeline_id,
+            "G2 B",
+            ruleset_version_id=version,
+            lifecycle_status_code="pending",
+        )
         assert (
             setup.execute(
                 text("SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :c"),
