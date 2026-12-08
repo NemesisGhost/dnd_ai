@@ -1,6 +1,6 @@
 # P15-C19 plan: cut over item state, possession and attunement, and remove retired timeline state
 
-**Status (2026-12-08):** Planned (Opus). No implementation has started. S01-T01 is the first unblocked task; its baseline is this planning commit. Owner decision OD-C19-1 (what the removal revision does on a database whose retired tables still hold rows) blocks S02-T01 only. By the owner's direction there is no separate mandatory plan-review round: each task follows Opus planning, then Sonnet implementation, then Luna review. Nothing in this plan authorizes a database reset, deployment, a PR or a merge, or any operation on the owner's databases.
+**Status (2026-12-08):** Planned (Opus). **S01-T01 is implemented and ready for Luna's review (§10.1); S01-T02 waits for that review.** S01-T01's baseline was the planning commit. Owner decision OD-C19-1 (what the removal revision does on a database whose retired tables still hold rows) is **decided: option (b), drop with the rows** (2026-12-08, §4.2); the earlier recommendation (a) is superseded and no decision blocks S02-T01 now. By the owner's direction there is no separate mandatory plan-review round: each task follows Opus planning, then Sonnet implementation, then Luna review. Nothing in this plan authorizes a database reset, deployment, a PR or a merge, or any operation on the owner's databases.
 
 **Baseline:** `phase15/completion` at `091471fec3ceef418f18084f259a10fda4a65fa7`, the C18 merge (PR #88), equal to `origin` and `origin/main`. Migration head: `162_conditions_resources_cutover`. Untracked and preserved: `.g4-live-ids.json`. The merge, its CI and the owner's pre-release policy (ADR 0021 amendment A-2) are recorded in [C18 plan §10.15](p15-c18-conditions-resources-cutover-plan.md#1015-c18-merge-verification-and-pre-release-policy-reconciliation-opus-2026-12-08).
 
@@ -31,7 +31,7 @@
 | A legacy write block kept so retired tables can be retained (A-2) | **None for G3.** Readers and writers switch in S01-T02, and S02-T01 removes the legacy item tables, together with the retired G1 and G2 tables, revisions 161 and 162's triggers and their test helpers. |
 | The g3-live recovery drill and a G3 activation gate (A-2) | **Withdrawn, not passed.** Backup and restore of the release schema is verified once, at Phase 17 ([restore](work-register.md#restore)). Revision 164's own install, downgrade and reinstall are tested on throwaway databases (§6.3). |
 
-**Kept:** fresh-schema install and the full downgrade round trip (CI); authorization, campaign isolation, refusal, atomic writes, keyed replay and concurrency; event attribution and the C16 disclosure rules; required client compatibility (§3.9). Events, effects, attributions, audit rows and receipts are never rewritten or deleted. Merged migrations are never edited. **No reset is authorized.** No agent runs a migration, reset or restore against the owner's databases. Upgrading one of them past revision 164 is the owner's own act and follows OD-C19-1 (§4.2).
+**Kept:** fresh-schema install and the full downgrade round trip (CI); authorization, campaign isolation, refusal, atomic writes, keyed replay and concurrency; event attribution and the C16 disclosure rules; required client compatibility (§3.9). Events, effects, attributions, audit rows and receipts are never rewritten or deleted. Merged migrations are never edited. **No reset is authorized.** No agent runs a migration, reset or restore against the owner's databases. Upgrading one of them past revision 164 is the owner's own act and follows OD-C19-1 (§4.2): under the decided option (b) the upgrade drops the retired tables with any rows they hold, so it is destructive by design and is never run by an agent against them.
 
 ### 1.3 Exact scope
 
@@ -324,7 +324,7 @@ No portal change is needed in S01-T02 or later.
   - every function that, by catalog evidence (E0), only a dropped table's triggers use is dropped;
   - `rules.enforce_world_ruleset_still_in_use()` is rewritten without its legacy branches;
   - every shared function is kept, and its comment is updated where it names a dropped table.
-- **Empty-table precondition:** per OD-C19-1 (§4.2).
+- **~~Empty-table precondition~~ (superseded 2026-12-08):** OD-C19-1 is decided as option (b) (§4.2). Revision 164 has no precondition on the tables' contents: it drops them with their rows, never demands that they be empty, and never refers the operator to a reset first. The original text was "per OD-C19-1 (§4.2)" under the then-recommended option (a).
 - **Comments:** the three G3 campaign tables lose "Staged (P15-C15)…" and gain the live text, as revision 162 did for G2.
 - **Downgrade:** recreates the six tables empty, with their exact columns, defaults, constraints, indexes, triggers (revision 161 and 162 write blocks included), comments and grants, and restores the rewritten function body and comments exactly. Spike E1 proves it.
 - **The application side** follows in the same task: metadata, classification, grants and reference maps; factories, helpers and guards; retired tests (§6.3); documentation.
@@ -354,11 +354,13 @@ No portal change is needed in S01-T02 or later.
 
 | Option | Effect | Trade-off |
 |---|---|---|
-| **(a) Refuse (recommended)** | 164's upgrade checks the six tables first. If any holds a row it raises with a message naming the [reset procedure](../operations/reset-development-database.md), and nothing changes | Destruction happens only through the separately authorized reset, matching revision 155's precedent for retained builds. A database with legacy rows must be reset before it passes 164. The owner's development database likely needs that already for revision 155 (OD-C17-2) |
-| (b) Drop unconditionally | The upgrade discards legacy rows | The data needs no preservation (A-2), but the upgrade itself becomes a destructive operation on whichever database it reaches |
+| ~~**(a) Refuse (recommended)**~~ **Superseded 2026-12-08** | 164's upgrade checks the six tables first. If any holds a row it raises with a message naming the [reset procedure](../operations/reset-development-database.md), and nothing changes | Destruction happens only through the separately authorized reset, matching revision 155's precedent for retained builds. A database with legacy rows must be reset before it passes 164. The owner's development database likely needs that already for revision 155 (OD-C17-2) |
+| **(b) Drop unconditionally. DECIDED 2026-12-08** | The upgrade discards legacy rows | The data needs no preservation (A-2), but the upgrade itself becomes a destructive operation on whichever database it reaches |
 | (c) Defer removal | 164 is not written; legacy tables stay, with G3 left unblocked | Retention without a dependency, which A-2 withdraws. It needs another write block, which the owner asked to avoid |
 
 It blocks S02-T01 only.
+
+**Decision (owner, 2026-12-08): option (b).** Pre-release data in the six obsolete tables is disposable (A-1, A-2). Revision 164 may drop those tables with their rows. It must not require them to be empty and must not demand a reset first. This authorizes the migration's destructive behavior when the owner deliberately applies it; it does not authorize any agent to access or modify the owner's actual database, and no reset, deployment or activation is authorized. Option (a), formerly recommended, is **superseded** (kept above as history); (c) was not chosen. S02-T01 is no longer blocked on this decision. S01-T01's scope and sequence are unchanged.
 
 ### 4.3 Routine choices (made here; the owner may override)
 
@@ -378,7 +380,9 @@ It blocks S02-T01 only.
 
 ## 5. Revisions
 
-### 5.1 `163_item_ownership_change_event_type` (S01-T01)
+### 5.1 `163_item_ownership_event_type` (S01-T01)
+
+> **Revision id corrected 2026-12-08 (§10.1 D1).** The planned id `163_item_ownership_change_event_type` is 36 characters; `alembic_version.version_num` is `varchar(32)`, so that id cannot be applied. The implemented id is `163_item_ownership_event_type` (29). References to the longer id in this plan (§6.1 and the prompts) mean this revision. **Revision 164's planned id `164_remove_retired_timeline_mechanical_state` is 44 characters and will fail the same way**; S02-T01 must choose an id of at most 32 characters (§10.1 open item 2).
 
 - **Upgrade:** seed `narrative.event_types` row `item_ownership_changed` ("Item ownership changed"), following revision 133's pattern.
 - **Downgrade:** refuse if an event uses it; otherwise delete the row.
@@ -386,7 +390,7 @@ It blocks S02-T01 only.
 
 ### 5.2 `164_remove_retired_timeline_mechanical_state` (S02-T01)
 
-- **Precondition:** per OD-C19-1.
+- **Precondition:** ~~per OD-C19-1 (recommended (a): refuse on rows)~~ none. OD-C19-1 is decided as (b) (§4.2, 2026-12-08): the upgrade drops the six tables with whatever rows they hold, and writes no emptiness check, refusal or reset message.
 - **Upgrade, in one transaction:**
   1. rewrite `rules.enforce_world_ruleset_still_in_use()`;
   2. drop the 161 and 162 triggers and functions;
@@ -558,7 +562,7 @@ Each task is an implementation commit and a records commit, pushed to `origin/ph
     - Classify each function as legacy-only (drop), shared (keep) or reads-retired-in-body (rewrite).
     - **Stop if any inbound reference or dependent view exists.**
   - **E1. DDL pin.** A normalized schema-only dump of the six tables and every classified function at 163. After writing 164: upgrade, downgrade to 163, dump again. The diff must be empty.
-  - **E2. Precondition.** A row in any retired table makes the upgrade behave as OD-C19-1 records, and changes nothing else.
+  - **E2. Rows present.** With a seeded row in each retired table, the upgrade (OD-C19-1 option (b)) succeeds, drops the six tables with their rows, and changes no other object; events, effects, attributions, audit rows and receipts are untouched. (Originally: a row makes the upgrade behave as OD-C19-1 records, under the then-recommended option (a).)
   - **E3. Round trip.** `downgrade base` and `upgrade head` succeed.
 - **Production changes:**
   - revision 164;
@@ -589,7 +593,7 @@ Each task is an implementation commit and a records commit, pushed to `origin/ph
     - E1's diff is empty.
     - At 163 the recreated tables carry revisions 161's and 162's triggers, enabled.
     - `upgrade head` again succeeds.
-  - **D3. Precondition.** As OD-C19-1 records: under (a), a seeded row makes the upgrade fail with the reset-procedure message, and every table and function is unchanged.
+  - **D3. Rows present.** As OD-C19-1 records, option (b): a seeded row in each retired table does not stop the upgrade, there is no reset-procedure message, the six tables are gone afterwards, and the downgrade recreates them empty. (Superseded text: under (a), a seeded row makes the upgrade fail with the reset-procedure message, and every table and function is unchanged.)
   - **D4. Live rules intact.**
     - V2 still refuses removing a world's allowed ruleset version that a campaign condition or resource row uses.
     - The world checks on `campaign_character_state`, `campaign_item_state` and `campaign_inventory_entries` still refuse a cross-world row.
@@ -752,4 +756,86 @@ Stop and report, changing nothing further, if:
 
 ## 10. Records
 
-No records yet.
+### 10.1 S01-T01 implementation (Sonnet, 2026-12-08, ready for Luna's review)
+
+**Status: ready for Luna, not passed.** S01-T01 only; S01-T02, S02 and the checkpoint are untouched.
+
+**Ancestry.** Baseline (the C19 planning commit) `1e2354cfc4eafbb110d3c7b0e4dbce6f7a2c45cf` = `origin/phase15/completion`, clean apart from the preserved untracked `.g4-live-ids.json` (never staged), no other writer (checked before starting and before each commit). Implementation commit `19217053400f386a0f1a110ef4b989c30f56b5f3` (43 files), pushed. This records commit follows it; its own SHA is the HEAD Luna reviews. The same records commit also carries the OD-C19-1 decision (§4.2), recorded on the owner's instruction during this task; S01-T01's scope and sequence are unchanged.
+
+**What was built (plan §6.1).**
+- **Intent:** `ownership` (`unchanged` or `assign_to_holder`) is keyword-only with no default on `award_item`, `transfer_in_context`, `_transfer_item_possession_impl` and `transfer_item_possession`. A missing value is 422 `ownership_intent_required`, raised in the route before any reservation or write; `set_owner` and `transfer_ownership` are gone.
+- **Ownership token:** request `expected_ownership_event_id` (required, as the key, for `assign_to_holder`: 422 `ownership_token_required`), view `ownership_last_event_id` (authoring view and full character inventory row only), 409 `stale_write` with `error.detail.side` `campaign_item` or `ownership`. Both tokens are compared under the locks. A holder who already owns writes no ownership effect, but the token is still checked.
+- **Transfer token required** (R2): `UNSET` remains only as "ownership token not supplied".
+- **`change_item_ownership`** and `POST /campaigns/{id}/items/{item}/ownership` (R3): one `item_ownership_changed` event, one `item_ownership` effect, the row upsert, no state/possession/attunement/token write, no `_write_state`. Same owner is 409 `item_operation_invalid`; a non-character, non-organization owner is 400 `item_destination_invalid`. Revision `163_item_ownership_event_type` seeds the event type.
+- **Corrections:** an `item_ownership` effect is reversible while `item_ownership.last_event_id` names the event; mechanical components keep the item token; a mixed event is still corrected atomically by `can_correct`. Compensation is unchanged (it already set the token to the correcting event or deleted the row).
+- **Audit (R9):** a mechanical or mixed operation writes its existing row, plus a second row on `item_ownership` when an ownership row was written; `change_item_ownership` writes one row on `item_ownership`.
+- **Lock order (§3.6):** the ownership row (`FOR UPDATE`, only when checked or written) is now taken before the item-state, possession and attunement rows; the item instance lock still comes first.
+- **Route inventories:** the R01 manifest, pending-routes file and count pins (the route is a finalized `operation_scope` route), docs (`world-and-authoring.md` route table, ACCESS_CONTROL, ENTITY_LIFECYCLE). The world-gate registry and the scenario route manifest needed no edit (their tests derive from the route table and pass).
+- **Portal:** `AwardItemSection` has a required, unselected-by-default ownership choice; `ItemPlaySections` sends `ownership` (placing sends `unchanged`); `useItemOperation` adds the ownership token when assigning; types updated.
+
+**Tests added.** `tests/database/test_item_ownership_decoupling.py` (19 tests: O1 3, O2 1, O3 4, O4 4, O5 3, O6 2, O7 2; O9's authoring view and full inventory row are asserted there and in the withheld-key list of `test_api_characters_inventory_only`), `tests/unit/test_item_ownership_intent_signature.py` (7), `tests/database/test_item_ownership_event_type_migration.py` (2: round trip with `alembic check` at head, and the downgrade refusal with an event present), portal O8 cases in `AwardItemSection.test.tsx` and `ItemWorkspace.test.tsx`. Multi-campaign cases (O7) use the existing two-campaign fixture, which pins campaign B's ruleset version explicitly; no new campaign is created without a pin.
+
+**Commands, results (all counts are final results of the stated command).**
+
+| Command | Result |
+|---|---|
+| `uv run ruff format --check`, `ruff check`, `mypy src` | clean; 1115 files formatted; mypy 321 source files |
+| `uv lock --check` | clean (54 packages) |
+| documentation checker (`scripts/check_documentation.py`) | clean |
+| `git diff --check` (with `core.whitespace=cr-at-eol`) | clean (plain mode flags only the CRLF-in-index `api/errors.py` lines, as for every edit of that file) |
+| New files: decoupling + signature + migration | 28 passed |
+| Selection run (`s01t01_selection`: the §2.8 item files, inventory files, effect/origin files, state-target guards, staged item schema, shared inventories, the R01 operation/route files, scenario `test_item_commands` and `test_phase15_completion_flow`, and all of `tests/unit`) | **2704 passed, 1 failed** (569 s) |
+| `alembic check` | clean, run at head on a throwaway database inside the revision 163 migration test |
+| Portal `vitest run` (PowerShell, `C:\` path): `AwardItemSection.test`, `components/items`, `ItemPages.test`, `App.itemsNavigation.test`, `InventoryPanels.test`, `itemState.test` | 7 files, 132 passed |
+| Portal `tsc -b`, `eslint` on the changed files | clean |
+
+**The one failure of the selection run (kept separate).** `tests/unit/test_config.py::test_local_session_allowed_origins_defaults_to_dev_topology_outside_production` fails because the machine's gitignored `.env` holds a `*.trycloudflare.com` allowed origin that the test does not expect. It reads no code this task changed, fails alone in isolation the same way, and CI has no `.env`. It was not fixed or retried into a pass; it is environment-dependent and unrelated.
+
+**Failure history, kept (each from my own work, none hidden).**
+1. First test run after revision 163 was written: the upgrade failed (`value too long for type character varying(32)`), which is D1 below.
+2. First affected-set run after the production change, before any adaptation (9 existing files): **41 failed, 91 passed** (62 s). Every failure was the intended contract change (a missing intent, a missing transfer token, an audit count, or an old signature).
+3. After adapting: **1 failed, 131 passed**: `test_a_correction_is_refused_once_the_item_has_moved_on`, whose preview now has the ownership effect reversible on its own token; adapted (A3).
+4. `tests/r01_manifest` regeneration: the committed-manifest test failed until the manifest and pending-routes file were regenerated; then nine count pins failed until adapted (A9).
+5. First run of the new O1 test: failed because my test created a character after taking its snapshot (the creation wrote receipts); fixed in the test.
+6. An unrelated unit test, `test_gate_arrival_deadline::test_a_nested_session_leaves_its_outer_sessions_hooks_in_place`, failed once in a `-x` run that selected unit tests by name (a garbage-collection timing probe, nothing to do with items). It passed in the full `tests/unit` run inside the selection run. Not investigated further; not rerun separately.
+
+**Probes (each restored byte-identically; SHA-256 before and after the probe are equal).** Run against `test_item_ownership_decoupling.py`.
+
+| # | Probe | Result (the planned case in bold) | File SHA-256 |
+|---|---|---|---|
+| 1 | `AwardRequest.ownership` defaults to `"unchanged"` | **O1 fails** (1 failed, 18 passed) | `api/item_authoring.py` `325a7522efe571fd4a15789051e15e306a46c7f9dafbc18ab70c9168759b115e` |
+| 2 | Skip the ownership-token comparison | **O3 stale-ownership fails**, also O3 already-owns and O4 stale (3 failed) | `commands/item_operations.py` `15c4995555ec2f485a40879ebf54fc719e417d317d6ac59f77a05935f567116d` |
+| 3 | `item_ownership` reversibility reads the item token | **O5 first case fails**, and O5 second (2 failed) | `commands/event_corrections.py` `040c381a562eedac5a996c878a9f97ab2dd308b6f0e65e4e4498192c06643bd1` |
+| 4 | `change_item_ownership` calls `_write_state` | **O4 byte-identity fails** among 9 failures (O2, O3, O4 x3, O5 x3, O7), the broad failure being the probe's own side effects | same as probe 2 |
+
+**Adaptations to existing tests (plan §6.1 "Permitted adaptations"), each with a grading line (exposure + consequence + additional evidence = total, action).**
+- **A1 `test_api_item_runtime.py` helpers:** an award sent no intent (old implicit `set_owner=true`) and a transfer none (old `transfer_ownership=false`); they now send `assign_to_holder` with the ownership token read from the view, and `unchanged`. The same helper serves `test_api_item_corrections`, `test_effect_attribution_writers` and `test_event_origin_corrections`. 3+2+0 = 5, keep unchanged coverage at the cheapest layer: the helper change preserves every old assertion.
+- **A2 `test_api_item_runtime.py` audit counts:** `award_item` audit rows 1 to 2 (two assertions, including the replay test; R9, the plan's listed adaptation). 2+1+1 = 4.
+- **A3 `test_api_item_runtime.py::..._without_a_token_for_adapters` (renamed `..._and_the_token_is_required`):** the old step posted a transfer with the token omitted and expected it to be unchecked and succeed (the retired adapter path, IF-C19-7); it now asserts 422 and that nothing moved, then picks the item up with the token. 3+2+3 = 8, keep: the new assertion is the R2 contract.
+- **A4 `test_api_items.py` (10 transfer request bodies):** gain `expected_last_event_id: null` and `ownership: "unchanged"` (old implicit: token omitted and unchecked, ownership unchanged). 2+1+0 = 3, keep (inputs only).
+- **A5 `test_api_item_corrections.py::test_a_correction_is_refused_once_the_item_has_moved_on`:** the preview's reasons were all `state_changed`; now the ownership effect has no reason (its own token is unchanged) and the mechanical effects are `state_changed`, with the whole correction still refused. 3+3+2 = 8, keep, and O5 adds the opposite case.
+- **A6 `test_item_runtime_concurrency.py`:** the award fixture assigns the owner explicitly with a token read in the racer's transaction (old default `set_owner=true`), and the transfer racer states `unchanged`. 2+2+0 = 4, keep: same races, same results.
+- **A7 `test_state_target_guards.py` (`item_holder`):** `expected_last_event_id=None`, `ownership="unchanged"` added. 2+1+0 = 3, inputs only.
+- **A8 `tests/scenario/test_item_commands.py`:** calls pass the token and intent (`None`/`unchanged`, then the first event for the second call). One assertion **changed**, not just its inputs: `test_two_concurrent_first_placements_for_the_same_item_serialize` used to expect two clean sequential writes (both with the token omitted); under R2 both racers read "no state yet", so the serialized loser is a `StaleWriteError`, and the test now asserts exactly one winner, one stale refusal, one inventory row and one `item_transferred` event (was two). The property it protects (no unique violation on the inventory entry) is kept. 3+3+2 = 8.
+- **A9 R01 pins:** the manifest and pending-routes file regenerated; counts 196 to 197 finalized (e2, e4, pending-routes, s5e6), deferred 131 to 132 (e1, e2, o2) and 133 to 134, post-write families 158 to 159, S4 inventory 54 to 55 (test renamed `..._resolves_to_55_handlers`), `operation_scope` 54 to 55. 1+1+0 = 2, mechanical inventory pins; each carries a note naming this task.
+- **A10 `tests/scenario/test_phase15_completion_flow.py`:** the award sends `assign_to_holder` with the token (old implicit owner assignment; its next assertion expects an owner). 3+2+0 = 5.
+- **A11 `test_api_characters_inventory_only.py`:** `ownership_last_event_id` added to the withheld-key list (a strengthening, not a weakening; O9's restricted half). 3+3+3 = 9.
+- **A12 portal `ItemWorkspace.test.tsx` and `AwardItemSection.test.tsx`:** request bodies now carry `ownership` (and the ownership token when assigning) instead of `set_owner`/`transfer_ownership`; the place bodies carry `ownership: "unchanged"`; lost-answer retry tests choose an ownership first. New cases: no default choice, intent without a token when `unchanged`, and the stale-ownership 409 showing the ordinary Load latest recovery. 3+2+2 = 7.
+
+No assertion was removed, and the only changed assertion with new semantics is A8 and A3 (both required by R2).
+
+**Deviations (each a change from the plan as written).**
+- **D1. Revision id.** `163_item_ownership_event_type`, not `163_item_ownership_change_event_type` (36 characters exceeds `alembic_version.version_num varchar(32)`); the migration test asserts the length. Plan §5.1 now says so.
+- **D2. `error.detail`.** The plan's `detail.side` needed a field on the error envelope. `SafeMessageError` gained a fixed, type-level `safe_detail` (never built from input, like `safe_message`), and the safe-message handler returns it as `error.detail`. Used only by the two new stale classes; every other error is unchanged. This touches `domain/errors.py` and `api/errors.py`, which §6.1 does not list.
+- **D3. Request models.** `AwardRequest.ownership` and the transfer's are typed `Literal | None = None` so a missing value reaches the route as 422 `ownership_intent_required` (a bare required field would be a generic 422); the check runs before the idempotency reservation. The command parameters themselves have no default.
+- **D4. Second audit row** is written only when an ownership row was actually written (a holder who already owns writes none).
+- **D5.** The party inventory rows keep their current fields (§3.9 names the authoring view and the full character inventory).
+- **D6. OD-C19-1** recorded in this records commit (§4.2, register), on the owner's mid-task instruction.
+
+**Open items.**
+1. **Destroyed items.** `change_item_ownership` follows §3.4 literally (its lock list excludes the mechanical rows), so it does not refuse a destroyed item; the rule "a destroyed item takes no further operation" is not applied to it. Luna to confirm.
+2. **Revision 164's id** is 44 characters (D1) and must be shortened in S02-T01.
+3. **No race test for the ownership lock.** The plan lists none for S01-T01; I did not add one, and nothing here claims the ownership-row lock order is exercised under contention.
+4. Not run, by plan: Foundry (no item route is called), a local full suite, any harness work. No migration, reset or restore ran against any database except per-session or throwaway test databases.
+5. Still pending, unchanged: OD-C17-2, owner acceptance, and S01-T02 (which waits for Luna's review).
+
