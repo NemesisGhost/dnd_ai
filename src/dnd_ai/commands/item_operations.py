@@ -585,8 +585,15 @@ def _validate_intent(
     if ownership == "assign_to_holder":
         if holder_entity_id is None or container_id is not None or location_id is not None:
             raise OwnershipHolderRequiredError("assign_to_holder needs a holder")
-        if isinstance(expected_ownership, _Unset):
-            raise OwnershipTokenRequiredError("assign_to_holder needs expected_ownership_event_id")
+        require_ownership_token(ownership, expected_ownership)
+
+
+def require_ownership_token(ownership: str, expected_ownership: Token) -> None:
+    """An assigning intent must carry its ownership token; an explicit null is a supplied token (first placement).
+
+    The routes call this before any idempotency lookup or reservation, so a replay never stands in for it."""
+    if ownership == "assign_to_holder" and isinstance(expected_ownership, _Unset):
+        raise OwnershipTokenRequiredError("assign_to_holder needs expected_ownership_event_id")
 
 
 def _result(

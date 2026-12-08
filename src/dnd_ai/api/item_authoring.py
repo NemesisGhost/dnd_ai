@@ -45,6 +45,7 @@ from dnd_ai.commands.item_operations import (
     end_item_attunement,
     equip_item,
     repair_item,
+    require_ownership_token,
     unequip_item,
 )
 from dnd_ai.domain.access import AccessContext
@@ -487,6 +488,12 @@ def award_endpoint(
     ownership = body.ownership
     if ownership is None:
         raise OwnershipIntentRequiredError("ownership is required")
+    expected_ownership = (
+        body.expected_ownership_event_id
+        if "expected_ownership_event_id" in body.model_fields_set
+        else UNSET
+    )
+    require_ownership_token(ownership, expected_ownership)  # before any idempotency lookup (F1)
     return _operate(
         command_name="award_item",
         item_instance_id=item_instance_id,
@@ -503,11 +510,7 @@ def award_endpoint(
             holder_entity_id=body.holder_entity_id,
             quantity=body.quantity,
             ownership=ownership,
-            expected_ownership_event_id=(
-                body.expected_ownership_event_id
-                if "expected_ownership_event_id" in body.model_fields_set
-                else UNSET
-            ),
+            expected_ownership_event_id=expected_ownership,
             **_common(body),
             plan=plan,
         ),

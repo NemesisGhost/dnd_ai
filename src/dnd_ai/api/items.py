@@ -77,7 +77,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import Connection
 
-from dnd_ai.commands.item_operations import UNSET
+from dnd_ai.commands.item_operations import UNSET, require_ownership_token
 from dnd_ai.commands.items import _identify_item_impl, _transfer_item_possession_impl
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authorization import AuthorizationPlan
@@ -198,6 +198,14 @@ def transfer_item_possession_endpoint(
 ) -> TransferItemPossessionResponse:
     if body.ownership is None:
         raise OwnershipIntentRequiredError("ownership is required")
+    expected_ownership = (
+        body.expected_ownership_event_id
+        if "expected_ownership_event_id" in body.model_fields_set
+        else UNSET
+    )
+    require_ownership_token(
+        body.ownership, expected_ownership
+    )  # before any idempotency lookup (F1)
     reservation_id: uuid.UUID | None = None
     if idempotency_key is not None:
         fingerprint_payload: dict[str, Any] = {
@@ -232,11 +240,7 @@ def transfer_item_possession_endpoint(
         event_details=body.event_details,
         expected_last_event_id=body.expected_last_event_id,
         ownership=body.ownership,
-        expected_ownership_event_id=(
-            body.expected_ownership_event_id
-            if "expected_ownership_event_id" in body.model_fields_set
-            else UNSET
-        ),
+        expected_ownership_event_id=expected_ownership,
         actor_user_id=access.user_id,
     )
     assert result.inventory_entry_id is not None
