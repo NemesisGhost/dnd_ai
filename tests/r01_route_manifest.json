@@ -8165,8 +8165,7 @@
     "reader:world_authority",
     "scope:authoring",
     "scope:operation"
-   ],
-   "dnd_ai.commands.item_operations.require_ownership_token": []
+   ]
   },
   "command_scope_markers": [
    "reader:access_context",
@@ -8184,12 +8183,10 @@
     "narrative.event_effects",
     "narrative.event_participants",
     "narrative.events"
-   ],
-   "dnd_ai.commands.item_operations.require_ownership_token": []
+   ]
   },
   "commands": [
-   "dnd_ai.commands.item_operations.award_item",
-   "dnd_ai.commands.item_operations.require_ownership_token"
+   "dnd_ai.commands.item_operations.award_item"
   ],
   "dependencies": [
    {
@@ -8669,12 +8666,10 @@
  {
   "audit": true,
   "command_markers": {
-   "dnd_ai.commands.item_operations.require_ownership_token": [],
    "dnd_ai.commands.items._transfer_item_possession_impl": []
   },
   "command_scope_markers": [],
   "command_writes": {
-   "dnd_ai.commands.item_operations.require_ownership_token": [],
    "dnd_ai.commands.items._transfer_item_possession_impl": [
     "campaign.campaign_inventory_entries",
     "campaign.campaign_item_state",
@@ -8687,7 +8682,6 @@
    ]
   },
   "commands": [
-   "dnd_ai.commands.item_operations.require_ownership_token",
    "dnd_ai.commands.items._transfer_item_possession_impl"
   ],
   "dependencies": [
