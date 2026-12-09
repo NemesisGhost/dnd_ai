@@ -4,14 +4,13 @@ Plan: docs/delivery/p15-c17-character-core-cutover-plan.md §3.1-§3.4, §3.8, �
 §3.7, A-1; rules foundations T1, T22, T24.
 
 Campaigns A and B share the primary timeline; C is on a branch of it. K is a published NPC of the world, so every
-campaign's GM can reach it. A legacy timeline-keyed row for K, written by the test with HP and a build, sits on the
-shared timeline throughout (S2): no surface may read it, and no write may change it.
+campaign's GM can reach it. (S2, the inertness of a legacy timeline-keyed row, was retired with that table by revision
+164, P15-C19-S02-T01; the surviving cases below are the per-campaign isolation it sat beside.)
 
 - S1: initializing K only in A leaves B uninitialized on every surface (HP 409, activation 409, view HP `null`, builds
   list `initialized: false`, empty sheet, encounter preparation HP `null`). B then initializes with other values; an HP
   change in A leaves B's row byte-identical; A and B activate different world-shared builds and each surface shows its
   own.
-- S2: the legacy row is never read, and after every write it is byte-identical.
 - S3 (T24): C, on a branch, reads K uninitialized everywhere although A has state and an event-activated build; A's
   later change never appears in C; C initializes and activates independently.
 - S5: callers without access get today's non-disclosing answers, identical whether or not any campaign initialized K;
@@ -46,12 +45,10 @@ from tests.database.test_api_knowledge_runtime import published_npc
 from tests.database.test_api_routes_travel import clock_at
 from tests.database.test_character_build_concurrency import Fixture
 from tests.database.test_character_build_concurrency import fx as build_race  # noqa: F401
-from tests.factories import make_character_state
 from tests.r01_support import fixture_plan
 
 pytestmark = pytest.mark.database
 
-_LEGACY = "campaign.character_state"
 _CAMPAIGN = "campaign.campaign_character_state"
 
 
@@ -147,14 +144,6 @@ class World:
         ).one_or_none()
         return None if found is None else tuple(found)
 
-    def legacy(self) -> tuple:
-        return tuple(
-            self.c.execute(
-                text(f"SELECT * FROM {_LEGACY} WHERE timeline_id = :t AND character_id = :k"),
-                {"t": self.timeline, "k": self.k},
-            ).one()
-        )
-
 
 def _code(response: Any) -> str | None:
     try:
@@ -184,16 +173,6 @@ def w(harness: AuthoringHarness, db_connection: Connection) -> World:
     assert b.status_code == 201, b.text
     k = published_npc(s, "Kestrel")
     shared = [create_build(s, k, label=label)["character_build_id"] for label in ("One", "Two")]
-    legacy_build = create_build(s, k, label="Legacy")["character_build_id"]
-    # S2: a legacy timeline row with HP and a build, as a pre-switch row would exist.
-    make_character_state(
-        db_connection,
-        timeline,
-        uuid.UUID(k),
-        current_hit_points=3,
-        maximum_hit_points=30,
-        character_build_id=uuid.UUID(legacy_build),
-    )
     return World(
         s=s, a=s.cid, b=b.json()["campaign_id"], timeline=timeline, k=k, now=now, shared=shared
     )
@@ -202,9 +181,8 @@ def w(harness: AuthoringHarness, db_connection: Connection) -> World:
 # --- S1 and S2 --------------------------------------------------------------------------------------
 
 
-def test_s1_s2_state_is_per_campaign_on_one_timeline_and_the_legacy_row_is_inert(w: World) -> None:
-    legacy = w.legacy()
-    # Nothing initialized anywhere: both campaigns answer uninitialized, although the legacy row has HP and a build.
+def test_s1_state_is_per_campaign_on_one_timeline(w: World) -> None:
+    # Nothing initialized anywhere: both campaigns answer uninitialized.
     for cid in (w.a, w.b):
         assert w.view(cid).json()["current_hit_points"] is None
         builds = w.builds(cid).json()
@@ -256,15 +234,12 @@ def test_s1_s2_state_is_per_campaign_on_one_timeline_and_the_legacy_row_is_inert
         listed = w.builds(cid).json()
         assert listed["active_build_id"] == build
         assert [b["character_build_id"] for b in listed["builds"] if b["is_active"]] == [build]
-    # S2: after every write the legacy row is byte-identical.
-    assert w.legacy() == legacy
 
 
 # --- S3 ---------------------------------------------------------------------------------------------
 
 
 def test_s3_a_branch_campaign_starts_uninitialized_and_never_sees_a_later_change(w: World) -> None:
-    legacy = w.legacy()
     assert w.initialize(w.a, 20).status_code == 201
     assert w.activate(w.a, w.shared[0], None).status_code == 200  # administrative baseline
     assert w.activate(w.a, w.shared[1], w.shared[0]).status_code == 200  # an event-activated build
@@ -286,7 +261,6 @@ def test_s3_a_branch_campaign_starts_uninitialized_and_never_sees_a_later_change
     assert w.sheet(c_cid).json()["character_build_id"] == w.shared[0]
     assert w.view(w.a).json()["current_hit_points"] == 16
     assert w.sheet(w.a).json()["character_build_id"] == w.shared[1]
-    assert w.legacy() == legacy
 
 
 # --- S5 ---------------------------------------------------------------------------------------------

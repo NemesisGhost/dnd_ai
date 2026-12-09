@@ -2,15 +2,13 @@
 
 Plan: docs/delivery/p15-c18-conditions-resources-cutover-plan.md §3.1-§3.4, §3.6, §3.8 and §6.1; ADR 0021 §3.5, A-1;
 rules foundations T22, T57. Applying and removing a condition read and write only the route campaign's
-`campaign_character_conditions` rows; the legacy timeline-keyed rows are inert and never read.
+`campaign_character_conditions` rows (the legacy timeline-keyed table was retired by revision 164).
 
-Campaigns A and B share the primary timeline T; C is on a branch of T. K is a published NPC. A legacy condition row for
-K on T (written by the test with the legacy factory) sits there throughout the harness cases (K2).
+Campaigns A and B share the primary timeline T; C is on a branch of T. K is a published NPC.
 
 - K1: A's `poisoned` is absent in B; B's removal is `changed: false`; B's `stunned` leaves A's set unchanged; A's
   removal leaves B's set unchanged; each campaign's events are attributed to that campaign.
-- K2: the legacy rows are never read, an apply over a legacy-held condition is a real change, a remove of a legacy-only
-  condition is a no-op, and the legacy rows are byte-identical after every write.
+- K2: (S02-T01) the legacy-inertness half is retired with the legacy table; the per-campaign half of K1 stands.
 - K3: a branch campaign lists none and applies independently.
 - K4: the ruleset boundary on the C14 two-version fixture (400 `condition_ruleset_mismatch`, nothing written).
 - K5: non-disclosure and authorization.
@@ -45,13 +43,12 @@ from tests.database.test_character_build_concurrency import fx as build_race  # 
 from tests.database.test_character_build_version_guard import TwoVersions
 from tests.database.test_character_build_version_guard import w as two_versions  # noqa: F401
 from tests.database.test_content_authoring_concurrency import observed_race
-from tests.factories import make_character_condition, make_condition
+from tests.factories import make_condition
 from tests.r01_support import fixture_plan  # noqa: F401
 
 pytestmark = pytest.mark.database
 
 _CONDITIONS = "campaign.campaign_character_conditions"
-_LEGACY = "campaign.character_conditions"
 
 
 @pytest.fixture
@@ -121,18 +118,6 @@ class World:
             )
         ]
 
-    def legacy(self) -> list[tuple]:
-        return [
-            tuple(r)
-            for r in self.c.execute(
-                text(
-                    f"SELECT * FROM {_LEGACY} WHERE timeline_id = :t AND character_id = :k "
-                    "ORDER BY condition_id"
-                ),
-                {"t": self.timeline, "k": self.k},
-            )
-        ]
-
     def attributed_to(self, event: str) -> set[str]:
         return {
             str(r[0])
@@ -151,7 +136,6 @@ class World:
                 text(f"""
                     SELECT
                       (SELECT count(*) FROM {_CONDITIONS}),
-                      (SELECT count(*) FROM {_LEGACY}),
                       (SELECT count(*) FROM narrative.events),
                       (SELECT count(*) FROM narrative.event_effects),
                       (SELECT count(*) FROM campaign.event_effect_attributions),
@@ -197,13 +181,6 @@ def w(harness: AuthoringHarness, db_connection: Connection) -> World:
     poisoned, stunned, prone = (
         _condition(db_connection, version, code) for code in ("poisoned", "stunned", "prone")
     )
-    # K2: legacy rows for K on the shared timeline, as a pre-switch database would hold them.
-    make_character_condition(
-        db_connection, timeline, uuid.UUID(k), uuid.UUID(poisoned), source_description="legacy"
-    )
-    make_character_condition(
-        db_connection, timeline, uuid.UUID(k), uuid.UUID(prone), source_description="legacy"
-    )
     return World(
         s=s,
         a=s.cid,
@@ -221,22 +198,17 @@ def w(harness: AuthoringHarness, db_connection: Connection) -> World:
 # --- K1 and K2 --------------------------------------------------------------------------------------
 
 
-def test_k1_k2_conditions_are_per_campaign_and_the_legacy_rows_are_inert(w: World) -> None:
-    legacy = w.legacy()
-    assert len(legacy) == 2
-    # The legacy poisoned and prone rows are never read: both campaigns list none.
+def test_k1_conditions_are_per_campaign(w: World) -> None:
+    # Neither campaign holds a condition yet.
     assert w.listed(w.a) == [] and w.listed(w.b) == []
 
     applied = w.apply(w.a, w.poisoned, source_description="A's bite")
-    assert (
-        applied.status_code == 200 and applied.json()["changed"] is True
-    )  # a real change over a legacy-held one
+    assert applied.status_code == 200 and applied.json()["changed"] is True
     a_event = applied.json()["event_id"]
     assert w.attributed_to(a_event) == {w.a}
     assert w.listed(w.a) == ["poisoned"] and w.listed(w.b) == []
-    assert w.legacy() == legacy
 
-    # B's removal of poisoned is a no-op although a legacy row and A's row exist; A's row is byte-identical.
+    # B's removal of poisoned is a no-op although A's row exists; A's row is byte-identical.
     a_rows = w.rows(w.a)
     noop = w.remove(w.b, w.poisoned)
     assert (
@@ -244,7 +216,7 @@ def test_k1_k2_conditions_are_per_campaign_and_the_legacy_rows_are_inert(w: Worl
         and noop.json()["changed"] is False
         and noop.json()["event_id"] is None
     )
-    assert w.rows(w.a) == a_rows and w.legacy() == legacy
+    assert w.rows(w.a) == a_rows
 
     # B applies stunned; A's set is unchanged.
     stunned = w.apply(w.b, w.stunned)
@@ -263,9 +235,8 @@ def test_k1_k2_conditions_are_per_campaign_and_the_legacy_rows_are_inert(w: Worl
     assert (w.listed(w.a), w.listed(w.b)) == (["poisoned"], ["stunned"])
     assert w.rows(w.a) == a_rows
 
-    # A removing a condition present only in the legacy table is a no-op.
+    # A removing a condition it does not hold is a no-op.
     assert w.remove(w.a, w.prone).json()["changed"] is False
-    assert w.legacy() == legacy
 
     # A removes poisoned; B's set is unchanged.
     b_rows = w.rows(w.b)
@@ -275,7 +246,6 @@ def test_k1_k2_conditions_are_per_campaign_and_the_legacy_rows_are_inert(w: Worl
     }
     assert (w.listed(w.a), w.listed(w.b)) == ([], ["stunned"])
     assert w.rows(w.b) == b_rows
-    assert w.legacy() == legacy
 
 
 # --- K3 ---------------------------------------------------------------------------------------------
@@ -289,7 +259,6 @@ def test_k3_a_branch_campaign_lists_none_and_applies_independently(w: World) -> 
     applied = w.apply(c_cid, w.stunned)
     assert applied.status_code == 200 and applied.json()["changed"] is True
     assert (w.listed(c_cid), w.listed(w.a)) == (["stunned"], ["poisoned"])
-    assert len(w.legacy()) == 2
 
 
 # --- K4 ---------------------------------------------------------------------------------------------
@@ -576,7 +545,7 @@ def test_k7_corrections_of_a_condition_event_are_unchanged(w: World) -> None:
     assert [(e["component"], e["reason"]) for e in preview.json()["effects"]] == [
         ("condition_id", "unsupported_effect")
     ]
-    legacy, rows, snapshot = w.legacy(), w.rows(w.a), w.writes()
+    rows, snapshot = w.rows(w.a), w.writes()
     for action in ("void", "correct"):
         body: dict[str, Any] = {"reason": "Mistaken"}
         if action == "correct":
@@ -592,7 +561,7 @@ def test_k7_corrections_of_a_condition_event_are_unchanged(w: World) -> None:
             409,
             "correction_not_reversible",
         )
-        assert (w.legacy(), w.rows(w.a), w.writes()) == (legacy, rows, snapshot)
+        assert (w.rows(w.a), w.writes()) == (rows, snapshot)
     # B (its GM here is the world owner) is refused as C16's 404: the event is another campaign's mechanical event.
     assert w.gm.get(f"/campaigns/{w.b}/events/{event}/correction-preview").status_code == 404
 

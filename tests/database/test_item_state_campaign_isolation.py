@@ -7,7 +7,8 @@ ruleset version made for the world, also explicitly. Nothing here relies on defa
 
 - I1 same-timeline independence: B's views show the item unheld with defaults and a null token; B writes without being
   stale; each campaign's rows are byte-identical after the other's writes; each event is attributed to its campaign.
-- I2 legacy rows are inert: legacy state, possession and attunement rows are never read, and never written.
+- I2 a campaign that has not acted shows the defaults, and its first operations are real changes (the legacy-inertness half
+  was retired with the legacy tables by revision 164).
 - I3 token independence: B's operations and a shared ownership change never make A's item token stale.
 - I4 the attunement limit is per (campaign, character): the HTTP half here, the two races (one waiting on the other's
   advisory lock in one campaign; two campaigns not waiting on each other) on committed fixtures below.
@@ -48,9 +49,6 @@ from tests.database.test_item_runtime_concurrency import (  # noqa: F401 - fixtu
 )
 from tests.factories import (
     make_campaign_item_attunement,
-    make_inventory_entry,
-    make_item_attunement,
-    make_item_state,
     make_ruleset_version_for_world,
 )
 from tests.r01_support import fixture_plan
@@ -126,7 +124,6 @@ _CAMPAIGN_TABLES = (
     "campaign_inventory_entries",
     "campaign_item_attunements",
 )
-_LEGACY_TABLES = ("item_state", "inventory_entries", "item_attunements")
 
 
 def rows(x: Two, cid: str, item_id: str) -> tuple[Any, ...]:
@@ -142,20 +139,6 @@ def rows(x: Two, cid: str, item_id: str) -> tuple[Any, ...]:
             )
         )
         for t in _CAMPAIGN_TABLES
-    )
-
-
-def legacy(x: Two, item_id: str) -> tuple[Any, ...]:
-    """The retired timeline-keyed rows of the item, whole."""
-    return tuple(
-        tuple(
-            tuple(r)
-            for r in x.c.execute(
-                text(f"SELECT * FROM campaign.{t} WHERE item_instance_id = :i ORDER BY 1"),  # noqa: S608 - fixed names
-                {"i": item_id},
-            )
-        )
-        for t in _LEGACY_TABLES
     )
 
 
@@ -276,16 +259,9 @@ def test_i1_b_sees_the_item_unheld_with_defaults_and_both_campaigns_write_indepe
 # --- I2 ---------------------------------------------------------------------------------------------------
 
 
-def test_i2_legacy_rows_are_never_read_and_never_written(x: Two) -> None:
+def test_i2_views_show_defaults_and_first_operations_are_real_changes(x: Two) -> None:
     k, j = pc(x.s, "Kestrel"), pc(x.s, "Jory")
     item_id = ring(x, "Dawn")
-    timeline, item_uuid = x.timeline, uuid.UUID(item_id)
-    make_item_state(x.c, timeline, item_uuid, quantity=9, condition_percentage=10, is_equipped=True)
-    make_inventory_entry(x.c, timeline, item_uuid, holder_entity_id=uuid.UUID(j))
-    make_item_attunement(x.c, timeline, item_uuid, uuid.UUID(j), attuned_world_time_id=x.now)
-    before = legacy(x, item_id)
-    assert all(before)  # the three legacy rows exist
-
     for actor, cid in ((x.a_gm, x.a), (x.b_gm, x.b)):
         seen = view(actor, cid, item_id)
         assert (seen["holder"], seen["attuned_to"], seen["last_event_id"]) == (None, None, None)
@@ -296,7 +272,7 @@ def test_i2_legacy_rows_are_never_read_and_never_written(x: Two) -> None:
         )
         assert item_id not in inventory_ids(actor, cid, j)
 
-    # A's first operation is a real change from the defaults (an already-placed legacy row would refuse it).
+    # A's first operation is a real change from the defaults.
     awarded = ok(award(x.a_gm, x.a, item_id, k))
     equipped = ok(op(x.a_gm, x.a, item_id, "equip", awarded["last_event_id"]))
     attuned = ok(op(x.a_gm, x.a, item_id, "attune", equipped["last_event_id"], character_id=k))
@@ -308,7 +284,6 @@ def test_i2_legacy_rows_are_never_read_and_never_written(x: Two) -> None:
         key=x.a_gm.fresh_key(),
     )
     assert voided.status_code == 200, voided.text
-    assert legacy(x, item_id) == before  # byte-identical after every operation and correction
 
 
 # --- I3 ---------------------------------------------------------------------------------------------------

@@ -123,7 +123,6 @@ def _purge_user_worlds(engine: Engine, user_id: uuid.UUID) -> None:
                 # triggers and foreign keys off, so nothing cascades).
                 "DELETE FROM campaign.party_memberships WHERE timeline_id IN (SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)",
                 "DELETE FROM campaign.timeline_clocks WHERE timeline_id IN (SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)",
-                "DELETE FROM campaign.character_state WHERE timeline_id IN (SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)",
                 "DELETE FROM campaign.campaign_character_state WHERE timeline_id IN (SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)",
                 "DELETE FROM campaign.campaign_character_conditions WHERE timeline_id IN (SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)",
                 "DELETE FROM campaign.campaign_character_resources WHERE timeline_id IN (SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)",

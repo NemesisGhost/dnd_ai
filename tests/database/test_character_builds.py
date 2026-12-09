@@ -124,7 +124,7 @@ def test_a_character_may_have_more_than_one_build(db_connection: Connection, f: 
 
 def test_a_build_is_no_longer_globally_current(db_connection: Connection, f: Fixture) -> None:
     """Revision 028: active-build selection moved to timeline state
-    (campaign.character_state.character_build_id) — character_builds no
+    (campaign.campaign_character_state.character_build_id) — character_builds no
     longer has an is_current column or a global uniqueness rule at all. Two
     builds for the same character coexist freely; see
     test_character_timeline_state.py for the timeline-scoped selection this

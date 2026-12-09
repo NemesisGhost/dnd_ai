@@ -5,7 +5,7 @@
 current condition and current possessor in the *route campaign*, and
 `campaign.item_ownership` its legal owner on the shared timeline
 (docs/architecture/DATABASE_MODEL.md §11; ADR 0021 OD-1, OD-20). There is no
-maintained `campaign.character_inventory` index table; this module queries
+maintained character-inventory index (the derived view of revision 077 was removed by revision 164); this module queries
 `campaign.campaign_inventory_entries` directly and joins the item-level tables.
 No row of another campaign, and no legacy timeline row, is read: a campaign with
 no row for an item sees it unheld, with the definition's defaults (plan P15-C19

@@ -533,10 +533,6 @@ def w(postgres_engine: Engine) -> Iterator[World]:
             text("DELETE FROM campaign.event_effect_attributions WHERE campaign_id = :c"),
             {"c": world.campaign_id},
         )
-        cleanup.execute(
-            text("DELETE FROM campaign.character_state WHERE timeline_id = :t"),
-            {"t": world.timeline_id},
-        )
         cleanup.execute(  # P15-C17: campaign-keyed state, written by the switched commands
             text("DELETE FROM campaign.campaign_character_state WHERE timeline_id = :t"),
             {"t": world.timeline_id},

@@ -37,7 +37,6 @@ from tests.factories import (
     make_campaign_character_state,
     make_character,
     make_character_build,
-    make_character_state,
     make_ruleset_version_for_world,
     make_timeline,
     make_user,
@@ -188,16 +187,8 @@ def test_f1_the_campaign_row_is_returned_and_resolves_null_shared_and_own_campai
 
 def test_f2_without_a_campaign_row_nothing_else_is_consulted(s: Setting) -> None:
     c = s.connection
-    # A legacy row on A's own timeline with HP and a build; another campaign's row on that timeline; a parent-timeline
-    # campaign's row, and a legacy row on the parent too.
-    make_character_state(
-        c,
-        s.branch,
-        s.character,
-        current_hit_points=3,
-        maximum_hit_points=30,
-        character_build_id=s.shared_build,
-    )
+    # Another campaign's row on A's own timeline, and a parent-timeline campaign's row. (The legacy timeline-keyed rows
+    # this case once also planted on both timelines can no longer exist: revision 164 removed that table.)
     make_campaign_character_state(
         c,
         s.b,
@@ -212,14 +203,6 @@ def test_f2_without_a_campaign_row_nothing_else_is_consulted(s: Setting) -> None
         s.character,
         current_hit_points=9,
         maximum_hit_points=32,
-        character_build_id=s.other_shared_build,
-    )
-    make_character_state(
-        c,
-        s.parent,
-        s.character,
-        current_hit_points=11,
-        maximum_hit_points=33,
         character_build_id=s.other_shared_build,
     )
 

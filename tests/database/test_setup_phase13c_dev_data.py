@@ -251,16 +251,7 @@ def test_the_fixture_items_are_recorded_in_campaign_a_through_the_commands(
         ),
         {"c": campaign_a, **names},
     ).scalar_one()
-    legacy = db_connection.execute(
-        text(
-            "SELECT (SELECT count(*) FROM campaign.inventory_entries "  # noqa: S608 - fixed text
-            f"WHERE item_instance_id IN {items}) "
-            "+ (SELECT count(*) FROM campaign.item_state "
-            f"WHERE item_instance_id IN {items})"
-        ),
-        names,
-    ).scalar_one()
-    assert other_campaigns == 0 and legacy == 0
+    assert other_campaigns == 0
     ownership = db_connection.execute(
         text(f"SELECT count(*) FROM campaign.item_ownership WHERE item_instance_id IN {items}"),  # noqa: S608
         names,

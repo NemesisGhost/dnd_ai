@@ -2,15 +2,14 @@
 
 Plan: docs/delivery/p15-c18-conditions-resources-cutover-plan.md §3.1-§3.5, §3.6, §3.8 and §6.2; owner decision
 OD-C18-1 option (a) (plan §10.3); ADR 0021 §2.5a, §3.5, A-1; rules foundations T22, T57. Adjusting a resource reads and
-writes only the route campaign's `campaign_character_resources` row; the legacy timeline-keyed rows are inert and never
-read. A campaign begins tracking a resource only through the internal administrative command `track_character_resource`
+writes only the route campaign's `campaign_character_resources` row; the legacy timeline-keyed table was retired by
+revision 164. A campaign begins tracking a resource only through the internal administrative command `track_character_resource`
 (no route).
 
-Campaigns A and B share the primary timeline T; C is on a branch of T. K is a published NPC. A legacy resource row for K
-on T (amounts 1/4, written with the legacy factory) sits there throughout the harness cases.
+Campaigns A and B share the primary timeline T; C is on a branch of T. K is a published NPC.
 
 - R1, R2: A tracks `ki_point` 3/3 and spends 1; B's adjust is the 404 an unknown resource gets; B tracks 5/5 and spends 2;
-  each view shows its own amounts; the legacy row is never read and is byte-identical after every write.
+  each view shows its own amounts.
 - R3: a branch campaign tracks none and gets the 404.
 - R4: bounds are 400 and write nothing; a net-zero adjust is a no-op.
 - R5: tracking (option (a)): administrative, defaulting to the maximum; a duplicate and a wrong-version definition write
@@ -51,12 +50,11 @@ from tests.database.test_character_build_concurrency import fx as build_race  # 
 from tests.database.test_character_build_version_guard import TwoVersions
 from tests.database.test_character_build_version_guard import w as two_versions  # noqa: F401
 from tests.database.test_content_authoring_concurrency import observed_race
-from tests.factories import make_character_resource, make_resource_definition
+from tests.factories import make_resource_definition
 
 pytestmark = pytest.mark.database
 
 _RESOURCES = "campaign.campaign_character_resources"
-_LEGACY = "campaign.character_resources"
 
 
 @pytest.fixture
@@ -139,17 +137,6 @@ class World:
             )
         ]
 
-    def legacy(self) -> list[tuple]:
-        return [
-            tuple(r)
-            for r in self.c.execute(
-                text(
-                    f"SELECT * FROM {_LEGACY} WHERE timeline_id = :t AND character_id = :k ORDER BY 1, 2, 3"
-                ),
-                {"t": self.timeline, "k": self.k},
-            )
-        ]
-
     def attributed_to(self, event: str) -> set[str]:
         return {
             str(r[0])
@@ -167,7 +154,6 @@ class World:
                 text(f"""
                     SELECT
                       (SELECT count(*) FROM {_RESOURCES}),
-                      (SELECT count(*) FROM {_LEGACY}),
                       (SELECT count(*) FROM narrative.events),
                       (SELECT count(*) FROM narrative.event_effects),
                       (SELECT count(*) FROM campaign.event_effect_attributions),
@@ -210,10 +196,6 @@ def w(harness: AuthoringHarness, db_connection: Connection) -> World:
     assert created.status_code == 201, created.text
     k = published_npc(s, "Kestrel")
     ki = _resource(db_connection, version, "ki_point")
-    # R2: a legacy resource row for K on the shared timeline (1 of 4), as a pre-switch database would hold it.
-    make_character_resource(
-        db_connection, timeline, uuid.UUID(k), uuid.UUID(ki), current_amount=1, maximum_amount=4
-    )
     return World(
         s=s,
         a=s.cid,
@@ -229,17 +211,15 @@ def w(harness: AuthoringHarness, db_connection: Connection) -> World:
 # --- R1 and R2 --------------------------------------------------------------------------------------
 
 
-def test_r1_r2_resources_are_per_campaign_and_the_legacy_row_is_inert(w: World) -> None:
-    legacy = w.legacy()
-    assert len(legacy) == 1
-    # Untracked everywhere (the legacy row is never read): the view lists none and an adjust is the 404 of an unknown id.
+def test_r1_resources_are_per_campaign(w: World) -> None:
+    # Untracked everywhere: the view lists none and an adjust is the 404 of an unknown id.
     assert w.listed(w.a) == [] and w.listed(w.b) == []
     unknown = w.adjust(w.a, -1, resource=str(uuid.uuid4()))
     untracked = w.adjust(w.a, -1)
     assert (untracked.status_code, untracked.json()["error"]["code"]) == (404, "not_found")
     assert (unknown.status_code, unknown.json()["error"]["code"]) == (404, "not_found")
     assert untracked.json()["error"]["message"] == unknown.json()["error"]["message"]
-    assert w.legacy() == legacy and w.rows(w.a) == []
+    assert w.rows(w.a) == []
 
     w.track(w.a, 3)
     assert w.listed(w.a) == [("ki_point", 3, 3)] and w.listed(w.b) == []
@@ -249,7 +229,6 @@ def test_r1_r2_resources_are_per_campaign_and_the_legacy_row_is_inert(w: World) 
     assert w.attributed_to(spent.json()["event_id"]) == {w.a}
     assert w.listed(w.a) == [("ki_point", 2, 3)]
     a_rows = w.rows(w.a)
-    assert w.legacy() == legacy
 
     # B: its adjust is the 404 of an unknown resource, identical in body, and A's row is byte-identical.
     refused = w.adjust(w.b, -1)
@@ -265,7 +244,6 @@ def test_r1_r2_resources_are_per_campaign_and_the_legacy_row_is_inert(w: World) 
     }
     assert (w.listed(w.a), w.listed(w.b)) == ([("ki_point", 2, 3)], [("ki_point", 3, 5)])
     assert w.rows(w.a) == a_rows
-    assert w.legacy() == legacy
 
 
 # --- R3 ---------------------------------------------------------------------------------------------
@@ -280,7 +258,6 @@ def test_r3_a_branch_campaign_tracks_none_and_gets_the_404(w: World) -> None:
     w.track(c_cid, 6, 4)
     assert w.adjust(c_cid, -1).json()["changed"] is True
     assert (w.listed(c_cid), w.listed(w.a)) == ([("ki_point", 3, 6)], [("ki_point", 3, 3)])
-    assert len(w.legacy()) == 1
 
 
 # --- R4 ---------------------------------------------------------------------------------------------
@@ -304,8 +281,8 @@ def test_r4_bounds_are_400_and_write_nothing_and_a_net_zero_adjust_is_a_no_op(w:
     )
     # No row, event, effect, attribution or audit change; the 200 stores its replay receipt, and only that.
     after = w.writes()
-    assert (w.rows(w.a), after[:6]) == (rows, snapshot[:6])
-    assert after[6] == snapshot[6] + 1
+    assert (w.rows(w.a), after[:5]) == (rows, snapshot[:5])
+    assert after[5] == snapshot[5] + 1
 
 
 # --- R5 ---------------------------------------------------------------------------------------------
@@ -324,7 +301,7 @@ def test_r5_tracking_is_administrative_and_a_duplicate_writes_nothing(w: World) 
     assert tuple(row) == (4, 4, None)  # administrative: no event
     after = w.writes()
     assert (
-        after[0] == before[0] + 1 and after[2:] == before[2:]
+        after[0] == before[0] + 1 and after[1:] == before[1:]
     )  # one row, no event, effect, attribution, audit or receipt
     rows = w.rows(w.a)
     with pytest.raises(CharacterResourceAlreadyTrackedError) as duplicate, w.c.begin_nested():
@@ -620,7 +597,7 @@ def test_r7_corrections_of_a_resource_event_are_unchanged(w: World) -> None:
     assert [(e["component"], e["reason"]) for e in preview.json()["effects"]] == [
         ("current_amount", "unsupported_effect")
     ]
-    legacy, rows, snapshot = w.legacy(), w.rows(w.a), w.writes()
+    rows, snapshot = w.rows(w.a), w.writes()
     for action in ("void", "correct"):
         body: dict[str, Any] = {"reason": "Mistaken"}
         if action == "correct":
@@ -636,7 +613,7 @@ def test_r7_corrections_of_a_resource_event_are_unchanged(w: World) -> None:
             409,
             "correction_not_reversible",
         )
-        assert (w.legacy(), w.rows(w.a), w.writes()) == (legacy, rows, snapshot)
+        assert (w.rows(w.a), w.writes()) == (rows, snapshot)
     assert w.gm.get(f"/campaigns/{w.b}/events/{event}/correction-preview").status_code == 404
 
 

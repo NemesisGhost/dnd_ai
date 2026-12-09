@@ -273,7 +273,7 @@ character_builds = Table(
         nullable=False,
     ),
     # is_current removed by revision 028: active-build selection moved to
-    # timeline state (campaign.character_state.character_build_id), since a
+    # campaign state (campaign.campaign_character_state.character_build_id), since a
     # single global "current" flag cannot represent a character built
     # differently on two timelines after a branch.
     *_timestamps(),
@@ -283,7 +283,7 @@ character_builds = Table(
         "Ability scores, class levels, proficiencies, features, and spellcasting all "
         "belong to a build, not directly to the character, so re-leveling or rebuilding "
         "does not erase the prior build's history. Which build is active on a given "
-        "timeline is timeline state (campaign.character_state.character_build_id), not a "
+        "timeline is timeline state (campaign.campaign_character_state.character_build_id), not a "
         "property of the build itself — a character may use different builds on "
         "different timelines after a branch."
     ),

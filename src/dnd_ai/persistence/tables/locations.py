@@ -225,7 +225,7 @@ area_connections = Table(
             "tab, newline, and carriage-return-only values are all treated as blank and "
             "rejected (ck_area_connections_conditional_description_paired). Must be "
             "NULL when is_conditional is false. Not yet machine-evaluable — same "
-            "placeholder shape as campaign.character_conditions.source_description."
+            "placeholder shape as campaign.campaign_character_conditions.source_description."
         ),
     ),
     *_timestamps(),

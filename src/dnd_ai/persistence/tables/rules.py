@@ -177,7 +177,7 @@ conditions = _ruleset_lookup_table(
     "conditions",
     "condition_id",
     "A status a character can be under (poisoned, prone, ...). Definitions only — "
-    "campaign.character_conditions tracks who currently has "
+    "campaign.campaign_character_conditions tracks who currently has "
     "one.",
 )
 creature_types = _ruleset_lookup_table(
@@ -202,7 +202,7 @@ resource_definitions = _ruleset_lookup_table(
     "resource_definitions",
     "resource_definition_id",
     "A depletable/rechargeable resource kind (spell slot, ki point, rage use, ...). "
-    "Definitions only — campaign.character_resources tracks "
+    "Definitions only — campaign.campaign_character_resources tracks "
     "current and maximum amounts.",
 )
 

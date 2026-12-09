@@ -4,21 +4,24 @@ Plan: docs/delivery/p15-c17-character-core-cutover-plan.md §3.7, §3.8 and §6.
 Corrections of `current_hit_points` and `character_build_id` effects read and write the route campaign's
 `campaign_character_state` row only, with today's value comparison as the interim rule (no OD-C17-1 condition).
 
-Setup: campaign A on timeline T, character K (a published NPC), a legacy timeline row for K inserted by the test, and
-A's own row.
+Setup: campaign A on timeline T, character K (a published NPC) and A's own row.
 
-- a. Reversal is visible: an HP event E in A (20 -> 15, through the HP route); the legacy row's HP is set to 15, E's
-  `new_value`. Correcting E succeeds, A's view and builds list return 20, and the legacy row is byte-identical.
-- b. A legacy-only match refuses: a second HP event moves A's row to 12 while the legacy row stays at 15. E's preview
-  says `state_changed`; void and correct refuse and write nothing.
-- c. Builds likewise: an activation event whose new build equals the legacy row's build, while A's row names another
-  build, is not reversible and nothing is written.
-- d. A pre-switch event refuses: a C16-era HP event attributed to A changed only the legacy row (written by the test),
-  and A has no campaign row: `state_changed`, nothing written.
+(The original cases b and c planted a value on the legacy timeline-keyed row that equalled the event's new value, to
+prove a correction never matched against it. That table was removed by revision 164 (P15-C19-S02-T01), so those two
+subjects retired; cases b and c below keep their live rule: a later write to A's own row makes the earlier event
+not reversible.)
+
+- a. Reversal is visible: an HP event E in A (20 -> 15, through the HP route). Correcting E succeeds, and A's view and
+  builds list return 20.
+- b. A later HP event moves A's row to 12: E's preview says `state_changed`; void and correct refuse and write nothing.
+- c. Builds likewise: an activation event whose build a later activation replaced is not reversible and nothing is
+  written.
+- d. A pre-switch event refuses: a C16-era HP event attributed to A names a character for which A has no campaign row:
+  `state_changed`, nothing written.
 
 The invariant, asserted in every case: a correction that reports success changes the value `get_character_view` or
-`get_character_builds` returns for A (through their routes), and one that refuses changes no row in either table and
-records no correction event, effect, attribution or audit row.
+`get_character_builds` returns for A (through their routes), and one that refuses changes no row and records no
+correction event, effect, attribution or audit row.
 """
 
 import uuid
@@ -34,16 +37,10 @@ from tests.content_support import ContentSetup
 from tests.database.test_api_character_builds import create_build
 from tests.database.test_api_knowledge_runtime import published_npc
 from tests.database.test_api_routes_travel import clock_at
-from tests.factories import (
-    legacy_character_state_fixture_write,
-    make_character_state,
-    make_event,
-    make_event_effect,
-)
+from tests.factories import make_event, make_event_effect
 
 pytestmark = pytest.mark.database
 
-_LEGACY = "campaign.character_state"
 _CAMPAIGN = "campaign.campaign_character_state"
 
 
@@ -81,14 +78,6 @@ class Scene:
         assert response.status_code == 200, response.text
         return response.json().get("event_id")
 
-    def set_legacy(self, **values: Any) -> None:
-        sets = ", ".join(f"{column} = :{column}" for column in values)
-        with legacy_character_state_fixture_write(self.c):
-            self.c.execute(
-                text(f"UPDATE {_LEGACY} SET {sets} WHERE timeline_id = :t AND character_id = :k"),
-                {"t": self.timeline, "k": self.k, **values},
-            )
-
     # --- what the readers return, and every row the invariant watches ---------------------------
     def readers(self, character: str | None = None) -> tuple:
         k = character or self.k
@@ -105,14 +94,7 @@ class Scene:
             text(f"SELECT * FROM {_CAMPAIGN} WHERE campaign_id = :c AND character_id = :k"),
             {"c": self.s.cid, "k": k},
         ).one_or_none()
-        legacy = self.c.execute(
-            text(f"SELECT * FROM {_LEGACY} WHERE timeline_id = :t AND character_id = :k"),
-            {"t": self.timeline, "k": k},
-        ).one_or_none()
-        return (
-            None if campaign is None else tuple(campaign),
-            None if legacy is None else tuple(legacy),
-        )
+        return (None if campaign is None else tuple(campaign),)
 
     def side_effects(self) -> tuple:
         return tuple(
@@ -180,9 +162,6 @@ def sc(harness: AuthoringHarness, db_connection: Connection) -> Scene:
         text("SELECT timeline_id FROM campaign.campaigns WHERE campaign_id = :c"), {"c": s.cid}
     ).scalar_one()
     k = published_npc(s, "Kestrel")
-    make_character_state(
-        db_connection, timeline, uuid.UUID(k), current_hit_points=9, maximum_hit_points=40
-    )
     initialized = s.gm.post_raw(
         s.url(f"characters/{k}/state/initialize"), {"maximum_hit_points": 20}, key=s.gm.fresh_key()
     )
@@ -192,14 +171,11 @@ def sc(harness: AuthoringHarness, db_connection: Connection) -> Scene:
 
 def test_s10a_a_successful_correction_changes_what_the_readers_return(sc: Scene) -> None:
     event = sc.hp(-5)  # A: 20 -> 15
-    sc.set_legacy(current_hit_points=15)  # the legacy row now also equals E's new value
-    _campaign_before, legacy_before = sc.rows()
     assert sc.readers()[0] == 15
     corrected = sc.correct(event)
     assert corrected.status_code == 200, corrected.text
     hp, state, _active = sc.readers()
     assert hp == 20 and state["current_hit_points"] == 20
-    assert sc.rows()[1] == legacy_before
     token = sc.c.execute(
         text(f"SELECT last_event_id FROM {_CAMPAIGN} WHERE campaign_id = :c AND character_id = :k"),
         {"c": sc.s.cid, "k": sc.k},
@@ -207,15 +183,14 @@ def test_s10a_a_successful_correction_changes_what_the_readers_return(sc: Scene)
     assert str(token) == corrected.json()["correcting_event_id"]
 
 
-def test_s10b_a_value_matching_only_the_legacy_row_refuses_and_writes_nothing(sc: Scene) -> None:
+def test_s10b_a_later_hp_write_makes_the_earlier_event_not_reversible(sc: Scene) -> None:
     event = sc.hp(-5)  # A: 20 -> 15
-    sc.set_legacy(current_hit_points=15)
-    sc.hp(-3)  # A: 15 -> 12; the legacy row still holds 15, E's new value
+    sc.hp(-3)  # A: 15 -> 12
     assert sc.readers()[0] == 12
     sc.assert_refused_without_writes(event)
 
 
-def test_s10c_a_build_matching_only_the_legacy_row_refuses_and_writes_nothing(sc: Scene) -> None:
+def test_s10c_a_later_activation_makes_the_earlier_one_not_reversible(sc: Scene) -> None:
     one, two, three = (
         create_build(sc.s, sc.k, label=label)["character_build_id"]
         for label in ("One", "Two", "Three")
@@ -223,7 +198,6 @@ def test_s10c_a_build_matching_only_the_legacy_row_refuses_and_writes_nothing(sc
     assert sc.activate(one, None) is None  # the administrative baseline
     activated_two = sc.activate(two, one)
     assert activated_two is not None
-    sc.set_legacy(character_build_id=uuid.UUID(two))  # the legacy row names E's new build
     assert sc.activate(three, two) is not None  # A's row now names another build
     assert sc.readers()[2] == three
     sc.assert_refused_without_writes(activated_two)
@@ -231,9 +205,6 @@ def test_s10c_a_build_matching_only_the_legacy_row_refuses_and_writes_nothing(sc
 
 def test_s10d_a_pre_switch_event_refuses_when_the_campaign_has_no_row(sc: Scene) -> None:
     other = published_npc(sc.s, "Pre-switch")
-    make_character_state(
-        sc.c, sc.timeline, uuid.UUID(other), current_hit_points=15, maximum_hit_points=20
-    )
     event = make_event(
         sc.c, sc.s.world_id, sc.timeline, uuid.UUID(sc.now), campaign_id=uuid.UUID(sc.s.cid)
     )

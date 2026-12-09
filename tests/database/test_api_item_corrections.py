@@ -135,7 +135,10 @@ def test_voiding_an_attunement_and_its_end(s: ContentSetup) -> None:
     assert void(s, ended["event_id"]).status_code == 200
     assert view(s, item_id)["attuned_to"]["entity_id"] == holder
     assert void(s, attuned["event_id"]).status_code == 200
-    assert view(s, item_id)["attuned_to"] is None and rows(s, "item_attunements", item_id) == 0
+    assert (
+        view(s, item_id)["attuned_to"] is None
+        and rows(s, "campaign_item_attunements", item_id) == 0
+    )
 
 
 def test_a_destroy_can_be_voided_while_it_is_the_latest_event(s: ContentSetup) -> None:

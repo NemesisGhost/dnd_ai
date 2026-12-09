@@ -80,9 +80,6 @@ MANAGED_TABLES = [
     ("character", "character_spellcasting_profiles"),
     ("character", "character_known_spells"),
     ("character", "character_prepared_spells"),
-    ("campaign", "character_state"),
-    ("campaign", "character_conditions"),
-    ("campaign", "character_resources"),
     # P15-C15-S01-T01 (revision 157): campaign-keyed character state, staged empty, with the
     # campaign schema's default grants.
     ("campaign", "campaign_character_state"),
@@ -193,10 +190,7 @@ MANAGED_TABLES = [
     ("rules", "item_definitions"),
     ("world", "item_instances"),
     ("world", "item_containers"),
-    ("campaign", "item_state"),
     ("campaign", "item_ownership"),
-    ("campaign", "inventory_entries"),
-    ("campaign", "item_attunements"),
     # P15-C15-S01-T02 (revision 158): campaign-keyed item state, staged empty, with the campaign
     # schema's default grants.
     ("campaign", "campaign_item_state"),

@@ -7,8 +7,8 @@ this module inherits: this is compared against the live database by
 `alembic check`, so declared tables/columns/comments must match migrations
 exactly.
 
-CHECK constraints, exclusion constraints, triggers, and the
-campaign.character_inventory view are not declared here — see that same
+CHECK constraints, exclusion constraints and triggers are not declared here (the derived character-inventory view of
+revision 077 was removed by revision 164) — see that same
 __init__.py note for why (alembic does not compare them; tests cover the
 constraints/triggers, and views are not autogenerate-tracked at all).
 """
@@ -37,7 +37,7 @@ from ._shared import (
     metadata,
 )
 from .campaign import (
-    _CAMPAIGN_STATE_STAGED,
+    _CAMPAIGN_STATE_LIVE_G3,
     _campaign_state_last_event,
     _campaign_state_scope,
     _campaign_timeline_key,
@@ -197,8 +197,9 @@ item_instances = Table(
         "summary, canon status, and source are inherited from core.entities. "
         "item_definition_id is the reusable mechanical definition this is an example "
         "of. Current location, possessor, owner, condition, charges, and equipped "
-        "state are timeline state (campaign.item_state/.item_ownership/."
-        "inventory_entries, below), not columns here — the same definition/state "
+        "state are campaign state (campaign.campaign_item_state and "
+        "campaign.campaign_inventory_entries, with the shared campaign.item_ownership), "
+        "not columns here — the same definition/state "
         "split world.organizations draws against campaign.organization_state."
     ),
 )
@@ -223,66 +224,14 @@ item_containers = Table(
         "quiver, a chest) — a 1:1 extension of world.item_instances, not every item "
         "is a container, and not a second core.entity_types subtype "
         "(docs/DOMAIN_MODEL.md §12). capacity_weight/capacity_items are optional "
-        "mechanical limits. campaign.inventory_entries.container_id (below) "
+        "mechanical limits. campaign.campaign_inventory_entries.container_id "
         "references this table for items currently stored inside one."
     ),
 )
 
 # ---------------------------------------------------------------------------
-# campaign — item_state, item_ownership, inventory_entries, item_attunements
+# campaign — item_ownership (shared, timeline-keyed)
 # ---------------------------------------------------------------------------
-
-item_state = Table(
-    "item_state",
-    metadata,
-    _uuid_pk("item_state_id"),
-    Column(
-        "timeline_id",
-        UUID(),
-        ForeignKey("campaign.timelines.timeline_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column(
-        "item_instance_id",
-        UUID(),
-        ForeignKey("world.item_instances.item_instance_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column("quantity", NONNEGATIVE_INTEGER, nullable=False, server_default=text("1")),
-    Column("condition_percentage", PERCENTAGE_0_100),
-    Column("charges_current", NONNEGATIVE_INTEGER),
-    Column("charges_maximum", NONNEGATIVE_INTEGER),
-    Column("is_equipped", Boolean(), nullable=False, server_default=text("false")),
-    Column("is_destroyed", Boolean(), nullable=False, server_default=text("false")),
-    Column(
-        "last_event_id",
-        UUID(),
-        ForeignKey("narrative.events.event_id", ondelete="SET NULL"),
-        comment=(
-            "The event that produced this row's current values, when there was one "
-            "(conventions §13.4). NULL for administrative/import-driven changes with "
-            "no causing event."
-        ),
-    ),
-    *_timestamps(),
-    UniqueConstraint("timeline_id", "item_instance_id", name="ux_item_state_timeline_item"),
-    schema="campaign",
-    comment=(
-        "Tracks an item instance's current condition for a timeline "
-        "(docs/architecture/DATABASE_MODEL.md §17) — quantity (for stackable items), "
-        "condition, charges, equipped and destroyed status. Can diverge after a "
-        "branch and evolve from events, unlike the stable world.item_instances "
-        "definition row. One current row per (timeline, item instance)."
-    ),
-)
-
-Index("ix_item_state_timeline_id", item_state.c.timeline_id)
-Index("ix_item_state_item_instance_id", item_state.c.item_instance_id)
-Index(
-    "ix_item_state_last_event_id",
-    item_state.c.last_event_id,
-    postgresql_where=item_state.c.last_event_id.isnot(None),
-)
 
 item_ownership = Table(
     "item_ownership",
@@ -320,7 +269,7 @@ item_ownership = Table(
     schema="campaign",
     comment=(
         "Tracks an item instance's current legal owner for a timeline — distinct "
-        "from who currently possesses it (campaign.inventory_entries, below), per "
+        "from who currently possesses it (campaign.campaign_inventory_entries), per "
         "docs/DOMAIN_MODEL.md §12.4. owner_entity_id NULL means unowned/unclaimed "
         "(loose treasure). One current row per (timeline, item instance)."
     ),
@@ -342,153 +291,6 @@ Index(
     "ix_item_ownership_last_event_id",
     item_ownership.c.last_event_id,
     postgresql_where=item_ownership.c.last_event_id.isnot(None),
-)
-
-inventory_entries = Table(
-    "inventory_entries",
-    metadata,
-    _uuid_pk("inventory_entry_id"),
-    Column(
-        "timeline_id",
-        UUID(),
-        ForeignKey("campaign.timelines.timeline_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column(
-        "item_instance_id",
-        UUID(),
-        ForeignKey("world.item_instances.item_instance_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column(
-        "holder_entity_id",
-        UUID(),
-        ForeignKey("core.entities.entity_id", ondelete="SET NULL"),
-    ),
-    Column(
-        "container_id",
-        UUID(),
-        ForeignKey("world.item_containers.container_id", ondelete="SET NULL"),
-    ),
-    Column(
-        "location_id",
-        UUID(),
-        ForeignKey("world.locations.location_id", ondelete="SET NULL"),
-    ),
-    Column(
-        "last_event_id",
-        UUID(),
-        ForeignKey("narrative.events.event_id", ondelete="SET NULL"),
-    ),
-    *_timestamps(),
-    UniqueConstraint("timeline_id", "item_instance_id", name="ux_inventory_entries_timeline_item"),
-    schema="campaign",
-    comment=(
-        "Tracks who or what currently possesses an item instance for a timeline — "
-        "distinct from who legally owns it (campaign.item_ownership, above), per "
-        "docs/DOMAIN_MODEL.md §12.4. At most one of holder_entity_id (carried by a "
-        "character/creature), container_id (stored inside another item), or "
-        "location_id (lying at a place) is set; zero set means not yet placed. One "
-        "current row per (timeline, item instance)."
-    ),
-)
-
-Index("ix_inventory_entries_timeline_id", inventory_entries.c.timeline_id)
-Index("ix_inventory_entries_item_instance_id", inventory_entries.c.item_instance_id)
-Index(
-    "ix_inventory_entries_holder_entity_id",
-    inventory_entries.c.holder_entity_id,
-    postgresql_where=inventory_entries.c.holder_entity_id.isnot(None),
-)
-Index(
-    "ix_inventory_entries_container_id",
-    inventory_entries.c.container_id,
-    postgresql_where=inventory_entries.c.container_id.isnot(None),
-)
-Index(
-    "ix_inventory_entries_location_id",
-    inventory_entries.c.location_id,
-    postgresql_where=inventory_entries.c.location_id.isnot(None),
-)
-Index(
-    "ix_inventory_entries_last_event_id",
-    inventory_entries.c.last_event_id,
-    postgresql_where=inventory_entries.c.last_event_id.isnot(None),
-)
-
-item_attunements = Table(
-    "item_attunements",
-    metadata,
-    _uuid_pk("item_attunement_id"),
-    Column(
-        "timeline_id",
-        UUID(),
-        ForeignKey("campaign.timelines.timeline_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column(
-        "item_instance_id",
-        UUID(),
-        ForeignKey("world.item_instances.item_instance_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column(
-        "character_id",
-        UUID(),
-        ForeignKey("character.characters.character_id", ondelete="CASCADE"),
-        nullable=False,
-    ),
-    Column(
-        "attuned_world_time_id",
-        UUID(),
-        ForeignKey("core.world_times.world_time_id", ondelete="RESTRICT"),
-    ),
-    Column(
-        "broken_world_time_id",
-        UUID(),
-        ForeignKey("core.world_times.world_time_id", ondelete="RESTRICT"),
-    ),
-    Column(
-        "last_event_id",
-        UUID(),
-        ForeignKey("narrative.events.event_id", ondelete="SET NULL"),
-    ),
-    *_timestamps(),
-    schema="campaign",
-    comment=(
-        "A character's attunement to an item instance on a timeline "
-        "(docs/DOMAIN_MODEL.md §12.3). broken_world_time_id NULL means the "
-        "attunement is still active. ux_item_attunements_active_per_item (below) "
-        "enforces the D&D rule that only one creature may be attuned to a given "
-        'item at a time; the "at most 3 items per character" rule is a '
-        "command-layer concern (see this revision's docstring)."
-    ),
-)
-
-Index("ix_item_attunements_timeline_id", item_attunements.c.timeline_id)
-Index("ix_item_attunements_item_instance_id", item_attunements.c.item_instance_id)
-Index("ix_item_attunements_character_id", item_attunements.c.character_id)
-Index(
-    "ix_item_attunements_attuned_world_time_id",
-    item_attunements.c.attuned_world_time_id,
-    postgresql_where=item_attunements.c.attuned_world_time_id.isnot(None),
-)
-Index(
-    "ix_item_attunements_broken_world_time_id",
-    item_attunements.c.broken_world_time_id,
-    postgresql_where=item_attunements.c.broken_world_time_id.isnot(None),
-)
-Index(
-    "ix_item_attunements_last_event_id",
-    item_attunements.c.last_event_id,
-    postgresql_where=item_attunements.c.last_event_id.isnot(None),
-)
-Index(
-    "ux_item_attunements_active_per_item",
-    item_attunements.c.timeline_id,
-    item_attunements.c.item_instance_id,
-    unique=True,
-    postgresql_where=item_attunements.c.broken_world_time_id.is_(None),
 )
 
 # ---------------------------------------------------------------------------
@@ -528,7 +330,7 @@ campaign_item_state = Table(
     comment=(
         "An item instance's mechanical state in one campaign (ADR 0021 OD-1): quantity, condition, "
         "charges, equipped and destroyed. One row per (campaign, item instance); no row means the "
-        "definition's defaults in that campaign. " + _CAMPAIGN_STATE_STAGED
+        "definition's defaults in that campaign. " + _CAMPAIGN_STATE_LIVE_G3
     ),
 )
 
@@ -576,7 +378,7 @@ campaign_inventory_entries = Table(
         "Who or what possesses an item instance in one campaign (ADR 0021 OD-1, OD-22). At most one of "
         "holder_entity_id, container_id and location_id is set. One row per (campaign, item instance); "
         "no row means unheld, with no recorded place in that campaign. Legal ownership stays shared "
-        "timeline narrative (campaign.item_ownership, OD-20). " + _CAMPAIGN_STATE_STAGED
+        "timeline narrative (campaign.item_ownership, OD-20). " + _CAMPAIGN_STATE_LIVE_G3
     ),
 )
 
@@ -626,7 +428,7 @@ campaign_item_attunements = Table(
         "A character's attunement to an item instance in one campaign (ADR 0021 OD-1). "
         "broken_world_time_id NULL means the attunement is open; at most one open attunement per "
         "(campaign, item instance). The per-(campaign, character) limit is a command rule. "
-        + _CAMPAIGN_STATE_STAGED
+        + _CAMPAIGN_STATE_LIVE_G3
     ),
 )
 

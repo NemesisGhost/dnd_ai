@@ -94,12 +94,12 @@ This plan retains the pre-adoption P19 scheduling identifiers and technical labe
 |---|---|---|---|
 | X1 | `character.character_controllers` is documented, never built. | DATABASE_MODEL §7.3, DOMAIN_MODEL §8.4; no table exists | ADR 0021 §2.1 retires it. |
 | X2 | Player-character identity and lifecycle bypass world authority; any campaign `canon.edit` holder on the world qualifies. | `npcs._identity_world_capability`, `record_authoring.CAMPAIGN_ORIGINATED_TYPES` | ADR 0021 §4 (OD-5, OD-19). The ADR 0020 note points to the proposal. |
-| X3 | Shared-timeline campaigns share the active build and runtime state across different pins. | `campaign.character_state` key; `campaigns.timeline_id` is not unique; `campaigns.timeline_id` is immutable (revision 030) | **OD-1 (Owner-approved):** mechanical state becomes campaign-scoped. Phase 15 P03-S adds campaign-keyed tables, lineage seeding and a manifest migration (ADR 0021 §3). |
+| X3 | Shared-timeline campaigns share the active build and runtime state across different pins. | `campaign.character_state` key (retired by revision 164); `campaigns.timeline_id` is not unique; `campaigns.timeline_id` is immutable (revision 030) | **OD-1 (Owner-approved):** mechanical state becomes campaign-scoped. Phase 15 P03-S adds campaign-keyed tables, lineage seeding and a manifest migration (ADR 0021 §3). |
 | X4 | `activate_character_build` has no ruleset-version check. | `commands/character_builds.py` | Phase 15 guard (§6, P19-C02). |
 | X5 | Calculation support is gated by family, not version. | `character_calculations.supports_ruleset` | P19-C04-S01-T01 registry. |
 | X6 | The seed records no origin or license. | `database/seeds/rules.*.yaml`, revision 022 | P19-C03-S01-T01 records it as unreviewed (OD-7). |
 | X7 | The PLANv2 19.5 "initial subset" already exists as untraced sheet formulas. | `queries/character_sheet.py` | P19-C04-S01-T01 ports it with parity tests. |
-| X8 | `maximum_hit_points` is an entered value. | `campaign.character_state` | Reported with `declared_value_differs`; never overwritten. |
+| X8 | `maximum_hit_points` is an entered value. | `campaign.campaign_character_state` (formerly `campaign.character_state`) | Reported with `declared_value_differs`; never overwritten. |
 | X9 | The P03 sources are untracked. | Working tree | PLANv2 §18 item 19. |
 | X10 | Live uniqueness is per `(membership, character, type)`, so a legacy row and an assignment of the same type would collide. Nothing enforces one primary per campaign. | `ux_membership_character_relationships_active_type` | ADR 0021 §2.3 index replacement. |
 | X11 | `effective_period` is NULL when no start endpoint is supplied. | Revision 080 trigger | ADR 0021 §2.3 (`ongoing` and `dated` kinds). |

@@ -49,7 +49,6 @@ _TABLES = (
     "character.character_spellcasting_profiles",
     "character.character_known_spells",
     "character.character_prepared_spells",
-    "campaign.character_state",
     # P15-C15-S01-T01 campaign-keyed character state (revision 157).
     "campaign.campaign_character_state",
     "campaign.campaign_character_conditions",
@@ -113,10 +112,7 @@ _TABLES = (
     "rules.item_definitions",
     "world.item_instances",
     "world.item_containers",
-    "campaign.item_state",
     "campaign.item_ownership",
-    "campaign.inventory_entries",
-    "campaign.item_attunements",
     # P15-C15-S01-T02 campaign-keyed item state (revision 158).
     "campaign.campaign_item_state",
     "campaign.campaign_inventory_entries",

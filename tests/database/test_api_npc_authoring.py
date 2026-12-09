@@ -152,7 +152,6 @@ def test_create_makes_a_complete_draft_npc_with_provenance_and_one_audit_row(
 
 def test_create_writes_no_state_events_or_assignments(s: ContentSetup) -> None:
     tables = (
-        "campaign.character_state",
         "campaign.campaign_character_state",
         "narrative.events",
         "campaign.character_location_history",

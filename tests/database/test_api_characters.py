@@ -384,28 +384,7 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             )
             cleanup.execute(
                 text(
-                    "DELETE FROM campaign.character_conditions WHERE timeline_id IN "
-                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
-                ),
-                {"w": world_id},
-            )
-            cleanup.execute(
-                text(
-                    "DELETE FROM campaign.character_resources WHERE timeline_id IN "
-                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
-                ),
-                {"w": world_id},
-            )
-            cleanup.execute(
-                text(
                     "DELETE FROM campaign.character_location_history WHERE timeline_id IN "
-                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
-                ),
-                {"w": world_id},
-            )
-            cleanup.execute(
-                text(
-                    "DELETE FROM campaign.character_state WHERE timeline_id IN "
                     "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
                 ),
                 {"w": world_id},
