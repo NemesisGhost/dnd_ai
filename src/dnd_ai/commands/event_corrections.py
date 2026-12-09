@@ -338,6 +338,15 @@ def _assess_effect(
                     "SELECT 1 FROM campaign.campaign_item_state "
                     "WHERE campaign_id = :c AND item_instance_id = :i AND last_event_id = :e"
                 )
+            if (
+                component == _ITEM_OWNERSHIP_COMPONENT
+                and isinstance(effect.previous_value, dict)
+                and "acquired_world_time_id" not in effect.previous_value
+            ):
+                # An effect written before DEF-023's fix does not say what the acquisition time was, and an
+                # omitted field is not a null. Restoring the owner alone would leave the later time, so it is
+                # not reversible rather than guessed (pre-release data, ADR 0021 A-1/A-2: no inference).
+                return EffectAssessment(**base, reversible=False, reason=REASON_UNSUPPORTED)
             ok = (
                 connection.execute(
                     text(token_sql + suffix),
@@ -735,10 +744,14 @@ def _compensate_item(
             connection.execute(
                 text(
                     "UPDATE campaign.item_ownership SET owner_entity_id = :o, "
-                    "last_event_id = :c, updated_at = now() "
+                    "acquired_world_time_id = :w, last_event_id = :c, updated_at = now() "
                     "WHERE timeline_id = :t AND item_instance_id = :i"
                 ),
-                {**keys, "o": previous.get("owner_entity_id")},
+                {
+                    **keys,
+                    "o": previous.get("owner_entity_id"),
+                    "w": previous["acquired_world_time_id"],  # null restores null
+                },
             )
     elif component == "item_attuned":
         # The attunement never happened. Nothing later is in force (the token named this event),

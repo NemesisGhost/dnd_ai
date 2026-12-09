@@ -153,6 +153,7 @@ class _Context:
     entry: _Entry
     owner_row: uuid.UUID | None  # item_ownership_id, when there is a row
     owner: uuid.UUID | None
+    owner_acquired: uuid.UUID | None  # item_ownership.acquired_world_time_id; null is a value
     owner_token: uuid.UUID | None  # item_ownership.last_event_id (the ownership token)
     attunement_id: uuid.UUID | None
     attuned_character_id: uuid.UUID | None
@@ -227,7 +228,8 @@ def _load(
     if with_ownership:
         owner_row = connection.execute(
             text("""
-                SELECT item_ownership_id, owner_entity_id, last_event_id FROM campaign.item_ownership
+                SELECT item_ownership_id, owner_entity_id, acquired_world_time_id, last_event_id
+                FROM campaign.item_ownership
                 WHERE timeline_id = :t AND item_instance_id = :i FOR UPDATE
             """),
             {"t": timeline_id, "i": item_id},
@@ -243,6 +245,7 @@ def _load(
             entry=_Entry(inventory_entry_id=None),
             owner_row=None if owner_row is None else owner_row.item_ownership_id,
             owner=None if owner_row is None else owner_row.owner_entity_id,
+            owner_acquired=None if owner_row is None else owner_row.acquired_world_time_id,
             owner_token=None if owner_row is None else owner_row.last_event_id,
             attunement_id=None,
             attuned_character_id=None,
@@ -308,6 +311,7 @@ def _load(
         entry=entry,
         owner_row=None if owner_row is None else owner_row.item_ownership_id,
         owner=None if owner_row is None else owner_row.owner_entity_id,
+        owner_acquired=None if owner_row is None else owner_row.acquired_world_time_id,
         owner_token=None if owner_row is None else owner_row.last_event_id,
         attunement_id=None if attunement is None else attunement.item_attunement_id,
         attuned_character_id=None if attunement is None else attunement.character_id,
@@ -571,11 +575,21 @@ def _write_owner(
         event_id=event_id,
         time_id=time_id,
         component="item_ownership",
-        previous={"owner_entity_id": _text(ctx.owner)} if ctx.owner_row is not None else None,
+        # The whole prior row state, so a correction restores the acquisition time too. The key is always present
+        # on a row that existed (null is a value); an effect without it predates DEF-023's fix.
+        previous=(
+            {
+                "owner_entity_id": _text(ctx.owner),
+                "acquired_world_time_id": _text(ctx.owner_acquired),
+            }
+            if ctx.owner_row is not None
+            else None
+        ),
         new={"owner_entity_id": _text(owner)},
     )
     ctx.owner_row = row_id
     ctx.owner = owner
+    ctx.owner_acquired = time_id
     ctx.owner_token = event_id
     return row_id
 
