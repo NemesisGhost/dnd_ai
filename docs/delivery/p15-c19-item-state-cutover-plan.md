@@ -1,6 +1,6 @@
 # P15-C19 plan: cut over item state, possession and attunement, and remove retired timeline state
 
-**Status (2026-12-08):** Planned (Opus). **S01-T01 passed with verification limits (§10.4). S01-T02 passed with verification limits (§10.6). F2 (award audit family), originally 6/10 Medium, is confirmed corrected (§10.8); combined S01 remains pending the unresolved destroyed-item ownership policy (§10.5).** Prior: S01-T01 is implemented and ready for Luna's review (§10.1); S01-T02 waits for that review. S01-T01's baseline was the planning commit. Owner decision OD-C19-1 (what the removal revision does on a database whose retired tables still hold rows) is **decided: option (b), drop with the rows** (2026-12-08, §4.2); the earlier recommendation (a) is superseded and no decision blocks S02-T01 now. By the owner's direction there is no separate mandatory plan-review round: each task follows Opus planning, then Sonnet implementation, then Luna review. Nothing in this plan authorizes a database reset, deployment, a PR or a merge, or any operation on the owner's databases.
+**Status (2026-12-08):** Planned (Opus). **S01-T01 passed with verification limits (§10.4). S01-T02 passed with verification limits (§10.6). F2 (award audit family), originally 6/10 Medium, is confirmed corrected (§10.8); combined S01 remains pending the unresolved destroyed-item ownership policy (§10.5).** Prior: S01-T01 is implemented and ready for Luna's review (§10.1); S01-T02 waits for that review. S01-T01's baseline was the planning commit. Owner decision OD-C19-1 (what the removal revision does on a database whose retired tables still hold rows) is **decided: option (b), drop with the rows** (2026-12-08, §4.2); the earlier recommendation (a) is superseded. S02-T01 still waits for combined S01 review. By the owner's direction there is no separate mandatory plan-review round: each task follows Opus planning, then Sonnet implementation, then Luna review. Nothing in this plan authorizes a database reset, deployment, a PR or a merge, or any operation on the owner's databases.
 
 **Baseline:** `phase15/completion` at `091471fec3ceef418f18084f259a10fda4a65fa7`, the C18 merge (PR #88), equal to `origin` and `origin/main`. Migration head: `162_conditions_resources_cutover`. Untracked and preserved: `.g4-live-ids.json`. The merge, its CI and the owner's pre-release policy (ADR 0021 amendment A-2) are recorded in [C18 plan §10.15](p15-c18-conditions-resources-cutover-plan.md#1015-c18-merge-verification-and-pre-release-policy-reconciliation-opus-2026-12-08).
 
@@ -12,6 +12,16 @@
 - The [C15 plan](p15-c15-campaign-state-staging-plan.md) §2.3, §3.1–§3.3 and §5.2 (the staged item tables); the [C16 plan](p15-c16-origin-aware-event-visibility-plan.md) §3.3–§3.6 (disclosure, attribution, correction gate); the [C17](p15-c17-character-core-cutover-plan.md) and [C18](p15-c18-conditions-resources-cutover-plan.md) plans §8.7 and their records.
 - [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) and [test grading](test-grading.md).
 - [DATABASE_CONVENTIONS](../DATABASE_CONVENTIONS.md): §13.6, §25 (with the A-2 note in §25.5), and the sections on triggers, comments, grants and migrations, with the §34 anti-patterns.
+
+<a id="material-history-boundary"></a>
+
+## Remaining acceptance under the owner clarification
+
+The [owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history) preserves campaign-local routine accounting. S01's completed implementation and review records retain their original scope. Current item rows, including placement and destruction, can disagree on the same timeline. The runtime checks the latest route row and the applicable tokens. It does not reconcile material history at occurrence time. S02 acceptance verifies current route isolation, explicit shared ownership, correction and disclosure. Independent material item histories are an interim limitation. Shared material consistency and classification of ownership, possession and location are [P16-C04](work-register.md#p16-c04) requirements. This documentation changes no runtime behavior.
+
+Combined S01 still awaits the destroyed-item legal-ownership decision. Separately, dispose of [DEF-023](defects.md#def023-ownership-acquisition-time) under the finding rubric. Then S02-T01 follows its existing prerequisites and S02-T02 follows the retirement review. This scope does not add a P16 prerequisite to C19, C20 routine work or P15 exit.
+
+Revision 164 may drop the six retired tables with their disposable rows under OD-C19-1(b). Those rows could contain snapshots or intervals that the retained effects cannot reconstruct, but no Phase 15 reader requires them and no retained-data conversion is required. P16 should plan and prove a fresh, explicit material baseline without relying on those tables or assuming replay completeness. An identified need for specific evidence from a pre-release installation would be a narrow retention question. No such dependency is established and no new gate is added.
 
 ## 1. Entry, policy and boundaries
 
@@ -613,19 +623,15 @@ Each task is an implementation commit and a records commit, pushed to `origin/ph
 
 - **Baseline:** the commit recording Luna's S02-T01 review.
 - **New** `tests/scenario/test_item_state_campaign_isolation_flow.py`, through the API only. Fixture: campaigns A and B on timeline T, each pinned explicitly; C on a branch of T; shared character K, a player of K in A, and items X and Y.
-  - **A1. Independence (T36, T38).**
-    - A awards X to K with `unchanged`, then equips, consumes and attunes it.
-    - B's GM and A's player read their own campaign's inventory (A's player reads A).
-    - The party inventory in A lists X, and in B it does not.
-    - B awards X to another character with `unchanged`.
-    - Every read in both campaigns matches its own writes only.
-    - `item_ownership` is unchanged throughout.
+  - **A1. Routine mechanics and campaign scope (T36, T38).**
+    - A awards X to K with ownership unchanged. Exercise routine equipment, attunement and non-terminal consumption in A. Use quantities that leave X live.
+    - Compare A and B's route-scoped rows, stale mechanical token behavior, A's authorized player projection and refusal to read A's private effects from B. A's and B's balances may differ. Check the party inventory and verify the shared owner does not change.
+    - A missing placement in B's current view documents the interim limitation. Acceptance does not depend on an incompatible second award or a post-destruction operation succeeding on the same timeline.
   - **A2. Shared ownership (T37, T39 part).**
-    - A's GM changes X's owner to K with `change_item_ownership`.
-    - B's authoring view shows the new owner, and possession is unchanged in both campaigns.
-    - A's player is refused on `…/ownership` and on award and transfer, with no event.
-  - **A3. Mixed correction end to end.** The ADR R19-11 sequence and variant through the routes, with a keyed replay of the correction returning its receipt.
-  - **A4. Branch.** C reads X unheld and unattuned, and C's award is independent.
+    - A's GM changes X's owner to K. B's authorized authoring view shows the new owner and the current possession rows are untouched.
+    - A's player is refused on ownership, award and transfer, with no event.
+  - **A3. Mixed correction and replay.** Exercise origin-campaign compensation, atomic stale-ownership refusal after a later shared owner change, and keyed replay. A sibling's routine mechanical write must not stale the origin token. Keep the previously executed R19-11 possession variant as evidence of the interim implementation.
+  - **A4. Different-timeline control.** Show C's current mechanics and ownership writes do not modify T's rows. The existing absence of inherited item mechanics describes the Phase 15 implementation. Material inheritance belongs to P16.
 - **Probe:** the inventory view's state join without the campaign predicate → A1 fails.
 - **Also run:** the portal item tests, unchanged since S01-T01. **Foundry: not run.** No Foundry file or route it calls changes (§2.7), and CI runs its suite.
 - **Its review covers S02 and the checkpoint scope.**

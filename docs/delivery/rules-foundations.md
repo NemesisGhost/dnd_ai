@@ -1,5 +1,7 @@
 # Phase 19 foundation implementation plan (P19-C01 through P19-C05)
 
+> **Current scope.** The [2026-12-08 clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history) narrows the original OD-1/OD-20 scope recorded below. Campaign-local routine calculations remain valid. Any consumer of shared material facts follows the P16 history and audience contracts. This adds no blanket dependency to rules-neutral work.
+
 Use the [work register](work-register.md) for current disposition. Dated instructions, environment paths, execution heads, findings and results below belong to their recorded baseline.
 
 **Status:** Proposed. This is the P19-C01 planning deliverable, first drafted at `10a1a4e`. Independent reviews covered findings R19-01 through R19-16 (see §13). This revision records owner-decision reconciliations through 2026-11-04. The plan remains Proposed and unimplemented; ADR acceptance is recorded separately below. **Owner decisions recorded (all 2026-11-02, all Owner-approved):**

@@ -451,6 +451,8 @@ Deletion constraints:
 
 ## 15. Event entity lifecycle
 
+**P16 material-history boundary.** The lifecycle below describes current event recording and correction. [P16](delivery/roadmap.md#16f-material-timeline-history-and-canonization) will evaluate proposed material effects against shared timeline history before applying them. Entity canon, event status and effect application status are design inputs. The current fields alone provide no automatic canonization or conflict resolution.
+
 Implementation note (Phase 15.2E-1): `void_event` and `correct_event` carry out the `recorded -> voided | corrected` transitions below; see §8.2 for the compensation rules and the supported effect kinds.
 
 Events are entities but follow stricter rules.

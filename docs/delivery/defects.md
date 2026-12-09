@@ -342,3 +342,19 @@ Source-confirmed while tracing the owner-granting paths for the P03-A A1 ownersh
 | Reproduction and evidence | At the parent (`0b4704c`), 19 of the new tests fail: every one that creates a deny through the command or the route (the refusal tests pass there, as they should). |
 | Affected coverage and required retest | `tests/database/test_resource_grant_target_column.py` (command level, 21 tests), `tests/database/test_character_public_profile_grant_denies.py` (13 HTTP tests: profile reads, saves, releases and idempotent retries before and after revocation, campaign isolation, character detail, access-group membership and deactivation, explanations, and the raw allow rows), and ten new races in `test_character_public_profile_concurrency.py` (deny creation against a save and a release, in both orders, for a membership and a group grantee). |
 | Disposition | **Fixed** (local commit, awaiting independent review). `_validate_resource_grant_target` takes the grant's `effect`: a `character`, `npc` or `player_character` entity is accepted as an `entity_id` target for a `deny`, and the capability catalog then confines it to `campaign.view` and `canon.edit`. An `allow`, a `character.*` code and the other own-column kinds stay refused. Scope, lifecycle, duplicate detection, revocation and lock order are unchanged. The access overview and effective-access queries name the character for such a grant. Existing raw `allow` rows of either code under `entity_id` were measured and change no response of the profile, character detail, sheet, inventory, relationships, party and World Explorer readers. No schema change, no migration. The portal control waits for A6 (owner decision Q2). |
+
+## 12. Phase 15 item correction findings (2026-12-08)
+
+<a id="def023-ownership-acquisition-time"></a>
+
+### DEF-023 — Ownership correction leaves the later acquisition time
+
+| Field | Value |
+|---|---|
+| Track and scope | Application, C19 combined S01. Pre-existing on the inspected main ref. |
+| Supported path | An authorized GM voids or corrects a still-reversible ownership change on an existing timeline ownership row. |
+| Expected | Restore the previous owner and the previous acquisition time, including null. If there was no previous ownership row, keep the existing removal semantics. |
+| Static evidence | At 27c051ee50f94d5d355fb878972b0c77db2b7b3b, [the write](../../src/dnd_ai/commands/item_operations.py) sets acquired_world_time_id and records only owner identity in the effect. [Compensation](../../src/dnd_ai/commands/event_corrections.py) restores owner identity and the token but does not restore the timestamp. The [existing test](../../tests/database/test_item_ownership_decoupling.py) checks owner restoration without asserting the acquisition time. |
+| Example | X acquires the item at day 10. Y acquires it at day 12. Voiding Y's change restores X and leaves day 12 in the row. A previously null time is likewise lost on that path. |
+| Proposed grade | **5/10 Medium**. Exposure 2 (ordinary authorized correction). Impact 1 (one incorrect provenance field). Triggerability 1 (a still-reversible change over an existing owner). Detection 1 (the correction succeeds with the wrong time). Blast radius 0 (bounded to one ownership row). |
+| Disposition | **Open. Source-inspected only.** Runtime reproduction and correction are pending. Plan a focused test for a previous non-null time and a previous null time, plus missing-row, stale-token and atomic mixed-correction controls. C19 records the disposition under the [current rubric](grading.md). [Execution record](work-register.md#def023). |

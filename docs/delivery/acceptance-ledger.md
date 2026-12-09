@@ -4,6 +4,10 @@ Use the [maintained work register](work-register.md#maintained-work-register) fo
 
 **Every row below starts `Unexecuted`.** Historical results in [PHASE14_15_MANUAL_TESTING.md](https://github.com/NemesisGhost/dnd_ai/blob/53416d5/docs/PHASE14_15_MANUAL_TESTING.md) are preserved there and are not carried over: a prior pass or "executed" marking never becomes a fresh pass. Only a person (or, for the Scripted/Database/Automated columns, the tool named) writing in a row can change it, and only that row's own column.
 
+## Current scope clarification (2026-12-08)
+
+The [owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history) preserves routine campaign mechanics and assigns shared material history to P16. When completing P15, record the shipped routine allow-list and the interim limits of the current item and effective-time paths at [actor-s](work-register.md#actor-s) and [actor-b](work-register.md#actor-b). P15 acceptance does not certify P16 consistency. This note changes no run result, tested head or owner signoff below.
+
 ## Run header (fill in at the start of the human run)
 
 | Field | Value |

@@ -9,6 +9,8 @@
 
 **Current delivery mapping:** template definitions map to [P19-C05](../delivery/work-register.md#p19-c05); Phase 17-gated encounter combatants and promotion remain in the [p4b placeholder](../delivery/work-register.md#p4b). R19-P and former P19 checkpoint labels remain historical technical references in the [register crosswalk](../delivery/work-register.md#id-migration-crosswalk).
 
+> **Prospective scope (2026-12-08).** Under the [ADR 0021 clarification](0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history), encounter-local tactics and ordinary HP remain eligible for local accounting. A command that asserts death, revival, creation or persistent transformation of a shared entity must route that material consequence through the P16 consistency contract. The encounter design below and existing damage evidence retain their original scope.
+
 ## Context
 
 The owner chose three concepts:
