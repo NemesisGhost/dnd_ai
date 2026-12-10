@@ -828,6 +828,16 @@ document or a comment edit changes behavior, run the affected check and report i
 | Documentation only | Carry forward executable-code evidence at its original revision. Run the documentation checker, changed link/table checks and `git diff --check`, plus any automatically triggered CI. |
 | Test-only correction | Run the affected test files and checks for the helpers they exercise or change. Checkpoint CI supplies broad coverage. |
 
+**Delivery boundaries (owner direction, 2026-12-10).** They apply to every checkpoint planned or continued from this date. Earlier plans, reviews and their findings keep their original scope.
+
+| Level | Owns | Meaning |
+|---|---|---|
+| Checkpoint | Planning and the PR | One plan covers all of the checkpoint's admitted slices; there is no separate planning gate per slice. One PR per checkpoint, opened only after every included slice is independently reviewed; no slice-only PR |
+| Slice | Independent review | One independent review per completed slice, over its whole commit range. A CHANGES REQUIRED verdict leads to correction commits and a re-review of the correction |
+| Task | A commit | Each task is one implementation commit, made in the planned order without a review gate between tasks. A records commit after the slice's last task marks the slice ready for review |
+
+Stop between tasks only for a genuine blocker or an applicable repository requirement. The "Independent review" row above is the slice review; the "Checkpoint PR" row is the single checkpoint PR.
+
 A duplicate local full-suite run is optional. Launch one only after explaining the specific risk that warrants it. Small corrections and documentation edits do not automatically trigger local full suites.
 
 Allow one recorded rerun for an apparent intermittent failure. If it repeats, perform targeted triage. Record failures, incomplete runs, isolated passes and reruns separately, with their scope and revision. Preserve production assertions and report every failure. Quarantining a test requires an explicit disposition. Reducing coverage also requires owner approval unless the owner has already authorized that reduction.

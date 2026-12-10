@@ -1,6 +1,6 @@
 # P15-C20-S01 plan: controllers adjust their character's hit points and temporary hit points
 
-**Status (2026-12-10): Planned (Opus); ready for Sonnet. T01 is first.** No owner decision blocks any task. Routine choices in §4.2 may be overridden by the owner before the task that uses them starts.
+**Status (2026-12-10, later): S01 implemented and independently reviewed, PASS WITH VERIFICATION LIMITS (§10.11). C20's delivery structure, S02, S03 and the single C20 PR are governed by the [C20 checkpoint plan](p15-c20-controller-mechanics-plan.md); there is no S01-only PR (§10.12).** This plan remains the authority for S01's contracts (§3), acceptance cases (§6) and evidence (§10). Earlier status (2026-12-10): Planned (Opus); ready for Sonnet. T01 is first. No owner decision blocks any task. Routine choices in §4.2 may be overridden by the owner before the task that uses them starts.
 
 **Baseline:** `phase15/completion` at `452aca8f0f23e611e90afcca4687bacd907cdb17`, the C19 merge (PR #89), equal to `origin/phase15/completion` and `origin/main`. Migration head: `164_retire_timeline_mech_state`. Untracked and preserved: `.g4-live-ids.json`. The merge and its CI are recorded in [C19 plan §10.21](p15-c19-item-state-cutover-plan.md#1021-merge-verification-and-bookkeeping-opus-2026-12-10).
 
@@ -233,7 +233,7 @@ No genuine owner decision remains open for S01. Whether damage should consume te
 
 ## 6. Tasks
 
-Each task: Sonnet implements and records; Luna reviews (no separate plan-review round). T02 starts after T01's review; T03 after T02's review. One C20 PR follows later (§7.3).
+Each task: Sonnet implements and records; Luna reviews (no separate plan-review round). T02 starts after T01's review; T03 after T02's review. One C20 PR follows later (§7.3). *(This per-task review flow is how S01 ran and stays as its history. Later C20 work reviews once per slice, with task-sized commits between: [checkpoint plan §1](p15-c20-controller-mechanics-plan.md#1-delivery-structure-owner-direction-2026-12-10).)*
 
 ### 6.1 <a id="c20-s01-t01"></a>T01: canonical temporary hit points
 
@@ -317,11 +317,11 @@ Each task: Sonnet implements and records; Luna reviews (no separate plan-review 
 
 ### 7.2 Review gates
 
-Luna reviews each task at its records head: ancestry, scope (only the planned files; canonical routes unchanged), the contract in §3, policy (A-1, A-2, §4.11: no P16 behavior, no other-campaign read), the tests and at least one probe rerun. Verdict recorded as a dated §10 subsection with the register row updated. T03's review also covers the combined slice.
+*(S01 history; later slices follow the [checkpoint plan's slice review](p15-c20-controller-mechanics-plan.md#92-luna-slice-review-prompt-once-per-slice-again-for-a-correction).)* Luna reviews each task at its records head: ancestry, scope (only the planned files; canonical routes unchanged), the contract in §3, policy (A-1, A-2, §4.11: no P16 behavior, no other-campaign read), the tests and at least one probe rerun. Verdict recorded as a dated §10 subsection with the register row updated. T03's review also covers the combined slice.
 
 ### 7.3 Checkpoint
 
-S01 is one slice of the C20 PR. The PR may open once S01 is reviewed (register: "the PR can start with G1"); it merges only after every included slice is independently reviewed, the acceptance cases pass, and CI passes on the exact final head, with the checks CI omits (documentation checker, PR-range `git diff --check`, `uv lock --check`) recorded. The owner decides whether S02 and S03 join the same PR. Merge is not acceptance: [actor-b](work-register.md#actor-b) records the shipped allow-list, intents, isolation and revocation separately, and browser, accessibility and persona checks keep their own gates. No activation or drill (A-2).
+*(Superseded 2026-12-10 by the [C20 checkpoint PR gate](p15-c20-controller-mechanics-plan.md#5-checkpoint-pr-gate): one C20 PR covering S01–S03, opened only after every slice is independently reviewed; §10.12.)* S01 is one slice of the C20 PR. ~~The PR may open once S01 is reviewed (register: "the PR can start with G1");~~ it merges only after every included slice is independently reviewed, the acceptance cases pass, and CI passes on the exact final head, with the checks CI omits (documentation checker, PR-range `git diff --check`, `uv lock --check`) recorded. ~~The owner decides whether S02 and S03 join the same PR.~~ Merge is not acceptance: [actor-b](work-register.md#actor-b) records the shipped allow-list, intents, isolation and revocation separately, and browser, accessibility and persona checks keep their own gates. No activation or drill (A-2).
 
 ## 8. Stop conditions (every task)
 
@@ -718,3 +718,11 @@ The full-sheet tests cover pending and stale holds, failed-refresh read-only rec
 **Combined S01 and carry-forward.** T01 remains PASS WITH VERIFICATION LIMITS (the standalone library-wrapper transaction boundary is not directly tested). T02/T02-R1 remain PASS WITH VERIFICATION LIMITS (C4 uses a resolver stub rather than a real concurrent clock change; the post-final-statement clock residual remains; no dedicated other-world request assertion). The prior T02 assignment-row race evidence remains as recorded. This review did not rerun backend suites; backend authorization/read evidence and portal shape tests remain separate, not one end-to-end server/browser transaction. T03 is now integrated on the successful full-sheet route, and the reviewed summary surfaces retain their existing behavior.
 
 **Next gate.** T03-R1 is closed. Combined S01 is independently reviewed PASS WITH VERIFICATION LIMITS; no owner acceptance or checkpoint acceptance is implied. Under section 7.3, S01 PR preparation is eligible now, but complete exact-head CI and all owner/checkpoint gates remain required before merge. PR preparation was not performed in this review. No new slice, PR, merge or activation was started.
+
+### 10.12 Delivery-boundary reconciliation (Opus, 2026-12-10)
+
+The owner set C20's delivery boundaries: the checkpoint owns planning and the PR; a slice owns independent review; a task is a commit. The [C20 checkpoint plan](p15-c20-controller-mechanics-plan.md) now governs C20's structure, S02, S03 and the PR gate.
+
+- **Kept as recorded.** §10.1–§10.11, every task review, the T02-R1 and T03-R1 findings and corrections, and the limits carried in §10.11. S01's combined review, PASS WITH VERIFICATION LIMITS, satisfies the slice review gate as it stands. Nothing is rerun to fit the new structure.
+- **Superseded prospectively.** §10.11's "S01 PR preparation is eligible now" and the register's "the PR can start with G1". There is no S01-only PR: S01 ships in the single C20 PR, opened after S02 and S03 are independently reviewed ([checkpoint plan §5](p15-c20-controller-mechanics-plan.md#5-checkpoint-pr-gate)). §7.2, §7.3 and §9.2's per-task review and PR text describe how S01 ran and do not apply to later slices.
+- **Unchanged.** S01's contracts (§3) and acceptance evidence. S02 and S03 reuse them as the checkpoint plan's §3 states, with one change: S02-T01 makes the `clock_required` message generic.

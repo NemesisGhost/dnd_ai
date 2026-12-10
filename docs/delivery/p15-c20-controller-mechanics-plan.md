@@ -1,0 +1,422 @@
+# P15-C20 checkpoint plan: bounded controller mechanics
+
+**Status (2026-12-10): governing plan for the whole checkpoint (Opus).** S01 is implemented and independently reviewed, PASS WITH VERIFICATION LIMITS ([S01 plan §10.11](p15-c20-s01-hit-points-plan.md#1011-independent-re-review-of-t03-r1-and-combined-s01-codex-2026-12-10)). **S02 is next: ready for Sonnet at [S02-T01](#c20-s02-t01).** S03 follows S02's review. No owner decision blocks any task; routine choices in §6.2 may be overridden by the owner before the task that uses them starts.
+
+**Baseline:** `phase15/completion` at `9dcac974cd0b94fea4fb59114143b520638c96bc` ("docs: close T03-R1 combined S01 review"), equal to `origin/phase15/completion`; worktree clean apart from ignored local files. Migration head: `165_temporary_hit_points_effect`. `origin/main` is the C19 merge `452aca8f0f23e611e90afcca4687bacd907cdb17`, an ancestor.
+
+**Register rows:** [P15-C20](work-register.md#p15-c20); [S01](work-register.md#p15-c20-s01) and its tasks; [S02](work-register.md#p15-c20-s02), [S02-T01](work-register.md#p15-c20-s02-t01), [S02-T02](work-register.md#p15-c20-s02-t02), [S02-T03](work-register.md#p15-c20-s02-t03); [S03](work-register.md#p15-c20-s03), [S03-T01](work-register.md#p15-c20-s03-t01), [S03-T02](work-register.md#p15-c20-s03-t02), [S03-T03](work-register.md#p15-c20-s03-t03). Downstream: [actor-b](work-register.md#actor-b).
+
+**Document roles.** This plan governs C20's delivery structure, S02, S03 and the checkpoint PR. The [S01 plan](p15-c20-s01-hit-points-plan.md) stays the authority for S01's contracts (§3), acceptance cases (§6) and evidence (§10); it is not repeated here. Where the S01 plan's review, PR or prompt text conflicts with §1 below, this plan wins prospectively (S01 plan §10.12).
+
+**Governing sources:**
+- [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md): §2.5, **§2.5a (OD-3 allow-list)**, §2.8 (controller lock order and named intents), §2.9, §3.1.1 (ownership versus possession, OD-20), §3.3, §3.7 (ED-12), A-1, A-2 and **§4.11 (material timeline history)**.
+- [ADR 0023](../adr/0023-rules-engine-calculation-validation-and-source-authorization.md) §6 (OD-10: campaign canon editors manage campaign rules).
+- The [C18 plan](p15-c18-conditions-resources-cutover-plan.md) §8.6 (the C20 handoff: resource and condition intents, the OD-10 designation, the character anchor lock) and the [C19 plan](p15-c19-item-state-cutover-plan.md) §3 and [OD-C19-2](p15-c19-item-state-cutover-plan.md#c19-owner-decisions) (destroyed items).
+- [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification) (verification and delivery boundaries), [test grading](test-grading.md), [DATABASE_CONVENTIONS](../DATABASE_CONVENTIONS.md), [ACCESS_CONTROL](../api/ACCESS_CONTROL.md).
+
+## 1. Delivery structure (owner direction, 2026-12-10)
+
+| Level | Boundary | In C20 |
+|---|---|---|
+| Checkpoint | Planning and PR | This one plan covers every remaining C20 slice. One C20 PR, opened only after every slice is independently reviewed (§5). No slice-only PR, and no separate planning gate per slice |
+| Slice | Independent review | One independent review (Luna) per completed slice, over the slice's whole commit range. CHANGES REQUIRED leads to correction commits and a re-review of the correction; nothing else of the slice is reopened |
+| Task | Commit | Each task is one implementation commit, made in the planned order with no review gate between tasks. After the slice's last task, one records commit adds the slice record and marks the slice ready for review |
+
+Stops between tasks happen only for a §7 stop condition or a repository requirement (for example a failing check that the task cannot fix inside its scope).
+
+**S01 reconciliation.** S01 ran under the earlier per-task review flow: each of T01–T03 was reviewed, two corrections were re-reviewed, and the combined slice passed with verification limits. That evidence is kept at its original scope and is not rerun. S01 satisfies the slice review gate as it stands. Its §10.11 "S01 PR preparation is eligible" and the register's "the PR can start with G1" are superseded: S01 ships only in the single C20 PR. Record: [S01 plan §10.12](p15-c20-s01-hit-points-plan.md#1012-delivery-boundary-reconciliation-opus-2026-12-10).
+
+## 2. Checkpoint scope, order and dependencies
+
+| Slice | Outcome | State | Depends on |
+|---|---|---|---|
+| S01 | A controller adjusts current HP and sets temporary HP ([S01 plan](p15-c20-s01-hit-points-plan.md)) | Reviewed, PASS WITH VERIFICATION LIMITS | g1-live (met) |
+| S02 | A controller spends and recovers tracked resources, and applies or removes conditions the GM designated self-manageable for the campaign | Next; ready for Sonnet | C18 merged (met); S01's controller scope (reviewed) |
+| S03 | A controller equips, unequips, attunes and ends attunement for items the character holds in the campaign | After S02's review | C19 merged (met); S01's scope; S02-T01's generic clock message |
+
+S02 goes first because the register orders it first and S03 builds on S02-T01's shared change to the clock message. The slices touch different state families; the only shared code is the allow-list, the controller modules and the character read, which each task extends additively.
+
+**Not in C20:** maxima, builds, death saves, exhaustion, death, revival or any condition written as a consequence of 0 HP; resource creation, deletion or maximum changes; consume, damage, repair, destroy, award, transfer, ownership or `assign_to_holder`; encounter commands; Foundry access to controller routes; canonization, historical replay, shared-material conflict handling or any Phase 16 dependency (ADR §4.11).
+
+## 3. Shared controller contract (reused from S01, unchanged)
+
+Every S02 and S03 intent reuses S01's reviewed mechanism; nothing here changes it.
+
+- **Rule and allow-list:** `domain/controller_operations.py`. `controller_operation_refusal` and `controller_operations_for` judge an allow-listed code against the caller's in-effect assignment, the matrix's `character.edit_mechanical_state`, a whole-character deny (404) and a capability deny. A role, a legacy relationship row, a revelation, a resource-grant `allow` and `canon.edit` confer nothing. S02 and S03 only add codes to `CONTROLLER_OPERATIONS`.
+- **Scope:** `lock_controller_operation_scope` (`commands/_controller_operations.py`): prefix, the character's entity row `FOR SHARE`, the caller's live assignment rows `FOR SHARE`, a fresh access context, the rule registered with the request's `AuthorizationPlan`, the canon-and-active check. Family locks come after it, in the order each slice states.
+- **Clock:** `controller_operation_time`: the campaign's effective clock, resolved once; none is 409 `clock_required`; a moved clock is 409 `stale_write`. The caller never supplies a world time.
+- **Routes:** route dependency `campaign.view`; the rule runs in a pre-check before the idempotency lookup and before body validation; `plan.finalize` is the last statement on every path, replays included; OIDC only (a Foundry principal is refused); unknown body fields are 422; `details` and free-text notes are at most 1,000 characters; one `audit.change_log` row per changed call with the intent's name; no audit or event on a no-op.
+- **Attribution:** every effect gets `record_effect_attributions` to the route campaign with the controller as authorizing user (the shared implementations already do this).
+- **Read affordance:** `controller_operations` on the character read (summary and full tiers; `[]` for a Foundry principal; absent from the public tier).
+- **Refusal shape:** 404 for a caller who cannot discover the character, 403 `controller_operation_denied` otherwise; no refusal carries another campaign's state or another player's rights.
+
+One shared text changes in S02-T01: `ControllerClockRequiredError.safe_message` becomes "Set the campaign time before changing this character." The portal maps `clock_required` by code, so its copy is unaffected.
+
+## 4. Slices
+
+### 4.1 S02: resources and designated conditions
+
+#### 4.1.1 Outcome
+
+A controller in a campaign can, from the character's page there:
+- spend or recover a resource the campaign already tracks for the character, within `0..maximum`;
+- apply or remove a condition that the campaign's GM has designated self-manageable.
+
+With no designation, no condition is self-manageable. A GM (campaign `canon.edit`) designates and un-designates conditions for the campaign on the campaign settings page. Every change is campaign-local, event-backed and attributed.
+
+#### 4.1.2 Inventory at the baseline
+
+| Item | Current fact | Source |
+|---|---|---|
+| Resource writer | `_adjust_character_resource_impl`: signed `delta`; locks the route campaign's row `FOR UPDATE`; **no clamp**: an out-of-range result fails the table's CHECK and becomes the generic 400 `validation_failed`; equal result is a no-op; event `resource_adjusted`, effect `current_amount`, attribution | `commands/character_state.py` |
+| Untracked resource | `CharacterResourceNotTrackedError`, 404 `not_found`, identical to an unknown definition; rows exist only through the administrative `track_character_resource` (OD-C18-1) | as above |
+| Condition writers | `_apply_character_condition_impl` (version check, `condition_ruleset_mismatch`; already applied is a no-op) and `_remove_character_condition_impl` (absent is a no-op); events `condition_applied` / `condition_removed`, effect `condition_id`; a concurrent duplicate apply is the generic 409 (C18 IF-C18-7) | as above |
+| Canonical routes | `POST …/characters/{cid}/resources`, `…/conditions`, `…/conditions/{condition_id}/remove`: `canon.edit`, Foundry `character_state_sync`, caller-supplied `world_time_id` | `api/character_state.py` |
+| Designation | **None exists.** ADR §2.5a requires it; C18 §8.6 assigns it to C20 | repository search |
+| Character read | Conditions carry `condition_code` and `source_description`; resources carry `resource_code`, `current_amount`, `maximum_amount`. **No ids**, so a client cannot name either in a write | `api/characters.py` |
+| GM condition list | `GET /campaigns/{id}/authoring/npc-runtime-options` (campaign `canon.edit`) lists the pinned ruleset's conditions and resources | `api/npc_portrayal.py` |
+| Portal | Conditions and resources render read-only in both Current state panels (`CharacterPanels`, `CharacterSheetPage`); `CampaignSettingsPage` shows the campaign's ruleset | `portal/src/pages` |
+| Exhaustion | A G1 level on `campaign_character_state`, not a condition row; outside the allow-list | C18 §8.6 |
+
+#### 4.1.3 Contracts
+
+**Allow-list codes:** `adjust_character_resource`, `apply_character_condition`, `remove_character_condition` (the canonical command names, as in S01).
+
+| Intent and route | Body | Result |
+|---|---|---|
+| `controller_adjust_character_resource`: `POST /campaigns/{campaign_id}/characters/{character_id}/controller/resources` | `resource_definition_id: uuid`; `delta: int` in `-10000..10000`; `session_id`; `details` | `event_id`, `previous_amount`, `new_amount`, `changed` (the canonical response) |
+| `controller_apply_character_condition`: `POST …/controller/conditions` | `condition_id: uuid`; `source_description: str \| null` (at most 1,000); `session_id`; `details` | `event_id`, `changed` |
+| `controller_remove_character_condition`: `POST …/controller/conditions/{condition_id}/remove` | `session_id`; `details` | `event_id`, `changed` |
+| `designate_self_manageable_condition`: `POST /campaigns/{campaign_id}/self-manageable-conditions` | `condition_id: uuid` | `condition_id`, `changed` |
+| `end_self_manageable_condition_designation`: `POST …/self-manageable-conditions/{condition_id}/end` | empty object | `condition_id`, `changed` |
+| `list_self_manageable_conditions`: `GET /campaigns/{campaign_id}/self-manageable-conditions` | none | `[{condition_id, code, name}]`, the campaign's current designations, sorted by name |
+
+The two designation writes need campaign `canon.edit` (OD-10), are OIDC only, accept `Idempotency-Key`, and write one audit row per change. The list needs `campaign.view`: the designation is a campaign rule its players may read, and it names only rules reference data.
+
+**Resource bounds (C20-R10).** `_adjust_character_resource_impl` gains an explicit check after its row lock and before the event insert: a result below 0 or above `maximum_amount` raises `CharacterResourceOutOfBoundsError` (400 `resource_out_of_bounds`, a fixed message with no amount). The status is the same 400 the CHECK gives today; only the code becomes specific, on both routes. Nothing is clamped: a spend the character cannot afford is refused, not reduced. Spends and recoveries are deltas, so concurrent changes serialize on the row and cannot lose an update; no compare value is needed.
+
+**Designation storage (revision 166, C20-R11).** `166_self_manageable_conditions` (30 characters), after `165_temporary_hit_points_effect`. New table `campaign.campaign_self_manageable_conditions`:
+- `campaign_self_manageable_condition_id` UUID primary key; `campaign_id` → `campaign.campaigns`; `condition_id` → `rules.conditions`; `designated_by_user_id` → `security.users`, `designated_at` `TIMESTAMPTZ`; `ended_by_user_id`, `ended_at` (both null or both set; `ended_at >= designated_at`).
+- A partial unique index on `(campaign_id, condition_id) WHERE ended_at IS NULL`; FK indexes; table and column comments; grants by the conventions (runtime select, insert and update; no delete).
+- The V1 version rule of revision 157 (the condition belongs to the campaign's pinned ruleset version) as a trigger backstop, reusing that function pattern.
+- Rows are history: a designation is ended by setting `ended_*`, never edited otherwise or deleted. A new designation after an end is a new row.
+- It is a campaign rule, not world state: no event, an audit row per change (CLAUDE.md rule 6's administrative source).
+- **Downgrade:** refuse by name when any row exists; otherwise drop the table and its function. `alembic check` clean.
+
+**Designation commands.** `lock_operation_scope` (`canon.edit`), then an advisory transaction lock keyed `campaign.self_manageable_condition:{campaign}:{condition}`, then the current row `FOR UPDATE`. Designate: unknown condition 400 `validation_failed`; other version 400 `condition_ruleset_mismatch` (the existing error); already designated `changed=false`. End: none current `changed=false`; ending leaves applied conditions in place (C20-R12).
+
+**Condition intents.** After the controller scope: read the current designation row for `(route campaign, condition_id)` **`FOR SHARE`**. None is 403 `condition_not_self_manageable`, a fixed message; the caller can discover the character and may read the designation list, so it discloses nothing. A nonexistent or other-version id is simply not designated. Then the clock, then the unchanged shared implementation. Designation governs both apply and remove: a designated condition the GM applied may be removed by the controller, and an undesignated condition cannot be removed by the controller even if the controller applied it while it was designated (C20-R12).
+
+**Lock order (S02).** Controller: scope prefix → character entity `FOR SHARE` → assignment rows `FOR SHARE` → fresh context and rule → (conditions) designation row `FOR SHARE` → the state row `FOR UPDATE` inside the shared implementation. Designation writer: canon scope prefix → advisory lock → designation row `FOR UPDATE`. GM canonical writes: the state row only. No path takes these in another order, so no cycle forms: an end that commits first refuses the controller; a controller holding the share lock makes the end wait until it commits.
+
+**Read changes.** `CharacterConditionResponse` gains `condition_id`; `CharacterResourceResponse` gains `resource_definition_id` (additive, same tiers, through `queries/character.py`). `controller_operations` includes the three codes for a controller whether or not any condition is designated; the portal reads the list to decide what to offer.
+
+#### 4.1.4 Portal (S02-T03)
+
+- **Resources.** In both Current state panels, for each resource row when `adjust_character_resource` is offered: an amount field (`1..10000`) with **Spend** and **Recover** buttons (signed delta). `resource_out_of_bounds` shows "Not enough left" or "Already at the maximum", with the fresh value after the re-read. A 404 re-reads and the row disappears if the campaign stopped tracking it.
+- **Conditions.** When either condition code is offered, the section reads `GET …/self-manageable-conditions`. **Remove** appears on an applied condition whose `condition_id` is designated. An **Apply** select lists designated conditions not applied. `condition_not_self_manageable` shows "This condition is no longer self-manageable here" and re-reads both the list and the character. Without a designation the section says nothing about conditions.
+- **GM designation.** On `CampaignSettingsPage`, only where the page already offers GM-only controls: the current designations with **Stop** per row, and **Add** from the `npc-runtime-options` conditions not yet designated. If the page has no GM gate to reuse, stop (§7).
+- **Shared S01 behavior.** One `useAuthoringMutation` per form (same key and body on retry; a confirmed refusal is not retried), busy and held until the re-read completes, the shared announcer, labelled fields and keyboard submission. No new route or navigation entry. `docs/reference/portal-behavior.md` updated.
+
+#### 4.1.5 Tasks
+
+Baseline for S02-T01: the commit that adds this plan. Each task is one commit; T02 and T03 start from the previous task's commit with no review between.
+
+##### <a id="c20-s02-t01"></a>S02-T01: controller resource spend and recovery
+
+**Files:** `domain/controller_operations.py` (code, intent name, generic clock message), `commands/character_state.py` (`CharacterResourceOutOfBoundsError` and the check), `commands/controller_character_state.py`, `api/controller_character_state.py`, `queries/character.py` and `api/characters.py` (`resource_definition_id`), ACCESS_CONTROL's controller-operation section, the operation catalog (`docs/api/play-and-integrations.md`), the route registries (R01 route plans and manifest, world-gate registry, scenario route manifest), the controller structure test and allow-list pins.
+
+| ID | Acceptance case (`tests/database/test_controller_resources.py` unless noted) |
+|---|---|
+| RS1 | A primary controller spends 3 → 2 and recovers 2 → 3: event `resource_adjusted`, effect `current_amount`, attribution `authorized_at_write` to the route campaign with the controller, audit `command_name` = the intent, participant the character |
+| RS2 | Spending past 0 or recovering past the maximum → 400 `resource_out_of_bounds` with no amount in the body; nothing written. The canonical route gives the same code (an existing test that pinned `validation_failed` is adapted with a test-grading line) |
+| RS3 | `delta` 0 → `changed=false`, no event or audit |
+| RS4 | An untracked resource, an unknown id and another version's definition → the identical 404 `not_found`; nothing written |
+| RS5 | Cross-campaign: an assignment in A gives nothing in B on the same timeline (403 or 404 by visibility); A's spend leaves B's row and reads unchanged |
+| RS6 | Refused, nothing written: no assignment, revoked, dated and not in effect, legacy `primary_controller` row, resource-grant `allow`, GM with only `canon.edit`, another character, a `character.edit_mechanical_state` deny (403); a whole-character deny (404) |
+| RS7 | Co-controller allowed; still allowed after the primary is revoked |
+| RS8 | Race: two concurrent spends of the last unit (controller and GM) serialize on the row (wait observed in `pg_locks`); one succeeds, the other is 400 `resource_out_of_bounds`; no sleep |
+| RS9 | Revocation race, both orders, one case each (S01 C13/C14 pattern) |
+| RS10 | Idempotent replay returns the stored receipt; replay after revocation is refused |
+| RS11 | Event at the effective clock; no clock → `clock_required` with the generic message; moved clock → `stale_write` (resolver stub, as S01 C4) |
+| RS12 | Read: `controller_operations` holds `adjust_character_resource` for a controller and `[]` otherwise; resource rows carry `resource_definition_id`; public tier unchanged |
+| RS13 | Body bounds and unknown fields (`world_time_id`, `maximum_amount`, `character_id`) → 422; Foundry principal refused |
+| RS14 | Structure (unit): allow-list exactly S01's two codes plus this one; controller modules never call `lock_operation_scope`, a canonical public wrapper or `canon.edit`; the canonical resource route keeps `canon.edit` and its Foundry scope |
+
+**Probes:** (1) remove the out-of-bounds check → RS2's code assertion fails; (2) remove the code from the allow-list → RS1 is 403; (3) move the rule after the idempotency lookup → RS10's revoked replay returns a receipt.
+
+##### <a id="c20-s02-t02"></a>S02-T02: designated self-manageable conditions
+
+**Files:** revision 166 and its table definition in `persistence/tables/campaign.py`; a designation command module (`commands/self_manageable_conditions.py`) and route module; `domain/controller_operations.py` (two codes, two intent names, `ConditionNotSelfManageableError`); the controller command and route modules; `queries/character.py` and `api/characters.py` (`condition_id`); the database model, table inventory, ACCESS_CONTROL, operation catalog and route registries.
+
+| ID | Acceptance case (`tests/database/test_self_manageable_conditions.py`, `test_controller_conditions.py`) |
+|---|---|
+| CD1 | GM designates `prone`: one row, one audit row; again → `changed=false`; end → row ended and kept; designate again → a second row; the history shows both |
+| CD2 | Designation refused: without `canon.edit`; Foundry principal; unknown id (400); another version's condition (400 `condition_ruleset_mismatch`); a raw mismatched insert is refused by the trigger |
+| CD3 | Two concurrent designations of one condition: the second waits on the advisory lock (observed) and returns `changed=false`; one current row |
+| CD4 | List: a campaign member sees the current designations only, sorted; another campaign's designations never appear; a non-member is refused as other campaign reads are |
+| CD5 | Controller applies designated `prone`: row, event `condition_applied`, effect `condition_id`, attribution, audit with the intent's name; again → no-op; remove → `condition_removed`; remove when absent → no-op |
+| CD6 | Undesignated condition (none designated; or a GM-applied undesignated one; or a nonexistent id) → 403 `condition_not_self_manageable` for apply and remove; nothing written |
+| CD7 | Designation in A does not make the condition self-manageable in B; an assignment in A gives nothing in B; A's apply is invisible in B |
+| CD8 | Ending a designation leaves the applied condition; the controller's remove is then 403; the GM's canonical remove works |
+| CD9 | Race: a controller apply holding the designation `FOR SHARE` makes a concurrent end wait (observed); end committed first → the apply is refused |
+| CD10 | The RS6 refusal matrix and RS10 idempotency for apply and remove (one case each where the S01 helper already covers the mechanism) |
+| CD11 | Read: conditions carry `condition_id`; both codes in `controller_operations` for a controller; `[]` otherwise |
+| CD12 | Revision 166: upgrade; downgrade refused with a row present; clean downgrade without; `alembic check` |
+| CD13 | Structure: allow-list is S01 + S02 codes; designation routes in every registry; canonical condition routes unchanged |
+
+**Probes:** (1) skip the designation check → CD6 fails; (2) read the designation without `FOR SHARE` → CD9's observed wait disappears; (3) drop the campaign filter from the designation read → CD7 fails; (4) drop the advisory lock → CD3 ends in a unique-index 409.
+
+##### <a id="c20-s02-t03"></a>S02-T03: portal controls and GM designation
+
+**Files:** new `ControllerResourcesSection` and `ControllerConditionsSection` rendered next to `ControllerHitPointsSection` in both Current state panels; a self-manageable-conditions panel in `CampaignSettingsPage`; `types/character.ts` (ids); API helpers; tests; `portal-behavior.md`.
+
+| ID | Acceptance case (vitest, from a `C:\` path) |
+|---|---|
+| PS1 | Each control offered only for its listed code, on the detail page, the sheet and the workspace; nothing for `[]` or the public tier |
+| PS2 | Spend 2 sends `delta: -2`; Recover 1 sends `delta: 1`, each with `resource_definition_id`; the announcement states the server's new amount |
+| PS3 | `resource_out_of_bounds`: message, one re-read, no retry; a 404 re-read drops the row |
+| PS4 | Remove offered only on designated applied conditions; Apply lists only designated, not-applied conditions; nothing shown with no designation |
+| PS5 | `condition_not_self_manageable`: message, list and character re-read, the control disappears |
+| PS6 | GM panel: listed designations, Add from the runtime options, Stop; absent for a non-GM |
+| PS7 | Busy and held until the re-read; a lost response retried with the same key and body; refusal and 403/404 handling as S01 |
+| PS8 | Labelled fields, keyboard submission, validation of amounts |
+
+**Probes:** (1) render resource controls without the code → PS1 fails; (2) Spend sends a positive delta → PS2 fails; (3) offer Remove on an undesignated condition → PS4 fails.
+
+#### 4.1.6 S02 slice review
+
+After S02-T03's commit, Sonnet adds the slice record (§8) and marks S02 ready for review. Luna reviews the whole S02 range (§9.2): ancestry, scope, the contracts above, policy and tests, rerunning at least one probe per task. CHANGES REQUIRED: Sonnet adds correction commits plus a correction record; Luna re-reviews the correction. S03 starts after S02 is reviewed PASS or PASS WITH VERIFICATION LIMITS.
+
+### 4.2 S03: equipment and attunement
+
+#### 4.2.1 Outcome
+
+A controller in a campaign can equip or unequip an item the character holds there, attune to a held item that needs attunement (within the three-item limit and the campaign's ruleset version), and end that attunement. Ownership never changes. Another campaign's possession, equipment, attunements and limit are untouched.
+
+#### 4.2.2 Inventory at the baseline
+
+| Item | Current fact | Source |
+|---|---|---|
+| Canonical commands | `equip_item`, `unequip_item` (`_state_operation`), `attune_item`, `end_item_attunement`. Each **public command takes `lock_operation_scope` (`canon.edit`) itself**: there is no internal implementation a controller could call (ADR §2.8 requires one) | `commands/item_operations.py` |
+| Locks | Scope; attune: ED-12 check, then the advisory lock `campaign.item_attunement:{campaign}:{character}`; `_begin`: item in world, `require_state_targetable` (entities `FOR SHARE` in id order), item instance `FOR UPDATE`, the route campaign's state, inventory and attunement rows `FOR UPDATE`; then the token compare | as above |
+| Preconditions | Equip/unequip: the item has a holder (any holder) and is not destroyed; attune: requires attunement, not attuned, held by the character, under 3 active, same version (ED-12); end: an open attunement and the end time after the start | as above |
+| Token | `expected_last_event_id` = the route campaign's `campaign_item_state.last_event_id` (null when none); mismatch 409 `stale_write` (`campaign_item`) | as above |
+| Routes | `POST /campaigns/{cid}/items/{iid}/equip`, `unequip`, `attune` (body names `character_id`), `end-attunement`: `canon.edit`; they answer with the GM item-authoring view (`_view_json`) | `api/item_authoring.py` |
+| Read | The character inventory read (`GET …/characters/{cid}/inventory`) gives a controller (`view_full`) the full row: `is_equipped`, `is_attuned`, `is_destroyed`, `last_event_id`, identification-gated `properties`. **No `requires_attunement`**: today only GM authoring reads show it | `api/characters.py`, `queries/inventory.py` |
+| Identification | `knowledge.item_identification` per knower on the timeline; `fully_identified` reveals the properties | `queries/inventory.py` |
+| Destroyed items | OD-C19-2: equip and attune reject a destroyed item; ownership is kept | C19 plan |
+| Portal | `CharacterInventoryPanel` lists rows read-only (record-nav section, editors' workspace, the inventory-only route page). The sheet has no inventory | `portal/src/components/InventoryPanels.tsx` |
+
+**Findings.** F-S03-1: an internal implementation must be extracted without behavior change before a controller can reuse it (S03-T01). F-S03-2: the canonical refusals distinguish an item that exists elsewhere (`item_not_held`, `item_destroyed`, `stale_write`) from one that does not exist, so a controller must be judged on possession first (§4.2.3). F-S03-3: offering attunement reveals `requires_attunement`, which identification gates (C20-R13). F-S03-4: the canonical response is the GM view and is not reused.
+
+#### 4.2.3 Contracts
+
+**Allow-list codes:** `equip_item`, `unequip_item`, `attune_item`, `end_item_attunement`.
+
+| Intent | Route (`POST /campaigns/{campaign_id}/characters/{character_id}/controller/items/{item_instance_id}/…`) |
+|---|---|
+| `controller_equip_item` | `equip` |
+| `controller_unequip_item` | `unequip` |
+| `controller_attune_item` | `attune` |
+| `controller_end_item_attunement` | `end-attunement` |
+
+**Body (all four):** `expected_last_event_id: uuid | null` (required key; null means the campaign has no state for the item yet); `session_id`; `note` (at most 1,000). No `character_id`, holder, container, location, ownership, quantity, world time or amount.
+
+**Response (all four):** `event_id`, `item_instance_id`, `last_event_id` (the new token), `is_equipped`, `is_attuned`. It is a controller receipt, not the GM item view, so no GM-only field can leak.
+
+**Order.**
+1. The controller scope on the path character.
+2. `validate_session_campaign`.
+3. `controller_operation_time`.
+4. **The possession pre-check** (no lock): the item is a published (`canon`, `active`) item instance in the campaign's world, and the route campaign's inventory entry has `holder_entity_id` equal to the path character. Otherwise the 404 `not_found` body of a nonexistent item (C20-R15). Only directly held items qualify, as canonical equip already requires a holder (C20-R14).
+5. **Attune only:** the character's identification of the item on the campaign's timeline is `fully_identified`; otherwise `attunement_not_allowed`, the same body as an item that needs no attunement (C20-R13).
+6. The extracted internal implementation, with `required_holder_id` = the path character. It repeats the holder check under the item locks, **before the token compare**, and raises the same 404, so a race that moves the item away never discloses a stale token or a destroyed flag. For attune, `character_id` is the path character; for end, the open attunement must belong to the path character (else `attunement_not_allowed`).
+
+**Lock order (S03).** Controller: scope prefix → character entity `FOR SHARE` → assignment rows `FOR SHARE` → fresh context and rule → (attune) ED-12 check and the per-(campaign, character) advisory lock → `require_state_targetable` (`FOR SHARE`, id order; the character is already share-locked) → item instance `FOR UPDATE` → the route campaign's rows `FOR UPDATE`. The canonical path is scope → (attune) advisory → the same item locks. Revocation takes the campaign row and the character entity `FOR UPDATE` and no item lock. No cycle forms.
+
+**Semantics.** The canonical preconditions and errors apply unchanged once possession is established: `item_destroyed`; `item_operation_invalid` (already equipped or unequipped); `attunement_not_allowed` (limit, not attunable, already attuned); `item_definition_version_mismatch` (ED-12); `item_operation_invalid` for an end at a time not after the start. The controller cannot choose a time, so attuning and ending at the same campaign time is refused until the GM advances the clock. Ownership and its token are never read or written. A held destroyed item stays refused (OD-C19-2).
+
+**Read changes.** `InventoryItemResponse` gains `requires_attunement: bool | null`: the value for a GM (`reveal_all_properties`) or when the holder's identification is `fully_identified`, otherwise null. The restricted (`inventory_only`) row is unchanged. `controller_operations` gains the four codes.
+
+#### 4.2.4 Portal (S03-T03)
+
+`CharacterInventoryPanel` takes optional `controllerOperations` and `characterLive`. Surfaces that read the character (the record-nav inventory section, the editors' workspace) pass them. The inventory-only route page never reads the character and offers no control. Per row, only for listed codes and never for a destroyed item:
+- **Equip** or **Unequip** from `is_equipped`;
+- **Attune** when `requires_attunement === true` and not attuned;
+- **End attunement** when `is_attuned`.
+
+Each sends `expected_last_event_id` from the row.
+
+| Outcome | Portal behavior |
+|---|---|
+| Success | The inventory is read again |
+| `stale_write` | "This item changed since you last looked"; the inventory is read again |
+| 404 | "Your character no longer carries this item"; the inventory is read again |
+| `attunement_not_allowed` | "Can't attune: at the limit or not attunable" |
+| `item_definition_version_mismatch` | Its own message |
+| `item_destroyed` | Its own message |
+
+Busy, hold, retry, announcer and accessibility follow S01. `portal-behavior.md` is updated.
+
+#### 4.2.5 Tasks
+
+S03-T01's baseline is the S02 review record commit (or S02's re-review record).
+
+##### <a id="c20-s03-t01"></a>S03-T01: extract the shared item-operation implementations
+
+A behavior-preserving refactor of `commands/item_operations.py`:
+- `_state_operation_impl` (equip and unequip; consume, damage, repair and destroy keep calling it from their public wrappers unchanged), `_attune_item_impl` and `_end_item_attunement_impl` each take the world, timeline, campaign, resolved time and normalized note, plus an optional `required_holder_id` (and `required_attuned_character_id` for end).
+- Each public command keeps its order: normalize, `_scope_and_time` (scope, session check, time), then the implementation.
+- `_attune_item_impl` begins with the ED-12 check and the advisory lock, exactly where they run today.
+- `_begin` gains `required_holder_id`, checked after `_load` and before the token compare, raising the not-in-world `EntityNotFoundError`. Canonical callers pass none.
+
+| ID | Acceptance case |
+|---|---|
+| IX1 | The existing item-operation command, route, correction, isolation and C19 tests pass **unmodified** (Sonnet lists the files and counts) |
+| IX2 | `_begin` with a `required_holder_id` that differs from the holder, together with a stale token, raises the 404, not `stale_write` (database test) |
+| IX3 | Structure: each public command calls `_scope_and_time` once and then its implementation; no implementation calls `lock_operation_scope` |
+
+**Probe:** move the holder check after the token compare → IX2 fails.
+
+##### <a id="c20-s03-t02"></a>S03-T02: controller equipment and attunement intents
+
+**Files:** `domain/controller_operations.py` (four codes, intent names), new `commands/controller_items.py` and `api/controller_items.py`, `queries/inventory.py` and `api/characters.py` (`requires_attunement`), ACCESS_CONTROL, the operation catalog, the route registries, structure tests and pins.
+
+| ID | Acceptance case (`tests/database/test_controller_items.py`, `test_controller_items_races.py`) |
+|---|---|
+| EQ1 | Equip then unequip a held item: `is_equipped` toggles; event and effects as canonical; the token advances; attribution to the route campaign with the controller; audit with the intent's name; `item_ownership` byte-identical |
+| EQ2 | Attune a held, fully identified, attunement item: an attunement row; the fourth is refused `attunement_not_allowed`; another version's item → `item_definition_version_mismatch` |
+| EQ3 | End attunement: the row is ended at the clock; an item not attuned → `attunement_not_allowed`; same-clock end after attune → `item_operation_invalid` |
+| EQ4 | An item held by another character, in a container, at a location, unplaced, nonexistent, in another world or unpublished → the identical 404 body, for all four intents, also with a stale token |
+| EQ5 | A stale token on a held item → 409 `stale_write`; nothing written |
+| EQ6 | Attune an unidentified or partially identified attunement item → `attunement_not_allowed`, the same body as a non-attunable item; the read shows `requires_attunement` null for it, a boolean when fully identified, and the value to a GM |
+| EQ7 | A held destroyed item: equip and attune → `item_destroyed` |
+| EQ8 | Cross-campaign: K's equip and attune in A leave B's rows, attunement count and reads unchanged; an assignment in A gives nothing in B; an item K holds in A but not in B is 404 for a B controller |
+| EQ9 | The RS6 refusal matrix for one intent of each kind; co-controller allowed |
+| EQ10 | Race: controller attune and GM attune for the same character's third and fourth slots serialize on the advisory lock (observed); the limit holds. Revocation race, both orders, one case each |
+| EQ11 | Race: controller equip and GM transfer of the same item serialize on the item row; whichever commits second is refused (`item_equipped`, or the 404) |
+| EQ12 | Idempotent replay; replay after revocation refused |
+| EQ13 | Clock: event at the effective clock; `clock_required`; moved clock `stale_write` |
+| EQ14 | Body: unknown fields (`character_id`, `ownership`, `world_time_id`, `holder_entity_id`) → 422; Foundry refused |
+| EQ15 | Structure: the allow-list is exactly the nine C20 codes; `controller_items` never calls `lock_operation_scope`, a public item command, `transfer_in_context`, `award_item` or `change_item_ownership`; canonical item routes unchanged |
+
+**Probes:** (1) pass no `required_holder_id` and skip the pre-check → EQ4's other-holder equip succeeds; (2) drop the identification gate → EQ6 fails; (3) drop the assignment-row `FOR SHARE` → EQ10's observed revocation wait disappears.
+
+##### <a id="c20-s03-t03"></a>S03-T03: portal inventory controls
+
+**Files:** `InventoryPanels.tsx`, the record-nav and workspace call sites, an API helper, types, tests, `portal-behavior.md`.
+
+| ID | Acceptance case (vitest) |
+|---|---|
+| PI1 | Controls only for listed codes and only where the panel gets the character read; none on the inventory-only route, the public tier or `[]` |
+| PI2 | Equip/Unequip/Attune/End attunement offered per the row's flags; none for a destroyed row; Attune only when `requires_attunement === true` |
+| PI3 | Each request carries the row's `expected_last_event_id` and no other field but `session_id`/`note` |
+| PI4 | Success re-reads the inventory and announces the result |
+| PI5 | `stale_write`, 404, `attunement_not_allowed`, `item_definition_version_mismatch`, `item_destroyed` messages, with the re-read where §4.2.4 says |
+| PI6 | Busy and held until the re-read; retry with the same key and body; a confirmed refusal not retried |
+| PI7 | Accessible names and keyboard use |
+
+**Probes:** (1) offer Attune when `requires_attunement` is null → PI2 fails; (2) send a stale token from an earlier read → PI3 fails.
+
+#### 4.2.6 S03 slice review
+
+As §4.1.6, over the S03 range. Its review also checks that S01's and S02's controller behavior is unchanged by S03-T01's refactor (the canonical item tests unmodified, the allow-list pins).
+
+## 5. Checkpoint PR gate
+
+After S02 and S03 are each reviewed PASS or PASS WITH VERIFICATION LIMITS:
+
+1. **Checkpoint preparation (Sonnet, one task commit and a records commit).**
+   - **Cross-slice integration acceptance**, `tests/scenario/test_p15_c20_controller_mechanics.py`:
+     - X1: one controller in campaign A makes all nine changes (HP, temporary HP, spend, apply, remove, equip, unequip, attune, end). Each is attributed to A, and campaign B on the same timeline reads and stores nothing new.
+     - X2: after revocation every intent is refused and the read lists `[]`.
+     - X3: a co-controller keeps all nine after the primary is revoked.
+     - X4: a `character.edit_mechanical_state` deny blocks all nine and leaves reads alone.
+     - X5: the read lists exactly the nine codes for a controller.
+     - X6: no controller intent writes ownership, location, lifecycle, maxima or a death-related field; ownership rows are byte-identical across X1.
+   - **Changed-module coverage record:** line coverage for each backend module C20 changed, from the targeted runs with `--cov` for those modules (or CI's coverage output if the workflow produces it), read against the >85% floor; gaps named with a disposition.
+   - **Checks CI omits:** read the workflow and record which of the documentation checker, PR-range `git diff --check`, `uv lock --check` and `alembic check` it runs; run and record the rest on the final head.
+2. **PR.** The owner opens, or asks for, one PR from `phase15/completion` to `main` covering S01–S03. Complete CI must pass on the **exact final PR head**; any head change needs CI again. Failures and reruns are recorded separately and never replaced by a green rerun.
+3. **Merge** is the owner's act. Merge readiness means: every slice independently reviewed, the X cases and slice cases passing, the coverage and omitted-check records present, and exact-head CI green.
+
+| Event | What it establishes | What it does not |
+|---|---|---|
+| PR and merge readiness | The gate above | Acceptance of any kind |
+| Merge | C20 is on `main` | Checkpoint or P15 acceptance |
+| Checkpoint acceptance ([actor-b](work-register.md#actor-b)) | The owner records the shipped allow-list, named intents, campaign isolation, revocation and the profile-writer gate | Browser, accessibility or persona results |
+| Final P15 acceptance ([p15-integration](work-register.md#p15-integration) and the P15 release boundary) | Final-head integration, the First Campaign journey, migration and backup/restore at the phase level | |
+
+Browser, accessibility ([browser](work-register.md#browser), [ax](work-register.md#ax)) and persona checks keep their existing tiers and timing; jsdom results are not claimed as browser or assistive-technology evidence. Under A-2 there is no activation, drill or recovery gate for C20.
+
+## 6. Decisions
+
+### 6.1 Already decided (reused, not reopened)
+
+OD-3 allow-list and bounds; OD-2 co-controllers; OD-10 (campaign `canon.edit` manages campaign rules); OD-20 ownership versus possession; ED-12; OD-C18-1 (resources are tracked administratively; controllers never create them); OD-C19-2 (destroyed items); §4.11 (routine resources, conditions and equipment are campaign-local and never shared-history conflicts); A-1 and A-2; S01's R1–R9.
+
+### 6.2 Routine choices (made here; the owner may override before the task that uses them)
+
+| ID | Choice | Reason |
+|---|---|---|
+| C20-R10 | Out-of-range resource changes are refused with 400 `resource_out_of_bounds` on both routes, never clamped | ADR "within the resource's bounds"; a spend a character cannot afford should fail visibly. Same status as today; only the code is specific |
+| C20-R11 | Designations are history-preserving campaign rows, written by campaign `canon.edit`, audited, readable by campaign members, with no event | OD-10 authority; history instead of in-place edits; a campaign rule is not world state |
+| C20-R12 | A designation governs both apply and remove, whoever applied the condition; ending it leaves applied conditions | The ADR designates conditions, not applications; ending a rule should not change the fiction |
+| C20-R13 | `requires_attunement` is shown, and controller attunement offered, only for items fully identified by the holder (always for a GM) | It is a hidden item property; identification already gates properties |
+| C20-R14 | Controller item intents cover items the character holds directly, not items inside carried containers | Canonical equip already requires a holder; "possesses in the route campaign" read narrowly |
+| C20-R15 | An item the character does not hold is the 404 of a nonexistent item, checked before every other item refusal | A controller must not learn where other items are or their state |
+| C20-R16 | No GM portal control beyond the designation panel; the GM keeps the existing canonical routes | Scope is controller play; GM surfaces exist |
+
+**Genuine owner decisions:** none block C20. C20-R12 (whether a controller may remove a designated condition the GM applied) and C20-R13 (when a player learns that an item needs attunement) are the two rules-facing defaults the owner may want to confirm before S02-T02 and S03-T02.
+
+## 7. Stop conditions (every task)
+
+- HEAD, origin or the worktree differs from the expected baseline, or another writer is active.
+- A change appears necessary to a canonical command's authorization, Foundry scope or response, a merged migration, C19's ownership or destroyed-item behavior, the encounter path, C12's profile scope or S01's reviewed controller code beyond §3's message change.
+- S03-T01 cannot keep every existing item test unmodified.
+- The work would need another campaign's state, a legacy table, a default row, resource creation, a maximum change, an ownership or location write, a lifecycle or death write, or any Phase 16 behavior.
+- A lock order other than §4.1.3 or §4.2.3 appears necessary, or a race test can pass only with a sleep.
+- The Foundry module or portal depends on `validation_failed` from the canonical resource route (C20-R10 would break a client).
+- `CampaignSettingsPage` has no GM gate to reuse (S02-T03).
+- An acceptance case can pass only by weakening a production assertion, or a test outside the task fails twice.
+- Any operation against a non-test database would be needed.
+
+## 8. Testing and records
+
+- **Per task:** the task's new and adapted test files and the existing files it names; `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`; `alembic check` on a throwaway database when a revision is added; portal `tsc -b`, `eslint`, vitest and `vite build` for portal tasks; the documentation checker and `git diff --check`. Probes restored byte-identically, with hashes. Races observe the wait; never sleep. No local full suite or broad reruns. One recorded rerun for an apparent intermittent failure; failures and reruns recorded separately.
+- **Multi-campaign fixtures** pin each campaign's ruleset version explicitly.
+- **Slice record:** after the slice's last task, one records commit adds a dated subsection to §10 with: the baseline; each task's commit SHA; every command with pass and fail counts; probes and hashes; failures and reruns kept separate; adaptations, each with a test-grading line; deviations; open items. It sets the slice row to "ready for independent review" and each task row to "committed".
+
+## 9. Prompts
+
+### 9.1 Sonnet slice implementation prompt (once per slice)
+
+> You are implementing **P15-C20-⟨slice⟩** (all its tasks, in order) in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md`, `docs/delivery/p15-c20-controller-mechanics-plan.md` (§1–§3, your slice's §4 subsection, §6–§8 and every §10 record) and the S01 plan's §3 (the reused controller contract). Also read ADR 0021 §2.5, §2.5a, §2.8, §2.9, §3.1.1, §3.3, §4.9–§4.11.
+>
+> **Gate.** HEAD must equal your slice's baseline (§4.1.5 or §4.2.5) and `origin/phase15/completion`; the worktree must be clean apart from ignored or preserved untracked files such as `.g4-live-ids.json`. Check for another active writer before starting and before each commit. Never run `uv run --python X` in the main checkout.
+>
+> **Implement each task in order, one commit per task**, with no review between tasks.
+> - **Scope:** only the files and behavior each task names. Canonical commands keep their authorization, Foundry scope and responses (S03-T01's extraction changes no behavior). No maximum, resource creation, ownership, location, lifecycle, death, Foundry or Phase 16 behavior.
+> - **Data:** A-1 and A-2. Tests only on per-session or throwaway databases. Never touch the development database, the owner's servers (8000/5173), port 5433's project or any other database, and never run a migration, reset or restore against them.
+> - **Tests:** every acceptance case and probe of each task. Restore each probed file byte-identically and record its hash. Only necessary adaptations, each with a test-grading line. Races observe the wait; never sleep. Run §8's checks per task.
+> - **Commits:** each task's commit message names the task. Push after each commit. After the last task, one records commit adds the slice record (§8) as a dated §10 subsection and updates the register rows. Every commit ends with the co-author line. Never open a PR or merge.
+>
+> Stop on any §7 condition. **Report** the full SHAs, tests and counts, probes, adaptations, deviations and open items, then stop for the slice's independent review.
+
+### 9.2 Luna slice review prompt (once per slice; again for a correction)
+
+> Review **P15-C20-⟨slice⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`, at the slice records head Sonnet reported. Read `docs/delivery/p15-c20-controller-mechanics-plan.md` (§1–§8 and the §10 records), the S01 plan §3, ADR 0021 §2.4–§2.9, §3.1.1, §3.3 and §4.11, and DEVELOPMENT §11.3.
+>
+> 1. **Ancestry.** Baseline → each task commit → records; clean worktree apart from preserved untracked files; HEAD equals origin; no concurrent writer.
+> 2. **Scope.** Only planned files; canonical routes, Foundry scopes, merged migrations, C19 behavior and S01's controller code unchanged except as planned.
+> 3. **Contract.** The slice's §4 contract: allow-list codes, lock order with a fresh context, designation or possession checks before any disclosing refusal, clock rule, pre-lookup authorization, cross-campaign and another-actor refusals, non-disclosure, read affordances, portal offer and refusal behavior.
+> 4. **Policy.** A-1, A-2, §4.11: no other-campaign read or write, no Phase 16 behavior, no ownership change, no operation on a non-test database.
+> 5. **Tests.** Run the slice's files and the existing files it names; judge each adaptation; rerun at least one probe per task.
+>
+> Record a verdict for the slice (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED with scored findings) as a dated §10 subsection, update the register rows, and commit and push the record. Do not fix code, open a PR, merge, reset or touch any non-test database.
+
+## 10. Records
+
+### 10.1 Checkpoint planning and delivery reconciliation (Opus, 2026-12-10)
+
+Baseline `9dcac974cd0b94fea4fb59114143b520638c96bc`, equal to origin, clean. This plan, its register rows, S01 plan §10.12, the work-register preamble and DEVELOPMENT §11.3's delivery boundaries are added in the commit that adds this record. S01's records (S01 plan §10.1–§10.11), its verdicts and its limits are unchanged. No code, test, migration or database was touched; only documentation checks were run (recorded in the commit's report). **S02-T01's baseline is the commit that adds this record.**
