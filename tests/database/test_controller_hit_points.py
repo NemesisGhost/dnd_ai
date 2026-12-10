@@ -8,6 +8,7 @@ receipt, and the state row unchanged. The races (C13 to C15) are in `test_contro
 structure pins (C17) in `tests/unit/test_controller_hit_points_structure.py`.
 """
 
+import re
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -194,6 +195,101 @@ def events_of(engine: Engine, g: Gate, character: uuid.UUID) -> list[dict[str, A
         return [dict(r) for r in rows]
 
 
+def attributions_of(
+    engine: Engine, g: Gate, character: uuid.UUID, campaign: uuid.UUID | None = None
+) -> list[dict[str, Any]]:
+    """The persisted attribution rows of the character's effects, oldest event first: the effect's target and event,
+    the attribution's campaign, basis code and authorizing user (read back from the tables, not counted)."""
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("""
+                SELECT f.target_entity_id AS effect_target, f.event_id AS effect_event,
+                       e.campaign_id AS event_campaign, a.event_id AS attribution_event,
+                       a.campaign_id AS attribution_campaign, b.code AS basis,
+                       a.authorized_by_user_id AS actor
+                FROM campaign.event_effect_attributions a
+                JOIN narrative.event_effects f ON f.event_effect_id = a.event_effect_id
+                JOIN narrative.events e ON e.event_id = f.event_id
+                JOIN campaign.effect_attribution_bases b
+                  ON b.effect_attribution_basis_id = a.effect_attribution_basis_id
+                WHERE a.campaign_id = :c AND f.target_entity_id = :k
+                ORDER BY e.created_at, a.recorded_at
+            """),
+            {"c": campaign or g.campaign_id, "k": character},
+        ).mappings()
+        return [dict(r) for r in rows]
+
+
+def assert_attributed_to(
+    engine: Engine,
+    g: Gate,
+    character: uuid.UUID,
+    actors: list[uuid.UUID],
+    *,
+    others: set[uuid.UUID],
+) -> None:
+    """Exactly one `authorized_at_write` attribution per submitting controller, in order, on the route campaign's
+    effect of the character: never the GM, the fixture's owners or any other user (`others`), never NULL."""
+    rows = attributions_of(engine, g, character)
+    assert [r["actor"] for r in rows] == actors
+    for row in rows:
+        assert row["actor"] is not None and row["actor"] not in others
+        assert row["basis"] == "authorized_at_write"
+        assert row["effect_target"] == character
+        assert row["attribution_campaign"] == g.campaign_id
+        assert row["event_campaign"] == g.campaign_id
+        assert row["attribution_event"] == row["effect_event"]
+
+
+# The documented refusal contract (ACCESS_CONTROL §3ac): a fixed-text error body of `code`, `message` and the
+# correlation id, and nothing about the character's state.
+_REFUSAL_KEYS = {"code", "message", "correlation_id"}
+
+
+def assert_refusal_body(response: Any, status: int, state_values: tuple[int, int, int]) -> None:
+    """The complete refusal body is the structured error only: no hit-point key anywhere, and no number at all in a
+    position a value could occupy (the correlation id and message are strings; the deliberately distinct state
+    values are also looked for as whole numbers inside the message)."""
+    assert response.status_code == status, response.text
+    data = response.json()
+    assert set(data) == {"error"}, data
+    error = data["error"]
+    assert isinstance(error, dict) and set(error) <= _REFUSAL_KEYS, error
+    assert all(isinstance(v, str) for v in error.values()), error
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                assert "hit_points" not in str(key) and "hitpoints" not in str(key).lower(), key
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+        else:
+            assert not isinstance(node, int | float) or isinstance(node, bool), node
+            assert node not in state_values, node
+
+    walk(data)
+    assert not (
+        set(re.findall(r"\b\d+\b", error.get("message", ""))) & {str(v) for v in state_values}
+    )
+
+
+def distinct_state(engine: Engine, g: Gate, character: uuid.UUID) -> tuple[int, int, int]:
+    """Deliberately recognisable values (current 13, maximum 37, temporary 11) so a leak cannot be a coincidence."""
+    values = (13, 37, 11)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                f"UPDATE {_STATE} SET current_hit_points = :c, maximum_hit_points = :m, "  # noqa: S608
+                "temporary_hit_points = :t WHERE campaign_id = :camp AND character_id = :k"
+            ),
+            {"c": values[0], "m": values[1], "t": values[2], "camp": g.campaign_id, "k": character},
+        )
+    assert state(engine, g, character) == values
+    return values
+
+
 def audit_commands(engine: Engine, g: Gate) -> list[str]:
     with engine.connect() as connection:
         return list(
@@ -222,6 +318,7 @@ def test_c1_a_primary_and_a_co_controller_adjust_and_the_event_is_attributed_at_
 ) -> None:
     primary, _ = controller(postgres_engine, g, hp.npc, "C1p")
     co, _ = controller(postgres_engine, g, hp.npc, "C1c", "co_controller")
+    assert {primary, co}.isdisjoint({g.o1_user_id, g.o2_user_id})
     before = footprint(postgres_engine, g, hp.npc)
     hurt = do_adjust(client_factory, primary, g, hp.npc, -3, key=new_key())
     assert code(hurt) == 200, body(hurt)
@@ -243,6 +340,10 @@ def test_c1_a_primary_and_a_co_controller_adjust_and_the_event_is_attributed_at_
     assert after["effects"] == before["effects"] + 2
     assert after["attributions"] == before["attributions"] + 2
     assert audit_commands(postgres_engine, g) == [ADJUST, ADJUST]
+    # the persisted attribution: the submitting controller each time (primary, then co-controller), not the owners
+    assert_attributed_to(
+        postgres_engine, g, hp.npc, [primary, co], others={g.o1_user_id, g.o2_user_id}
+    )
 
 
 def test_c2_the_delta_is_clamped_and_a_no_op_writes_nothing(
@@ -293,6 +394,10 @@ def test_c3_temporary_hit_points_are_exact_with_a_required_expected_value(
     cleared = do_temp(client_factory, user, g, hp.npc, 0, 7)
     assert code(cleared) == 200 and state(postgres_engine, g, hp.npc) == (10, 20, 0)
     assert audit_commands(postgres_engine, g) == [TEMP, TEMP]
+    # one attribution per change (the no-op and the refusal wrote none), each to this controller and not an owner
+    assert_attributed_to(
+        postgres_engine, g, hp.npc, [user, user], others={g.o1_user_id, g.o2_user_id}
+    )
 
 
 # --- C4: the clock ---------------------------------------------------------------------------------------------
@@ -392,9 +497,11 @@ def test_c6_a_controller_of_one_campaign_changes_nothing_in_another_and_c7_nothi
     user, _ = controller(postgres_engine, g, hp.npc, "C6")
     assert code(do_adjust(client_factory, user, g, hp.npc, -4)) == 200
     assert state(postgres_engine, g, second, other) == (10, 20, 0)
+    assert attributions_of(postgres_engine, g, hp.npc, other) == []
     # the same user has no standing in campaign B
     refused = post(client_factory, user, adjust_url(g, hp.npc, other), {"delta": -4})
     assert code(refused) in (403, 404)
+    assert_refusal_body(refused, code(refused), (10, 20, 0))
     assert state(postgres_engine, g, hp.npc, other) == (10, 20, 0)
     # and no standing on any other character of campaign A
     with postgres_engine.begin() as connection:
@@ -411,6 +518,7 @@ def test_c6_a_controller_of_one_campaign_changes_nothing_in_another_and_c7_nothi
         )
     nobody = do_adjust(client_factory, user, g, elsewhere, -4)
     assert code(nobody) in (403, 404)
+    assert_refusal_body(nobody, code(nobody), (10, 20, 0))
     assert state(postgres_engine, g, elsewhere) == (10, 20, 0)
 
 
@@ -420,6 +528,7 @@ def test_c6_a_controller_of_one_campaign_changes_nothing_in_another_and_c7_nothi
 def test_c8_roles_legacy_relationships_grants_and_canon_edit_confer_nothing(
     client_factory: Factory, postgres_engine: Engine, g: Gate, hp: Table, m: Members
 ) -> None:
+    values = distinct_state(postgres_engine, g, hp.npc)
     before = footprint(postgres_engine, g, hp.npc)
     # a plain player with no assignment
     plain, plain_membership = person(postgres_engine, g, "C8plain")
@@ -479,9 +588,7 @@ def test_c8_roles_legacy_relationships_grants_and_canon_edit_confer_nothing(
             do_temp(client_factory, who, g, hp.npc, 1, 0),
         ):
             assert code(response) in (403, 404), (who, body(response))
-            assert (
-                "hit" not in str(body(response).get("error", {}).get("message", "")).lower() or True
-            )
+            assert_refusal_body(response, code(response), values)
     assert footprint(postgres_engine, g, hp.npc) == before
 
 
@@ -509,9 +616,12 @@ def test_c9_a_capability_deny_is_403_and_a_whole_character_deny_is_404(
             effect="deny",
             granted_by_membership_id=g.o1,
         )
+    values = distinct_state(postgres_engine, g, hp.npc)
     before = footprint(postgres_engine, g, hp.npc)
     denied = do_adjust(client_factory, user, g, hp.npc, -1)
     assert (code(denied), error_code(denied)) == (403, "controller_operation_denied")
+    assert_refusal_body(denied, 403, values)
+    assert_refusal_body(do_temp(client_factory, user, g, hp.npc, 1, values[2]), 403, values)
     assert footprint(postgres_engine, g, hp.npc) == before
     with postgres_engine.begin() as connection:
         connection.execute(
@@ -530,7 +640,8 @@ def test_c9_a_capability_deny_is_403_and_a_whole_character_deny_is_404(
             granted_by_membership_id=g.o1,
         )
     hidden = do_adjust(client_factory, user, g, hp.npc, -1)
-    assert code(hidden) == 404
+    assert_refusal_body(hidden, 404, values)
+    assert_refusal_body(do_temp(client_factory, user, g, hp.npc, 1, values[2]), 404, values)
     assert footprint(postgres_engine, g, hp.npc) == before
 
 
@@ -591,6 +702,8 @@ def test_c12_a_replay_while_in_control_is_the_stored_receipt_and_after_revocatio
     again = do_adjust(client_factory, user, g, hp.npc, -2, key=key)
     assert code(again) == 200 and body(again) == body(first)
     assert footprint(postgres_engine, g, hp.npc) == before
+    values = distinct_state(postgres_engine, g, hp.npc)
+    before = footprint(postgres_engine, g, hp.npc)
     with postgres_engine.begin() as connection:
         connection.execute(
             text(
@@ -601,6 +714,7 @@ def test_c12_a_replay_while_in_control_is_the_stored_receipt_and_after_revocatio
         )
     refused = do_adjust(client_factory, user, g, hp.npc, -2, key=key)
     assert code(refused) in (403, 404)
+    assert_refusal_body(refused, code(refused), values)
     assert "event_id" not in refused.text
     assert footprint(postgres_engine, g, hp.npc) == before
 
