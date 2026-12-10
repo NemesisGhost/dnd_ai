@@ -93,7 +93,7 @@ def test_the_inventory_is_187_finalized_0_pending_5_excluded() -> None:
     assert (
         (len(R01_FINALIZED_ROUTES), len(R01_PENDING_ROUTES), len(R01_EXCLUDED_WORLD_ROUTES))
         == (
-            197,  # +1 P15-C19-S01-T01 item-ownership route; 192 + P15-C12-S01-T02 + 2 P15-C13-S02-T02 delegation routes + P15-C14-S02-T02 portrayal save
+            198,  # +1 P15-C20-S01-T01 temporary-hit-points route; +1 P15-C19-S01-T01 item-ownership route; 192 + P15-C12-S01-T02 + 2 P15-C13-S02-T02 delegation routes + P15-C14-S02-T02 portrayal save
             0,
             5,
         )

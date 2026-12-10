@@ -108,8 +108,8 @@ def _routes() -> types.MappingProxyType[Route, APIRoute]:
     return types.MappingProxyType(found)
 
 
-def test_the_s4b_inventory_resolves_to_21_handlers() -> None:
-    assert len(_S4B_ROUTES) == 21
+def test_the_s4b_inventory_resolves_to_22_handlers() -> None:
+    assert len(_S4B_ROUTES) == 22  # 21 + P15-C20-S01-T01 canonical temporary-hit-points route
     assert set(_routes()) == set(_S4B_ROUTES)
 
 
@@ -239,7 +239,7 @@ def test_none_of_the_21_commands_takes_a_plan_or_a_scope_helper() -> None:
             function_object = getattr(importlib.import_module(module_path), function)
             assert "plan" not in inspect.signature(function_object).parameters, command
             seen += 1
-    assert seen == 21
+    assert seen == 22  # 21 + P15-C20-S01-T01 canonical temporary-hit-points route
 
 
 def test_exactly_the_five_foundry_routes_accept_a_foundry_credential_with_their_scope() -> None:

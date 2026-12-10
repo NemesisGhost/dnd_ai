@@ -6058,6 +6058,53 @@
  {
   "audit": true,
   "command_markers": {
+   "dnd_ai.commands.character_state._set_temporary_hit_points_impl": []
+  },
+  "command_scope_markers": [],
+  "command_writes": {
+   "dnd_ai.commands.character_state._set_temporary_hit_points_impl": [
+    "campaign.campaign_character_state",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands.character_state._set_temporary_hit_points_impl"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "canon.edit",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "route_capability_only",
+  "handler": "dnd_ai.api.character_state.set_temporary_hit_points_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/temporary-hit-points",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign",
+   "reader:access_context",
+   "reader:world_authority",
+   "reader:world_capability"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
    "dnd_ai.commands.interactions._resolve_check_impl": []
   },
   "command_scope_markers": [],

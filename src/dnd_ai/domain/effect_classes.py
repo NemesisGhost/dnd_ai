@@ -35,6 +35,7 @@ AUTHORIZED_AT_WRITE: Final = "authorized_at_write"
 
 _MECHANICAL = (
     "current_hit_points",
+    "temporary_hit_points",
     "character_build_id",
     "condition_id",
     "current_amount",

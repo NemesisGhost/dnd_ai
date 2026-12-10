@@ -39,6 +39,8 @@ ROUTE_CAPABILITY_ONLY = frozenset(
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/hit-points"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/location"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/resources"),
+        # P15-C20-S01-T01: the canonical temporary-hit-points route, a sibling of the hit-points route above.
+        ("POST", "/campaigns/{campaign_id}/characters/{character_id}/temporary-hit-points"),
         ("POST", "/campaigns/{campaign_id}/checks/{check_request_id}/resolve"),
         ("POST", "/campaigns/{campaign_id}/encounters"),
         ("POST", "/campaigns/{campaign_id}/encounters/{encounter_id}/end"),

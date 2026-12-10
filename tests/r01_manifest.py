@@ -555,7 +555,7 @@ _S4_ROUTES: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
-#: S4b migrates the 21 route-capability-only write routes (manifest family `route_capability_only`, plan
+#: S4b migrates the 21 route-capability-only write routes (P15-C20-S01-T01 adds a 22nd, the canonical temporary-hit-points route) (manifest family `route_capability_only`, plan
 #: section 7.3): S4b-1 character state, S4b-2 interactions and encounters, S4b-3 item, organization, quest
 #: and relationship runtime state, S4b-4 integration, S4b-5 the reference-corpus source register and remove,
 #: S4b-6 the Foundry pairing code's creation.
@@ -566,6 +566,7 @@ _S4B_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", _CAMPAIGN + "/characters/{character_id}/hit-points"),
         ("POST", _CAMPAIGN + "/characters/{character_id}/location"),
         ("POST", _CAMPAIGN + "/characters/{character_id}/resources"),
+        ("POST", _CAMPAIGN + "/characters/{character_id}/temporary-hit-points"),
         ("POST", _CAMPAIGN + "/checks/{check_request_id}/resolve"),
         ("POST", _CAMPAIGN + "/encounters"),
         ("POST", _CAMPAIGN + "/encounters/{encounter_id}/end"),

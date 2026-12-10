@@ -149,7 +149,7 @@ A controller intent records its event at the route campaign's effective clock (`
 
 | Case | Result |
 |---|---|
-| Two HP deltas (controller and GM, or two controllers) at once | Serialized on the state row `FOR UPDATE`; both apply; deltas commute; each event records its own previous and new values |
+| Two HP deltas (controller and GM, or two controllers) at once | Serialized on the state row `FOR UPDATE`; both apply. Clamped deltas do not in general commute (for example, at 5 of 10, +8 then -8 ends at 2, while -8 then +8 ends at 8), so concurrent operations serialize and the result must match the actual valid serialization order; each event records its own previous and new values, which expose that order |
 | Two temporary-HP sets from the same read | The first commits; the second's `expected_temporary_hit_points` no longer matches: 409 `stale_write`, nothing written |
 | A temporary-HP set racing an HP delta | Independent: the compare is on the temporary value only, so an HP change never makes a temporary-HP set stale |
 | Operation holding its locks, then revocation or replacement | The revocation waits on the entity row; the operation commits; the committed change remains history |

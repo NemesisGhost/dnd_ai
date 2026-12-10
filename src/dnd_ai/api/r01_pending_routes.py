@@ -125,6 +125,7 @@ R01_FINALIZED_ROUTES: Final[frozenset[tuple[str, str]]] = frozenset(
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/resources"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/revelations"),
         ("POST", "/campaigns/{campaign_id}/characters/{character_id}/revelations/{character_revelation_id}/revoke"),
+        ("POST", "/campaigns/{campaign_id}/characters/{character_id}/temporary-hit-points"),
         ("POST", "/campaigns/{campaign_id}/checks/{check_request_id}/resolve"),
         ("POST", "/campaigns/{campaign_id}/clock/advance"),
         ("POST", "/campaigns/{campaign_id}/clock/correct"),

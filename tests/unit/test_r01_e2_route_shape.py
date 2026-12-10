@@ -81,8 +81,9 @@ def test_o2s_registries_and_the_inventory_are_as_designed() -> None:
     # unkeyed pre-write routes)
     assert len(R01_LATE_RESERVATION_ROUTES) == 2
     assert (
-        len(R01_FINALIZED_ROUTES) == 197
-        and len(R01_PENDING_ROUTES) == 0  # +1 P15-C19-S01-T01 item-ownership route
+        len(R01_FINALIZED_ROUTES) == 198
+        and len(R01_PENDING_ROUTES)
+        == 0  # +1 P15-C20-S01-T01 temporary-hit-points route; +1 P15-C19-S01-T01 item-ownership route
     )  # 195 before the P15-C14-S02-T02 character portrayal save; 193 before the 2 P15-C13-S02-T02 authoring-delegation grant and revoke; 192 before P15-C12-S01-T02 (the controller profile edit), 190 before P15-C11-S02-T02 (its two unkeyed routes), 187 before T01 (its three keyed routes), 183 / 4 before R01 E4, 182 / 5 before R01 E3
 
 

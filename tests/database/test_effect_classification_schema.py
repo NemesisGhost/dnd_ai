@@ -7,7 +7,7 @@ is inserted by the test inside the rolled-back test transaction, the one transac
 test_effect_attribution_transaction_identity.py; the upgrade over a retained code (E4), grants (E7) and the
 downgrade (E8) need committed rows and run on a throwaway database in test_effect_classification_migration.py.
 
-- E2: the registry holds exactly `EFFECT_COMPONENT_CLASSES`, 8/17/10 by class; the class lookup has three codes and
+- E2: the registry holds exactly `EFFECT_COMPONENT_CLASSES`, 9/17/10 by class (8/17/10 at revision 159; +1 mechanical code at revision 165); the class lookup has three codes and
   the basis lookup only `authorized_at_write`.
 - E4: a new effect row with an unregistered code is refused by the registry foreign key; a registered one is
   accepted.
@@ -161,11 +161,13 @@ def test_e2_the_registry_is_exactly_the_mirror_with_three_classes_and_one_basis(
         """)
     ).all()
     assert {str(r[0]): str(r[1]) for r in rows} == dict(EFFECT_COMPONENT_CLASSES)
-    assert len(rows) == 35
+    assert (
+        len(rows) == 36
+    )  # 35 from revision 159 + `temporary_hit_points` (revision 165, P15-C20-S01-T01)
     by_class: dict[str, int] = {}
     for _code, effect_class in rows:
         by_class[str(effect_class)] = by_class.get(str(effect_class), 0) + 1
-    assert by_class == {CAMPAIGN_MECHANICAL: 8, SHARED_NARRATIVE: 17, SHARED_KNOWLEDGE: 10}
+    assert by_class == {CAMPAIGN_MECHANICAL: 9, SHARED_NARRATIVE: 17, SHARED_KNOWLEDGE: 10}
     classes = db_connection.execute(
         text("SELECT code FROM campaign.effect_classes ORDER BY sort_order")
     ).scalars()
