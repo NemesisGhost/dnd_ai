@@ -76,6 +76,7 @@ EXPECTED_TABLES = {
         "campaign.campaign_character_resources",
         "campaign.campaign_character_state",
         "campaign.campaign_parties",
+        "campaign.campaign_self_manageable_conditions",
         "campaign.campaigns",
         "campaign.character_location_history",
         "campaign.character_player_profile_versions",

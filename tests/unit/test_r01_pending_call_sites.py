@@ -123,6 +123,16 @@ REAL_PLAN_SITES = [
     ("commands/party_members.py", "end_party_membership", "lock_operation_scope"),
     ("commands/quest_runtime.py", "change_quest_status", "lock_operation_scope"),
     ("commands/quest_runtime.py", "set_objective_status", "lock_operation_scope"),
+    (
+        "commands/self_manageable_conditions.py",
+        "designate_self_manageable_condition",
+        "lock_operation_scope",
+    ),  # P15-C20-S02-T02
+    (
+        "commands/self_manageable_conditions.py",
+        "end_self_manageable_condition_designation",
+        "lock_operation_scope",
+    ),  # P15-C20-S02-T02
     ("commands/session_authoring.py", "_transition", "lock_operation_scope"),
     ("commands/session_authoring.py", "schedule_session", "lock_operation_scope"),
     ("commands/session_authoring.py", "update_session", "lock_operation_scope"),

@@ -56,7 +56,7 @@ def _callee(call: ast.Call) -> str:
 def test_the_deferred_and_late_sets_are_the_reviewed_129_and_2() -> None:
     assert (
         len(DEFERRED)
-        == 135  # +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C19-S01-T01 item-ownership route; 130 + P15-C14-S02-T02 character portrayal save
+        == 139  # +4 P15-C20-S02-T02 (two controller condition intents, two designation routes); +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C19-S01-T01 item-ownership route; 130 + P15-C14-S02-T02 character portrayal save
     )  # 129 + P15-C12-S01-T02 controller profile edit (P15-C13-S02-T02's grant and revoke left at T03: pre-write)
     assert len(LATE) == 2
     assert {
@@ -86,8 +86,8 @@ def test_the_131_reviewed_routes_are_exactly_the_three_families_and_nothing_else
     }
     assert finalized_in_families == DEFERRED | LATE
     assert (
-        len(finalized_in_families) == 137
-    )  # +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C19-S01-T01 item-ownership route; 131 + P15-C14-S02-T02 character portrayal save + P15-C12-S01-T02 (the 2 P15-C13-S02-T02 delegation routes left at T03 for the pre-write family)
+        len(finalized_in_families) == 141
+    )  # +4 P15-C20-S02-T02 (two controller condition intents, two designation routes); +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C19-S01-T01 item-ownership route; 131 + P15-C14-S02-T02 character portrayal save + P15-C12-S01-T02 (the 2 P15-C13-S02-T02 delegation routes left at T03 for the pre-write family)
     counts = dict.fromkeys(_FAMILIES, 0)
     for key in finalized_in_families:
         counts[records[key]["family"]] += 1
@@ -96,8 +96,8 @@ def test_the_131_reviewed_routes_are_exactly_the_three_families_and_nothing_else
     assert (
         counts
         == {
-            "authoring_scope": 79,  # +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents
-            "operation_scope": 55,
+            "authoring_scope": 81,  # +2 P15-C20-S02-T02 controller condition intents; +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents
+            "operation_scope": 57,  # +2 P15-C20-S02-T02 designation routes
             "reveal_authority": 3,
         }
     )  # 54 + P15-C19-S01-T01

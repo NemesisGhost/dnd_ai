@@ -71,6 +71,7 @@ class CharacterNotFoundError(DomainAuthorizationError):
 class CharacterConditionView:
     condition_code: str
     source_description: str | None
+    condition_id: uuid.UUID
 
 
 @dataclass(frozen=True)
@@ -250,7 +251,7 @@ def get_character_view(
 
     condition_rows = connection.execute(
         text("""
-            SELECT rc.code AS condition_code, cc.source_description
+            SELECT rc.code AS condition_code, cc.condition_id, cc.source_description
             FROM campaign.campaign_character_conditions cc
             JOIN rules.conditions rc ON rc.condition_id = cc.condition_id
             WHERE cc.campaign_id = :campaign AND cc.character_id = :character
@@ -262,6 +263,7 @@ def get_character_view(
         CharacterConditionView(
             condition_code=cond_row["condition_code"],
             source_description=cond_row["source_description"],
+            condition_id=cond_row["condition_id"],
         )
         for cond_row in condition_rows
     )

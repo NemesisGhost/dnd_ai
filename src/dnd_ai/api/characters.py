@@ -185,6 +185,7 @@ _CHARACTER_MANAGE_CAPABILITY = "canon.edit"
 
 
 class CharacterConditionResponse(BaseModel):
+    condition_id: uuid.UUID
     condition_code: str
     source_description: str | None
 
@@ -711,7 +712,9 @@ def get_character_endpoint(
             if view.conditions is None
             else [
                 CharacterConditionResponse(
-                    condition_code=c.condition_code, source_description=c.source_description
+                    condition_id=c.condition_id,
+                    condition_code=c.condition_code,
+                    source_description=c.source_description,
                 )
                 for c in view.conditions
             ]

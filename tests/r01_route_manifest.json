@@ -5479,6 +5479,128 @@
   "audit": true,
   "command_markers": {
    "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_character_state.controller_apply_character_condition": [
+    "reader:access_context",
+    "scope:authoring"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_character_state.controller_apply_character_condition": [
+    "campaign.campaign_character_conditions",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands._controller_operations.require_may_operate",
+   "dnd_ai.commands.controller_character_state.controller_apply_character_condition"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   },
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.controller_character_state.controller_apply_character_condition_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/controller/conditions",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_character_state.controller_remove_character_condition": [
+    "reader:access_context",
+    "scope:authoring"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_character_state.controller_remove_character_condition": [
+    "campaign.campaign_character_conditions",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands._controller_operations.require_may_operate",
+   "dnd_ai.commands.controller_character_state.controller_remove_character_condition"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   },
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.controller_character_state.controller_remove_character_condition_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/controller/conditions/{condition_id}/remove",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
    "dnd_ai.commands.controller_character_state.controller_adjust_hit_points": [
     "reader:access_context",
     "scope:authoring"
@@ -10887,6 +11009,104 @@
    "reader:access_context",
    "reader:world_authority",
    "reader:world_capability"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands.self_manageable_conditions.designate_self_manageable_condition": [
+    "reader:access_context",
+    "reader:world_authority",
+    "scope:authoring",
+    "scope:operation"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "reader:world_authority",
+   "scope:authoring",
+   "scope:operation"
+  ],
+  "command_writes": {
+   "dnd_ai.commands.self_manageable_conditions.designate_self_manageable_condition": [
+    "campaign.campaign_self_manageable_conditions"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands.self_manageable_conditions.designate_self_manageable_condition"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "canon.edit",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "operation_scope",
+  "handler": "dnd_ai.api.self_manageable_conditions.designate_self_manageable_condition_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/self-manageable-conditions",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands.self_manageable_conditions.end_self_manageable_condition_designation": [
+    "reader:access_context",
+    "reader:world_authority",
+    "scope:authoring",
+    "scope:operation"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "reader:world_authority",
+   "scope:authoring",
+   "scope:operation"
+  ],
+  "command_writes": {
+   "dnd_ai.commands.self_manageable_conditions.end_self_manageable_condition_designation": [
+    "campaign.campaign_self_manageable_conditions"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands.self_manageable_conditions.end_self_manageable_condition_designation"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "canon.edit",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "operation_scope",
+  "handler": "dnd_ai.api.self_manageable_conditions.end_self_manageable_condition_designation_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/self-manageable-conditions/{condition_id}/end",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
   ],
   "unresolved": []
  },

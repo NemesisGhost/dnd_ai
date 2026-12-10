@@ -145,8 +145,8 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
     # (the three keyed control-assignment routes): 190 / 0 / 5; P15-C11-S02-T02 (the two unkeyed assign-control
     # delegation routes): 192 / 0 / 5.
     assert (
-        len(R01_FINALIZED_ROUTES) == 201
-    )  # +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C20-S01-T01 canonical temporary-hit-points route; +1 P15-C19-S01-T01 item-ownership route; 192 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke + P15-C14-S02-T02 character portrayal save
+        len(R01_FINALIZED_ROUTES) == 205
+    )  # +4 P15-C20-S02-T02 (two controller condition intents, two designation routes); +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C20-S01-T01 canonical temporary-hit-points route; +1 P15-C19-S01-T01 item-ownership route; 192 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke + P15-C14-S02-T02 character portrayal save
     assert len(R01_PENDING_ROUTES) == 0 and len(R01_EXCLUDED_WORLD_ROUTES) == 5
     assert set(R01_FINALIZED_ROUTES) >= E4_ROUTES and len(E4_ROUTES) == 4
     assert set(R01_FINALIZED_ROUTES) >= E3_ROUTES and len(E3_ROUTES) == 1

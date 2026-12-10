@@ -795,6 +795,84 @@ Index(
 )
 
 # ---------------------------------------------------------------------------
+# campaign — self-manageable condition designations (revision 166, P15-C20-S02-T02)
+# ---------------------------------------------------------------------------
+# The CHECK constraints, the history trigger and the pinned-version trigger live in the migration only, like the other
+# CHECK constraints of this module.
+
+campaign_self_manageable_conditions = Table(
+    "campaign_self_manageable_conditions",
+    metadata,
+    _uuid_pk("campaign_self_manageable_condition_id"),
+    Column(
+        "campaign_id",
+        UUID(),
+        ForeignKey("campaign.campaigns.campaign_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column(
+        "condition_id",
+        UUID(),
+        ForeignKey("rules.conditions.condition_id", ondelete="RESTRICT"),
+        nullable=False,
+        comment=(
+            "The rules condition. It must belong to the campaign's pinned ruleset version "
+            "(enforced by trigger)."
+        ),
+    ),
+    Column(
+        "designated_by_user_id",
+        UUID(),
+        ForeignKey("security.users.user_id", ondelete="RESTRICT"),
+        nullable=False,
+    ),
+    Column("designated_at", TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    Column(
+        "ended_by_user_id",
+        UUID(),
+        ForeignKey("security.users.user_id", ondelete="RESTRICT"),
+    ),
+    Column(
+        "ended_at",
+        TIMESTAMP(timezone=True),
+        comment=(
+            "NULL while the designation is current. Set once, with ended_by_user_id, when the GM "
+            "stops it; never changed afterwards. At most one current row per (campaign, condition)."
+        ),
+    ),
+    schema="campaign",
+    comment=(
+        "A condition the campaign's GM designated self-manageable (ADR 0021 section 2.5a, OD-10): "
+        "a player who controls a character may apply it to and remove it from that character in "
+        "this campaign. Absent a current row, no condition is self-manageable. A campaign rule, "
+        "not world state: no event, an audit row per change. History: ending a designation sets "
+        "ended_at and ended_by_user_id; a new designation after an end is a new row; no row is "
+        "deleted or otherwise edited."
+    ),
+)
+
+Index(
+    "ux_campaign_self_manageable_conditions_current",
+    campaign_self_manageable_conditions.c.campaign_id,
+    campaign_self_manageable_conditions.c.condition_id,
+    unique=True,
+    postgresql_where=campaign_self_manageable_conditions.c.ended_at.is_(None),
+)
+Index(
+    "ix_campaign_self_manageable_conditions_condition_id",
+    campaign_self_manageable_conditions.c.condition_id,
+)
+Index(
+    "ix_campaign_self_manageable_conditions_designated_by_user_id",
+    campaign_self_manageable_conditions.c.designated_by_user_id,
+)
+Index(
+    "ix_campaign_self_manageable_conditions_ended_by_user_id",
+    campaign_self_manageable_conditions.c.ended_by_user_id,
+    postgresql_where=campaign_self_manageable_conditions.c.ended_by_user_id.isnot(None),
+)
+
+# ---------------------------------------------------------------------------
 # campaign — event-effect classification and origin attribution (revision 159, P15-C16-S01-T01)
 # ---------------------------------------------------------------------------
 # Staged: nothing reads or writes these tables until P15-C16-S02. The CHECK constraints and the A1-A4 triggers live in

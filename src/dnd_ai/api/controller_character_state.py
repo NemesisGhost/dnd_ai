@@ -3,6 +3,8 @@
     POST /campaigns/{campaign_id}/characters/{character_id}/controller/hit-points
     POST /campaigns/{campaign_id}/characters/{character_id}/controller/temporary-hit-points
     POST /campaigns/{campaign_id}/characters/{character_id}/controller/resources
+    POST /campaigns/{campaign_id}/characters/{character_id}/controller/conditions
+    POST /campaigns/{campaign_id}/characters/{character_id}/controller/conditions/{condition_id}/remove
 
 The two named intents a player who controls the character uses. This module is deliberately separate from
 `dnd_ai.api.character_state`, whose canonical GM handlers (`canon.edit`, Foundry scope on `hit-points`) are unchanged
@@ -34,9 +36,13 @@ from dnd_ai.commands.character_state import MAX_TEMPORARY_HIT_POINTS
 from dnd_ai.commands.controller_character_state import (
     ADJUST_OPERATION,
     ADJUST_RESOURCE_OPERATION,
+    APPLY_CONDITION_OPERATION,
+    REMOVE_CONDITION_OPERATION,
     SET_TEMPORARY_OPERATION,
     controller_adjust_character_resource,
     controller_adjust_hit_points,
+    controller_apply_character_condition,
+    controller_remove_character_condition,
     controller_set_temporary_hit_points,
 )
 from dnd_ai.domain.access import AccessContext
@@ -45,6 +51,8 @@ from dnd_ai.domain.controller_operations import (
     CONTROLLER_DETAILS_MAX_LENGTH,
     INTENT_ADJUST_CHARACTER_RESOURCE,
     INTENT_ADJUST_HIT_POINTS,
+    INTENT_APPLY_CHARACTER_CONDITION,
+    INTENT_REMOVE_CHARACTER_CONDITION,
     INTENT_SET_TEMPORARY_HIT_POINTS,
 )
 
@@ -55,6 +63,8 @@ from .audit import record_change_log
 from .character_state import (
     AdjustCharacterResourceResponse,
     AdjustHitPointsResponse,
+    ApplyCharacterConditionResponse,
+    RemoveCharacterConditionResponse,
     SetTemporaryHitPointsResponse,
 )
 from .correlation import get_request_correlation_id
@@ -107,6 +117,26 @@ class ControllerAdjustCharacterResourceRequest(BaseModel):
 
     resource_definition_id: uuid.UUID
     delta: int = Field(ge=-MAX_HIT_POINTS, le=MAX_HIT_POINTS)
+    session_id: uuid.UUID | None = None
+    details: str | None = Field(default=None, max_length=CONTROLLER_DETAILS_MAX_LENGTH)
+
+
+class ControllerApplyCharacterConditionRequest(BaseModel):
+    """A designated condition and an optional note: no world time, no other character. Unknown fields are 422."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    condition_id: uuid.UUID
+    source_description: str | None = Field(default=None, max_length=CONTROLLER_DETAILS_MAX_LENGTH)
+    session_id: uuid.UUID | None = None
+    details: str | None = Field(default=None, max_length=CONTROLLER_DETAILS_MAX_LENGTH)
+
+
+class ControllerRemoveCharacterConditionRequest(BaseModel):
+    """Nothing but an optional session and note: the condition is in the path. Unknown fields are 422."""
+
+    model_config = ConfigDict(extra="forbid")
+
     session_id: uuid.UUID | None = None
     details: str | None = Field(default=None, max_length=CONTROLLER_DETAILS_MAX_LENGTH)
 
@@ -304,6 +334,116 @@ def controller_adjust_character_resource_endpoint(
     return response
 
 
+@router.post(_BASE + "/conditions", response_model=ApplyCharacterConditionResponse, status_code=200)
+def controller_apply_character_condition_endpoint(
+    character_id: uuid.UUID,
+    body: ControllerApplyCharacterConditionRequest,
+    access: _Access,
+    _precheck_done: Annotated[None, Depends(_precheck(APPLY_CONDITION_OPERATION))],
+    plan: _Plan,
+    connection: _Conn,
+    idempotency_key: _Key,
+    correlation_id: _Corr,
+) -> Any:
+    idem = start_campaign_idempotency(
+        connection,
+        actor_user_id=access.user_id,
+        campaign_id=access.campaign_id,
+        idempotency_key=idempotency_key,
+        command_name=INTENT_APPLY_CHARACTER_CONDITION,
+        payload={"character_id": str(character_id), **body.model_dump(mode="json")},
+        correlation_id=correlation_id,
+        plan=plan,
+    )
+    if idem.replay is not None:
+        return idem.replay
+    result = controller_apply_character_condition(
+        connection,
+        campaign_id=access.campaign_id,
+        character_id=character_id,
+        actor_user_id=access.user_id,
+        condition_id=body.condition_id,
+        source_description=body.source_description,
+        session_id=body.session_id,
+        details=body.details,
+        plan=plan,
+    )
+    if result.changed:
+        _audit(
+            connection,
+            access,
+            character_id,
+            correlation_id,
+            INTENT_APPLY_CHARACTER_CONDITION,
+            result.event_id,
+            table_name="campaign_character_conditions",
+            action="created",
+        )
+    response = ApplyCharacterConditionResponse(event_id=result.event_id, changed=result.changed)
+    _store_receipt(connection, idem.reservation_id, response)
+    plan.finalize(connection)  # R01: the last statement
+    return response
+
+
+@router.post(
+    _BASE + "/conditions/{condition_id}/remove",
+    response_model=RemoveCharacterConditionResponse,
+    status_code=200,
+)
+def controller_remove_character_condition_endpoint(
+    character_id: uuid.UUID,
+    condition_id: uuid.UUID,
+    body: ControllerRemoveCharacterConditionRequest,
+    access: _Access,
+    _precheck_done: Annotated[None, Depends(_precheck(REMOVE_CONDITION_OPERATION))],
+    plan: _Plan,
+    connection: _Conn,
+    idempotency_key: _Key,
+    correlation_id: _Corr,
+) -> Any:
+    idem = start_campaign_idempotency(
+        connection,
+        actor_user_id=access.user_id,
+        campaign_id=access.campaign_id,
+        idempotency_key=idempotency_key,
+        command_name=INTENT_REMOVE_CHARACTER_CONDITION,
+        payload={
+            "character_id": str(character_id),
+            "condition_id": str(condition_id),
+            **body.model_dump(mode="json"),
+        },
+        correlation_id=correlation_id,
+        plan=plan,
+    )
+    if idem.replay is not None:
+        return idem.replay
+    result = controller_remove_character_condition(
+        connection,
+        campaign_id=access.campaign_id,
+        character_id=character_id,
+        actor_user_id=access.user_id,
+        condition_id=condition_id,
+        session_id=body.session_id,
+        details=body.details,
+        plan=plan,
+    )
+    if result.changed:
+        _audit(
+            connection,
+            access,
+            character_id,
+            correlation_id,
+            INTENT_REMOVE_CHARACTER_CONDITION,
+            result.event_id,
+            table_name="campaign_character_conditions",
+            action="deleted",
+        )
+    response = RemoveCharacterConditionResponse(event_id=result.event_id, changed=result.changed)
+    _store_receipt(connection, idem.reservation_id, response)
+    plan.finalize(connection)  # R01: the last statement
+    return response
+
+
 def _audit(
     connection: Connection,
     access: AccessContext,
@@ -312,10 +452,11 @@ def _audit(
     command_name: str,
     event_id: uuid.UUID | None,
     table_name: str = "campaign_character_state",
+    action: str = "updated",
 ) -> None:
     record_change_log(
         connection,
-        change_action_code="updated",
+        change_action_code=action,
         schema_name="campaign",
         table_name=table_name,
         record_id=None,

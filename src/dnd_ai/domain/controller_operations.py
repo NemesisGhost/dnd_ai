@@ -28,9 +28,15 @@ from .access import CONTROL_ASSIGNMENT_CAPABILITIES, AccessContext
 from .errors import DomainAuthorizationError, SafeMessageError
 from .public_profiles import holds_character_view_tier, whole_character_denied
 
-#: The closed allow-list (plan §3.1). S01's two codes plus S02's resource code (T01); S03 adds its own.
+#: The closed allow-list (plan §3.1). S01's two codes plus S02's resource (T01) and condition (T02) codes; S03 adds its own.
 CONTROLLER_OPERATIONS: Final[frozenset[str]] = frozenset(
-    {"adjust_hit_points", "set_temporary_hit_points", "adjust_character_resource"}
+    {
+        "adjust_hit_points",
+        "set_temporary_hit_points",
+        "adjust_character_resource",
+        "apply_character_condition",
+        "remove_character_condition",
+    }
 )
 
 #: The matrix capability every controller mechanical operation needs (a `character_id` grant target).
@@ -40,6 +46,8 @@ CONTROLLER_MECHANICAL_STATE: Final = "character.edit_mechanical_state"
 INTENT_ADJUST_HIT_POINTS: Final = "controller_adjust_hit_points"
 INTENT_SET_TEMPORARY_HIT_POINTS: Final = "controller_set_temporary_hit_points"
 INTENT_ADJUST_CHARACTER_RESOURCE: Final = "controller_adjust_character_resource"
+INTENT_APPLY_CHARACTER_CONDITION: Final = "controller_apply_character_condition"
+INTENT_REMOVE_CHARACTER_CONDITION: Final = "controller_remove_character_condition"
 
 #: Bounds shared by the request models (plan §3.3, R9).
 CONTROLLER_DETAILS_MAX_LENGTH: Final = 1000
@@ -66,6 +74,16 @@ class ControllerClockRequiredError(SafeMessageError):
     safe_status_code = 409
     safe_error_code = "clock_required"
     safe_message = "Set the campaign time before changing this character."
+
+
+class ConditionNotSelfManageableError(SafeMessageError):
+    """The campaign's GM has not designated the condition self-manageable (403). The caller already holds the
+    controller operation and may read the designation list, so the fixed message discloses nothing. It is also the
+    answer for an unknown id or another ruleset version's condition: none of those is designated."""
+
+    safe_status_code = 403
+    safe_error_code = "condition_not_self_manageable"
+    safe_message = "This condition is not self-manageable here."
 
 
 def mechanical_state_denied(access: AccessContext, character_id: uuid.UUID) -> bool:

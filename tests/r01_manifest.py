@@ -729,6 +729,13 @@ _C20_S01_T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
 _C20_S02_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("POST", _CAMPAIGN + "/characters/{character_id}/controller/resources"),
+        ("POST", _CAMPAIGN + "/characters/{character_id}/controller/conditions"),
+        (
+            "POST",
+            _CAMPAIGN + "/characters/{character_id}/controller/conditions/{condition_id}/remove",
+        ),
+        ("POST", _CAMPAIGN + "/self-manageable-conditions"),
+        ("POST", _CAMPAIGN + "/self-manageable-conditions/{condition_id}/end"),
     }
 )
 
