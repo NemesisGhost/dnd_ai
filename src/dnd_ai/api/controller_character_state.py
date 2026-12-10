@@ -2,6 +2,7 @@
 
     POST /campaigns/{campaign_id}/characters/{character_id}/controller/hit-points
     POST /campaigns/{campaign_id}/characters/{character_id}/controller/temporary-hit-points
+    POST /campaigns/{campaign_id}/characters/{character_id}/controller/resources
 
 The two named intents a player who controls the character uses. This module is deliberately separate from
 `dnd_ai.api.character_state`, whose canonical GM handlers (`canon.edit`, Foundry scope on `hit-points`) are unchanged
@@ -32,7 +33,9 @@ from dnd_ai.commands._controller_operations import require_may_operate
 from dnd_ai.commands.character_state import MAX_TEMPORARY_HIT_POINTS
 from dnd_ai.commands.controller_character_state import (
     ADJUST_OPERATION,
+    ADJUST_RESOURCE_OPERATION,
     SET_TEMPORARY_OPERATION,
+    controller_adjust_character_resource,
     controller_adjust_hit_points,
     controller_set_temporary_hit_points,
 )
@@ -40,6 +43,7 @@ from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authorization import AuthorizationPlan
 from dnd_ai.domain.controller_operations import (
     CONTROLLER_DETAILS_MAX_LENGTH,
+    INTENT_ADJUST_CHARACTER_RESOURCE,
     INTENT_ADJUST_HIT_POINTS,
     INTENT_SET_TEMPORARY_HIT_POINTS,
 )
@@ -48,7 +52,11 @@ from ._authoring import start_campaign_idempotency
 from ._shared import timeline_world_id
 from .access import active_account_requirement, require_campaign_capability
 from .audit import record_change_log
-from .character_state import AdjustHitPointsResponse, SetTemporaryHitPointsResponse
+from .character_state import (
+    AdjustCharacterResourceResponse,
+    AdjustHitPointsResponse,
+    SetTemporaryHitPointsResponse,
+)
 from .correlation import get_request_correlation_id
 from .deps import get_connection, get_idempotency_key
 from .idempotency import complete_idempotent_request
@@ -87,6 +95,18 @@ class ControllerSetTemporaryHitPointsRequest(BaseModel):
 
     temporary_hit_points: int = Field(ge=0, le=MAX_TEMPORARY_HIT_POINTS)
     expected_temporary_hit_points: int = Field(ge=0, le=MAX_TEMPORARY_HIT_POINTS)
+    session_id: uuid.UUID | None = None
+    details: str | None = Field(default=None, max_length=CONTROLLER_DETAILS_MAX_LENGTH)
+
+
+class ControllerAdjustCharacterResourceRequest(BaseModel):
+    """A resource definition and a signed delta: no world time, no maximum, no other character. Unknown fields are
+    422. A zero delta is a valid no-op."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    resource_definition_id: uuid.UUID
+    delta: int = Field(ge=-MAX_HIT_POINTS, le=MAX_HIT_POINTS)
     session_id: uuid.UUID | None = None
     details: str | None = Field(default=None, max_length=CONTROLLER_DETAILS_MAX_LENGTH)
 
@@ -229,6 +249,61 @@ def controller_set_temporary_hit_points_endpoint(
     return response
 
 
+@router.post(_BASE + "/resources", response_model=AdjustCharacterResourceResponse, status_code=200)
+def controller_adjust_character_resource_endpoint(
+    character_id: uuid.UUID,
+    body: ControllerAdjustCharacterResourceRequest,
+    access: _Access,
+    _precheck_done: Annotated[None, Depends(_precheck(ADJUST_RESOURCE_OPERATION))],
+    plan: _Plan,
+    connection: _Conn,
+    idempotency_key: _Key,
+    correlation_id: _Corr,
+) -> Any:
+    idem = start_campaign_idempotency(
+        connection,
+        actor_user_id=access.user_id,
+        campaign_id=access.campaign_id,
+        idempotency_key=idempotency_key,
+        command_name=INTENT_ADJUST_CHARACTER_RESOURCE,
+        payload={"character_id": str(character_id), **body.model_dump(mode="json")},
+        correlation_id=correlation_id,
+        plan=plan,
+    )
+    if idem.replay is not None:
+        return idem.replay
+    result = controller_adjust_character_resource(
+        connection,
+        campaign_id=access.campaign_id,
+        character_id=character_id,
+        actor_user_id=access.user_id,
+        resource_definition_id=body.resource_definition_id,
+        delta=body.delta,
+        session_id=body.session_id,
+        details=body.details,
+        plan=plan,
+    )
+    if result.changed:
+        _audit(
+            connection,
+            access,
+            character_id,
+            correlation_id,
+            INTENT_ADJUST_CHARACTER_RESOURCE,
+            result.event_id,
+            table_name="campaign_character_resources",
+        )
+    response = AdjustCharacterResourceResponse(
+        event_id=result.event_id,
+        previous_amount=result.previous_amount,
+        new_amount=result.new_amount,
+        changed=result.changed,
+    )
+    _store_receipt(connection, idem.reservation_id, response)
+    plan.finalize(connection)  # R01: the last statement
+    return response
+
+
 def _audit(
     connection: Connection,
     access: AccessContext,
@@ -236,12 +311,13 @@ def _audit(
     correlation_id: str | None,
     command_name: str,
     event_id: uuid.UUID | None,
+    table_name: str = "campaign_character_state",
 ) -> None:
     record_change_log(
         connection,
         change_action_code="updated",
         schema_name="campaign",
-        table_name="campaign_character_state",
+        table_name=table_name,
         record_id=None,
         entity_id=character_id,
         world_id=timeline_world_id(connection, access.timeline_id),

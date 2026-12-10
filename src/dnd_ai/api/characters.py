@@ -190,6 +190,7 @@ class CharacterConditionResponse(BaseModel):
 
 
 class CharacterResourceResponse(BaseModel):
+    resource_definition_id: uuid.UUID
     resource_code: str
     current_amount: int
     maximum_amount: int
@@ -720,6 +721,7 @@ def get_character_endpoint(
             if view.resources is None
             else [
                 CharacterResourceResponse(
+                    resource_definition_id=r.resource_definition_id,
                     resource_code=r.resource_code,
                     current_amount=r.current_amount,
                     maximum_amount=r.maximum_amount,

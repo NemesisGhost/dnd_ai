@@ -28,9 +28,9 @@ from .access import CONTROL_ASSIGNMENT_CAPABILITIES, AccessContext
 from .errors import DomainAuthorizationError, SafeMessageError
 from .public_profiles import holds_character_view_tier, whole_character_denied
 
-#: The closed allow-list (plan §3.1). Exactly S01's two codes until S02 and S03 add theirs.
+#: The closed allow-list (plan §3.1). S01's two codes plus S02's resource code (T01); S03 adds its own.
 CONTROLLER_OPERATIONS: Final[frozenset[str]] = frozenset(
-    {"adjust_hit_points", "set_temporary_hit_points"}
+    {"adjust_hit_points", "set_temporary_hit_points", "adjust_character_resource"}
 )
 
 #: The matrix capability every controller mechanical operation needs (a `character_id` grant target).
@@ -39,6 +39,7 @@ CONTROLLER_MECHANICAL_STATE: Final = "character.edit_mechanical_state"
 #: The two named intents and the operation each performs; also their idempotency command names.
 INTENT_ADJUST_HIT_POINTS: Final = "controller_adjust_hit_points"
 INTENT_SET_TEMPORARY_HIT_POINTS: Final = "controller_set_temporary_hit_points"
+INTENT_ADJUST_CHARACTER_RESOURCE: Final = "controller_adjust_character_resource"
 
 #: Bounds shared by the request models (plan §3.3, R9).
 CONTROLLER_DETAILS_MAX_LENGTH: Final = 1000
@@ -64,7 +65,7 @@ class ControllerClockRequiredError(SafeMessageError):
 
     safe_status_code = 409
     safe_error_code = "clock_required"
-    safe_message = "Set the campaign time before changing a character's hit points."
+    safe_message = "Set the campaign time before changing this character."
 
 
 def mechanical_state_denied(access: AccessContext, character_id: uuid.UUID) -> bool:

@@ -145,6 +145,17 @@ class CharacterResourceAlreadyTrackedError(SafeMessageError):
     safe_message = "This campaign already tracks that resource for the character."
 
 
+class CharacterResourceOutOfBoundsError(SafeMessageError):
+    """Raised by `_adjust_character_resource_impl()` when the change would leave the amount below 0 or above the
+    resource's maximum (P15-C20-S02-T01, C20-R10). The amount is never clamped: a spend the character cannot afford is
+    refused. The status is the 400 the table's CHECK gave before; only the code is specific. The message is fixed and
+    carries no amount. Raised after the row lock and before the event, so nothing is written."""
+
+    safe_status_code = 400
+    safe_error_code = "resource_out_of_bounds"
+    safe_message = "That change would take the resource outside its limits."
+
+
 class CharacterResourceNotTrackedError(DomainAuthorizationError):
     """Raised by `adjust_character_resource()` when `character_id` has no
     existing `campaign.campaign_character_resources` row for `resource_definition_id`
@@ -833,14 +844,13 @@ def _adjust_character_resource_impl(
     `delta` may be positive (a resource restored — a long rest, a
     recharge) or negative (a resource spent); this module has no separate
     "use"/"restore" command, the same single-code reasoning as
-    `adjust_hit_points`. The resulting `current_amount` is *not* clamped
-    here — `campaign.campaign_character_resources`' own `ck_campaign_character_resources_
-    current_within_max` CHECK and `core.nonnegative_integer` domain
-    already reject an out-of-range result at the database level, mapped
-    to a clean 400 by the existing generic `IntegrityError` handler (see
-    this module's own docstring); a silently-clamping command would hide
-    a caller's own arithmetic mistake (e.g. spending more of a resource
-    than was actually available) instead of surfacing it."""
+    `adjust_hit_points`. The resulting `current_amount` is *not* clamped:
+    a result below 0 or above the maximum is `CharacterResourceOutOfBoundsError`
+    (400 `resource_out_of_bounds`, P15-C20-S02-T01), raised under the row lock
+    before anything is written; the table's CHECK stays the backstop. A
+    silently-clamping command would hide a caller's own arithmetic mistake (e.g.
+    spending more of a resource than was actually available) instead of
+    surfacing it."""
     validate_session_campaign(connection, campaign_id=campaign_id, session_id=session_id)
 
     world_id = _world_id_for_timeline(connection, timeline_id=timeline_id)
@@ -849,7 +859,7 @@ def _adjust_character_resource_impl(
     row = (
         connection.execute(
             text("""
-                SELECT current_amount FROM campaign.campaign_character_resources
+                SELECT current_amount, maximum_amount FROM campaign.campaign_character_resources
                 WHERE campaign_id = :campaign AND character_id = :character
                   AND resource_definition_id = :resource
                 FOR UPDATE
@@ -870,6 +880,12 @@ def _adjust_character_resource_impl(
         )
     previous_amount = row["current_amount"]
     new_amount = previous_amount + delta
+    if new_amount < 0 or new_amount > row["maximum_amount"]:
+        # Refused, never clamped (C20-R10); nothing has been written and the message carries no amount.
+        raise CharacterResourceOutOfBoundsError(
+            f"resource {resource_definition_id} of {character_id}: {previous_amount} + {delta} "
+            f"is outside 0..{row['maximum_amount']}"
+        )
 
     if new_amount == previous_amount:
         return AdjustCharacterResourceResult(

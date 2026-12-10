@@ -724,6 +724,14 @@ _C20_S01_T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: P15-C20-S02 adds the controller resource intent (T01) and, later, the condition intents and the GM designation routes
+#: (T02), all as keyed-optional **post-write** plans exactly like the S01 intents above.
+_C20_S02_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", _CAMPAIGN + "/characters/{character_id}/controller/resources"),
+    }
+)
+
 #: P15-C13-S02-T02 added the player-character authoring-delegation grant and revoke as keyed-optional post-write
 #: authoring-scope plans. P15-C13-S02-T03 reclassified them: the authority statement now reads
 #: `character.character_authoring_delegations`, which they write, so they are **unkeyed pre-write** plans
@@ -830,6 +838,7 @@ MIGRATED_ROUTES: frozenset[tuple[str, str]] = (
     | _C11S02T02_ROUTES
     | _C12_ROUTES
     | _C20_S01_T02_ROUTES
+    | _C20_S02_ROUTES
     | _C13S02T02_ROUTES
     | _C14S02T02_ROUTES
     | E1_ROUTES

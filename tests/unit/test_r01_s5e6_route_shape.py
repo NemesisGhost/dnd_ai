@@ -93,9 +93,9 @@ def test_the_two_routes_are_the_s5e6_set_finalized_unkeyed_and_no_longer_pending
     # R01 E4 (plan 6.54) the four reference-corpus routes: 187 finalized, 0 pending
     # 187 at R01 E4; 190 with the three P15-C11-S02-T01 control-assignment routes; 192 with the two T02 delegation routes
     assert (
-        len(R01_FINALIZED_ROUTES) == 200
+        len(R01_FINALIZED_ROUTES) == 201
         and len(R01_PENDING_ROUTES)
-        == 0  # +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C20-S01-T01 temporary-hit-points route; +1 P15-C19-S01-T01 item-ownership route
+        == 0  # +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C20-S01-T01 temporary-hit-points route; +1 P15-C19-S01-T01 item-ownership route
     )  # 192 + P15-C12-S01-T02 + 2 P15-C13-S02-T02 authoring-delegation grant and revoke + P15-C14-S02-T02 character portrayal save
     # S5-F bookkeeping: the five world routes are the explicit exclusions, neither finalized nor pending
     assert len([r for r in R01_EXCLUDED_WORLD_ROUTES if r[1].startswith("/worlds/")]) == 5

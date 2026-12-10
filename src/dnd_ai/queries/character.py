@@ -76,6 +76,7 @@ class CharacterConditionView:
 @dataclass(frozen=True)
 class CharacterResourceView:
     resource_code: str
+    resource_definition_id: uuid.UUID
     current_amount: int
     maximum_amount: int
 
@@ -267,7 +268,8 @@ def get_character_view(
 
     resource_rows = connection.execute(
         text("""
-            SELECT rr.code AS resource_code, cr.current_amount, cr.maximum_amount
+            SELECT rr.code AS resource_code, cr.resource_definition_id, cr.current_amount,
+                   cr.maximum_amount
             FROM campaign.campaign_character_resources cr
             JOIN rules.resource_definitions rr
                 ON rr.resource_definition_id = cr.resource_definition_id
@@ -279,6 +281,7 @@ def get_character_view(
     resources = tuple(
         CharacterResourceView(
             resource_code=res_row["resource_code"],
+            resource_definition_id=res_row["resource_definition_id"],
             current_amount=res_row["current_amount"],
             maximum_amount=res_row["maximum_amount"],
         )

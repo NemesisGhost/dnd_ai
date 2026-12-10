@@ -33,8 +33,12 @@ def _code(path: pathlib.Path) -> str:
     return ast.unparse(tree)
 
 
-def test_the_allow_list_is_exactly_the_two_hit_point_operations() -> None:
-    assert frozenset({"adjust_hit_points", "set_temporary_hit_points"}) == CONTROLLER_OPERATIONS
+def test_the_allow_list_is_exactly_the_s01_and_s02_t01_operations() -> None:
+    # S01's two hit-point codes plus S02-T01's resource code; S02-T02 and S03 extend it in their own tasks.
+    assert (
+        frozenset({"adjust_hit_points", "set_temporary_hit_points", "adjust_character_resource"})
+        == CONTROLLER_OPERATIONS
+    )
     assert CONTROLLER_MECHANICAL_STATE == "character.edit_mechanical_state"
 
 
@@ -45,11 +49,16 @@ def test_the_controller_modules_never_reach_the_canonical_authorization() -> Non
         "canon_edit",
         "adjust_hit_points(",  # the canonical public wrapper (the controller calls `_adjust_hit_points_impl`)
         "set_temporary_hit_points(",
+        "adjust_character_resource(",
     )
     for path in CONTROLLER_MODULES:
         code = _code(path)
         for name in forbidden:
-            if name in ("adjust_hit_points(", "set_temporary_hit_points("):
+            if name in (
+                "adjust_hit_points(",
+                "set_temporary_hit_points(",
+                "adjust_character_resource(",
+            ):
                 # `controller_adjust_hit_points(` and the impls are allowed; the bare public wrappers are not.
                 bare = [
                     line
@@ -79,7 +88,7 @@ def test_every_controller_handler_finalizes_its_plan_exactly_once_and_last() -> 
             for d in n.decorator_list
         )
     ]
-    assert len(handlers) == 2
+    assert len(handlers) == 3
     for handler in handlers:
         finalizes = [
             n

@@ -560,6 +560,9 @@ def test_the_post_write_families_write_only_the_deferred_integrity_check_tables(
                 written.setdefault(record["family"], set()).add(table)
     post_write = {"authoring_scope", "operation_scope", "reveal_authority", "route_capability_only"}
     assert {family: tables for family, tables in written.items() if family in post_write} == {
+        # The controller intents (P15-C20-S01-T02, S02) are authoring-scope routes that write events; this expectation
+        # predated them and failed from that commit on (recorded in the S02 slice record).
+        "authoring_scope": {"narrative.event_effects", "narrative.events"},
         "operation_scope": {"narrative.event_effects", "narrative.events"},
         "route_capability_only": {"narrative.event_effects", "narrative.events"},
     }

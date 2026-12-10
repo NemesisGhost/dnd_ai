@@ -604,9 +604,11 @@ def test_full_tier_returns_mechanical_state_conditions_resources_and_location(
     assert body["conditions"] == [
         {"condition_code": "poisoned", "source_description": "stepped in ooze"}
     ]
-    assert body["resources"] == [
-        {"resource_code": "ki_points", "current_amount": 2, "maximum_amount": 4}
-    ]
+    # P15-C20-S02-T01 added `resource_definition_id` (additive; a valid id, otherwise the row is unchanged)
+    assert [
+        {k: v for k, v in r.items() if k != "resource_definition_id"} for r in body["resources"]
+    ] == [{"resource_code": "ki_points", "current_amount": 2, "maximum_amount": 4}]
+    assert [uuid.UUID(r["resource_definition_id"]).version for r in body["resources"]] == [4]
 
 
 def test_character_kind_is_returned_on_both_tiers(
@@ -1002,9 +1004,11 @@ def test_a_character_targeted_canon_edit_allow_grants_full_access_without_a_role
     assert body["conditions"] == [
         {"condition_code": "poisoned", "source_description": "stepped in ooze"}
     ]
-    assert body["resources"] == [
-        {"resource_code": "ki_points", "current_amount": 2, "maximum_amount": 4}
-    ]
+    # P15-C20-S02-T01 added `resource_definition_id` (additive; a valid id, otherwise the row is unchanged)
+    assert [
+        {k: v for k, v in r.items() if k != "resource_definition_id"} for r in body["resources"]
+    ] == [{"resource_code": "ki_points", "current_amount": 2, "maximum_amount": 4}]
+    assert [uuid.UUID(r["resource_definition_id"]).version for r in body["resources"]] == [4]
 
 
 # ---------------------------------------------------------------------------

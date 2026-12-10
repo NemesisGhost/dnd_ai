@@ -734,7 +734,11 @@ def test_c16_the_character_read_names_the_controller_operations_only_for_a_live_
 
     mine = read(user)
     assert code(mine) == 200, body(mine)
-    assert body(mine)["controller_operations"] == ["adjust_hit_points", "set_temporary_hit_points"]
+    assert body(mine)["controller_operations"] == [
+        "adjust_character_resource",  # P15-C20-S02-T01 added the resource code
+        "adjust_hit_points",
+        "set_temporary_hit_points",
+    ]
     for who in (g.o1_user_id, m.gm_user_id, plain):
         response = read(who)
         if code(response) == 200 and "controller_operations" in body(response):

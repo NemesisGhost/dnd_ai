@@ -268,9 +268,12 @@ def test_r4_bounds_are_400_and_write_nothing_and_a_net_zero_adjust_is_a_no_op(w:
     rows, snapshot = w.rows(w.a), w.writes()
     for delta in (-4, 1):  # spending past zero; restoring past the maximum
         response = w.adjust(w.a, delta)
-        assert (response.status_code, response.json()["error"]["code"]) == (
-            400,
-            "validation_failed",
+        assert (
+            (response.status_code, response.json()["error"]["code"])
+            == (
+                400,
+                "resource_out_of_bounds",  # P15-C20-S02-T01 (C20-R10): the code is specific; the status and the no-write are unchanged
+            )
         ), delta
         assert (w.rows(w.a), w.writes()) == (rows, snapshot)
     noop = w.adjust(w.a, 0)
@@ -360,8 +363,10 @@ def test_r5_a_definition_of_another_version_is_refused_and_writes_nothing(
 def test_r5_no_route_begins_tracking() -> None:
     """Option (a): the only route naming resources is the adjust route, and nothing mentions tracking."""
     paths = list(create_app().openapi()["paths"])
-    assert [p for p in paths if "resources" in p and "/characters/" in p] == [
-        "/campaigns/{campaign_id}/characters/{character_id}/resources"
+    # P15-C20-S02-T01 adds the controller adjust route; it adjusts a tracked resource and tracks nothing.
+    assert sorted(p for p in paths if "resources" in p and "/characters/" in p) == [
+        "/campaigns/{campaign_id}/characters/{character_id}/controller/resources",
+        "/campaigns/{campaign_id}/characters/{character_id}/resources",
     ]
     assert not [p for p in paths if "track" in p]
 
