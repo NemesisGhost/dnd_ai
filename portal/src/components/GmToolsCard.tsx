@@ -22,6 +22,9 @@ export function GmToolsCard({ campaignId }: { campaignId: string }) {
                 <li>
                     <Link to={`${base}/events/new`}>Record an event</Link>
                 </li>
+                <li>
+                    <Link to={`${base}/player-conditions`}>Conditions players may manage</Link>
+                </li>
             </ul>
         </section>
     )

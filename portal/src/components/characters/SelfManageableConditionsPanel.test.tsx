@@ -1,10 +1,10 @@
 import { fireEvent, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { sessionBootstrapFixture } from "../../fixtures/sessionBootstrap"
-import { CampaignSettingsPage } from "../../pages/CampaignSettingsPage"
+import { PlayerConditionsPage } from "../../pages/PlayerConditionsPage"
 import { bootstrapWith, installMockServer, renderAuthoringRoutes } from "../../test/authoringHarness"
 
-// P15-C20-S02-T03 PS6: the GM's designation panel on the campaign settings page.
+// P15-C20-S02-T03 PS6: the GM's designation panel, on its own page (F-S02-1 moved it off Campaign Settings).
 
 const LIST = "/campaigns/c1/self-manageable-conditions"
 const OPTIONS = "/campaigns/c1/authoring/npc-runtime-options"
@@ -47,11 +47,11 @@ function setup(capabilities: string[], world: World = { designated: [{ condition
         },
     })
     renderAuthoringRoutes({
-        initialEntry: "/app/c1/settings",
+        initialEntry: "/app/c1/player-conditions",
         bootstrap: bootstrapWith({
             campaigns: [{ ...sessionBootstrapFixture.campaigns[0]!, campaign_id: "c1", capabilities }],
         }),
-        routes: [{ path: "/app/:campaignId/settings", element: <CampaignSettingsPage /> }],
+        routes: [{ path: "/app/:campaignId/player-conditions", element: <PlayerConditionsPage /> }],
     })
     return { world, server }
 }
@@ -66,7 +66,7 @@ afterEach(() => {
 describe("the designation panel", () => {
     it("lists the designations and offers Add from the runtime options not yet designated", async () => {
         setup(["access.manage", "canon.edit"])
-        expect(await screen.findByRole("heading", { name: "Conditions players may manage" })).toBeInTheDocument()
+        expect(await screen.findByRole("heading", { level: 1, name: "Conditions players may manage" })).toBeInTheDocument()
         expect(await screen.findByRole("button", { name: "Stop Poisoned" })).toBeInTheDocument()
         const add = await screen.findByLabelText("Condition to add")
         expect([...add.querySelectorAll("option")].map((o) => o.textContent)).toEqual(["Choose a condition", "Prone", "Blinded"])
@@ -74,9 +74,11 @@ describe("the designation panel", () => {
 
     it("is absent for a non-GM, and the lists are not even read", async () => {
         const { server } = setup(["access.manage"])
-        await screen.findByRole("heading", { name: "Campaign settings" })
-        await vi.waitFor(() => expect(server.callsTo("GET", SETTINGS)).toHaveLength(1))
-        expect(screen.queryByRole("heading", { name: "Conditions players may manage" })).not.toBeInTheDocument()
+        expect(
+            await screen.findByText("You do not have permission to manage which conditions players may manage."),
+        ).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: /Stop|Add/ })).not.toBeInTheDocument()
+        expect(server.callsTo("GET", SETTINGS)).toHaveLength(0)
         expect(server.callsTo("GET", LIST)).toHaveLength(0)
         expect(server.callsTo("GET", OPTIONS)).toHaveLength(0)
     })
@@ -134,7 +136,7 @@ describe("the designation panel", () => {
 
     it("shows a refusal and does not retry it", async () => {
         const { server } = setup(["access.manage", "canon.edit"])
-        server.on("POST", END(POISONED), refusal(403, "forbidden"))
+        server.on("POST", END(POISONED), refusal(409, "conflict"))
         fireEvent.click(await screen.findByRole("button", { name: "Stop Poisoned" }))
         await vi.waitFor(() => expect(server.callsTo("POST", END(POISONED))).toHaveLength(1))
         expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument()

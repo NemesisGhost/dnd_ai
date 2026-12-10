@@ -20,9 +20,10 @@ import "../authoring/authoring.css"
 type Command = { op: "designate" | "end"; conditionId: string; name: string }
 
 // The campaign's GM designates which conditions a player who controls a character may apply and remove. Rendered
-// only for a GM (campaign canon.edit, which the server decides again on every request). Ending a designation
-// leaves any condition already applied in place.
-export function SelfManageableConditionsPanel({ campaignId }: { campaignId: string }) {
+// only for a GM (campaign canon.edit, which the server decides again on every request) on its own page,
+// `PlayerConditionsPage`. Ending a designation leaves any condition already applied in place. `headingId` names the
+// page heading that labels the panel; without it the panel carries its own.
+export function SelfManageableConditionsPanel({ campaignId, headingId }: { campaignId: string; headingId?: string }) {
     const { reload } = useSession()
     const announce = useAnnounce()
     const path = selfManageableConditionsPath(campaignId)
@@ -45,10 +46,19 @@ export function SelfManageableConditionsPanel({ campaignId }: { campaignId: stri
 
     const mutation = useAuthoringMutation<Command, DesignationResult>({
         scopeKey: `self-manageable:${campaignId}`,
-        request: (command, context) =>
-            command.op === "designate"
-                ? designateSelfManageableCondition(campaignId, command.conditionId, context)
-                : endSelfManageableCondition(campaignId, command.conditionId, context),
+        request: async (command, context) => {
+            try {
+                return command.op === "designate"
+                    ? await designateSelfManageableCondition(campaignId, command.conditionId, context)
+                    : await endSelfManageableCondition(campaignId, command.conditionId, context)
+            } catch (cause) {
+                // A refusal that may mean the right was lost (403, 404): read the list again, so a denied answer drops
+                // what was shown instead of leaving it on screen.
+                const status = (cause as { status?: unknown }).status
+                if (status === 403 || status === 404) await latest.current.refetchList()
+                throw cause
+            }
+        },
         onSuccess: async (result, command) => {
             const message = result.changed
                 ? command.op === "designate"
@@ -79,8 +89,8 @@ export function SelfManageableConditionsPanel({ campaignId }: { campaignId: stri
     const picked = addable.some((c) => c.value === chosen) ? chosen : ""
 
     return (
-        <section aria-labelledby="self-manageable-heading" className="authoring-form" aria-busy={busy}>
-            <h2 id="self-manageable-heading">Conditions players may manage</h2>
+        <section aria-labelledby={headingId ?? "self-manageable-heading"} className="authoring-form" aria-busy={busy}>
+            {headingId === undefined ? <h2 id="self-manageable-heading">Conditions players may manage</h2> : null}
             <p className="authoring-note">
                 A player who controls a character can apply and remove these conditions on it. Stopping one leaves the
                 conditions already applied.
@@ -91,6 +101,9 @@ export function SelfManageableConditionsPanel({ campaignId }: { campaignId: stri
             ) : null}
             {list.state.kind === "loading" ? (
                 <p role="status">Loading conditions…</p>
+            ) : list.state.kind === "denied" || list.state.kind === "unavailable" ? (
+                // Nothing kept: a denied or missing answer shows no designation and offers no change.
+                <p role="alert">You do not have permission to manage which conditions players may manage.</p>
             ) : designated === null ? (
                 <p role="alert">
                     The designated conditions could not be loaded.{" "}
