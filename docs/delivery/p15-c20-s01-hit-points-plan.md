@@ -446,3 +446,63 @@ Route, finalized-route, producer and registry adaptations were checked against t
 **Independent mutation probe.** Replaced the expected-value comparison with `if False` in `src/dnd_ai/commands/character_state.py`, then ran `uv run pytest tests/database/test_temporary_hit_points.py::test_h3_a_wrong_expected_value_is_stale_and_writes_nothing`. H3 failed as intended (the stale request returned 200 rather than 409). The file was restored byte-identically: original and restored SHA-256 `a54d4274e59657a5cc048d731a3945740e04a23e50f13144ee48ee1837be3364`.
 
 **Limits and next gate.** The standalone library wrapper commit boundary is not directly tested; the route's shared implementation, deferred attribution enforcement at request boundary, and repository-level actual commit rule are covered as described above. No concurrency race was claimed for T01. T02 may begin; checkpoint acceptance, CI, PR preparation, merge and activation remain separate gates.
+
+### 10.4 T02 implementation record (Sonnet, 2026-12-09)
+
+**Chain.** Baseline `92ba7bfd444520951956bd2922fc1809612a317a` (branch `phase15/completion`). Implementation commit `d6879b610c5f71e6a48a9c6d02b46ef7c184093d`, pushed. This record is the next commit. T03 is not started, no PR is open, nothing is merged, activated, reviewed or accepted.
+
+**What changed.**
+- `domain/controller_operations.py`: the closed allow-list `CONTROLLER_OPERATIONS = {adjust_hit_points, set_temporary_hit_points}`, `CONTROLLER_MECHANICAL_STATE`, the two intent names, the rule (`controller_holds_operation`, `controller_operation_refusal`, `controller_operations_for`) and its three errors (404, 403 `controller_operation_denied`, 409 `clock_required`).
+- `commands/_controller_operations.py`: `lock_controller_operation_scope` (campaign/actor prefix, character entity `FOR SHARE`, the caller's live assignment rows `FOR SHARE` in id order, a fresh access resolution and the rule, lifecycle check), `require_may_operate` (pre-check and final-check registration), `controller_operation_time` (one effective-clock resolution after the scope; none is `clock_required`, a different sort key than the decision's is `stale_write`).
+- `commands/controller_character_state.py`: `controller_adjust_hit_points` and `controller_set_temporary_hit_points`, each scope, clock, then the unchanged `_adjust_hit_points_impl` / `_set_temporary_hit_points_impl`. The canonical wrappers and their `canon.edit` authorization are untouched.
+- `api/controller_character_state.py`: the two routes under `/controller/`, filter `campaign.view`, `extra="forbid"` bodies, the rule as a dependency before the idempotency lookup and body validation, `start_campaign_idempotency(plan=plan)`, audit named by the intent, the response stored as the receipt, `plan.finalize` the last statement. Registered in `api/app.py`.
+- `api/characters.py`: `CharacterResponse.controller_operations` (server-resolved, sorted, `[]` when none and for a Foundry credential); `PublicCharacterResponse` untouched.
+- `domain/access.py`: comment only (`character.edit_mechanical_state` now has exactly one consumer; `character.control` stays reserved).
+- Registries: `tests/r01_manifest.py` (marker `lock_controller_operation_scope: scope:authoring`, the two routes in `MIGRATED_ROUTES`), regenerated `tests/r01_route_manifest.json` and `api/r01_pending_routes.py`, and the inventory pins listed below. Documentation: ACCESS_CONTROL §3ac (new controller-intent bullet; the "nothing consumes `edit_mechanical_state`" sentence corrected) and play-and-integrations (two route rows and a paragraph).
+
+**Acceptance-case coverage.**
+
+| Case | Where |
+| --- | --- |
+| C1 primary and co-controller adjust; event at the clock, effect, attribution, audit | `test_c1_…` |
+| C2 clamp both ends, no-op writes nothing, nothing else written at 0 | `test_c2_…` |
+| C3 exact temporary set, expected value required, stale and equal handling | `test_c3_…` |
+| C4 no clock `clock_required`; moved clock `stale_write`; caller world time 422 | `test_c4_…` (two) |
+| C5/C18 bounds, unknown fields, missing expected value, `details` length | `test_c18_…` |
+| C6/C7 other campaign and other character untouched | `test_c6_…` |
+| C8 no assignment, legacy relationship row, resource-grant allow, revoked, dated not in effect, GM with `canon.edit`, a world-editor GM | `test_c8_…` |
+| C9 capability deny 403, whole-character deny 404 | `test_c9_…` |
+| C10 archived refused; C11 missing state 409 and nothing created | `test_c10_…` |
+| C12 keyed replay in control returns the stored receipt and writes nothing; after revocation it is refused | `test_c12_…` |
+| C13 revocation first | `test_controller_hit_points_races.py::test_c13_…` |
+| C14 operation first, and the wait on the assignment row itself | `…::test_c14_operation_first_…`, `…::test_c14_the_operation_waits_on_the_live_assignment_row_…` |
+| C15 controller delta against a GM delta | `…::test_c15_…` |
+| C16 read affordance (controller both codes; GM, viewer, plain player, deny: `[]`) | `test_c16_…` |
+| C17 allow-list, no canonical authorization reached, canonical routes keep `canon.edit`, plan finalized once and last | `tests/unit/test_controller_hit_points_structure.py` (4) |
+
+**Race observations.** `run_gated` with `StatementGate`, no sleeps. C13: the revocation was held at its audit insert; the controller request was observed blocked on that session, was refused after the commit, and no `INSERT INTO narrative.events` or state `UPDATE` statement ran at all. C14 (operation first): the operation was held at the state-row lock after taking the assignment rows; the revocation was observed blocked on its session; both returned 200 and the value is 7. C14 (assignment row): a raw session held the assignment row `FOR UPDATE`; the request was observed blocked on that pid, and after the revocation committed it was refused with no write. C15: the GM request waited on the controller's state-row lock (observed), the result was 15 (controller then GM), and a GM-first order would give 20, so the clamp pins the order. The deadlock counter did not move in any case.
+
+**Probes (§6.2), each restored byte-identically.**
+
+| Probe | File | sha256 before = after | Probed sha256 | Result |
+| --- | --- | --- | --- | --- |
+| 1 drop the assignment-row `FOR SHARE` | `commands/_controller_operations.py` | `316f4b7555a80c584320fa259d82abb356e71dc7246275edc60389c2c26538bb` | `f89015b195c76421c558f5420fbb43ff0a94f26b134b1360a44c426f1895a6cd` | the assignment-row wait test fails (no observed block); restored |
+| 2 judge the rule on a pre-lock context | same | `316f4b75…538bb` | `7b3ce63b040f9dd0f6bcbb7db7d2adfc828ebc2ff4641ce309b3c7613fe7c361` | C13 fails; restored |
+| 3 accept a resource-grant allow | `domain/controller_operations.py` | `1524e9465a2f3c4654f7a81d4fc96ad7a37932e494d872bdc877cfc1a99bb23d` | `08bc45eaafff9206f3f4f6fd9aa5ab41588205c1e3759e9e14636f1c7fbe6f99` | C8 fails; restored |
+| 4 skip the rule before the idempotency lookup | `api/controller_character_state.py` | `9f3035e66c408f90ba1f6075c5fd42f118ca116d4e1171ac6e5e720378f43ed7` | `4aa94be32790b6621c46e202fbe4c96792c1e7ce6d0416bf431e5a023922bfc8` | C12 fails; restored |
+
+**Inventory pins adapted from the actual inventories** (no assertion weakened): finalized routes 198 to 200, deferred-reservation routes 132 to 134, `authoring_scope` 76 to 78, family total 134 to 136, post-write routes 160 to 162, in `test_r01_o2_structure`, `test_r01_e1_route_shape`, `test_r01_e2_route_shape`, `test_r01_e4_route_shape`, `test_r01_s5e6_route_shape`, `test_r01_authorization_structure` and `test_r01_pending_routes`; `test_r01_s2_route_shape` and `test_r01_pending_routes` subtract the two T02 routes from their own sets (their shape is checked in the new structure test); `test_control_assignment_matrix` gains a test that `character.edit_mechanical_state` has exactly one consumer and `character.control` none.
+
+**Checks (final tree `d6879b61`).** `ruff format --check` (1126 files), `ruff check`, `mypy src` (325 files), `uv lock --check`, `uv run python scripts/check_documentation.py` and `git diff --check` pass (git prints only line-ending warnings). Tests: `tests/database/test_controller_hit_points.py`, `…_races.py` and `tests/unit/test_controller_hit_points_structure.py` plus `tests/unit/test_r01*.py`, `test_effect*.py`, `test_foundry_scope_route_mapping.py`, `test_control_assignment_matrix.py`: 523 passed. Adjacent database files (`test_api_characters*.py`, `test_character_core_campaign_isolation.py`, `test_api_character_state.py`, `test_temporary_hit_points.py`): 130 passed. R01 and profile route files (`test_r01_actual_types`, `_o1_post_write_opt_in`, `_o2_late_reservation_routes`, `_o2_unreached_adopters`, `_pre_write_catalogue`, `_s4b_routes`, `_s2_profile_routes`, `test_player_profile_controller_edit`): 205 passed. No migration, so no `alembic check`. No broad suite run. Disposable databases only.
+
+**Failures and repairs, kept separate.**
+1. Unit run after adding the routes: 9 failures, then 10 after regeneration; all inventory or classification pins. Cause: the routes were first classed route-capability-only (no marker for `lock_controller_operation_scope`), then the counts moved and the S2 shape test needed the handler-level finalize. Repair: the marker, `_C20_S01_T02_ROUTES`, an inline `plan.finalize`, and pins updated from the actual inventory.
+2. `ruff check` I001 in `api/app.py` (fixed with `--fix`); a text-mode edit had converted `app.py` from CRLF to LF, restored byte-wise.
+3. First database run: C2 asserted a wrong event-type code (`character_hit_points_adjusted`; the real one is `hit_points_adjusted`) and C9 used a nonexistent capability (`character.view`; a whole-character deny is a `campaign.view` deny on the entity). Both were test defects; no production change.
+4. **Probe 1 first passed (did not discriminate).** The operation-first race also makes the revocation wait on the character entity lock, so removing the assignment-row lock left that test green. The assertion was not accepted as evidence; the extra test holding the assignment row itself was added and probe 1 then failed it (20.8 s, no observed block).
+5. Probe script defects (shell escape handling in a heredoc, a CRLF assumption, a count assertion) before probe 4 ran; the script was fixed and the three finished probes' results above stand (hashes show every file restored).
+6. Final `ruff check` reported two lint errors in the new tests (comparison order); fixed with `--fix`, then the 523-test run above.
+
+**Deviations and adaptations.** The route is classified in the `authoring_scope` family with a deferred reservation, as C12's profile edit (a plain keyed reservation would take the campaign's `KEY SHARE` before role rows). The stored receipt is the full response body (not `replay_body`, which filters keys). A Foundry credential is refused on the routes and sees `controller_operations: []`. No plan text was changed.
+
+**Remaining limits.** The clock-change-after-final-statement residual is the C12 R-D1 instant residual (documented, not tested). The hit-point impls' library wrappers are not given a commit-boundary test (T01's limit, preserved). C4's moved-clock case replaces the clock resolver with a stub rather than moving the clock mid-request. The portal (T03) is not started. Luna's T02 review is next.
