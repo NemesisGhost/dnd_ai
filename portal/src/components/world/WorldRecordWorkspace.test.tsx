@@ -2329,6 +2329,46 @@ describe("World record workspace: characters", () => {
         })
     }
 
+    it("offers a controller the hit-point controls in Current state and reads the record again in place (T03)", async () => {
+        const hitPoints = { current: 9 }
+        const { server } = setup({
+            category: "character",
+            entityId: "n1",
+            typeCode: "player_character",
+            detailPath: `/campaigns/${C}/characters/n1`,
+            detail: () => ({
+                ...liveBody("full", {
+                    character_id: "n1",
+                    name: "Mira",
+                    character_kind: "player_character",
+                    current_hit_points: hitPoints.current,
+                    controller_operations: ["adjust_hit_points", "set_temporary_hit_points"],
+                }),
+                authoring: FULL_RECORD_AUTHORING,
+            }),
+            lifecycle: lifecycle({ entity_id: "n1", entity_type_code: "player_character", available_actions: [] }),
+            extra: (s) => {
+                s.on("POST", `/campaigns/${C}/characters/n1/controller/hit-points`, () => {
+                    hitPoints.current = 4
+                    return { body: { event_id: "e", previous_hit_points: 9, new_hit_points: 4, changed: true } }
+                })
+            },
+        })
+        await screen.findByRole("heading", { level: 1, name: "Mira" })
+        expect(await screen.findByRole("form", { name: "Set temporary hit points" })).toBeInTheDocument()
+        const reads = () => server.callsTo("GET", `/campaigns/${C}/characters/n1`).length
+        const before = reads()
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await waitFor(() => expect(reads()).toBe(before + 1))
+        expect(writes(server).map((c) => [c.path, c.body])).toEqual([
+            [`/campaigns/${C}/characters/n1/controller/hit-points`, { delta: -5 }],
+        ])
+        await waitFor(() =>
+            expect(screen.getByRole("meter", { name: "Hit points" })).toHaveAttribute("aria-valuetext", "4 of 12 hit points"),
+        )
+    })
+
     it.each([
         ["a public-tier read", () => publicBody({ character_id: "n1", name: "Mira", character_kind: "npc", ...MARKER_FIELDS })],
         ["an unknown tier", () => publicBody({ character_id: "n1", name: "Mira", view_tier: "everything" })],

@@ -17,6 +17,7 @@ import { useHeldWorldCapability, WORLD_CANON_READ_PRIVATE } from "../../hooks/us
 import { usePageArrival } from "../../hooks/usePageArrival"
 import { useReviewBackPath, useWorldBackPath } from "../../hooks/useWorldBackPath"
 import { CharacterPanels } from "../../pages/CharacterDetailPage"
+import type { CharacterLive } from "../characters/ControllerHitPointsSection"
 import { LocationPanels } from "../../pages/WorldLocationDetailPage"
 import { OrganizationPanels } from "../../pages/WorldOrganizationDetailPage"
 import { ReligionPanels } from "../../pages/WorldReligionDetailPage"
@@ -400,6 +401,7 @@ function Workspace({
     headingRef: RefObject<HTMLHeadingElement | null>
 }) {
     const location = useLocation()
+    const live: CharacterLive = { campaignId, refetch: refetchDetail, stale: refreshFailed }
     // Router state naming where the record was opened from (the World browser, the Review queue)
     // rides along every in-page link, so moving between sections never forgets where Back returns.
     const worldBack = useWorldBackPath(campaignId)
@@ -565,6 +567,7 @@ function Workspace({
                         changes={changes}
                         editState={editState}
                         linkState={linkState}
+                        live={live}
                     />
                 )
             case "areas":
@@ -738,6 +741,7 @@ function Workspace({
                     changes={changes}
                     editState={editState}
                     linkState={linkState}
+                    live={live}
                 />
             </section>
         )
@@ -871,6 +875,7 @@ function DetailsSection({
     changes,
     editState,
     linkState,
+    live,
 }: {
     campaignId: string
     category: WorkspaceCategory
@@ -879,6 +884,8 @@ function DetailsSection({
     changes: number
     editState: object
     linkState: object | undefined
+    // How this page reads the record again in place (for the controller's hit-point controls).
+    live: CharacterLive
 }) {
     const root = `/app/${encodeURIComponent(campaignId)}`
     switch (category) {
@@ -955,7 +962,7 @@ function DetailsSection({
             // NPC); a bare character row has none.
             return (
                 <>
-                    <CharacterPanels character={character} />
+                    <CharacterPanels character={character} live={live} />
                     {/* The sheet is its own page: linked, never embedded a second time here. */}
                     <p className="authoring-page__actions-row">
                         <Link

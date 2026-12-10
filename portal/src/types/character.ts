@@ -51,6 +51,9 @@ export interface CharacterDetail {
     public_profile?: CharacterPublicProfile | null
     // Absent only in an answer from a server that predates it (see utils/characterSections).
     sections?: CharacterSections
+    // What the caller may do to this character's hit points as a controller, resolved by the server
+    // (sorted codes). Absent in an answer from a server that predates it, which offers nothing.
+    controller_operations?: string[]
     authoring?: RecordAuthoring
     character_id: string
     name: string

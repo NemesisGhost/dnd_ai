@@ -853,3 +853,58 @@ describe("Character record: player surfaces stay source-free (S02)", () => {
         expect(accessRequests()).toHaveLength(0)
     })
 })
+
+// The controller's hit-point controls sit in the Current state panel (P15-C20-S01-T03). Every surface that renders
+// that panel offers them from the same server answer and reads the character again in place after a change.
+describe("Character record: controller hit points", () => {
+    const READ = "/campaigns/mundivita/characters/pc-1"
+
+    function serve(operations: string[] | undefined, hitPoints = { current: 9 }) {
+        server.on("GET", READ, () => ({
+            body: {
+                ...character({ ...SUMMARY }),
+                current_hit_points: hitPoints.current,
+                ...(operations === undefined ? {} : { controller_operations: operations }),
+            },
+        }))
+        server.on("GET", `${READ}/sheet`, NOT_FOUND)
+        server.on("POST", `${READ}/controller/hit-points`, () => {
+            hitPoints.current = 4
+            return { body: { event_id: "e1", previous_hit_points: 9, new_hit_points: 4, changed: true } }
+        })
+    }
+
+    it.each([
+        ["the sheet route's summary panels", SHEET],
+        ["the World reader", WORLD],
+    ])("offers the control on %s, sends one change and reads the character again", async (_label, path) => {
+        serve(["adjust_hit_points"])
+        openApp(path, ["campaign.view"], NO_PERSPECTIVE)
+        await screen.findByRole("heading", { name: "Current state" })
+        const reads = () => calls("").length
+        await screen.findByRole("form", { name: "Change hit points" })
+        const before = reads()
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await waitFor(() => expect(reads()).toBe(before + 1))
+        expect(server.calls.filter((c) => c.method === "POST").map((c) => [c.path, c.body])).toEqual([
+            [`${READ}/controller/hit-points`, { delta: -5 }],
+        ])
+        await waitFor(() =>
+            expect(screen.getByRole("meter", { name: "Hit points" })).toHaveAttribute("aria-valuetext", "4 of 12 hit points"),
+        )
+        // The page stayed where it was: no reload to a loading state, no navigation.
+        expect(screen.queryByText("Loading character")).not.toBeInTheDocument()
+    })
+
+    it.each([
+        ["no operations", []],
+        ["an answer without the field", undefined],
+    ])("offers nothing for %s", async (_label, operations) => {
+        serve(operations)
+        openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await screen.findByRole("heading", { name: "Current state" })
+        expect(screen.queryByRole("form", { name: "Change hit points" })).not.toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: "Damage" })).not.toBeInTheDocument()
+    })
+})

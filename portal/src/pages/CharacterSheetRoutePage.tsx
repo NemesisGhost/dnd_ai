@@ -9,6 +9,7 @@ import { isPublicTier } from "../types/character"
 import type { CharacterRead } from "../types/character"
 import { characterKindLabel } from "../utils/characterKind"
 import { sectionsOf } from "../utils/characterSections"
+import type { CharacterLive } from "../components/characters/ControllerHitPointsSection"
 import { CharacterPanels } from "./CharacterDetailPage"
 import { CharacterSheetPage } from "./CharacterSheetPage"
 import PlaceholderPage from "./PlaceholderPage"
@@ -21,7 +22,7 @@ import PlaceholderPage from "./PlaceholderPage"
 // navigation row away, each offered only when the character read says the caller may open it, and
 // the sheet is requested only when the server offered it.
 // The summary tier's view where the sheet would be: no mechanics beyond the audience-safe fields.
-function SummaryPanels({ character }: { character: CharacterRead }) {
+function SummaryPanels({ character, live }: { character: CharacterRead; live: CharacterLive }) {
     return (
         <section aria-labelledby="character-summary-heading">
             <p className="character-sheet__eyebrow">{characterKindLabel(character.character_kind)}</p>
@@ -31,7 +32,7 @@ function SummaryPanels({ character }: { character: CharacterRead }) {
                     ? "Only this character's public profile is available to you."
                     : "The full sheet is not available to you."}
             </p>
-            <CharacterPanels character={character} />
+            <CharacterPanels character={character} live={live} />
         </section>
     )
 }
@@ -42,7 +43,7 @@ function CharacterSheetRoute({ campaignId, characterId }: { campaignId: string; 
             <CharacterBreadcrumb campaignId={campaignId} characterId={characterId} />
             <CharactersCreateAction campaignId={campaignId} />
             <CharacterBoundary campaignId={campaignId} characterId={characterId}>
-                {(character) => (
+                {(character, live) => (
                     <>
                         <CharacterManageLinks
                             campaignId={campaignId}
@@ -60,12 +61,12 @@ function CharacterSheetRoute({ campaignId, characterId }: { campaignId: string; 
                                     <CharacterSheetBoundary
                                         campaignId={campaignId}
                                         characterId={characterId}
-                                        fallback={() => <SummaryPanels character={character} />}
+                                        fallback={() => <SummaryPanels character={character} live={live} />}
                                     >
                                         {(sheet) => <CharacterSheetPage sheet={sheet} character={character} />}
                                     </CharacterSheetBoundary>
                                 ) : (
-                                    <SummaryPanels character={character} />
+                                    <SummaryPanels character={character} live={live} />
                                 )
                             }
                         />

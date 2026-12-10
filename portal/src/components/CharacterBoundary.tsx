@@ -3,12 +3,14 @@ import { ArrivalHeadingFocus } from "../navigation/ArrivalHeadingFocus"
 import { useBreadcrumbLabel } from "../navigation/BreadcrumbLabelContext"
 import { useCharacter } from "../hooks/useCharacter"
 import type { CharacterRead } from "../types/character"
+import type { CharacterLive } from "./characters/ControllerHitPointsSection"
 import PlaceholderPage from "../pages/PlaceholderPage"
 
 interface CharacterBoundaryProps {
     campaignId: string
     characterId: string
-    children: (character: CharacterRead) => ReactNode
+    // The second argument is how the page reads the character again in place (for a control that changes it).
+    children: (character: CharacterRead, live: CharacterLive) => ReactNode
 }
 
 export function CharacterBoundary({
@@ -16,7 +18,7 @@ export function CharacterBoundary({
     characterId,
     children,
 }: CharacterBoundaryProps) {
-    const { state, retry, authority } = useCharacter(
+    const { state, retry, authority, refresh, stale } = useCharacter(
         campaignId,
         characterId,
     )
@@ -82,7 +84,7 @@ export function CharacterBoundary({
 
     return (
         <>
-            {children(state.character)}
+            {children(state.character, { campaignId, refetch: refresh, stale })}
             <ArrivalHeadingFocus />
         </>
     )
