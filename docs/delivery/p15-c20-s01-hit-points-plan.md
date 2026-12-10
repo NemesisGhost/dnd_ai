@@ -367,3 +367,60 @@ S01 is one slice of the C20 PR. The PR may open once S01 is reviewed (register: 
 ### 10.1 Planning commit and its message correction (Opus, 2026-12-10)
 
 The planning commit is `ede20a75bddf1dc3673f2ab9d07532cacaf304a6` (parent `452aca8f0f23e611e90afcca4687bacd907cdb17`). It adds this plan, records the C19 merge in [C19 plan §10.21](p15-c19-item-state-cutover-plan.md#1021-merge-verification-and-bookkeeping-opus-2026-12-10) and updates the register. Its commit message is wrong: a stale message file from the C19 planning commit (`1e2354cf`) was reused, so it describes the C18 merge, amendment A-2 and the C19 plan. The content is as stated here. The pushed history is not rewritten. **T01's baseline is the commit that adds this record**, not `ede20a75`.
+
+### 10.2 T01 implementation record (Sonnet, 2026-12-10)
+
+**Ready for Luna. Not reviewed, accepted, merged or activated.**
+
+**SHAs.** Baseline (the §10.1 record commit, equal to `origin/phase15/completion` at the start): `79db89d620de2a5190296fc54b6af91c791f8b35`. Implementation: `693c8a11a40eeee26ce1f6a4768974585e72d50d` (pushed). The records commit is the one that adds this section; its SHA is in the handoff report because a commit cannot name itself. Pushed history was not rewritten, and the §10.1 correction stands. No other writer or test process was running at the start or before either commit.
+
+**Migration head.** Verified from the files before work began: `164_retire_timeline_mech_state` (file `164_retire_timeline_mech_state.py`, `down_revision` `163_item_ownership_event_type`). The new revision is `165_temporary_hit_points_effect` (30 characters, within `varchar(32)`). It is a new file; no merged migration changed.
+
+**Implemented.**
+- `_set_temporary_hit_points_impl` and `set_temporary_hit_points` in `commands/character_state.py`. The value is `0..10000`. The state row is locked `FOR UPDATE`. A missing row is 409 `character_state_not_initialized` and no row is created. The expected value is compared under the lock, before the no-op test, and a mismatch is `StaleWriteError` (409 `stale_write`, fixed message, no value). An equal value writes no event, effect or audit row. Current and maximum HP are untouched. `last_event_id` moves to the new event. The effect is attributed to the route campaign.
+- Route `POST /campaigns/{campaign_id}/characters/{character_id}/temporary-hit-points` in `api/character_state.py`: `canon.edit`, no `allow_foundry_access`, request model with `extra="forbid"` and both numbers `0..10000`, optional `Idempotency-Key` with command name `set_temporary_hit_points`, one audit row per change, `plan.finalize` last. The existing `hit-points` route and `_adjust_hit_points_impl` are unchanged.
+- Correction: `temporary_hit_points` added to `REVERSIBLE_COMPONENTS`; assessment and reversal in `commands/event_corrections.py` use the same two guards as `current_hit_points`.
+- Revision 165 and the effect-registry mirror (`domain/effect_classes.py`, `campaign_mechanical`). Its downgrade has two named refusals (events of the type; effects with the component). The registry is append-only for every role (revision 159), so the downgrade disables the one row trigger `tr_effect_component_classes_append_only` inside its own transaction, deletes the row, and enables it again. Its test asserts the guard is enabled after the downgrade and that `app_read_write` still cannot delete the row.
+- Documentation: `play-and-integrations.md` (route row and paragraph), `ACCESS_CONTROL.md` (state bullet), `DATABASE_MODEL.md` (registry count 36, 9 mechanical). `operations.md` is a hub with no per-route list, so it has no entry to change; the documentation checker's API operation coverage passes. The R01 manifest and `r01_pending_routes.py` were regenerated with `python -m tests.r01_manifest`; the new route is `route_capability_only` and finalized.
+- Planning clarification (this plan, §3.6, first row): the claim that clamped HP deltas commute is replaced by "concurrent operations serialize and the result must match the actual valid serialization order", with a worked example. T02 was neither implemented nor tested.
+
+**Deviations.** None from the plan's contract. Three points of interpretation: (1) the plan names the Foundry refusal as "refused", and the test asserts 401 or 403 (it observed the route's existing refusal) and checks the same principal is still admitted on `hit-points`; (2) sort order 178 for the event type follows revision 163's 177 and is not pinned by a test; (3) H9's effect guard is tested with a retained-shape effect written with triggers bypassed for that one statement, because a normal effect of an attributed class cannot commit without an attribution.
+
+**Commands, each recorded separately.** All database runs used the per-session or throwaway databases that `tests/conftest.py` and the migration tests provision on the local PostgreSQL 18 server. No development, owner or other database and no server on 8000, 5173 or 5433 was touched. No broad suite was run.
+
+| # | Command | Result |
+|---|---|---|
+| 1 | `pytest tests/database/test_temporary_hit_points.py` (first run) | **4 failed, 20 passed.** All four were defects in the new tests, not in production code: H2 compared the idempotency reservation count after a keyed no-op (it completes its own receipt); H3 searched the body for the digit 7 and matched a correlation id; one H5 case sent the string `"7"`, which the standard integer coercion accepts and the plan does not forbid; the attribution test expected a 5xx, but the harness runs the deferred commit check after the response is built and rolls the request back. An earlier first attempt failed on a wrong table name (`narrative.participant_roles` should be `event_participant_roles`). |
+| 2 | the same file after fixing those tests | 23 passed |
+| 3 | `pytest tests/database/test_temporary_hit_points_migration.py` | 4 passed |
+| 4 | `pytest tests/unit/test_r01_route_manifest.py test_r01_pending_routes.py test_r01_s4b_route_shape.py test_effect_registry_coverage.py test_foundry_scope_route_mapping.py test_r01_authorization_structure.py test_r01_o2_structure.py` | **8 failed, 73 passed** (count pins and the pinned route families, all caused by the new route, producer and code) |
+| 5 | the same seven files after adapting the pins | 82 passed |
+| 6 | `pytest tests/unit/test_r01*.py test_effect*.py test_foundry_scope_route_mapping.py test_control_assignment_matrix.py` | **4 failed, 498 passed** (E2, E4 and S5-E6 finalized-route pins; the producer inventory) |
+| 7 | the same set after adapting those pins | **1 failed, 501 passed** (`test_effect_attribution_producers.py` still pinned the total of 25 sites) |
+| 8 | `pytest tests/unit/test_effect_attribution_producers.py` after changing the total to 26 | 2 passed |
+| 9 | `pytest` on `test_api_character_state`, `test_api_event_corrections`, `test_character_core_campaign_isolation`, `test_effect_classification_schema`, `test_effect_classification_migration`, `test_effect_authoring_rule_migration`, `test_item_ownership_event_type_migration`, `test_r01_s4b_routes`, `test_event_corrections_migration` | 118 passed in 3 min |
+| 10 | `ruff format --check`; `ruff check`; `mypy src`; `uv lock --check`; documentation checker | The first `ruff format --check` named four test files whose comment lines I had lengthened; I ran `ruff format` on exactly those four and the check then passed (1119 files). The others passed: ruff check, `mypy src` (321 files), lock resolved, "Local Markdown links, API operation coverage and declared table names agree." |
+| 11 | `git diff --check` | No whitespace findings; only the repository's usual line-ending warnings. |
+| 12 | `alembic check` | Run inside test 3's round trip (after `upgrade head`, on a throwaway database): return code 0. |
+
+The scenario files and the Foundry module were not run: no scenario exercises the new route, and the existing `hit-points` route and its Foundry mapping are covered by items 5 and 9.
+
+**Probes (plan §6.1).** Each probe edited one file in place, ran `tests/database/test_temporary_hit_points.py`, and restored the exact bytes; the restored hash equals the original in every case. The probe script is in the session scratchpad and is not committed.
+
+| Probe | File and edit | Original and restored SHA-256 | Result |
+|---|---|---|---|
+| 1 | `commands/character_state.py`: `if previous_temporary_hit_points != expected_temporary_hit_points:` replaced by `if False:` | `a54d4274e59657a5cc048d731a3945740e04a23e50f13144ee48ee1837be3364` (identical) | `test_h3_a_wrong_expected_value_is_stale_and_writes_nothing` failed; 22 passed |
+| 2 | the same file: the `record_effect_attributions(...)` call inside `_set_temporary_hit_points_impl` made a no-op | `a54d4274e59657a5cc048d731a3945740e04a23e50f13144ee48ee1837be3364` (identical) | 11 failed, 12 passed: every test that commits a change (H1, H2, H3, H4, H6, H8, H10), because the deferred attribution rule refuses the commit |
+| 3 | `domain/event_corrections.py`: `"temporary_hit_points"` removed from `REVERSIBLE_COMPONENTS` | `996146cdd6905e3e902af423578a1cd2f53f64afaafed597825cb303e8a35ca1` (identical) | the three H8 tests failed; 20 passed |
+
+The probes were not run against the migration file. After the probes `git diff` for the two source files was the committed implementation only.
+
+**Test adaptations (test-grading).** Each is a count or inventory pin that the new route, producer or code makes true; none weakens an assertion.
+- `tests/r01_manifest.py`, `tests/r01_route_manifest.json`, `src/dnd_ai/api/r01_pending_routes.py`: the route is added to the S4b `route_capability_only` inventory and regenerated.
+- `test_r01_route_manifest.py` (ROUTE_CAPABILITY_ONLY +1), `test_r01_pending_routes.py` (finalized 197 to 198, S4b and capability-only 21 to 22), `test_r01_s4b_route_shape.py` (22 handlers, 22 commands), `test_r01_authorization_structure.py` (159 to 160 post-write routes), `test_r01_e2_route_shape.py`, `test_r01_e4_route_shape.py`, `test_r01_s5e6_route_shape.py` (finalized 197 to 198).
+- `test_effect_registry_coverage.py` (insert sites 25 to 26 and the mirror's 36 codes, 9 mechanical), `test_effect_attribution_producers.py` (`character_state.py` 4 to 5, total 26), `test_effect_classification_schema.py` (registry 36 rows, 9 mechanical).
+- Neither the route's authorization requirement nor any Foundry-route pin changed; `test_foundry_scope_route_mapping.py` passed unmodified.
+
+**Not done, by design.** No controller intent, read affordance, portal control, absorption, lifecycle or P16 behavior, no T02 test or code, no change to the current-HP command or route, encounters, C12's profile scope, C19 item behavior or any merged migration, no PR, no merge. The CI omitted-checks list (documentation checker, `uv lock --check`, PR-range `git diff --check`) is owned by the C20 PR.
+
+**Remaining limits.** (1) The brief-race coverage is single-session: H3 proves the compare under the lock by a sequential stale read; no concurrent race test was written because the plan assigns races to T02 (C15) and says races must observe a wait, not sleep. (2) The Foundry refusal test accepts 401 or 403. (3) The downgrade relies on the migration owner being able to disable a trigger; that is the role every migration here runs as. (4) Library-level `set_temporary_hit_points` (own transaction) has no direct test beyond the shared implementation.
