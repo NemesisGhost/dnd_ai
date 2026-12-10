@@ -657,3 +657,41 @@ The first probe runner attempt failed decoding Vitest output with the Windows cp
 **Combined S01 evidence and carry-forward.** T01 remains PASS WITH VERIFICATION LIMITS: its standalone library-wrapper transaction boundary is not directly exercised. T02 and T02-R1 remain PASS WITH VERIFICATION LIMITS: C4 uses a resolver stub rather than a real concurrent clock change; the post-final-statement clock residual remains; there is no dedicated other-world request assertion. T02's observed assignment-row blocking test and independent missing-`FOR SHARE` probe remain valid. This review did not rerun backend evidence. The prior records separately establish backend authorization and `controller_operations` read resolution, while these jsdom tests exercise the portal against equivalent read shapes; they are not one end-to-end server/browser transaction. The summary-panel surfaces connect those contracts, but T03-R1 leaves the normal full-tier Characters route incomplete. No P16 work, production/backend change, broad run or live/development database/server access occurred.
 
 **Next gate.** T03 and combined S01 remain CHANGES REQUIRED until T03-R1 is corrected and independently re-reviewed. The next eligible action is that bounded T03 correction/re-review. S01 PR preparation is not eligible yet; no checkpoint acceptance or owner gate is waived. T01/T02 findings and limits above remain intact.
+
+### 10.10 T03-R1 correction record (Sonnet, 2026-12-10)
+
+The §10.8 record and the §10.9 verdicts (T03 and combined S01 CHANGES REQUIRED; finding T03-R1, 6/10 Medium) stand as history. This section records the correction only and clears nothing.
+
+**Chain.** Baseline `5a4739ea9b101aab41e494816bceb1cc618e8a4b` (HEAD equalled `origin/phase15/completion`, `48843ce2` an ancestor, worktree clean). Correction commit `4858de4379e47ff23bf3fcb10362013f25989a24`. This record is the next commit. No backend, contract or unrelated sheet change.
+
+**Full-sheet wiring.** `CharacterSheetRoutePage` already held the authorized character read and its `live` handle (`CharacterBoundary`); the sheet branch now passes `live` to `CharacterSheetPage` (one argument). `CharacterSheetPage` takes an optional `live` and renders the existing `ControllerHitPointsSection` (unchanged) inside its **Current State** panel with the `character` it already shows. Offer rules, mutation, retry, hold and refusal behavior are the component's; nothing was duplicated. A page given no `live` offers nothing. The summary fallback is untouched.
+
+**Refresh trace.** The sheet read (`useCharacterSheet`) carries no hit points; the shown hit points, temporary hit points and the controller affordance all come from the character read. A change therefore needs only the in-place `useCharacter.refresh()`: the new numbers show when it completes, and the sheet is neither re-read nor remounted (`CharacterSheetBoundary` stays mounted; no loading state), so a sheet answer can never overwrite fresh hit points or lift a hold. Holds, "Read the character again" after a failed read (never a second POST), stale and refusal re-reads with the typed value kept, and superseded answers dropped on a scope change are the component's and the hook's tested behavior (§10.8). When the refreshed read is the public tier or unavailable, the route's own branches replace the sheet with the public/unavailable page, so the protected content and the controls leave together.
+
+**Success-path tests** (`App.characterRecord.test.tsx`, describe "controller hit points on the full-tier sheet", 10 tests; `/sheet` answers 200, nothing forces a 404):
+1. the sheet (`Aldric` heading, no fallback note) shows both forms inside **Current State**; Damage 5 sends one POST `{delta:-5}` to the controller route; the character is read once more, the meter shows `4 of 12 hit points`, the sheet is read once only and stays;
+2. five affordance cases (temporary only, adjust only, `[]`, no field, unknown code) offer exactly the listed forms;
+3. while the re-read is gated both buttons are disabled and the old numbers show; after release the new numbers show and the buttons enable; one POST;
+4. a failing re-read after a confirmed change holds the controls, keeps the sheet and shows "Read the character again"; reading recovers; still one POST;
+5. a 403 whose next read drops the operations removes both forms and keeps the sheet;
+6. a refusal whose next read is the public tier leaves no form, meter or Current State heading and shows the public note; a 404 next read leaves the unavailable page with no form or meter.
+The existing summary-fallback tests (sheet 404) pass unchanged.
+
+**Regression probes** (temporary removal of the new wiring; each file restored byte-identically):
+
+| Probe | File | Mutation | Result |
+| --- | --- | --- | --- |
+| 1 | `pages/CharacterSheetRoutePage.tsx` | the route no longer passes `live` to the sheet | 7 of the 10 new tests fail (every test that needs a control); the 3 no-control cases still pass, as they should |
+| 2 | `pages/CharacterSheetPage.tsx` | the sheet page no longer renders the section | the same 7 fail |
+
+SHA-256 before = after: route `8b255abb378a58876175244cbebb04db868e9d2b79a647cc85d2590670905cbd` (probed `d04a16d8e0a63b0a708d5194dc23dfd347b31ff64e93b852ad341028af187f0b`); sheet page `803aa32bd7a4c24dcf2d7a3a779b47e695c9fe30cba72ff8c566854219bf1e7e` (probed `a2d9606e7103db88fcb7c401b1d623654bc8693e9822367d6f13d91fede98db2`).
+
+**Checks.** From a `C:\` path: `npx tsc -b` and `npx eslint .` clean; `npx vite build` succeeds. Vitest over `src/pages`, `src/components/characters`, `CharacterBoundary`, `useCharacter`, `useCharacterSheet`, `WorldRecordWorkspace`, `App.characterRecord`, `App.test` and `selectionArrival.integration`: 109 files, 1825 passed, 1 failed (below). `check_documentation.py` and `git diff --check` pass (line-ending warnings only). No backend, database or server access; no broad suite.
+
+**Failures and reruns, kept separate.**
+1. The first probe runner stopped before probing: its pattern for probe 1 matched two places in the route file (the summary fallback also ends in `live={live} />}`), so it asserted and ran nothing. Fixed by anchoring on `sheet={sheet}`; the files had not been touched (verified by hash). The results above are from the corrected run, on the final test file.
+2. In the broad vitest run `WorldsPage.filter.test.tsx` failed one test (an announcement count under load; a C06 test this change does not touch). Rerun alone twice: 32 passed each time; with this change stashed: 32 passed. It reads as a load-sensitive intermittent, not a result of this change, and is not claimed as fixed.
+
+**Remaining limits.** jsdom only: no browser or screen-reader pass; focus is not moved after a change. The sheet's own content is not re-read after a change (it carries no hit points). T01, T02 and T03 limits and the earlier §10.8 deviations otherwise stand.
+
+**Status.** T03-R1 is corrected and ready for independent re-review. It is not closed; T03 and combined S01 stay CHANGES REQUIRED until that review, and S01 PR preparation stays blocked.
