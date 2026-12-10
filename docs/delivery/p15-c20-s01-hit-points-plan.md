@@ -1,0 +1,367 @@
+# P15-C20-S01 plan: controllers adjust their character's hit points and temporary hit points
+
+**Status (2026-12-10): Planned (Opus); ready for Sonnet. T01 is first.** No owner decision blocks any task. Routine choices in §4.2 may be overridden by the owner before the task that uses them starts.
+
+**Baseline:** `phase15/completion` at `452aca8f0f23e611e90afcca4687bacd907cdb17`, the C19 merge (PR #89), equal to `origin/phase15/completion` and `origin/main`. Migration head: `164_retire_timeline_mech_state`. Untracked and preserved: `.g4-live-ids.json`. The merge and its CI are recorded in [C19 plan §10.21](p15-c19-item-state-cutover-plan.md#1021-merge-verification-and-bookkeeping-opus-2026-12-10).
+
+**Register rows:** [P15-C20](work-register.md#p15-c20), [S01](work-register.md#p15-c20-s01), [S01-T01](work-register.md#p15-c20-s01-t01), [S01-T02](work-register.md#p15-c20-s01-t02), [S01-T03](work-register.md#p15-c20-s01-t03). Downstream: [actor-b](work-register.md#actor-b). Siblings planned separately: [S02](work-register.md#p15-c20-s02), [S03](work-register.md#p15-c20-s03).
+
+**Governing sources:**
+- [ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md): §2.4 (clock and assignment kinds), §2.5 (capability routing), **§2.5a (OD-3 allow-list and bounds)**, §2.8 (controller-operation lock order and named intents), §2.9 (revocation and denies), §3.1 and §3.3 (campaign-keyed state, attribution), A-1 (§4.9), A-2 (§4.10) and **§4.11 (material timeline history)**.
+- The [C11 plans](p15-c11-s01-assignment-storage-plan.md) (assignment storage and resolver) and the [C12 plan](p15-c12-s01-controller-profile-plan.md) §2.5–§2.7 (the controller lock prefix and fresh re-judgement this slice reuses).
+- The [C16 plan](p15-c16-origin-aware-event-visibility-plan.md) §3.3–§3.6 (effect classes, attribution, correction gate) and the [C17 plan](p15-c17-character-core-cutover-plan.md) §3 (campaign-keyed HP).
+- [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification), [test grading](test-grading.md), [DATABASE_CONVENTIONS](../DATABASE_CONVENTIONS.md) (lookups, migrations, comments, grants, §34), [ACCESS_CONTROL](../api/ACCESS_CONTROL.md) and the [operation catalog](../api/operations.md).
+
+## 1. Outcome, selection and boundaries
+
+### 1.1 Why S01 is next
+
+The register's current execution sequence (2026-12-09) plans C20-S01 and C20-S02 now and puts routine C20-S03 after the C19 merge. S01's prerequisite, [g1-live](work-register.md#g1-live), is met (PASS with verification limits, C17 §10.18–§10.19). S02's prerequisite (the C18 merge) is also met, and S03's (the C19 merge) became met with PR #89. S01 stays first because it is first in the order, and because it builds the controller-operation scope, allow-list and read affordance that S02 and S03 then extend rather than rebuild. The C19 merge does not change that order.
+
+### 1.2 User outcome
+
+A player who controls a character in a campaign (a live, in-effect primary or co-controller assignment, ADR 0021 §2.4–§2.5) can, from that character's page in that campaign:
+- apply damage or healing to the character's current hit points, bounded to `0..maximum`;
+- set or clear the character's temporary hit points.
+
+The change affects only that campaign's state, is recorded as an event attributed to that campaign and to the player, and is refused once control is revoked, ended or denied. The GM keeps every existing authority and gains a canonical command for temporary hit points, which no client could set until now.
+
+### 1.3 Exact scope
+
+| In S01 | Not in S01 |
+|---|---|
+| Two named controller intents: `controller_adjust_hit_points` and `controller_set_temporary_hit_points` | Maximum hit points, builds, death saves, exhaustion, initiative, transformation |
+| The closed `CONTROLLER_OPERATIONS` allow-list with S01's two codes, and the controller-operation lock scope of ADR §2.8 | Resources and conditions (S02), equipment and attunement (S03) |
+| The canonical `set_temporary_hit_points` command and route (`canon.edit`), sharing one internal implementation with the controller intent | Death, revival, unconsciousness or any condition applied at 0 HP (P16 material history, ADR §4.11) |
+| Revision 165: the `temporary_hit_points_set` event type and the `temporary_hit_points` effect component, classed `campaign_mechanical` | Automatic absorption of damage by temporary hit points (§4.2 R3) |
+| Correction support for a temporary-hit-points effect (GM only) | Encounter HP, combat turns and combat sync (never a controller operation, ADR §2.5a) |
+| A server-resolved `controller_operations` list on the character read | Foundry access to the new routes (§4.2 R6) |
+| A portal control on the character's Current state panel | Canonization, historical replay, shared-material conflict handling or any P16 dependency |
+
+The existing canonical `adjust_hit_points` command and route keep their `canon.edit` requirement, their Foundry scope and their behavior unchanged. They are never widened, given a capability parameter or reached with a controller scope (ADR §2.8).
+
+### 1.4 Architecture boundary (ADR 0021 §4.11)
+
+- Ordinary HP damage and healing and temporary HP are campaign-local. Two campaigns on one timeline may hold different values, at the same or different world times, and that is never a conflict. Nothing in S01 reads another campaign's state or enters shared-history conflict evaluation.
+- HP reaching 0 is a number, not a death. S01 writes no condition, death-save or lifecycle change at 0 and offers no revival. Those are material changes for the Phase 16 consistency contract.
+- Legal ownership and possession are untouched; C19's corrected item behavior is unchanged.
+- No retired legacy storage is read or recreated (A-1, A-2). No activation, drill or recovery gate applies (A-2).
+
+## 2. Inventory at the baseline
+
+### 2.1 State and writers
+
+| Item | Current fact | Source |
+|---|---|---|
+| Storage | `campaign.campaign_character_state`, keyed `(campaign_id, character_id)`: `current_hit_points`, `maximum_hit_points`, `temporary_hit_points` (`core.nonnegative_integer`, default 0, no upper bound), `last_event_id` | `persistence/tables/campaign.py` |
+| Starting state | `initialize_character_state` (GM, `canon.edit`) creates the row; `temporary_hit_points` starts at 0. There is no default row: a missing row is 409 `character_state_not_initialized` | `commands/character_builds.py`, `commands/character_state.py` |
+| Current-HP writer, outside combat | `_adjust_hit_points_impl`: signed `delta`; locks the route campaign's row `FOR UPDATE`; `new = max(0, min(maximum, current + delta))`, a silent clamp; no change is a no-op (no event, no audit); event `hit_points_adjusted`; effect `current_hit_points`; `record_effect_attributions` for the route campaign | `commands/character_state.py` |
+| Current-HP writer, combat | `_resolve_combat_turn_impl` writes `current_hit_points` for the encounter's campaign | `commands/encounters.py` |
+| Temporary-HP writer | **None.** No command, route or correction writes `temporary_hit_points`, and no path consumes it when damage is taken | repository-wide search |
+| Absolute HP assignment | None after initialization. Every HP change is a delta | as above |
+| Maximum HP | Set only by initialization; never by a delta | as above |
+
+### 2.2 Routes and clients
+
+| Route | Authorization | Clients |
+|---|---|---|
+| `POST /campaigns/{id}/characters/{cid}/hit-points` (`adjust_hit_points`) | Campaign `canon.edit`; Foundry with `character_state_sync` | GM NPC runtime panel (`NpcRuntimePanel`), Foundry module |
+| `POST …/state/initialize` | Campaign `canon.edit` | GM authoring |
+| `GET` character read (`CharacterResponse`) | View tiers; full tier carries HP, maximum and temporary HP | Portal `CharacterPanels` (campaign world page and sheet route), `CharacterSheetPage` |
+
+The canonical HP route takes a caller-supplied `world_time_id`, an optional `session_id` and `details`, an optional `Idempotency-Key`, writes one `audit.change_log` row when something changed, and finishes with `plan.finalize`.
+
+### 2.3 Control and authorization
+
+- `CONTROL_ASSIGNMENT_CAPABILITIES` (`domain/access.py`) gives primary and co-controllers the same set, including `character.edit_mechanical_state` and `character.control`, which have **no consumer** yet. `tests/unit/test_control_assignment_matrix.py` pins both as reserved for later checkpoints.
+- `AccessContext.control_assignments` holds the caller's in-effect assignments by character, judged at one clock (`control_clock_key`, a sort key, `None` without a clock). Legacy relationship rows, roles and resource-grant `allow` rows never confer an assignment capability.
+- `character.edit_mechanical_state` is a `character_id` resource-grant target, so a `deny` on the character is possible today; an `allow` is possible too and must confer nothing here.
+- C12's `lock_controller_profile_scope` (`commands/player_profiles.py`) is the working precedent for ADR §2.8: `lock_campaign_actor_prefix` (no capability), the character's entity `FOR SHARE`, the caller's live assignment rows `FOR SHARE`, a **fresh** `resolve_access_context`, the rule judged on it and registered as an `AuthorizationPlan` requirement, then the lifecycle check. Its refusal shape: whole-character deny → 404; reader without the right → 403; otherwise 404.
+- `lock_operation_scope` raises unless the capability is `canon.edit`, so it cannot serve a controller.
+
+### 2.4 Events, effects, corrections
+
+- The effect registry (`campaign.effect_component_classes`, revision 159) is a foreign-key target of `narrative.event_effects.target_component`. A new component needs a registry row before any effect can use it.
+- Correction (`commands/event_corrections.py`) reverses a `current_hit_points` effect when the state row's `last_event_id` is the event and the value still equals its `new_value`. Any component outside `REVERSIBLE_COMPONENTS` is assessed `unsupported` (not reversible, no failure). Correction is GM-only.
+- Reads in another campaign do not disclose a `campaign_mechanical` effect attributed elsewhere (C16).
+
+### 2.5 Findings
+
+| ID | Finding | Effect on the plan |
+|---|---|---|
+| F-1 | No canonical temporary-HP command exists, yet ADR §2.8 requires every controller intent to call the internal function the canonical command uses | T01 adds the canonical command first |
+| F-2 | No supported rule consumes temporary HP on damage, in combat or outside it | No absorption in S01 (R3) |
+| F-3 | The canonical HP route takes no controller-style locks; it relies on its route dependency and `plan.finalize` | The controller path takes ADR §2.8's locks; the canonical path is unchanged. The two meet only on the state row `FOR UPDATE`, so no lock cycle arises (controller: entity share then state row; revocation: entity update, no state row; GM: state row only) |
+| F-4 | `AccessContext` carries the judged clock's sort key, not its world time | The command resolves the clock once and refuses if it no longer matches (§3.4) |
+| F-5 | The portal has no controller-facing play control; the character read tells the client nothing about controller rights | T02 adds a server-resolved affordance; T03 consumes it |
+
+## 3. Contracts
+
+### 3.1 Allow-list and rule (T02)
+
+- A new domain module (`domain/controller_operations.py`) owns `CONTROLLER_OPERATIONS: Final[frozenset[str]] = frozenset({"adjust_hit_points", "set_temporary_hit_points"})`. S02 and S03 extend this set in their own tasks; nothing else may.
+- **The rule**, judged on one `AccessContext`, for `(character_id, operation_code)`:
+  1. a whole-character `campaign.view` deny → the non-disclosing 404;
+  2. the operation is in `CONTROLLER_OPERATIONS`, **and** the caller holds an in-effect assignment of the character whose matrix entry holds `character.edit_mechanical_state`, **and** no `deny` of `character.edit_mechanical_state` targets the character → allowed;
+  3. otherwise, a caller who may still discover the character → 403 `controller_operation_denied`;
+  4. otherwise → the non-disclosing 404.
+- The rule reads only `control_assignments`, the matrix, the operation set and grant denies. A role, a legacy relationship row (any type), a revelation or a resource-grant `allow` confers nothing. `canon.edit` confers nothing on the controller route: a GM uses the canonical route.
+- A deny of `character.edit_mechanical_state` blocks every controller mechanical operation on that character; it is the finest deny the grant model has (ADR §2.9 "operation-specific" maps to this capability). It does not affect reads, the profile edit, or the GM's canonical commands.
+- The character read gains `controller_operations: list[str]` on the summary and full tiers (not the public tier): the codes in `CONTROLLER_OPERATIONS`, sorted, for which step 2 holds on the read's own context; `[]` otherwise. It discloses only the caller's own rights.
+
+### 3.2 The controller-operation scope (T02, ADR §2.8)
+
+`lock_controller_operation_scope(connection, *, campaign_id, character_id, actor_user_id, operation_code, plan) -> ControllerOperationScope(world_id, timeline_id, access)`, in a new `commands/_controller_operations.py`:
+
+1. `lock_campaign_actor_prefix` (world `FOR SHARE`, role rows, membership, account, plan evidence, campaign `FOR KEY SHARE`, lifecycle checks);
+2. the character's `core.entities` row `FOR SHARE`, refusing a character outside the campaign's world with the non-disclosing 404;
+3. the caller's live assignment rows for the character in the route campaign `FOR SHARE`, ordered by id;
+4. a fresh `resolve_access_context`, never one resolved before the waits;
+5. the §3.1 rule on that context, raised on refusal and registered once as a named requirement of the request's `AuthorizationPlan`;
+6. the canon-and-active lifecycle check C12 applies (a draft or archived character is refused as it is there).
+
+The state row is locked afterwards, by the shared implementation, `FOR UPDATE`. `lock_controller_profile_scope` is not refactored in S01 (R8).
+
+### 3.3 The intents
+
+| Intent and route | Body | Effect |
+|---|---|---|
+| `controller_adjust_hit_points`: `POST /campaigns/{campaign_id}/characters/{character_id}/controller/hit-points` | `delta: int` in `-10000..10000` (`MAX_HIT_POINTS`); `session_id: uuid \| null`; `details: str \| null`, at most 1,000 characters | Calls `_adjust_hit_points_impl` unchanged: clamped to `0..maximum`; equal result is a no-op |
+| `controller_set_temporary_hit_points`: `POST …/controller/temporary-hit-points` | `temporary_hit_points: int` in `0..10000`; `expected_temporary_hit_points: int` in `0..10000`, **required**; `session_id`, `details` as above | Calls `_set_temporary_hit_points_impl`; 0 clears |
+| `set_temporary_hit_points` (canonical, T01): `POST /campaigns/{campaign_id}/characters/{character_id}/temporary-hit-points` | `world_time_id`; `temporary_hit_points`; `expected_temporary_hit_points` (required); `session_id`; `details` | Same implementation; `canon.edit`; OIDC only |
+
+Responses: the HP intents return the canonical `AdjustHitPointsResponse` shape (`event_id`, `previous_hit_points`, `new_hit_points`, `changed`). Both temporary-HP routes return `event_id`, `previous_temporary_hit_points`, `new_temporary_hit_points`, `changed`. Unknown body fields are rejected (422). The controller body has no `world_time_id`, no maximum, no character other than the path's, and no other parameter.
+
+### 3.4 World time and the request clock
+
+A controller intent records its event at the route campaign's effective clock (`resolve_effective_clock` for the campaign's timeline, branch fallback included), resolved **once**, after the scope. If its sort key differs from `access.control_clock_key`, the clock moved between the authority decision and the write: refuse with 409 `stale_write` and write nothing; a retry judges afresh. With no effective clock, refuse with 409 `clock_required` (the existing code): an ongoing assignment still authorizes, but an event needs a world time. The caller never chooses the time, so a controller cannot place an event at an arbitrary point. A clock change committed after the final statement does not retract a committed write (the C12 R-D1 residual, documented, not tested).
+
+### 3.5 Bounds and semantics
+
+- **Adjustment, not assignment, for current HP.** Only signed deltas exist for current HP, matching every existing path. A heal past maximum caps at maximum; damage past zero stops at zero; the response reports the actual previous and new values, so the client can show what happened.
+- **Absolute set for temporary HP**, as ADR §2.5a states ("set or clear"). No stacking or "keep the higher" rule is applied by the server; the controller sets the value the table agreed. 0 clears.
+- **No absorption.** Damage through `controller_adjust_hit_points` changes current HP only; temporary HP is changed only by its own intent (R3). The portal says so (§3.10).
+- **Maximum** is read, never written. Temporary HP has no relation to maximum beyond the shared `0..10000` bound.
+- **Missing state:** 409 `character_state_not_initialized`, from the shared implementation, after authorization; nothing is created. The controller may already read the character's state, so naming the cause discloses nothing.
+- **At 0 HP** nothing else happens (§1.4).
+
+### 3.6 Concurrency
+
+| Case | Result |
+|---|---|
+| Two HP deltas (controller and GM, or two controllers) at once | Serialized on the state row `FOR UPDATE`; both apply; deltas commute; each event records its own previous and new values |
+| Two temporary-HP sets from the same read | The first commits; the second's `expected_temporary_hit_points` no longer matches: 409 `stale_write`, nothing written |
+| A temporary-HP set racing an HP delta | Independent: the compare is on the temporary value only, so an HP change never makes a temporary-HP set stale |
+| Operation holding its locks, then revocation or replacement | The revocation waits on the entity row; the operation commits; the committed change remains history |
+| Revocation committed first | The operation's fresh context has no assignment: refused (403 or 404 by §3.1), nothing written |
+| Dated assignment ending at the clock | Not in effect at the judged clock: refused |
+| Co-controller while the primary is revoked or replaced | Unaffected; still allowed (OD-2) |
+
+### 3.7 Idempotency and replay
+
+Each route accepts the optional `Idempotency-Key` with its own command name (`controller_adjust_hit_points`, `controller_set_temporary_hit_points`, `set_temporary_hit_points`) and the path character plus body as the fingerprint. On the controller routes the §3.1 rule is judged **before** the idempotency lookup, as C12 does, so a caller who lost control cannot replay a stored receipt; a replay then returns the stored receipt and writes nothing. A refusal (403, 404, 409) rolls back with its reservation, so the same key works after the cause is fixed. `plan.finalize` is the last statement on every path.
+
+### 3.8 Events, attribution and audit
+
+- Current HP: event `hit_points_adjusted`, effect `current_hit_points`, exactly as today. Temporary HP: event `temporary_hit_points_set` and effect `temporary_hit_points` (previous and new values), both from revision 165.
+- Participants: the character, role `actor`, as today. `session_id`, when given, must belong to the route campaign (`validate_session_campaign`).
+- `record_effect_attributions(event_id, campaign_id=route campaign, actor_user_id=caller)`: one `authorized_at_write` attribution per effect. The deferred authoring rule (revision 160) refuses a commit that lacks it.
+- One `audit.change_log` row per call that changed something: table `campaign_character_state`, `entity_id` the character, `command_name` the intent's name, the caller as actor, no Foundry fields on the controller routes. A no-op writes neither event nor audit.
+- Correction: a `temporary_hit_points` effect is reversible when the state row's `last_event_id` is the event and the value still equals `new_value`, mirroring `current_hit_points`. Correction stays `canon.edit` only; a controller cannot correct.
+
+### 3.9 Disclosure
+
+- A character the caller cannot discover, a whole-character deny, a character in another world and a nonexistent id all give the same 404 body as the character read.
+- 403 `controller_operation_denied` only to a caller who can already discover the character.
+- No refusal carries an HP value, a maximum, another campaign's state or the existence of another campaign's assignment. `stale_write` carries no current value; the client reads the character again.
+- `controller_operations` lists only the caller's rights for that character in the route campaign.
+
+### 3.10 Portal (T03)
+
+In `CharacterPanels`' Current state panel (the campaign world page and the sheet route both render it), when the character read's `controller_operations` includes a code:
+
+| Situation | Behavior |
+|---|---|
+| Offered | "Damage" and "Heal" with one positive amount field for `adjust_hit_points` (the client sends the signed delta); "Set temporary hit points" with a number field prefilled from the read for `set_temporary_hit_points`, sent with `expected_temporary_hit_points` equal to the value the page last read. A note that damage does not reduce temporary hit points automatically |
+| Not offered | Nothing rendered; no disabled controls and no explanation of another player's rights |
+| Pending | Controls busy; a second change is held until the character is read again (the `NpcRuntimePanel` rule), so no change is typed against stale numbers |
+| Success | The character is read again; the new values show; a polite announcement states the actual result, including a clamp ("Hit points 0 of 30") |
+| `stale_write` | "Temporary hit points changed since you last looked; the current value is shown." The page reads again; the typed value is kept for a deliberate resubmit |
+| `controller_operation_denied` or 404 | "You no longer control this character here." The page reads again, and the controls disappear when the read no longer offers them |
+| `character_state_not_initialized` | "This character has no starting hit points in this campaign yet; ask your GM." |
+| `clock_required` | "This campaign has no current time yet; ask your GM." |
+| Network failure or unresolved attempt | The existing `useAuthoringMutation` retry re-sends the same key and body; a confirmed refusal is not retried |
+
+Validation mirrors the server bounds (whole numbers, `1..10000` for an amount, `0..10000` for temporary HP); the server remains authoritative. The control is keyboard-operable with labelled fields and the existing announcer. No new page, route or navigation entry.
+
+### 3.11 Schema, documentation and registries, by task
+
+| Task | Changes |
+|---|---|
+| T01 | Revision `165_temporary_hit_points_effect` (§5); `_set_temporary_hit_points_impl` and the canonical route; correction support; `docs/api/operations.md`, ACCESS_CONTROL (the canonical route), the effect-registry documentation and table inventory where they list components or event types; R01 route plans and manifest, world-gate registry and scenario route manifest |
+| T02 | `domain/controller_operations.py`, `commands/_controller_operations.py`, the two intents and routes, `controller_operations` on the character read; ACCESS_CONTROL (new controller-operation section), `operations.md`; the route registries above; the reserved-capability pin updated for `character.edit_mechanical_state` only (`character.control` stays reserved) |
+| T03 | Portal: `CharacterPanels` control, `types/character.ts`, API helper, tests; `docs/reference/portal-behavior.md` |
+
+## 4. Decisions
+
+### 4.1 Already decided (reused, not reopened)
+
+OD-3 allow-list and bounds (ADR §2.5a); OD-2 co-controllers; OD-14 assignment kinds; §2.8 lock order and named intents; §4.11 campaign-local routine HP; A-1 and A-2; OD-C18-1 and C17's missing-state rule (no default row).
+
+### 4.2 Routine choices (made here; the owner may override before the task that uses them)
+
+| ID | Choice | Reason |
+|---|---|---|
+| R1 | Controller intents use the campaign's effective clock; no caller-supplied `world_time_id` | One request clock (ADR §2.4); a player cannot place events at arbitrary times |
+| R2 | Current HP keeps the existing clamp rather than refusing out-of-range results | ADR bound "within `0..maximum`" is met by the shared implementation, which ADR §2.8 requires the intent to reuse |
+| R3 | No automatic absorption of damage by temporary HP | No existing path does it; it is a rules interpretation for the rules engine (ADR 0023, Phase 19). Two explicit intents keep the stored result predictable |
+| R4 | Temporary HP is an absolute set with a required compare value on the temporary value alone | "Set or clear" is absolute; comparing the value (not `last_event_id`) avoids false conflicts with concurrent HP deltas |
+| R5 | The canonical `set_temporary_hit_points` command and route are added | ADR §2.8 requires a shared internal implementation; the GM must not have less authority than a controller |
+| R6 | New routes are OIDC-only; no Foundry scope | No Foundry client calls them; a device surface is added with a consumer |
+| R7 | `controller_operations` is a server-resolved read field | The portal never infers rights from roles or relationship labels |
+| R8 | C12's profile scope is not refactored onto the new scope | Avoids changing reviewed lock code outside the slice |
+| R9 | `details` bounded to 1,000 characters on controller routes | Player-supplied text gets an explicit bound; the canonical route is unchanged |
+
+No genuine owner decision remains open for S01. Whether damage should consume temporary HP first is the one rules question; R3 records the default and the owner may reverse it before T02.
+
+## 5. Revision 165
+
+`165_temporary_hit_points_effect` (31 characters; `alembic_version.version_num` is `varchar(32)`), after `164_retire_timeline_mech_state`:
+- **Upgrade:** insert `narrative.event_types` `temporary_hit_points_set` ("Temporary Hit Points Set", the next free sort order after `hit_points_adjusted`'s family; `ON CONFLICT (code) DO NOTHING`); insert the registry row `temporary_hit_points` → `campaign_mechanical` in `campaign.effect_component_classes`. Grants and comments follow revision 159's registry conventions; no table changes.
+- **Downgrade:** refuse by name when an event of the type or an effect with the component exists; otherwise delete both rows.
+- Pinned registry counts in tests (revision 159's 35 rows) are adapted with a test-grading line. Never edit a merged migration.
+
+## 6. Tasks
+
+Each task: Sonnet implements and records; Luna reviews (no separate plan-review round). T02 starts after T01's review; T03 after T02's review. One C20 PR follows later (§7.3).
+
+### 6.1 <a id="c20-s01-t01"></a>T01: canonical temporary hit points
+
+**Baseline:** the C20-S01 planning commit. **Files:** revision 165; `commands/character_state.py` (`_set_temporary_hit_points_impl`, `TemporaryHitPointsStaleError` or the existing `StaleWriteError`); `api/character_state.py` (route); `commands/event_corrections.py`; the docs and registries in §3.11.
+
+**Acceptance cases** (`tests/database/test_temporary_hit_points.py`, plus additions to `test_api_character_state.py` and the correction tests):
+
+| ID | Case |
+|---|---|
+| H1 | GM sets 0 → 7: event `temporary_hit_points_set`, effect previous 0 / new 7, attribution to the route campaign, one audit row; current HP unchanged |
+| H2 | Equal value: no event, no audit, `changed=false` |
+| H3 | Wrong `expected_temporary_hit_points`: 409 `stale_write`; nothing written |
+| H4 | No state row: 409 `character_state_not_initialized`; nothing written, key reusable |
+| H5 | Bounds: 10,001, -1, a missing expected value or an unknown field → 422 |
+| H6 | Two campaigns on one timeline: a set in A leaves B's value and reads unchanged |
+| H7 | Without `canon.edit` → refused as the canonical HP route refuses; a Foundry principal → refused |
+| H8 | Correction reverses H1 when nothing later changed the row; after a later HP delta the effect is not reversible (row's `last_event_id` moved) |
+| H9 | Revision 165 upgrade, downgrade refusal with a typed event present, clean downgrade without one, `alembic check` |
+| H10 | Idempotent replay returns the stored receipt and writes nothing |
+
+**Probes:** (1) drop the compare from the implementation → H3 fails; (2) skip `record_effect_attributions` → H1 fails at commit; (3) remove `temporary_hit_points` from the correction's reversible set → H8 fails.
+
+### 6.2 <a id="c20-s01-t02"></a>T02: controller HP intents
+
+**Baseline:** T01's review record commit. **Files:** `domain/controller_operations.py`, `commands/_controller_operations.py`, `commands/controller_character_state.py`, `api/controller_character_state.py` (or the existing character-state router, kept separate from the canonical handlers), the character read, ACCESS_CONTROL, operations.md, the route registries, the reserved-capability unit pin.
+
+**Acceptance cases** (`tests/database/test_controller_hit_points.py`, `test_controller_hit_points_races.py`, a unit structure test):
+
+| ID | Case |
+|---|---|
+| C1 | Primary controller damages 30 → 22 and heals 22 → 30; heal past maximum caps; damage past 0 stops at 0 with no condition, death-save or lifecycle write |
+| C2 | Co-controller has the same rights; revoking or replacing the primary leaves the co-controller allowed |
+| C3 | Controller sets temporary HP with the right expected value; stale value → 409 `stale_write` |
+| C4 | Event at the campaign's effective clock (and the inherited branch clock on a branch campaign); no clock → 409 `clock_required`; clock moved between decision and write → 409 `stale_write` (deterministic: patch the clock resolver in a focused test to return another sort key; no sleep) |
+| C5 | Attribution `authorized_at_write` to the route campaign with the controller as authorizing user; audit `command_name` is the intent; event participant is the character |
+| C6 | Cross-campaign: an assignment in A gives nothing in B on the same timeline (403 when B lets the caller discover the character, else 404); A's change is invisible in B's reads |
+| C7 | Another actor: a controller of X acting on Y → 403/404 by visibility; a character in another world → 404 |
+| C8 | No assignment, a revoked assignment, a dated assignment not in effect at the clock, a legacy `primary_controller` row, a resource-grant `allow` of `character.edit_mechanical_state`, and a GM with `canon.edit` → each refused (403 or 404 by §3.1); nothing written |
+| C9 | A `deny` of `character.edit_mechanical_state` → 403; reads and the profile edit unaffected; a whole-character deny → 404 |
+| C10 | Draft, archived or non-canon character → the C12 lifecycle refusal |
+| C11 | Missing state → 409 `character_state_not_initialized` after authorization |
+| C12 | Idempotent replay after revocation → refused, no receipt returned; replay while still in control → stored receipt, nothing written |
+| C13 | Race, revocation first: revocation commits, then the operation → refused |
+| C14 | Race, operation first: the operation holds its locks, revocation observed waiting on the entity row (pg_locks), operation commits, revocation then commits; the change remains |
+| C15 | Race: controller delta and GM delta concurrently → both applied, final value is the clamped sum in serialization order |
+| C16 | `controller_operations` on the read: both codes for a controller; `[]` for a GM, a viewer, a revoked controller, under an edit deny; absent from the public tier |
+| C17 | Structure: `CONTROLLER_OPERATIONS` is exactly the two codes; controller modules never call `lock_operation_scope`, the canonical public wrappers or `require_campaign_capability("canon.edit")`; canonical routes still require `canon.edit` (unchanged pins pass) |
+| C18 | Body bounds and unknown fields → 422; Foundry principal → refused |
+
+**Probes:** (1) drop the assignment-row `FOR SHARE` → C14's observed wait disappears; (2) judge the rule on the pre-lock context instead of the fresh one → C13 fails; (3) accept a resource-grant `allow` in the rule → C8 fails; (4) move the rule after the idempotency lookup → C12 fails.
+
+### 6.3 <a id="c20-s01-t03"></a>T03: portal control
+
+**Baseline:** T02's review record commit. **Files:** the `CharacterPanels` Current state section (or a new `ControllerHitPointsSection` component it renders), `types/character.ts`, an API helper, component tests, `portal-behavior.md`.
+
+**Acceptance cases** (vitest, PowerShell from a `C:\` path):
+
+| ID | Case |
+|---|---|
+| P1 | Offered only when the read lists the code; nothing rendered for `[]` or the public tier |
+| P2 | Damage 8 sends `delta: -8` to the controller route; Heal 5 sends `delta: 5`; the success announcement states the server's new value, including a clamp |
+| P3 | Temporary HP sends the value and `expected_temporary_hit_points` from the last read |
+| P4 | `stale_write`: message shown, character re-read, typed value kept |
+| P5 | 403 and 404: message shown, character re-read, controls gone when the read drops the code |
+| P6 | `character_state_not_initialized` and `clock_required` messages |
+| P7 | Busy while pending and until the re-read completes; a second change is held |
+| P8 | Unresolved network attempt retried with the same key and body; a confirmed refusal is not retried |
+| P9 | Field validation and accessible names; keyboard submission |
+
+**Probe:** render the control when `controller_operations` is `[]` → P1 fails.
+
+## 7. Testing, review and checkpoint
+
+### 7.1 Per task (DEVELOPMENT §11.3)
+
+- The task's new files and the existing files it adapts or names; `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`; `alembic check` on a throwaway database for T01; the documentation checker and `git diff --check`; portal vitest, lint and build for T03.
+- Probes restored byte-identically, each with its hash recorded.
+- Races observe the wait; never sleep.
+- No local full suite, broad reruns or harness work. One recorded rerun for an apparent intermittent failure; failures and reruns recorded separately.
+- Multi-campaign fixtures pin each campaign's ruleset version explicitly.
+
+### 7.2 Review gates
+
+Luna reviews each task at its records head: ancestry, scope (only the planned files; canonical routes unchanged), the contract in §3, policy (A-1, A-2, §4.11: no P16 behavior, no other-campaign read), the tests and at least one probe rerun. Verdict recorded as a dated §10 subsection with the register row updated. T03's review also covers the combined slice.
+
+### 7.3 Checkpoint
+
+S01 is one slice of the C20 PR. The PR may open once S01 is reviewed (register: "the PR can start with G1"); it merges only after every included slice is independently reviewed, the acceptance cases pass, and CI passes on the exact final head, with the checks CI omits (documentation checker, PR-range `git diff --check`, `uv lock --check`) recorded. The owner decides whether S02 and S03 join the same PR. Merge is not acceptance: [actor-b](work-register.md#actor-b) records the shipped allow-list, intents, isolation and revocation separately, and browser, accessibility and persona checks keep their own gates. No activation or drill (A-2).
+
+## 8. Stop conditions (every task)
+
+- HEAD, origin or the worktree differs from the task's baseline, or another writer is active.
+- A change appears necessary to a canonical command's authorization, a merged migration, C19 item behavior, the encounter path, or C12's profile scope.
+- The work would need another campaign's state, a legacy table, a default state row, a death or condition write at 0 HP, or any P16 material-history behavior.
+- A lock order other than §3.2 appears necessary, or a race test can only pass with a sleep.
+- An acceptance case can pass only by weakening a production assertion, or a test outside the task fails twice.
+- Any operation against a non-test database would be needed.
+
+## 9. Prompts
+
+### 9.1 Sonnet implementation prompt (run once per task)
+
+> You are implementing **P15-C20-S01-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md` and `docs/delivery/p15-c20-s01-hit-points-plan.md` (§1–§5, your §6 subsection, §7, §8 and every §10 record so far). Also read ADR 0021 §2.4, §2.5, §2.5a, §2.8, §2.9, §3.3, §4.9–§4.11, the C12 plan §2.5–§2.7, and the C16 plan §3.3–§3.6.
+>
+> **Gate.**
+> - **Baseline:** the commit named in your §6 subsection. HEAD must equal it and `origin/phase15/completion`, and the worktree must be clean apart from preserved untracked files such as `.g4-live-ids.json`. Otherwise stop.
+> - Check `git log` and running processes for another active writer before starting and before each commit. Never run `uv run --python X` in the main checkout.
+>
+> **Implement your §6 task exactly as planned.**
+> - **Scope:** only the files and behavior your subsection and §3.11 name. The canonical `adjust_hit_points` command and route, C12's profile scope, encounters, items and every merged migration stay unchanged. No maximum, death, condition, resource, equipment, Foundry or P16 behavior.
+> - **Data:** A-1 and A-2. No legacy table, fallback, default row or implicit creation. Tests run only on per-session or throwaway databases. Never touch the development database, the owner's servers (8000/5173), port 5433's project or any other database, and never run a migration, reset or restore against them.
+> - **Tests:** implement every acceptance case and probe in your subsection. Restore each probed file byte-identically and record its hash. Make only necessary adaptations, each with a test-grading line. Races observe the wait; never sleep. Run §7.1's checks. No local full suite, broad reruns or harness work.
+> - **Commits:** an implementation commit and a records commit, each pushed to `origin/phase15/completion`, ending with the co-author line. Never open a PR or merge. In the records commit, add a dated §10 subsection: baseline and implementation SHAs; every command with pass and fail counts; probes and hashes; failures and reruns kept separate; adaptations; deviations; open items. Set the task's register row to "⟨task⟩ ready for Luna".
+>
+> Stop on any §8 condition. **Report** the full SHAs, tests and counts, probes, adaptations, deviations and open items.
+
+### 9.2 Luna review prompt (run once per task; T03's review also covers the combined slice)
+
+> Review **P15-C20-S01-⟨task⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`, at the records HEAD Sonnet reported. Read `docs/delivery/p15-c20-s01-hit-points-plan.md` (§1–§8 and the §10 records), ADR 0021 §2.4–§2.9, §3.3 and §4.11, the C12 plan §2.5–§2.7 and DEVELOPMENT §11.3.
+>
+> 1. **Ancestry.** Baseline → implementation → records; clean worktree apart from preserved untracked files; HEAD equals origin; no concurrent writer.
+> 2. **Scope.** Only the planned files changed; canonical HP route, C12 scope, encounters, items and merged migrations unchanged.
+> 3. **Contract.** T01: compare-on-value, attribution, correction, revision 165 round trip. T02: the §3.1 rule reads only assignments, matrix, allow-list and denies; §3.2 lock order with a fresh context; clock rule; pre-lookup authorization; cross-campaign and another-actor refusals; non-disclosure. T03: offered only from the read; stale, refusal and retry behavior; accessibility basics.
+> 4. **Policy.** A-1, A-2 and §4.11: no other-campaign read, no P16 behavior, no operation on any non-test database.
+> 5. **Tests.** Run the task's files and the existing files it names. Judge each adaptation against the rubric. Rerun at least one probe yourself.
+>
+> Record a verdict (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED, with scored findings) as a dated §10 subsection, update the register row, and commit and push the record. Do not fix code, open a PR, merge, reset or touch any non-test database.
+
+## 10. Records
+
+None yet.
