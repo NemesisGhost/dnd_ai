@@ -574,3 +574,61 @@ One first probe invocation used a stale test node name and collected zero tests 
 **Independent checks.** `uv run pytest tests/database/test_controller_hit_points.py`: 12 passed, one Starlette/httpx deprecation warning. Neighboring selection `tests/database/test_controller_hit_points_races.py`, `tests/unit/test_controller_hit_points_structure.py`, `tests/database/test_temporary_hit_points.py`, `tests/database/test_api_character_state.py`: 54 passed, same warning. Together these selections cover the 66 cases listed in section 10.6. Test databases were disposable; no broad suite or live/development database or server was accessed.
 
 **Updated T02 verdict: PASS WITH VERIFICATION LIMITS.** T02-R1 is closed; the earlier CHANGES REQUIRED verdict and score 7/10 remain unchanged as historical evidence in section 10.5. Carry forward the original review limits: C4's resolver stub is not a real concurrent clock-change test; the post-final-statement clock residual remains; T01's standalone library-wrapper commit-boundary limit remains; a dedicated other-world request assertion is absent. The assignment-row race evidence and probe conclusions from section 10.5 remain valid. No production defect was demonstrated. T03 is eligible to start under section 6.3, but this does not mark combined S01 reviewed or accept the checkpoint. PR, merge and activation remain separate gates.
+
+### 10.8 T03 implementation record (Sonnet, 2026-12-10)
+
+The §10.5 to §10.7 reviews, the T02-R1 correction history and every remaining T02 limit stand unchanged. T02 was not reopened and no backend file changed.
+
+**Chain.** Baseline `3a1fd65b6c5f302f46705ad01766888bafb77612` (HEAD equalled `origin/phase15/completion`, worktree clean, no other writer seen). Implementation commit `ac85c1cf20118a822d6b11e6e76d79faed4364bd`, pushed. This record is the next commit. No PR, merge, activation or review status is claimed; T03 and combined S01 are awaiting Luna.
+
+**What changed.**
+- `portal/src/types/character.ts`: optional `controller_operations` on the summary/full read.
+- `portal/src/api/controllerHitPoints.ts` (new): the two routes' helpers, the server bounds, and `controllerOperationsOf` (the public tier, a missing field, a non-list and unknown codes offer nothing).
+- `portal/src/components/characters/ControllerHitPointsSection.tsx` (new): the controls, rendered inside the Current state panel only for a listed code. One `useAuthoringMutation` (same key and body on retry), `useConfirmedRefresh`, the shared announcer and `MutationStatusMessage`.
+- `portal/src/pages/CharacterDetailPage.tsx`: `CharacterPanels` and `CharacterDetailPage` take an optional `live` (how the page reads the character again); without it nothing is offered.
+- `portal/src/hooks/useCharacter.ts`: `refresh()` (read in place; a failed read keeps the answer and sets `stale`; a 403/404 becomes unavailable; a 401 reloads the session; an answer for another character, campaign or an older read is dropped) and `stale`. `CharacterBoundary` hands `live` to its children as a second argument. Wired into the World reader (`CampaignWorldDetailPage`), the Characters route's summary panels (`CharacterSheetRoutePage`) and the editors' workspace (`WorldRecordWorkspace`, its own `detail.refetch`).
+- `docs/reference/portal-behavior.md`: the behavior paragraph.
+
+**Acceptance cases.** All in `portal/src/components/characters/ControllerHitPointsSection.test.tsx` (37 tests) unless noted.
+
+| Case | Coverage |
+| --- | --- |
+| P1 | each operation offered alone, both, `[]`, no field, non-list, unknown code (7 cases), public tier with operations in the body; also on the Characters route and the workspace in `App.characterRecord.test.tsx` and `WorldRecordWorkspace.test.tsx` |
+| P2 | Damage 8 sends `{delta:-8}`, Heal 5 `{delta:5}` (path, CSRF, key, only the `delta` key), re-read, meter value; clamp announcements (below 0, above the maximum) and the unchanged announcement |
+| P3 | prefill from the read; body `{temporary_hit_points, expected_temporary_hit_points}` with the read's value; zero clears with the fresh expected value |
+| P4 | `stale_write`: message, one re-read, fresh value shown, typed value kept, one POST only; the deliberate resubmit sends the fresh expected value |
+| P5 | 403 `controller_operation_denied` and 404: re-read, controls removed when the read drops the code; message with controls kept when the read still offers them; failed re-read holds the controls and only reads again |
+| P6 | `character_state_not_initialized` and `clock_required` messages, no retry |
+| P7 | busy while pending and until the re-read completes (gated POST and gated GET), a second Damage/Heal/temporary submit held and sent nothing; a failed re-read after a confirmed change keeps holding and **Read the character again** recovers without a second POST |
+| P8 | a lost response retried with the same key and body; a confirmed 422 offers no Retry, and a new body gets a new key |
+| P9 | invalid amounts (7 values) and temporary values (5) send nothing; labelled fields; Enter in Amount chooses neither Damage nor Heal; the temporary form submits by form submission with `10000` |
+| Stale page | an answer for the previous character after navigation never announces, re-reads or touches the new page |
+| Hook | `useCharacter.test.ts`: in-place refresh, failed read marks stale, 404 and 401, a late answer for another character is `superseded` |
+
+**Probes (temporary mutations; every file restored byte-identically).**
+
+| Probe | File | Mutation | Result |
+| --- | --- | --- | --- |
+| P1 (planned) | `api/controllerHitPoints.ts` | offer both operations whatever the read says | 6 of the 8 "what is offered" cases fail (`[]`, absent, non-list, unknown code, and each single operation); the two both-operations cases and the public tier still pass |
+| 2 | `ControllerHitPointsSection.tsx` | Damage sends a positive delta | the Damage/Heal and clamp tests fail (2) |
+| 3 | same | expected value taken from the typed value | the temporary-value and form-submission tests fail (2) |
+| 4 | same | no re-read after a refusal | the stale test and four control-lost tests fail (5) |
+| 5 | same | held only while pending (not until the read completes) | the "keeps holding changes" test fails (1); the pending test still passes, because the mutation stays pending through the re-read |
+
+SHA-256, before = after: `api/controllerHitPoints.ts` `2c7aa7c140ddec77d52afa7cca5c633b6b621d2f3d56f7f9ce1ecec06400789b` (probed `ecdb5ebcd17db06d46fbc04f5f74fa9b6eeb1cec7f901df708104333e1cd9105`); `ControllerHitPointsSection.tsx` `2474d87db8dddac91630c5f48d9d4deda5eb2808f122c3902f335c4bd13ebc51` (probed 2 `ef65970a5738e8abd4c1e08658d5391ec330a87754a1f5b0af123003a7bc7826`, 3 `eac99c3f7792f6627d6e5d8d13a46f1d43922c7719056aba48b6c722d771fcbb`, 4 `753b233ca4ed2a9baaeb241fdff330ce5ed7d0105e9eca6b0a3dd20918c17585`, 5 `4065c359e5c038d63a523270a6e4fd2f3cabbc4e61aa2a9fad9463ab5eada5fa`). The hashes are of the committed tree (`ac85c1cf`).
+
+**Checks.** From a `C:\` path: `npx tsc -b` clean; `npx eslint .` clean; `npx vite build` succeeds (only the existing chunk-size warning). Focused vitest, 14 files, 472 passed: `ControllerHitPointsSection`, `useCharacter`, `CharacterBoundary`, `CharacterDetailPage`, `CharacterContextDetails`, `NpcRuntimePanel`, `App.characterRecord`, `App.test`, `WorldRecordWorkspace`, `selectionArrival.integration` and the neighbouring `components/characters` tests. `scripts/check_documentation.py` and `git diff --check` pass (git prints only line-ending warnings). No Python, backend or database file changed, so no Python lint, type, migration or database check applies; no broad suite.
+
+**Failures and repairs, kept separate.**
+1. First type check: the `App.test.tsx` `useCharacter` mock lacked `refresh` and `stale` (the new result type), and my result message for temporary hit points read the wrong field name. Fixed both (the mock gained two members; the message uses `new_temporary_hit_points`).
+2. First vitest run of the new test file: 2 failures from my assertions on the hit-point text (the panel shows a meter whose text is `aria-valuetext`, not "9 of 12"). Replaced by a helper that reads the meter.
+3. The first probe 5 did not fail: the original pending test is satisfied by the mutation's own pending state through the re-read. A test for the case the hold exists for (a failed re-read after a confirmed change) was added; it first failed because the page's stale read left no way to read again, so the section now offers **Read the character again** for a stale page as well as for a failed refusal re-read. All probes were then re-run on the final files; the table above is from that run. An earlier run of probes 1 to 4 on the earlier files is not used.
+4. The probe runner first failed on a console-encoding error before running probe 1 (the file was restored; verified by hash) and was rerun.
+
+**Adaptations (each a test-grading line).** `App.test.tsx`: two members added to one `useCharacter` mock (needed by the type; no assertion changed). `CharacterBoundary` gains a second callback argument (existing callers that ignore it are unchanged; its own test still passes unmodified).
+
+**Deviations.** The plan names one Current state panel; it renders on three pages (the World reader, the editors' workspace and the Characters route's summary panels), all wired, and none receives the section without a `live` read. The Characters route shows the **full sheet** (`CharacterSheetPage`) at the full tier when the sheet is offered; that page does not render the Current state panel, so the controls appear there only when the sheet is not offered or falls back to the summary panels. Enter in the Amount field asks the person to choose Damage or Heal instead of picking one.
+
+**Remaining limits.** No real-browser or screen-reader pass was run (jsdom only); focus stays where the person left it after a change (no focus move was added). The announcement uses the maximum from the read before the change, which a concurrent GM change of the maximum could make out of date for one announcement. The controls hold while the page's own read is stale. T02's limits are unchanged (clock stub, post-final-statement clock residual, T01 wrapper commit boundary).
+
+**Status.** T03 is ready for Luna. This record does not mark T03 or combined S01 reviewed or accepted.
