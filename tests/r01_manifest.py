@@ -36,6 +36,7 @@ MARKERS: dict[str, str] = {
     "lock_authoring_scope": "scope:authoring",
     "lock_operation_scope": "scope:operation",
     "lock_controller_profile_scope": "scope:authoring",
+    "lock_controller_operation_scope": "scope:authoring",
     "_lock_campaign_for_manage": "scope:campaign_manage",
     "_lock_and_authorize": "scope:world_access",
     "resolve_access_context": "reader:access_context",
@@ -712,6 +713,17 @@ _C12_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {("POST", _CAMPAIGN + "/characters/{character_id}/player-profile")}
 )
 
+#: P15-C20-S01-T02 adds the two controller hit-point intents as keyed-optional **post-write** plans in the authoring-scope
+#: family, exactly as the controller profile edit above: `dnd_ai.commands._controller_operations.
+#: lock_controller_operation_scope` shares `lock_campaign_actor_prefix` and adds the caller's live control assignment
+#: instead of `canon.edit`. They opt in to the reservation deferral. The route requirement is `campaign.view`.
+_C20_S01_T02_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", _CAMPAIGN + "/characters/{character_id}/controller/hit-points"),
+        ("POST", _CAMPAIGN + "/characters/{character_id}/controller/temporary-hit-points"),
+    }
+)
+
 #: P15-C13-S02-T02 added the player-character authoring-delegation grant and revoke as keyed-optional post-write
 #: authoring-scope plans. P15-C13-S02-T03 reclassified them: the authority statement now reads
 #: `character.character_authoring_delegations`, which they write, so they are **unkeyed pre-write** plans
@@ -817,6 +829,7 @@ MIGRATED_ROUTES: frozenset[tuple[str, str]] = (
     | _C11S02_ROUTES
     | _C11S02T02_ROUTES
     | _C12_ROUTES
+    | _C20_S01_T02_ROUTES
     | _C13S02T02_ROUTES
     | _C14S02T02_ROUTES
     | E1_ROUTES

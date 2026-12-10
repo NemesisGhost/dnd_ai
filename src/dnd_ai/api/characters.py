@@ -119,6 +119,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from dnd_ai.domain.access import AccessContext
+from dnd_ai.domain.controller_operations import controller_operations_for
 from dnd_ai.domain.public_profiles import may_read_released_profile
 from dnd_ai.queries.character import (
     UNFILTERED_ENCOUNTER_READER,
@@ -283,6 +284,11 @@ class CharacterResponse(BaseModel):
     active_encounter_id: uuid.UUID | None
     conditions: list[CharacterConditionResponse] | None
     resources: list[CharacterResourceResponse] | None
+    # P15-C20-S01-T02 (plan §3.1): the controller operations the caller may use on this character in this campaign,
+    # resolved by the server from the caller's own in-effect control assignment, the allow-list and grant denies:
+    # sorted codes, `[]` when none. Never inferred from roles or relationship labels, never another player's rights,
+    # and absent from the public tier (`PublicCharacterResponse`).
+    controller_operations: list[str] = []
 
 
 class InventoryItemResponse(BaseModel):
@@ -720,6 +726,10 @@ def get_character_endpoint(
                 )
                 for r in view.resources
             ]
+        ),
+        # A paired Foundry credential has no controller route (plan R6), so it is offered none.
+        controller_operations=(
+            [] if is_foundry_access(access) else controller_operations_for(access, character_id)
         ),
     )
 
