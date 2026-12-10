@@ -237,7 +237,7 @@ Each task: Sonnet implements and records; Luna reviews (no separate plan-review 
 
 ### 6.1 <a id="c20-s01-t01"></a>T01: canonical temporary hit points
 
-**Baseline:** the C20-S01 planning commit. **Files:** revision 165; `commands/character_state.py` (`_set_temporary_hit_points_impl`, `TemporaryHitPointsStaleError` or the existing `StaleWriteError`); `api/character_state.py` (route); `commands/event_corrections.py`; the docs and registries in §3.11.
+**Baseline:** the commit that adds record §10.1 (the planning correction). **Files:** revision 165; `commands/character_state.py` (`_set_temporary_hit_points_impl`, `TemporaryHitPointsStaleError` or the existing `StaleWriteError`); `api/character_state.py` (route); `commands/event_corrections.py`; the docs and registries in §3.11.
 
 **Acceptance cases** (`tests/database/test_temporary_hit_points.py`, plus additions to `test_api_character_state.py` and the correction tests):
 
@@ -364,4 +364,6 @@ S01 is one slice of the C20 PR. The PR may open once S01 is reviewed (register: 
 
 ## 10. Records
 
-None yet.
+### 10.1 Planning commit and its message correction (Opus, 2026-12-10)
+
+The planning commit is `ede20a75bddf1dc3673f2ab9d07532cacaf304a6` (parent `452aca8f0f23e611e90afcca4687bacd907cdb17`). It adds this plan, records the C19 merge in [C19 plan §10.21](p15-c19-item-state-cutover-plan.md#1021-merge-verification-and-bookkeeping-opus-2026-12-10) and updates the register. Its commit message is wrong: a stale message file from the C19 planning commit (`1e2354cf`) was reused, so it describes the C18 merge, amendment A-2 and the C19 plan. The content is as stated here. The pushed history is not rewritten. **T01's baseline is the commit that adds this record**, not `ede20a75`.
