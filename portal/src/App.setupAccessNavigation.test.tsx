@@ -110,7 +110,13 @@ describe("Campaign settings", () => {
         openApp(`${base}/settings`)
         await screen.findByRole("textbox", { name: /Campaign name/ })
         expect(gets().filter((path) => path === `${API}/settings`)).toHaveLength(1)
-        expect(gets().filter((path) => /access|invitations|audit|authoring|lifecycle/.test(path))).toEqual([])
+        // P15-C20-S02-T03: a campaign GM's settings page also shows the designation panel, which reads the
+        // designated conditions and the runtime options once each; nothing else beyond that.
+        expect(
+            gets().filter((path) => /access|invitations|audit|authoring|lifecycle/.test(path) && !path.endsWith("/authoring/npc-runtime-options")),
+        ).toEqual([])
+        expect(gets().filter((path) => path.endsWith("/authoring/npc-runtime-options"))).toHaveLength(1)
+        expect(gets().filter((path) => path.endsWith("/self-manageable-conditions"))).toHaveLength(1)
         expect(nonGets()).toEqual([])
     })
 

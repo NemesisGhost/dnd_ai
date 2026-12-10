@@ -13,6 +13,7 @@ import {
 } from "../components/authoring/feedback"
 import type { FieldError } from "../components/authoring/feedback"
 import { ReadFailedNotice } from "../components/authoring/ReadState"
+import { SelfManageableConditionsPanel } from "../components/characters/SelfManageableConditionsPanel"
 import { StaleReadNotice } from "../components/StaleReadNotice"
 import { useSession } from "../context/SessionContext"
 import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
@@ -48,6 +49,8 @@ export function CampaignSettingsPage() {
             ? session.bootstrap.campaigns.find((c) => c.campaign_id === campaignId)
             : undefined
     const allowed = campaign?.capabilities.includes("access.manage") === true
+    // The designation panel is a GM control: the campaign's canon.edit (the server decides it again on every request).
+    const canDesignate = campaign?.capabilities.includes("canon.edit") === true
     const path = allowed ? campaignSettingsPath(campaignId) : null
     const { state, refetch } = useAuthoringResource<CampaignSettings>(path)
     // The last settings that loaded, kept through a recoverable failure so what was typed survives;
@@ -117,6 +120,7 @@ export function CampaignSettingsPage() {
                             setMenusStale(reads.menusFailed)
                         }}
                     />
+                    {canDesignate ? <SelfManageableConditionsPanel campaignId={campaignId} /> : null}
                 </>
             )}
         </div>

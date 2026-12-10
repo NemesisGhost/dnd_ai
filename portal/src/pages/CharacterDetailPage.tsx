@@ -3,6 +3,8 @@ import { FactGrid } from "../components/FactGrid"
 import { HitPointsMeter } from "../components/HitPointsMeter"
 import { CharacterPublicProfilePanel } from "../components/characters/CharacterPublicProfilePanel"
 import { ControllerHitPointsSection } from "../components/characters/ControllerHitPointsSection"
+import { ControllerResourcesSection } from "../components/characters/ControllerResourcesSection"
+import { ControllerConditionsSection } from "../components/characters/ControllerConditionsSection"
 import type { CharacterLive } from "../components/characters/ControllerHitPointsSection"
 import { isPublicTier } from "../types/character"
 import type { CharacterRead } from "../types/character"
@@ -95,6 +97,8 @@ export function CharacterPanels({
                                 ]}
                             />
                             {live !== undefined ? <ControllerHitPointsSection character={character} live={live} /> : null}
+                            {live !== undefined ? <ControllerResourcesSection character={character} live={live} /> : null}
+                            {live !== undefined ? <ControllerConditionsSection character={character} live={live} /> : null}
                         </DetailPanel>
                         <DetailPanel
                             title="Conditions"

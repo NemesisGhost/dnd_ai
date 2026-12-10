@@ -75,7 +75,9 @@ interface Props {
 // character read lists its operation; nothing is inferred from a role or a relationship, and an answer
 // without the field offers nothing.
 export function ControllerHitPointsSection(props: Props) {
-    if (controllerOperationsOf(props.character).size === 0) return null
+    // Only its own two operations: another section's codes (resources, conditions) offer nothing here.
+    const offered = controllerOperationsOf(props.character)
+    if (!offered.has("adjust_hit_points") && !offered.has("set_temporary_hit_points")) return null
     return <Controls key={`${props.live.campaignId}:${props.character.character_id}`} {...props} />
 }
 

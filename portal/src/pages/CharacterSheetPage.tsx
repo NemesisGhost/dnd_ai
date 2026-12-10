@@ -3,6 +3,8 @@ import { AbilityScoreCard } from "../components/AbilityScoreCard"
 import { DetailPanel } from "../components/DetailPanel"
 import { FactGrid } from "../components/FactGrid"
 import { ControllerHitPointsSection } from "../components/characters/ControllerHitPointsSection"
+import { ControllerResourcesSection } from "../components/characters/ControllerResourcesSection"
+import { ControllerConditionsSection } from "../components/characters/ControllerConditionsSection"
 import type { CharacterLive } from "../components/characters/ControllerHitPointsSection"
 import { CharacterDetailsPanel } from "./CharacterDetailsPanel"
 import { CharacterSkillsTables } from "./CharacterSkillsTables"
@@ -183,6 +185,8 @@ export function CharacterSheetPage({
                         ? `${character.death_save_successes} / ${character.death_save_failures}` : "Not recorded" },
                 ]} />
                 {live !== undefined ? <ControllerHitPointsSection character={character} live={live} /> : null}
+                {live !== undefined ? <ControllerResourcesSection character={character} live={live} /> : null}
+                {live !== undefined ? <ControllerConditionsSection character={character} live={live} /> : null}
             </DetailPanel>
 
             <div className="character-sheet__panel-grid">

@@ -2369,6 +2369,51 @@ describe("World record workspace: characters", () => {
         )
     })
 
+    it("offers a controller the resource and condition controls in Current state and reads the record again in place (S02-T03)", async () => {
+        const KI = "00000000-0000-4000-8000-0000000000a1"
+        const POISONED = "00000000-0000-4000-8000-0000000000b1"
+        const ki = { current: 3 }
+        const { server } = setup({
+            category: "character",
+            entityId: "n1",
+            typeCode: "player_character",
+            detailPath: `/campaigns/${C}/characters/n1`,
+            detail: () => ({
+                ...liveBody("full", {
+                    character_id: "n1",
+                    name: "Mira",
+                    character_kind: "player_character",
+                    resources: [{ resource_definition_id: KI, resource_code: "ki_points", current_amount: ki.current, maximum_amount: 4 }],
+                    conditions: [{ condition_id: POISONED, condition_code: "poisoned", source_description: null }],
+                    controller_operations: ["adjust_character_resource", "remove_character_condition"],
+                }),
+                authoring: FULL_RECORD_AUTHORING,
+            }),
+            lifecycle: lifecycle({ entity_id: "n1", entity_type_code: "player_character", available_actions: [] }),
+            extra: (s) => {
+                s.on("GET", `/campaigns/${C}/self-manageable-conditions`, {
+                    body: [{ condition_id: POISONED, code: "poisoned", name: "Poisoned" }],
+                })
+                s.on("POST", `/campaigns/${C}/characters/n1/controller/resources`, () => {
+                    ki.current = 1
+                    return { body: { event_id: "e", previous_amount: 3, new_amount: 1, changed: true } }
+                })
+            },
+        })
+        await screen.findByRole("heading", { level: 1, name: "Mira" })
+        expect(await screen.findByRole("button", { name: "Remove Poisoned" })).toBeInTheDocument()
+        // Only the listed codes: no Apply form without the apply code.
+        expect(screen.queryByRole("form", { name: "Apply a condition" })).not.toBeInTheDocument()
+        const reads = () => server.callsTo("GET", `/campaigns/${C}/characters/n1`).length
+        const before = reads()
+        fireEvent.change(screen.getByLabelText("Amount of Ki Points"), { target: { value: "2" } })
+        fireEvent.click(screen.getByRole("button", { name: "Spend Ki Points" }))
+        await waitFor(() => expect(reads()).toBe(before + 1))
+        expect(writes(server).map((c) => [c.path, c.body])).toEqual([
+            [`/campaigns/${C}/characters/n1/controller/resources`, { resource_definition_id: KI, delta: -2 }],
+        ])
+    })
+
     it.each([
         ["a public-tier read", () => publicBody({ character_id: "n1", name: "Mira", character_kind: "npc", ...MARKER_FIELDS })],
         ["an unknown tier", () => publicBody({ character_id: "n1", name: "Mira", view_tier: "everything" })],

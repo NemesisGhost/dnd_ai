@@ -3,9 +3,22 @@ import type { MutationRequestContext } from "../hooks/useAuthoringMutation"
 import type { CharacterRead } from "../types/character"
 import { isPublicTier } from "../types/character"
 
-// The two controller operations the server can offer on a character read (`controller_operations`). The
-// portal acts only on a code the server listed, and only these two: an unknown code offers nothing.
-export type ControllerOperation = "adjust_hit_points" | "set_temporary_hit_points"
+// The controller operations the server can offer on a character read (`controller_operations`). The portal
+// acts only on a code the server listed, and only these: an unknown code offers nothing.
+export type ControllerOperation =
+    | "adjust_hit_points"
+    | "set_temporary_hit_points"
+    | "adjust_character_resource"
+    | "apply_character_condition"
+    | "remove_character_condition"
+
+const KNOWN_OPERATIONS: ReadonlySet<string> = new Set<ControllerOperation>([
+    "adjust_hit_points",
+    "set_temporary_hit_points",
+    "adjust_character_resource",
+    "apply_character_condition",
+    "remove_character_condition",
+])
 
 // The server's bounds, mirrored for input checks only (the server stays authoritative).
 export const MAX_HIT_POINT_AMOUNT = 10000
@@ -19,7 +32,7 @@ export function controllerOperationsOf(character: CharacterRead): ReadonlySet<Co
     if (!Array.isArray(listed)) return new Set()
     const offered = new Set<ControllerOperation>()
     for (const code of listed) {
-        if (code === "adjust_hit_points" || code === "set_temporary_hit_points") offered.add(code)
+        if (typeof code === "string" && KNOWN_OPERATIONS.has(code)) offered.add(code as ControllerOperation)
     }
     return offered
 }

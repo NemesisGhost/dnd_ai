@@ -3,11 +3,15 @@ import type { RecordAuthoring } from "../utils/recordAuthoring"
 export type CharacterKind = "npc" | "player_character" | "character"
 
 export interface CharacterCondition {
+    // The rules condition's id. Optional: an answer from before it was listed carries none, and nothing is offered on it.
+    condition_id?: string
     condition_code: string
     source_description: string | null
 }
 
 export interface CharacterResource {
+    // The rules resource definition's id (optional for the same reason as `condition_id`).
+    resource_definition_id?: string
     resource_code: string
     current_amount: number
     maximum_amount: number
