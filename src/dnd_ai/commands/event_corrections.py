@@ -94,14 +94,21 @@ _PROVENANCE_ROWS = {
 _BELIEF_COLUMNS = {component: column for column, component in BELIEF_COMPONENTS.items()}
 
 
-# Item effects are undone through the item's own rows. `campaign.item_state.last_event_id` is the
-# item's single token (every item operation writes it), so any item effect is reversible only
-# while that row still names the event, whichever table the effect changed.
+# Item effects are undone through the item's own rows. The route (origin) campaign's
+# `campaign.campaign_item_state.last_event_id` is the item's mechanical token (every item operation except
+# an ownership change writes it), so a mechanical item effect is reversible only while that campaign's row
+# still names the event, whichever of its tables the event changed. Another campaign's rows are never read
+# or written (plan P15-C19 section 3.7; the C16 correction gate already makes an event another campaign
+# cannot fully see a 404). The shared `item_ownership` effect has its own token (`campaign.item_ownership.last_event_id`, ADR
+# 0021 R19-11) and is reversible only while that row names the event. A mixed event is corrected
+# atomically: `EventAssessment.can_correct` needs every effect reversible, so a stale component of
+# either family refuses the whole correction.
+_ITEM_OWNERSHIP_COMPONENT = "item_ownership"
 _ITEM_COMPONENTS = frozenset(
     {
         "item_state",
         "inventory_entries.location",
-        "item_ownership",
+        _ITEM_OWNERSHIP_COMPONENT,
         "item_attuned",
         "item_attunement_ended",
     }
@@ -319,14 +326,31 @@ def _assess_effect(
                     ),
                     {"i": item},
                 )
+            if component == _ITEM_OWNERSHIP_COMPONENT:
+                # The shared owner: the timeline row and its own token.
+                token_sql = (
+                    "SELECT 1 FROM campaign.item_ownership "
+                    "WHERE timeline_id = :t AND item_instance_id = :i AND last_event_id = :e"
+                )
+            else:
+                # A mechanical effect: the origin (route) campaign's row and token.
+                token_sql = (
+                    "SELECT 1 FROM campaign.campaign_item_state "
+                    "WHERE campaign_id = :c AND item_instance_id = :i AND last_event_id = :e"
+                )
+            if (
+                component == _ITEM_OWNERSHIP_COMPONENT
+                and isinstance(effect.previous_value, dict)
+                and "acquired_world_time_id" not in effect.previous_value
+            ):
+                # An effect written before DEF-023's fix does not say what the acquisition time was, and an
+                # omitted field is not a null. Restoring the owner alone would leave the later time, so it is
+                # not reversible rather than guessed (pre-release data, ADR 0021 A-1/A-2: no inference).
+                return EffectAssessment(**base, reversible=False, reason=REASON_UNSUPPORTED)
             ok = (
                 connection.execute(
-                    text(
-                        "SELECT 1 FROM campaign.item_state "
-                        "WHERE timeline_id = :t AND item_instance_id = :i AND last_event_id = :e"
-                        + suffix
-                    ),
-                    {"t": timeline_id, "i": item, "e": event_id},
+                    text(token_sql + suffix),
+                    {"t": timeline_id, "c": campaign_id, "i": item, "e": event_id},
                 ).scalar()
                 is not None
             )
@@ -508,6 +532,7 @@ def _compensate(
         _compensate_item(
             connection,
             timeline_id=timeline_id,
+            campaign_id=campaign_id,
             event_id=event_id,
             correcting_event_id=correcting_event_id,
             effect=effect,
@@ -657,26 +682,30 @@ def _compensate_item(
     connection: Connection,
     *,
     timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     event_id: uuid.UUID,
     correcting_event_id: uuid.UUID,
     effect: EffectAssessment,
 ) -> None:
-    """Put one item component back. The `item_state` component also restores the item's token."""
+    """Put one item component back, in the route campaign's rows (the shared owner on the timeline).
+
+    The `item_state` component also restores the campaign's item token."""
     item = effect.target_entity_id
     keys = {"t": timeline_id, "i": item, "e": event_id, "c": correcting_event_id}
+    camp = {"camp": campaign_id, "i": item, "e": event_id, "c": correcting_event_id}
     previous = effect.previous
     component = effect.component
     if component == "item_state":
         assert isinstance(previous, dict)
         connection.execute(
             text(
-                "UPDATE campaign.item_state SET quantity = :q, condition_percentage = :cp, "
+                "UPDATE campaign.campaign_item_state SET quantity = :q, condition_percentage = :cp, "
                 "is_equipped = :eq, is_destroyed = :d, "
                 "last_event_id = CAST(:token AS uuid), updated_at = now() "
-                "WHERE timeline_id = :t AND item_instance_id = :i"
+                "WHERE campaign_id = :camp AND item_instance_id = :i"
             ),
             {
-                **keys,
+                **camp,
                 "q": previous["quantity"],
                 "cp": previous["condition_percentage"],
                 "eq": previous["is_equipped"],
@@ -690,12 +719,12 @@ def _compensate_item(
         place = previous if isinstance(previous, dict) else {}
         connection.execute(
             text(
-                "UPDATE campaign.inventory_entries SET holder_entity_id = :h, container_id = :k, "
-                "location_id = :l, last_event_id = :c, updated_at = now() "
-                "WHERE timeline_id = :t AND item_instance_id = :i"
+                "UPDATE campaign.campaign_inventory_entries SET holder_entity_id = :h, "
+                "container_id = :k, location_id = :l, last_event_id = :c, updated_at = now() "
+                "WHERE campaign_id = :camp AND item_instance_id = :i"
             ),
             {
-                **keys,
+                **camp,
                 "h": place.get("holder_entity_id"),
                 "k": place.get("container_id"),
                 "l": place.get("location_id"),
@@ -715,29 +744,33 @@ def _compensate_item(
             connection.execute(
                 text(
                     "UPDATE campaign.item_ownership SET owner_entity_id = :o, "
-                    "last_event_id = :c, updated_at = now() "
+                    "acquired_world_time_id = :w, last_event_id = :c, updated_at = now() "
                     "WHERE timeline_id = :t AND item_instance_id = :i"
                 ),
-                {**keys, "o": previous.get("owner_entity_id")},
+                {
+                    **keys,
+                    "o": previous.get("owner_entity_id"),
+                    "w": previous["acquired_world_time_id"],  # null restores null
+                },
             )
     elif component == "item_attuned":
         # The attunement never happened. Nothing later is in force (the token named this event),
         # so the item's active attunement is the one this event made.
         connection.execute(
             text(
-                "DELETE FROM campaign.item_attunements WHERE timeline_id = :t "
+                "DELETE FROM campaign.campaign_item_attunements WHERE campaign_id = :camp "
                 "AND item_instance_id = :i AND broken_world_time_id IS NULL"
             ),
-            keys,
+            camp,
         )
     else:  # item_attunement_ended: the character is still attuned
         connection.execute(
             text(
-                "UPDATE campaign.item_attunements SET broken_world_time_id = NULL, "
+                "UPDATE campaign.campaign_item_attunements SET broken_world_time_id = NULL, "
                 "last_event_id = :c, updated_at = now() "
-                "WHERE timeline_id = :t AND item_instance_id = :i AND last_event_id = :e"
+                "WHERE campaign_id = :camp AND item_instance_id = :i AND last_event_id = :e"
             ),
-            keys,
+            camp,
         )
 
 

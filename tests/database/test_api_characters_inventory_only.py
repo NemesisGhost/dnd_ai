@@ -20,15 +20,15 @@ from dnd_ai.api.deps import get_connection
 from tests.factories import (
     lookup_id,
     make_campaign,
+    make_campaign_inventory_entry,
+    make_campaign_item_attunement,
+    make_campaign_item_state,
     make_campaign_membership,
     make_character,
-    make_inventory_entry,
-    make_item_attunement,
     make_item_definition,
     make_item_identification,
     make_item_instance,
     make_item_ownership,
-    make_item_state,
     make_membership_character_relationship,
     make_membership_role,
     make_resource_grant,
@@ -65,6 +65,7 @@ _WITHHELD_KEYS = {
     "charges_maximum",
     "owner_entity_id",
     "last_event_id",
+    "ownership_last_event_id",  # P15-C19-S01-T01 (O9): the shared-owner token is full-view only
     "origin_notes",
     "is_published",
 }
@@ -87,9 +88,9 @@ class World:
         self.sword_id = make_item_instance(
             c, self.world_id, plain, name="Dawn", origin_notes=_SECRET
         )
-        make_item_state(
+        make_campaign_item_state(
             c,
-            self.timeline_id,
+            self.campaign_id,
             self.sword_id,
             quantity=1,
             condition_percentage=80,
@@ -98,13 +99,17 @@ class World:
             is_equipped=True,
         )
         make_item_ownership(c, self.timeline_id, self.sword_id, owner_entity_id=self.character_id)
-        make_inventory_entry(c, self.timeline_id, self.sword_id, holder_entity_id=self.character_id)
+        make_campaign_inventory_entry(
+            c, self.campaign_id, self.sword_id, holder_entity_id=self.character_id
+        )
 
         # Carried but owned by someone else: custody without ownership.
         self.loan_id = make_item_instance(c, self.world_id, plain, name="Borrowed Blade")
-        make_item_state(c, self.timeline_id, self.loan_id, quantity=2, is_destroyed=True)
+        make_campaign_item_state(c, self.campaign_id, self.loan_id, quantity=2, is_destroyed=True)
         make_item_ownership(c, self.timeline_id, self.loan_id, owner_entity_id=self.stranger_id)
-        make_inventory_entry(c, self.timeline_id, self.loan_id, holder_entity_id=self.character_id)
+        make_campaign_inventory_entry(
+            c, self.campaign_id, self.loan_id, holder_entity_id=self.character_id
+        )
 
         hidden = make_item_definition(
             c,
@@ -115,8 +120,10 @@ class World:
             properties={"curse": "binds permanently"},
         )
         self.ring_id = make_item_instance(c, self.world_id, hidden, name="A Ring")
-        make_item_state(c, self.timeline_id, self.ring_id, quantity=1)
-        make_inventory_entry(c, self.timeline_id, self.ring_id, holder_entity_id=self.character_id)
+        make_campaign_item_state(c, self.campaign_id, self.ring_id, quantity=1)
+        make_campaign_inventory_entry(
+            c, self.campaign_id, self.ring_id, holder_entity_id=self.character_id
+        )
 
         known = make_item_definition(
             c,
@@ -127,8 +134,10 @@ class World:
             properties={"damage": "1d8 radiant", "secret": "x"},
         )
         self.known_id = make_item_instance(c, self.world_id, known, name="A Sunblade")
-        make_item_state(c, self.timeline_id, self.known_id, quantity=1)
-        make_inventory_entry(c, self.timeline_id, self.known_id, holder_entity_id=self.character_id)
+        make_campaign_item_state(c, self.campaign_id, self.known_id, quantity=1)
+        make_campaign_inventory_entry(
+            c, self.campaign_id, self.known_id, holder_entity_id=self.character_id
+        )
         make_item_identification(
             c,
             self.timeline_id,
@@ -145,8 +154,10 @@ class World:
             (self.draft_id, "draft", "active"),
             (self.archived_id, "canon", "archived"),
         ):
-            make_item_state(c, self.timeline_id, item_id, quantity=1)
-            make_inventory_entry(c, self.timeline_id, item_id, holder_entity_id=self.character_id)
+            make_campaign_item_state(c, self.campaign_id, item_id, quantity=1)
+            make_campaign_inventory_entry(
+                c, self.campaign_id, item_id, holder_entity_id=self.character_id
+            )
             c.execute(
                 text("""
                     UPDATE core.entities
@@ -468,13 +479,17 @@ def test_a_character_of_another_world_and_a_foreign_timeline_are_rejected(
     client = client_for(viewer)
     assert client.get(w.url("/inventory", foreign)).status_code in (403, 404)
 
-    # Items held on the branch timeline are not visible through the primary-timeline campaign.
+    # Items held in another campaign (on the branch timeline) are not visible through this campaign.
     ruleset = make_ruleset_version_for_world(db_connection, w.world_id)
     definition = make_item_definition(db_connection, ruleset, display_name="Branch Item")
     branch_item = make_item_instance(db_connection, w.world_id, definition, name="Branch Only")
-    make_item_state(db_connection, w.branch_timeline_id, branch_item, quantity=1)
-    make_inventory_entry(
-        db_connection, w.branch_timeline_id, branch_item, holder_entity_id=w.character_id
+    # P15-C19-S01-T02: possession is campaign-keyed, so the "elsewhere" rows belong to a campaign of the branch timeline.
+    branch_campaign = make_campaign(
+        db_connection, w.branch_timeline_id, lifecycle_status_code="pending"
+    )
+    make_campaign_item_state(db_connection, branch_campaign, branch_item, quantity=1)
+    make_campaign_inventory_entry(
+        db_connection, branch_campaign, branch_item, holder_entity_id=w.character_id
     )
     body = client.get(w.url("/inventory")).json()
     assert str(branch_item) not in {row["item_instance_id"] for row in body}
@@ -528,28 +543,33 @@ def test_the_openapi_contract_lists_the_restricted_row() -> None:
 # --- attunement -------------------------------------------------------------------------------
 
 
-def test_attunement_is_shown_only_for_an_open_attunement_of_the_holder_on_this_timeline(
+def test_attunement_is_shown_only_for_an_open_attunement_of_the_holder_on_this_campaign(
     w: World, client_for: Callable[[uuid.UUID], TestClient], db_connection: Connection
 ) -> None:
     c = db_connection
     began = make_world_time(c, w.world_id, 10)
     ended = make_world_time(c, w.world_id, 20)
     # Open attunement of the holder: attuned.
-    make_item_attunement(c, w.timeline_id, w.ring_id, w.character_id, attuned_world_time_id=began)
+    make_campaign_item_attunement(
+        c, w.campaign_id, w.ring_id, w.character_id, attuned_world_time_id=began
+    )
     # Ended attunement of the holder: not attuned.
-    make_item_attunement(
+    make_campaign_item_attunement(
         c,
-        w.timeline_id,
+        w.campaign_id,
         w.sword_id,
         w.character_id,
         attuned_world_time_id=began,
         broken_world_time_id=ended,
     )
     # Open attunement of someone else to a carried item: not the holder's.
-    make_item_attunement(c, w.timeline_id, w.loan_id, w.stranger_id, attuned_world_time_id=began)
-    # Open attunement of the holder on another timeline only: isolated.
-    make_item_attunement(
-        c, w.branch_timeline_id, w.known_id, w.character_id, attuned_world_time_id=began
+    make_campaign_item_attunement(
+        c, w.campaign_id, w.loan_id, w.stranger_id, attuned_world_time_id=began
+    )
+    # Open attunement of the holder in another campaign only: isolated (P15-C19-S01-T02).
+    branch_campaign = make_campaign(c, w.branch_timeline_id, lifecycle_status_code="pending")
+    make_campaign_item_attunement(
+        c, branch_campaign, w.known_id, w.character_id, attuned_world_time_id=began
     )
 
     viewer = w.member("Viewer")

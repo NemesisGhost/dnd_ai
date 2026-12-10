@@ -296,7 +296,7 @@ class InventoryItemResponse(BaseModel):
     charges_maximum: int | None
     is_equipped: bool
     is_destroyed: bool
-    # Whether the holder is attuned (an open `campaign.item_attunements` row on this timeline).
+    # Whether the holder is attuned (an open `campaign.campaign_item_attunements` row in this campaign).
     is_attuned: bool = False
     owner_entity_id: uuid.UUID | None
     identification_level: str
@@ -306,6 +306,8 @@ class InventoryItemResponse(BaseModel):
     # The instance's own name, and the item's optimistic token (the last event seen).
     name: str = ""
     last_event_id: uuid.UUID | None = None
+    # The shared ownership token (`null` with no owner row); not part of the inventory-only allowlist.
+    ownership_last_event_id: uuid.UUID | None = None
 
 
 class RestrictedInventoryItemResponse(BaseModel):
@@ -949,7 +951,7 @@ def get_character_inventory_endpoint(
     items = get_inventory_view(
         connection,
         holder_entity_id=character_id,
-        timeline_id=access.timeline_id,
+        campaign_id=access.campaign_id,
         expected_world_id=timeline_world_id(connection, access.timeline_id),
         # Only the full tier reveals GM properties and unpublished instances; `inventory_only`
         # never does, whatever else the caller holds.
@@ -998,6 +1000,7 @@ def get_character_inventory_endpoint(
             properties=item.properties,
             name=item.name,
             last_event_id=item.last_event_id,
+            ownership_last_event_id=item.ownership_last_event_id,
         )
         for item in items
     ]

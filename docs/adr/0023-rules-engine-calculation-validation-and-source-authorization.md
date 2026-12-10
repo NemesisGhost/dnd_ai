@@ -13,6 +13,8 @@
 
 **Current delivery mapping:** implementation is split across the adopted [P19 execution sequence](../delivery/work-register.md#p19-c01), from source provenance through calculation, GM reads, configuration, build review, audience projection and contract freeze. The former R19-P and P19 checkpoint labels remain historical technical references in the [register crosswalk](../delivery/work-register.md#id-migration-crosswalk).
 
+> **Prospective scope (2026-12-08).** The [ADR 0021 clarification](0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history) narrows the original OD-1 application below. Routine evaluations retain campaign-scoped inputs, ruleset pins, authorization, projection and cache context. P16 must define how material history and its revision enter any affected evaluations and how different ruleset pins interact. A calculation confers no authority to apply material effects or expose private sources. Legal ownership remains distinct from possession.
+
 ## Context (verified at `10a1a4e`)
 
 - **Rulesets.**

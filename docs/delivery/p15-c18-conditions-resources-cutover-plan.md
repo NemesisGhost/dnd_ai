@@ -1,5 +1,9 @@
 # P15-C18 plan: cut over conditions and resources to campaign-keyed storage
 
+> [Owner clarification on material timeline history](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history). Resource tracking, spending and recovery remain campaign-scoped and differences must never feed material conflict detection. Existing condition checks and review evidence retain their original scope. P16 classifies persistent condition effects.
+
+**Merged and reconciled (2026-12-08):** PR #88 merged as `091471fec3ceef418f18084f259a10fda4a65fa7` ([§10.15](#1015-c18-merge-verification-and-pre-release-policy-reconciliation-opus-2026-12-08)). Under ADR 0021 [A-2](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#410-amendment-a-2-pre-release-until-phase-17-owner-decision-2026-12-08) the g2-live drill (§8.4) and the activation criteria (§8.5) are **withdrawn, not passed**, and the legacy G2 tables with revision 162's write block are removed by P15-C19 revision 164. The status line below is the original planning status, kept as history.
+
 **Status (2026-12-07):** Planned (Opus). No implementation has started. S01-T01 is the first unblocked task; its baseline is this planning commit. Owner decision OD-C18-1 (how a campaign begins tracking a resource) blocks S01-T02 only. By the owner's direction, there is no separate mandatory plan-review round. Each task follows Opus planning, then Sonnet implementation, then Luna review. Nothing in this plan authorizes a database reset, deployment, G1 or G2 activation, a PR or a merge. OD-C17-2 remains open.
 
 **Baseline:** `phase15/completion` at `94cdca658f3a2d1b79287628fe4e40deaeda1ac2`, equal to `origin`. It contains:
@@ -571,6 +575,8 @@ Each task is one implementation commit and one records commit, pushed to `origin
 
 ### 8.4 <a id="c18-g2-live"></a>g2-live: post-merge recovery verification
 
+*(Withdrawn as a pre-release development prerequisite by ADR 0021 A-2, 2026-12-08; not run and not passed. Backup and restore is verified once at Phase 17. Kept as history.)*
+
 - **When:** after the C18 PR merges and main push CI passes; before G2 activation. Recorded as a dated §10 subsection and on the g2-live row. Not a PR gate.
 - **Isolation:** a disposable Compose project with its own name, loopback ports and volumes, following [DATABASE_RECOVERY](../operations/DATABASE_RECOVERY.md#isolated-restore-drill). Never the owner's stack, ports 8000 and 5173, port 5433's project or the development database.
 - **Steps.** The full matrix is planned up front; C17's first drill missed three cases (C17 §10.18).
@@ -600,6 +606,8 @@ Each task is one implementation commit and one records commit, pushed to `origin
 - **Acceptance:** every comparison identical and every check true. A difference fails g2-live and is recorded as a failure. A later pass is recorded separately and never replaces it. Setup and client errors are recorded as such.
 
 ### 8.5 <a id="c18-activation"></a>Activation criteria
+
+*(Withdrawn as a pre-release development prerequisite by ADR 0021 A-2, 2026-12-08; not passed. Kept as history.)*
 
 G2 is **activated** when the owner's environment runs the merged C18 code with revision 162 applied. Activation requires all of:
 1. C18 merged to `main`, with exact-head PR CI and main push CI recorded;
@@ -1174,3 +1182,34 @@ The diff adds the explicit argument and explanatory comment. The equality assert
 **History and limits.** The original coverage result (**1114 passed, 1 setup error**), its one permitted unchanged-head rerun (**1115 passed**), and CI run `47947633117` attempt 1 (**1683 passed, 1 error** in PostgreSQL 18 shard 3/8; **13 of 14 jobs succeeded**) remain separate. The old CI workflow was not rerun. The mismatch's cause remains unestablished: do not attribute it to default selection, which is merely the dependency this test correction removes. Any passing run on the correction head is not final-head evidence. The final PR head still needs complete passing CI and the plan's CI-omitted checks.
 
 **Verdict.** **A2 explicit-ruleset fixture correction: PASS WITH VERIFICATION LIMITS (test-only, 6/10 coverage value: exposure 1 + consequence 2 + additional evidence 3).** The equality assertion remains and the setup is now explicit and valid for the shared-world isolation scenario. No product finding. This bounded review does not establish the old failure's cause or final-head CI. Checkpoint preparation can continue; merge readiness still requires complete passing CI on the resulting final PR head, not an earlier correction-head run. No workflow rerun, PR creation, merge, reset, deployment or activation was performed by this review.
+
+### 10.15 C18 merge verification and pre-release policy reconciliation (Opus, 2026-12-08)
+
+**Starting state.** `phase15/completion` and `origin/phase15/completion` were both `3499cc311f5cac7d2196bd9ffff254d4ec82b3fe` (§10.14's review record). The worktree held only the preserved untracked `.g4-live-ids.json`. No other writer was active: only PostgreSQL service processes were running, and there was no git, Python, uv or Node process.
+
+**Merge.** PR #88 ("P15-C18: cut over conditions and resources to campaign-keyed storage") was merged by the owner at 2026-12-08T04:12:29Z as `091471fec3ceef418f18084f259a10fda4a65fa7`:
+- Its parents are `96968be38e761616e885deb400f1432c801b6c72` (the C17 merge) and the reviewed head `3499cc311f5cac7d2196bd9ffff254d4ec82b3fe`. The PR's `headRefOid` is that head; it had 25 commits.
+- **Tree equivalence.** The merge tree `42bd0abe86d78ced48d30f94694db6bb9cb69495` equals the reviewed head's tree; `git diff 3499cc31 091471fe` is empty.
+  - The base `96968be3` is an ancestor of the head, so the PR's synthetic merge tree equals the head tree too.
+  - The reviewed and tested tree is therefore the merged tree.
+- **CI.**
+  - Exact-head PR CI run `47969009538` (`pull_request`, head `3499cc31`, attempt 1) succeeded with **14 of 14 jobs**.
+  - Main push CI run `47984758532` (`push`, `091471fe`, attempt 1) succeeded with **14 of 14 jobs**.
+  - The earlier failed run `47947633117` (13 of 14 jobs, shard 3/8 A2 fixture error, §10.13) and the cancelled intermediate runs stand as recorded; neither is replaced by these passes.
+- **Synchronization.** `phase15/completion` was fast-forwarded (`--ff-only`) from `3499cc31` to `091471fe` and pushed. No history was rewritten.
+
+**Limits carried.**
+- §10.12's CI-omitted checks (documentation checker, `uv lock --check`, PR-range `git diff --check`) were recorded at `27a18405`. Between that commit and the merged head, only the A2 scenario test file (§10.13), this plan and the register changed. This record does not rerun those checks.
+- The limits in §10.12–§10.14 stand, including the unestablished cause of the original A2 ruleset mismatch.
+
+**Pre-release policy (owner decision 2026-12-08, ADR 0021 [A-2](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#410-amendment-a-2-pre-release-until-phase-17-owner-decision-2026-12-08)).** The policy is recorded once, in ADR 0021 §4.10, and reconciled as follows:
+- **g2-live (§8.4)** is **withdrawn, not passed**. No drill was run.
+- **The G2 activation criteria (§8.5)** are **withdrawn** as a development prerequisite.
+- **C20-S02** waits for the C18 merge (met), not for g2-live.
+- **The legacy G2 tables and revision 162's write block** are removed by P15-C19 revision 164 ([C19 plan §3.10](p15-c19-item-state-cutover-plan.md#310-removing-retired-storage-s02-t01-revision-164)). Revision 162 itself is not edited.
+- **Backup and restore** of the release schema is verified once at Phase 17 ([restore](work-register.md#restore)).
+- **Unchanged:** g4-live (C16 §10.23) and g1-live (C17 §10.18–§10.19) evidence. OD-C17-2 stays open as the owner's own choice and gates no development task.
+
+The full list of reconciled documents is in [C19 plan §8.2](p15-c19-item-state-cutover-plan.md#82-pre-release-policy-a-2-reconciliation-recorded-once-here-and-in-c18-1015).
+
+**Not done.** No database was accessed, and no reset, restore, deployment, PR or activation occurred. Only documentation checks were run for this record (C19 planning commit).

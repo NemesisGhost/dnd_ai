@@ -27,7 +27,11 @@ from sqlalchemy import Connection, text
 from tests.authoring_support import Actor, AuthoringHarness, harness_fixture_factory
 from tests.content_support import add_member
 from tests.database.test_world_canon_boundary import CALENDAR, Shared
-from tests.factories import make_item_definition, make_item_instance, make_item_state
+from tests.factories import (
+    make_campaign_item_state,
+    make_item_definition,
+    make_item_instance,
+)
 
 pytestmark = pytest.mark.database
 
@@ -434,10 +438,8 @@ def test_item_origin_notes_stay_with_the_campaign_that_holds_the_item(x: Roles) 
     item = make_item_instance(
         connection, x.world_id, definition, name="Moonblade", origin_notes="Cursed by the duke"
     )
-    timeline_a = connection.execute(
-        text("SELECT timeline_id FROM campaign.campaigns WHERE campaign_id = :c"), {"c": x.cid_a}
-    ).scalar_one()
-    make_item_state(connection, timeline_a, item)
+    # P15-C19-S01-T02: the item state is campaign A's own row (R7: the notes follow the campaign that holds the item).
+    make_campaign_item_state(connection, x.cid_a, item)
 
     own = x.a.get(f"/campaigns/{x.cid_a}/world/items/{item}")
     assert own.status_code == 200, own.text

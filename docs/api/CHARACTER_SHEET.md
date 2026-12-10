@@ -108,8 +108,7 @@ The active build is the **route campaign's own** `campaign.campaign_character_st
 ruleset version. With no campaign row, a `NULL` build, or a build that is out of scope or of another version (both
 reachable only by an administrator statement), the sheet is the empty sheet of §6.
 
-Nothing else is consulted, for any caller: not the legacy timeline row (`campaign.character_state`, unread since the
-switch), not another campaign's row on the same timeline, and not a parent timeline. A campaign on a branch timeline
+Nothing else is consulted, for any caller: not the legacy timeline row (`campaign.character_state`, retired by revision 164), not another campaign's row on the same timeline, and not a parent timeline. A campaign on a branch timeline
 therefore starts with no active build until its GM initializes and activates one there (ADR 0021 §3.4, T24; lineage
 seeding is disabled).
 

@@ -3,7 +3,7 @@
 Plan: docs/delivery/p15-c17-character-core-cutover-plan.md §3.5, §4.3 R4-R5 and §6.2; rules foundations X13.
 
 - Damage in A's encounter writes A's `campaign_character_state` row and sets its `last_event_id` to the damage event
-  (the X13 repair); B's row and the legacy timeline row are byte-identical.
+  (the X13 repair); B's row is byte-identical (the legacy timeline row this case once also compared was removed by revision 164).
 - A target uninitialized in A is an untracked target: the turn is recorded with `null` hit points and no event, and
   its row in B is untouched.
 - Unscoped damage (`campaign_id=None`) is refused with `encounter_campaign_required` and writes nothing, not even the
@@ -35,7 +35,7 @@ from tests.database.test_api_integration import client_factory as integration_cl
 from tests.database.test_api_integration import f as integration  # noqa: F401
 from tests.database.test_api_knowledge_runtime import published_npc
 from tests.database.test_api_routes_travel import clock_at
-from tests.factories import make_campaign, make_campaign_character_state, make_character_state
+from tests.factories import make_campaign, make_campaign_character_state
 
 pytestmark = pytest.mark.database
 
@@ -131,14 +131,6 @@ def test_s4_damage_writes_the_encounter_campaigns_row_and_sets_its_token(s: Cont
         published_npc(s, "Victim"),
         published_npc(s, "Untracked"),
     )
-    make_character_state(
-        c, _timeline(s), uuid.UUID(victim), current_hit_points=4, maximum_hit_points=40
-    )
-    legacy = tuple(
-        c.execute(
-            text("SELECT * FROM campaign.character_state WHERE character_id = :k"), {"k": victim}
-        ).one()
-    )
     _initialize(s, s.cid, victim, 20)
     _initialize(s, b, victim, 30)
     _initialize(s, b, untracked, 25)
@@ -175,15 +167,6 @@ def test_s4_damage_writes_the_encounter_campaigns_row_and_sets_its_token(s: Cont
     assert _row(c, s.cid, untracked) is None
 
     assert _row(c, b, victim) == b_victim and _row(c, b, untracked) == b_untracked
-    assert (
-        tuple(
-            c.execute(
-                text("SELECT * FROM campaign.character_state WHERE character_id = :k"),
-                {"k": victim},
-            ).one()
-        )
-        == legacy
-    )
 
 
 def test_s4_unscoped_damage_is_refused_before_any_write(s: ContentSetup) -> None:

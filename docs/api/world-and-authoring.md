@@ -90,6 +90,7 @@ P15-C14-S02-T02 (OD-C14-3): any character entity of the world. The payload is th
 | `POST /campaigns/{campaign_id}/items/{item_instance_id}/destroy` | OperationBase → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/items/{item_instance_id}/end-attunement` | OperationBase → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/items/{item_instance_id}/equip` | OperationBase → 200 response | canon.edit · campaign receipt |
+| `POST /campaigns/{campaign_id}/items/{item_instance_id}/ownership` | ChangeOwnershipRequest → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/items/{item_instance_id}/repair` | AmountRequest → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/items/{item_instance_id}/unequip` | OperationBase → 200 response | canon.edit · campaign receipt |
 | `GET /campaigns/{campaign_id}/parties/{party_id}/inventory` | — → 200 response | canon.edit |

@@ -222,7 +222,12 @@ def test_a_non_member_gets_not_found(
     with client_factory(f.outsider_user_id) as client:
         response = client.post(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
-            json={"world_time_id": str(f.world_time_id), "holder_entity_id": str(f.holder_id)},
+            json={
+                "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
+                "holder_entity_id": str(f.holder_id),
+            },
         )
     assert response.status_code == 404
 
@@ -233,7 +238,12 @@ def test_a_member_without_the_capability_gets_forbidden(
     with client_factory(f.capless_user_id) as client:
         response = client.post(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
-            json={"world_time_id": str(f.world_time_id), "holder_entity_id": str(f.holder_id)},
+            json={
+                "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
+                "holder_entity_id": str(f.holder_id),
+            },
         )
     assert response.status_code == 403
 
@@ -251,6 +261,8 @@ def test_transferring_possession_updates_the_inventory_entry(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
             json={
                 "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
                 "holder_entity_id": str(f.holder_id),
                 "actor_entity_id": str(f.actor_id),
                 "session_id": str(f.session_id),
@@ -264,10 +276,10 @@ def test_transferring_possession_updates_the_inventory_entry(
     with postgres_engine.connect() as verify:
         row = verify.execute(
             text("""
-                SELECT holder_entity_id FROM campaign.inventory_entries
-                WHERE timeline_id = :t AND item_instance_id = :i
+                SELECT holder_entity_id FROM campaign.campaign_inventory_entries
+                WHERE campaign_id = :c AND item_instance_id = :i
             """),
-            {"t": f.timeline_id, "i": f.item_instance_id},
+            {"c": f.campaign_id, "i": f.item_instance_id},
         ).one()
         assert row.holder_entity_id == f.holder_id
 
@@ -287,6 +299,8 @@ def test_a_session_from_a_different_campaign_is_rejected(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
             json={
                 "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
                 "holder_entity_id": str(f.holder_id),
                 "session_id": str(f.other_session_id),
             },
@@ -398,6 +412,8 @@ def test_a_sequential_replay_returns_the_original_response_with_no_new_effects(
     key = f"replay-{uuid.uuid4().hex[:8]}"
     body = {
         "world_time_id": str(f.world_time_id),
+        "expected_last_event_id": None,
+        "ownership": "unchanged",
         "holder_entity_id": str(f.holder_id),
     }
     with client_factory(f.gm_user_id) as client:
@@ -550,12 +566,22 @@ def test_same_key_with_a_different_payload_is_rejected(
     with client_factory(f.gm_user_id) as client:
         first = client.post(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
-            json={"world_time_id": str(f.world_time_id), "holder_entity_id": str(f.holder_id)},
+            json={
+                "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
+                "holder_entity_id": str(f.holder_id),
+            },
             headers={"Idempotency-Key": key},
         )
         second = client.post(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
-            json={"world_time_id": str(f.world_time_id), "location_id": str(f.location_id)},
+            json={
+                "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
+                "location_id": str(f.location_id),
+            },
             headers={"Idempotency-Key": key},
         )
 
@@ -571,7 +597,12 @@ def test_same_key_on_a_different_endpoint_is_rejected(
     with client_factory(f.gm_user_id) as client:
         transfer = client.post(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
-            json={"world_time_id": str(f.world_time_id), "holder_entity_id": str(f.holder_id)},
+            json={
+                "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
+                "holder_entity_id": str(f.holder_id),
+            },
             headers={"Idempotency-Key": key},
         )
         identify = client.post(
@@ -638,7 +669,12 @@ def test_an_unauthorized_request_with_a_key_leaves_no_reservation(
     with client_factory(f.outsider_user_id) as client:
         response = client.post(
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
-            json={"world_time_id": str(f.world_time_id), "holder_entity_id": str(f.holder_id)},
+            json={
+                "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
+                "holder_entity_id": str(f.holder_id),
+            },
             headers={"Idempotency-Key": key},
         )
     assert response.status_code == 404
@@ -664,6 +700,8 @@ def test_the_audit_row_identifies_the_authenticated_actor_not_the_in_world_actor
             f"/campaigns/{f.campaign_id}/items/{f.item_instance_id}/transfer",
             json={
                 "world_time_id": str(f.world_time_id),
+                "expected_last_event_id": None,
+                "ownership": "unchanged",
                 "holder_entity_id": str(f.holder_id),
                 # actor_entity_id is an in-world entity, deliberately distinct
                 # from the authenticated f.gm_user_id — the audit row must

@@ -5,9 +5,9 @@ import { useSession } from "../context/SessionContext"
 import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
 import type { SessionParticipantPick } from "../types/campaignSession"
-import type { ItemList, ItemView } from "../types/items"
+import type { ItemList, ItemView, OwnershipIntent } from "../types/items"
 import { useAnnounce } from "./authoring/announcer"
-import { SelectField } from "./authoring/fields"
+import { RadioGroupField, SelectField } from "./authoring/fields"
 import { MutationStatusMessage } from "./authoring/feedback"
 import "./authoring/authoring.css"
 
@@ -18,12 +18,15 @@ interface Props {
     showHeading?: boolean
 }
 
-// The whole request: what to award, to whom, and the item version it was prepared against.
-// Retry and an unchanged resubmission send exactly this, so the body never changes under a key.
+// The whole request: what to award, to whom, whether it changes who owns the item, and the item and
+// ownership versions it was prepared against. Retry and an unchanged resubmission send exactly this, so
+// the body never changes under a key.
 interface Award {
     itemId: string
     holderId: string
+    ownership: OwnershipIntent
     expectedLastEventId: string | null
+    expectedOwnershipEventId: string | null
 }
 
 const CODE_MESSAGE: Readonly<Record<string, string>> = {
@@ -33,8 +36,9 @@ const CODE_MESSAGE: Readonly<Record<string, string>> = {
 }
 
 // Awards an unplaced, published item to a character in the session, from the run page. The
-// campaign clock supplies the time. The item's current token is read once, when the award is
-// prepared, so a change made elsewhere meanwhile is reported as stale instead of overwritten. That
+// campaign clock supplies the time. Who owns it afterwards is chosen explicitly (there is no default).
+// The item's current tokens are read once, when the award is prepared, so a change made elsewhere
+// meanwhile is reported as stale instead of overwritten. That
 // prepared award is then the request: if the answer is lost, Retry (or pressing Award again) sends
 // the same token, target, body and key, and never reads a new token under the old key.
 export function AwardItemSection({ campaignId, participants, showHeading = true }: Props) {
@@ -43,6 +47,7 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
     const items = useAuthoringResource<ItemList>(itemsPath(campaignId))
     const [itemId, setItemId] = useState("")
     const [holderId, setHolderId] = useState("")
+    const [ownership, setOwnership] = useState<OwnershipIntent | "">("")
     const [problem, setProblem] = useState<string | null>(null)
     const [preparing, setPreparing] = useState(false)
     const [prepareFailed, setPrepareFailed] = useState(false)
@@ -55,12 +60,20 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
                 campaignId,
                 award.itemId,
                 "award",
-                { expected_last_event_id: award.expectedLastEventId, holder_entity_id: award.holderId },
+                {
+                    expected_last_event_id: award.expectedLastEventId,
+                    holder_entity_id: award.holderId,
+                    ownership: award.ownership,
+                    ...(award.ownership === "assign_to_holder"
+                        ? { expected_ownership_event_id: award.expectedOwnershipEventId }
+                        : {}),
+                },
                 ctx,
             ),
         onSuccess: async () => {
             prepared.current = null
             setItemId("")
+            setOwnership("")
             const outcome = await items.refetch()
             if (outcome !== "ok") return outcome
             announce("Item awarded")
@@ -71,6 +84,10 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
     async function submitAward() {
         if (itemId === "" || holderId === "") {
             setProblem("Choose an item and who receives it.")
+            return
+        }
+        if (ownership === "") {
+            setProblem("Choose who owns it afterwards.")
             return
         }
         setProblem(null)
@@ -84,7 +101,13 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
         setPreparing(true)
         try {
             const current = await apiRequest<ItemView>("GET", itemAuthoringPath(campaignId, itemId))
-            const award = { itemId, holderId, expectedLastEventId: current.last_event_id }
+            const award: Award = {
+                itemId,
+                holderId,
+                ownership,
+                expectedLastEventId: current.last_event_id,
+                expectedOwnershipEventId: current.ownership_last_event_id,
+            }
             prepared.current = award
             mutation.submit(award)
         } catch {
@@ -137,7 +160,7 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
                             label: `${item.name} (${item.definition_name})`,
                         }))}
                         onChange={setItemId}
-                        error={problem}
+                        error={problem === "Choose an item and who receives it." ? problem : null}
                     />
                     <SelectField
                         id="award-holder"
@@ -146,6 +169,17 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
                         placeholder="Choose who receives it"
                         options={present.map((p) => ({ value: p.character_id, label: p.character_name }))}
                         onChange={setHolderId}
+                    />
+                    <RadioGroupField
+                        legend="Ownership afterwards"
+                        hint="Who has it and who owns it are separate."
+                        value={ownership}
+                        options={[
+                            { value: "unchanged", label: "Leave ownership as it is" },
+                            { value: "assign_to_holder", label: "Make the recipient the owner" },
+                        ]}
+                        onChange={(value) => setOwnership(value as OwnershipIntent)}
+                        error={problem === "Choose who owns it afterwards." ? problem : null}
                     />
                     <button
                         type="submit"

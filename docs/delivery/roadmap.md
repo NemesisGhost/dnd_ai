@@ -399,7 +399,7 @@ Keep these concerns separate. None of them implies another:
 | Mechanical definitions and builds | Immutable `character.character_builds` and children; active build is timeline state | Unchanged by 15H. Build eligibility moves from character kind to actor capability. |
 | Campaign control | `security.membership_character_relationships` and relationship-type capabilities; legacy `player_characters.player_user_id` (unset by current commands). `character.character_controllers` is described in `DATABASE_MODEL.md` §7.3 but has no table in the schema. | Explicit campaign-specific ongoing control assignments with start/revoke history (P15-C02-S03-T02). |
 | Canonical authoring responsibility | Campaign `canon.edit` plus world authority, with a type-based PC exception; no owning-campaign association | Explicit authoring responsibility, independent of control (P15-C02-S03-T03). |
-| Mechanical runtime state | `campaign.character_state`, conditions, resources, item state, inventory, attunements (keyed by timeline) | **Owner decision OD-1 (2026-11-02): campaigns sharing a world or timeline keep independent mechanical state.** P15-C02-S03-T04 adds campaign-keyed tables and lineage seeding, migrating through a reviewed manifest ([ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §3; accepted architecture, implementation remains unbuilt). *(ADR 0021 A-1, 2026-12-03: pre-release data is disposable; the reviewed-manifest migration, owner adjudication of existing records and restored-copy gates are withdrawn. API/client compatibility, authorization, atomicity and recovery checks remain.)* Controllers get only named, bounded operations (P15-C02-S03-T02). |
+| Mechanical runtime state | C17 and C18 read and write campaign-keyed character core, conditions and resources. C19 switches item mechanics on the development branch. | [Owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history): preserve campaign-local routine mechanics and shared entity identity. Phase 16 delivers consistency for material timeline effects. |
 | Portrayal | `character.npc_portrayal_profiles`, keyed to `character.npcs` with `ON DELETE CASCADE` | Re-keyed to the common actor before any NPC subtype storage is retired (P15-C02-S03-T03). |
 | Knowledge | `character.view_knowledge` perspective; knowledge domain | Separate from inspection and control. Control does not grant perspective. |
 | Publication, revelation, visibility | Canon/lifecycle status; role/relationship/grant-derived discovery | Publication is not revelation. A deliberate, source-tracked revelation of an explicitly released public profile (P15-C02-S03-T01). |
@@ -411,7 +411,7 @@ Control is not canonical editing permission, world authority, access management,
 - **P15-C02-S03-T01 — public profiles, revelation, and audience-safe character reads.** Independently sourced campaign revelation with a narrow reveal capability (not `access.manage`); an explicitly released public-profile projection; legacy background text kept restricted until deliberately reviewed and released; one discovery/profile policy applied to every list, count, search, detail, relationship, roster, session, encounter, quest, Knowledge and preview consumer.
 - **P15-C02-S03-T02 — ongoing campaign control and bounded player operations.** Campaign/actor/membership control assignments with explicit revocation and history; controller-derived rights tracked by source; a small, named allow-list of own-actor operations (for example HP, resources, selected conditions, equip/attune) under existing domain invariants. It does not open existing `canon.edit` commands to controllers. A sheet-only first checkpoint must be labeled as such.
 - **P15-C02-S03-T03 — explicit authoring responsibility and legacy NPC/PC subtype compatibility.** Explicit shared-world or identified-campaign authoring responsibility; a reviewed migration manifest with owner adjudication of ambiguous records; portrayal, build-eligibility and session-participant dependencies moved to the common actor; legacy NPC/PC routes and payloads kept working through guarded compatibility adapters. *(ADR 0021 A-1, 2026-12-03: pre-release data is disposable; the reviewed-manifest migration, owner adjudication of existing records and restored-copy gates are withdrawn. API/client compatibility, authorization, atomicity and recovery checks remain.)*
-- **P15-C02-S03-T04 — campaign mechanical-state isolation (OD-1, OD-20, OD-21, owner-approved).** Character location and fictional/legal item ownership stay shared narrative; mechanical possession, inventory, equipment, attunement, charges and quantities are per campaign; inventory changes never change ownership automatically (OD-20). Campaign-keyed active build, HP, conditions, resources, item state, inventory and attunement; explicitly authorized lineage seeding and cross-campaign copy as separate commands (OD-21, owner-approved), which stay disabled until their enablement acceptance and are not required for isolation; campaign required on mechanical events; additive, reversible migration of timeline-scoped rows through a reviewed manifest, with no inference of historical campaign ownership. *(ADR 0021 A-1, 2026-12-03: pre-release data is disposable; the reviewed-manifest migration, owner adjudication of existing records and restored-copy gates are withdrawn. API/client compatibility, authorization, atomicity and recovery checks remain.)* It must precede controller operations that write state. Phase 15 may fold it into P15-C02-S03-T02 and P15-C02-S03-T03.
+- **P15-C02-S03-T04 — routine mechanics and the Phase 15 state cutover.** Keep campaign authorization, routine accounting, origin-aware effects and split ownership intent. C19 acceptance covers the current item path with a documented interim material-state limitation. C20 exposes only bounded routine intents in Phase 15. [Owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history) · [Current checkpoint sequence](work-register.md#current-execution-sequence).
 
 **Migration boundaries (binding on all three checkpoints):**
 
@@ -452,7 +452,7 @@ No SQL, seed script, importer, Foundry, or AI provider may be used.
 - Cross-world, cross-timeline, and cross-campaign requests are rejected without disclosure.
 - Audit and provenance identify real changes without storing reusable secrets.
 - The same commands are suitable for later import and integration clients.
-- The 15H shared actor contracts are accepted: P15-C02-S03-T01 revelation and audience-safe reads, P15-C02-S03-T02 ongoing control with the shipped operation allow-list stated, P15-C02-S03-T03 explicit authoring responsibility with compatibility adapters, and **P15-C02-S03-T04 campaign mechanical-state isolation** (OD-1, OD-20, OD-21): campaign-keyed state; origin-campaign event visibility and corrections; fail-closed effect classification, with every mechanical event effect withheld from every application audience until its classification and origin-campaign attribution are reviewed and recorded; split item revision checks; required ownership intent; family-atomic reviewed manifest migration with stopped-writer cutover; quarantine of incompatible migrated item state (both withdrawn by ADR 0021 A-1, 2026-12-03); seeding and copy still disabled ([ADR 0021](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) §3; accepted architecture, implementation remains unbuilt). The same character keeps its UUID and history through a control change, including a player-controlled monster. Destructive retirement of NPC/PC subtype storage is not required to close Phase 15. It may follow once compatibility is demonstrated.
+- Obtain 15H acceptance for audience-safe reads, control with a stated allow-list, authoring responsibility and routine mechanics. Verify campaign scope, fail-closed origin-aware effect disclosure, and split item revision checks and ownership intent. Record the interim limits of material consistency and timing. Phase 15 exit does not require Phase 16 canonization. A character keeps its UUID through a control change. Retirement of NPC/PC subtype storage remains outside this exit gate. [Owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history).
 - Record focused checks and complete passing final-head CI for full-suite coverage, including the required migration, lint, type and build results. Cover any CI omissions under the [Phase 15 verification policy](../DEVELOPMENT.md#113-phase-15-verification).
 
 ---
@@ -517,7 +517,7 @@ GM-role users must not be able to access player-private material through support
 - Players may submit their own session notes, corrections, discoveries, and proposed facts.
 - Submissions remain player-owned proposals until an authorized GM accepts, edits, rejects, or classifies them.
 - Multiple accounts of the same session may coexist.
-- Approved material uses the same Phase 15 commands as manual GM authoring.
+- Approved material uses the shared command boundary. Material effects use the Phase 16 canonization path before application. Private contributions and sources retain their access rules.
 - Rejection does not delete the player's private source unless the player requests deletion and retention rules allow it.
 
 This is manual contribution, not automated session-note extraction; automated matching and extraction belong to Phase 18.
@@ -534,6 +534,20 @@ Enhance the player dashboard with authored and permitted information:
 - unresolved decisions;
 - pending character proposals;
 - bookmarks, notes, theories, and shared discussions.
+
+### 16F. Material timeline history and canonization
+
+[P16-C04](work-register.md#p16-c04) delivers one consistent material history per timeline. A branch inherits the parent history only through its fork. Campaigns may view or progress through the same history at different times. Views resolve material facts as of the relevant time and apply the campaign's independently authorized audience projection.
+
+- Classify effects by intent and consequence. Spending or recovering charges, spell slots and other resources, ordinary damage/healing and temporary HP may stay campaign-local. Their differences must never feed the conflict check. In a mixed operation classify, for example, the last charge as routine and the resulting item destruction as material. Define the rule for coordinating mixed outcomes without applying unresolved material effects or duplicating routine writes on retry.
+- Establish auditable, time-stamped baselines and enough command intent, entity/dependency keys and ordered effects to reconstruct affected material facts. Current commands and effects are inputs to the transition design. Full replay of routine adjustments is unnecessary. Plan bounded recalculation across affected entities and subsequent dependent material events, including projections.
+- Compare occurrence through `core.world_times.sort_key` in the applicable world. `world_time_id` is a UUID reference. Preserve immutable event/revision recording order and an explicit ordering where needed. Mutable `updated_at` must never change the original order.
+- Evaluate ordinary validation, current authorization and shared-history preconditions atomically. Increasing occurrence times in immutable recording order normally permit auto-canonization. Backdated events check compatibility against later material history and can still auto-canonize. Equal occurrence times require compatible effects or explicit sequencing. Protect all affected entities from concurrent conflicting submissions by different campaigns.
+- Keep proposed and unresolved material effects out of authoritative state. Define replayable correction, void, supersession and resolution semantics, with projection rebuilds and idempotent retries. Existing `canon_status_id`, `event_status_id` and effect application status are design inputs. Their presence does not supply this workflow.
+- Audit each decision with its decision time, automatic or manual basis, authorized actor or system identity, origin campaign, input history revision and reason. Protect the decision, conflict diagnostics and derived facts with campaign authorization, audience and source rules. Shared truth confers no access to a private event, source or knowledge.
+- Resolve who adjudicates cross-campaign conflicts, which condition, ownership, possession, location and build effects are material, how differing campaign ruleset pins interact, and which resulting facts can be shown when the cause is private. Legal ownership remains distinct from possession.
+
+Player contribution and build approval consume the material path only when they assert a material fact. Drafting, private notes, bookmarks, theories and shared private snapshots retain their existing gates. Dashboard material reads consume the audience-safe as-of projection. P16-C04 does not depend on those consumers shipping first.
 
 ### 16.6 Phase 16 exit scenario
 
@@ -552,11 +566,12 @@ Using only the portal, a player must be able to:
 
 - Player-owned content has explicit ownership, audience, provenance, and lifecycle.
 - Private content is excluded by backend authorization, not frontend hiding.
-- GM review never converts material into canon without a deliberate command.
+- GM review of a player proposal uses a deliberate authorized command. Eligible material events then follow the canonization rules in §16F.
 - Player character mutations are limited to authorized characters and fields.
 - Player build and advancement submissions use the shared character and build commands and the same approval and audit path that Phase 19 extends. No parallel player-only builder or build storage exists. Submissions that were not rules-validated are labeled as such.
 - Shared snapshots are immutable and later private edits do not change them.
 - Context-building tests prove private material is excluded from unauthorized AI purposes.
+- Prove divergent routine resource balances on one timeline create no conflict, while incompatible material changes (including a mixed last-charge destruction) are detected. Exercise compatible backdating, equal-time compatibility or sequencing, concurrent writes, void/rebuild, different-time views, a different-timeline control, and hidden-cause disclosure.
 - Manual accessibility and privacy scenarios pass in addition to automated tests.
 
 ---
@@ -606,7 +621,7 @@ Complete the self-hosted topology:
 - health/readiness checks;
 - startup migration procedure;
 - structured logs and bounded audit retention;
-- backup, restore, and rollback runbooks, including the P15-C02-S03-T04 mechanical-state tables and migration records (complete and pending families, quarantined state, the effect registry, event attributions), the stopped-writer cutover backups, and restore after post-cutover divergence;
+- backup, restore, and rollback runbooks, including the P15-C02-S03-T04 mechanical-state tables and migration records (complete and pending families, quarantined state, the effect registry, event attributions), the stopped-writer cutover backups, and restore after post-cutover divergence; *(ADR 0021 A-1 withdrew the migration records, families, quarantine and stopped-writer backups. [A-2](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#410-amendment-a-2-pre-release-until-phase-17-owner-decision-2026-12-08), 2026-12-08: this is the one consolidated backup and restore verification of the release schema, covering every campaign-keyed mechanical table, the effect registry, event attributions and per-campaign divergence; the per-family g2/g3-live drills are withdrawn.)*
 - release/version metadata;
 - upgrade verification from the previous supported release.
 

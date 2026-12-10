@@ -44,6 +44,9 @@ class SafeMessageError(ValueError):
     safe_status_code: int = 400
     safe_error_code: str = "validation_failed"
     safe_message: str = "The request could not be processed."
+    #: Optional fixed, type-level key/value detail returned as `error.detail` (for example which
+    #: revision check was stale). Like `safe_message` it is never built from caller input.
+    safe_detail: dict[str, str] | None = None
 
 
 class AuthenticationError(SafeMessageError):

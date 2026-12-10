@@ -4,8 +4,7 @@ Plan: docs/delivery/p15-c17-character-core-cutover-plan.md §6.5 and §8.4; rule
 and OD-20. Test-only: this file changes no production behavior.
 
 Campaigns A and B share one timeline and one character K (a published NPC). A is the world owner's campaign (`gm`, with
-a `player`); B has its own GM and player. A legacy timeline row for K, with HP and a build, sits on the timeline
-throughout (written by the test with the shared fixture factory).
+a `player`); B has its own GM and player.
 
 - A1 (T22, G1 journey): both initialize K. A activates a world-shared build and then its own `campaign` build; B
   activates another world-shared build. A adjusts HP, runs encounter damage and a Foundry combat sync, then corrects
@@ -18,7 +17,7 @@ throughout (written by the test with the shared fixture factory).
   route, proven by B's row being byte-identical after each step. (Asserted at every step of A1; A2 also checks the same
   steps against a third campaign that has no row, which must still have none.)
 - A3 (T54 restated, G1 part): an uninitialized K reads the same for B's GM and for B's player who also controls K, and
-  no answer includes a legacy or other-campaign value. (The plan's "audience mode" has no separate character-view
+  no answer includes an other-campaign value. (The plan's "audience mode" has no separate character-view
   parameter in this API; the full and summary tiers are the two modes, and the player/controller answer is the lower
   tier.)
 """
@@ -56,7 +55,6 @@ from tests.database.test_api_routes_travel import clock_at, place, travel
 from tests.factories import (
     make_campaign,
     make_campaign_character_state,
-    make_character_state,
     make_control_assignment,
 )
 
@@ -81,7 +79,6 @@ class Journey:
     attacker: str
     shared: list[str]
     own: str
-    legacy_build: str
     now: str
 
     @property
@@ -172,16 +169,6 @@ class Journey:
         ).one_or_none()
         return None if found is None else tuple(found)
 
-    def legacy(self) -> tuple:
-        return tuple(
-            self.c.execute(
-                text(
-                    "SELECT * FROM campaign.character_state WHERE timeline_id = :t AND character_id = :k"
-                ),
-                {"t": self.timeline, "k": self.k},
-            ).one()
-        )
-
 
 @pytest.fixture
 def j(harness: AuthoringHarness, db_connection: Connection) -> Journey:
@@ -210,15 +197,6 @@ def j(harness: AuthoringHarness, db_connection: Connection) -> Journey:
     attacker = published_npc(s, "Attacker")
     shared = [create_build(s, k, label=label)["character_build_id"] for label in ("One", "Two")]
     own = create_build(s, k, label="A's own", build_scope="campaign")["character_build_id"]
-    legacy_build = create_build(s, k, label="Legacy")["character_build_id"]
-    make_character_state(
-        db_connection,
-        timeline,
-        uuid.UUID(k),
-        current_hit_points=3,
-        maximum_hit_points=30,
-        character_build_id=uuid.UUID(legacy_build),
-    )
     return Journey(
         s=s,
         b=b,
@@ -229,7 +207,6 @@ def j(harness: AuthoringHarness, db_connection: Connection) -> Journey:
         attacker=attacker,
         shared=shared,
         own=own,
-        legacy_build=legacy_build,
         now=now,
     )
 
@@ -241,7 +218,6 @@ def _event_ids(actor: Actor, cid: str) -> set[str]:
 
 
 def test_a1_a2_the_t22_g1_journey_leaves_campaign_b_untouched_at_every_step(j: Journey) -> None:
-    legacy = j.legacy()
     assert j.initialize(j.a, 20).status_code == 201
     assert j.initialize(j.b, 12, j.b_gm).status_code == 201
     assert j.activate(j.b, j.shared[1], None, j.b_gm).status_code == 200
@@ -253,7 +229,6 @@ def test_a1_a2_the_t22_g1_journey_leaves_campaign_b_untouched_at_every_step(j: J
     def b_unchanged(step: str) -> None:
         assert j.b_surfaces(b_encounter) == b_surfaces, step
         assert j.row(j.b) == b_row, step
-        assert j.legacy() == legacy, step
 
     # A activates a world-shared build (the administrative baseline), then its own campaign build (an event).
     assert j.activate(j.a, j.shared[0], None).status_code == 200
@@ -329,7 +304,7 @@ def test_a2_a_campaign_with_no_state_gains_none_from_a_neighbours_activation_dam
 def test_a3_an_uninitialized_character_reads_alike_for_every_caller_and_shows_no_other_value(
     j: Journey,
 ) -> None:
-    """K is initialized, built and hurt in A (and has a legacy row); in B it is uninitialized for B's GM, B's player, a
+    """K is initialized, built and hurt in A ; in B it is uninitialized for B's GM, B's player, a
     controller of K in B, and a member holding a character-view grant."""
     assert j.initialize(j.a, 20).status_code == 201
     assert j.activate(j.a, j.shared[0], None).status_code == 200
@@ -344,14 +319,14 @@ def test_a3_an_uninitialized_character_reads_alike_for_every_caller_and_shows_no
     ).scalar_one()
     make_control_assignment(j.c, membership, uuid.UUID(j.k), "primary_controller", "ongoing")
 
-    others = (j.shared[0], j.shared[1], j.own, j.legacy_build)
+    others = (j.shared[0], j.shared[1], j.own)
     for name, actor in (("B GM", j.b_gm), ("B player and controller", controller)):
         view = j.view(j.b, actor)
         assert view.status_code == 200, (name, view.text)
         body = view.json()
         for field in ("current_hit_points", "maximum_hit_points", "temporary_hit_points"):
             assert body.get(field) is None, (name, field)
-        # Neither A's HP (14 of 20) nor the legacy row's (3 of 30), nor any build id, appears in any answer.
+        # Neither A's HP (14 of 20) nor any build id appears in any answer.
         dump = json.dumps(body)
         assert not any(build in dump for build in others), name
     builds = j.builds(j.b, j.b_gm).json()

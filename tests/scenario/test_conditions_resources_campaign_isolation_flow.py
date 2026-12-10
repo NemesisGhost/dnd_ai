@@ -4,13 +4,12 @@ Plan: docs/delivery/p15-c18-conditions-resources-cutover-plan.md §6.4 and §8; 
 Test-only: this file changes no production behavior.
 
 Campaigns A and B share one timeline and one character K (a published NPC); each campaign has its own GM and player
-(A's are the world owner's campaign members, B's are added to B). A legacy condition row (`poisoned`, `prone`) and a
-legacy resource row (`ki_point`, 1 of 4) for K sit on the timeline throughout, written by the test through the revision-162
-fixture helper, and are never read.
+(A's are the world owner's campaign members, B's are added to B). (The legacy timeline-keyed rows the
+earlier version of this file seeded were retired with their tables by revision 164.)
 
 - A1 (T22, G2 journey): A applies and removes conditions and spends a tracked resource while B holds its own condition
   and its own tracked resource. After every step B's view (GM and player), the `npc-runtime-options` list, B's rows and
-  the legacy rows are unchanged, compared whole. A's G2 events are attributed to A, a keyed replay writes nothing,
+  are unchanged, compared whole. A's G2 events are attributed to A, a keyed replay writes nothing,
   unauthorized callers get refusals that write nothing, and A's GM is refused every correction of a G2 event with nothing
   written (G2 is not reversible). B's GM gets 404 for each of A's G2 events and none is in B's event search.
 - A2 (Foundry): on the committed integration fixture, with a second campaign on the timeline, a real paired Foundry
@@ -18,10 +17,10 @@ fixture helper, and are never read.
   `foundry-module/scripts/api-client.mjs` builds) and writes A's rows only; replays write nothing; a device without the
   scope and a device used against B's path are refused. B's rows, events and query-layer views are identical after each
   step. The Foundry routes cannot run on the authoring harness's single rolled-back transaction (the C17 limit), so
-  this is a separate test; it compares B's condition and resource rows, B's event count, the legacy rows, and B's
+  this is a separate test; it compares B's condition and resource rows, B's event count, and B's
   character view and sheet read through the query layer, and claims nothing beyond those surfaces.
 - A3 (T54, G2 part): for B's GM, B's player and a controller of K in B, K reads no conditions and no tracked resources,
-  no answer includes A's or a legacy value, and B's adjust is the 404.
+  no answer includes A's value, and B's adjust is the 404.
 - The client contract is unchanged: the three routes keep their methods and response fields, and no route begins
   tracking a resource (OD-C18-1 option (a); tracking is the internal administrative `track_character_resource`).
 """
@@ -60,8 +59,6 @@ from tests.database.test_api_routes_travel import clock_at
 from tests.factories import (
     make_campaign,
     make_campaign_character_condition,
-    make_character_condition,
-    make_character_resource,
     make_condition,
     make_control_assignment,
     make_resource_definition,
@@ -71,8 +68,6 @@ pytestmark = pytest.mark.database
 
 _COND = "campaign.campaign_character_conditions"
 _RES = "campaign.campaign_character_resources"
-_LEGACY_COND = "campaign.character_conditions"
-_LEGACY_RES = "campaign.character_resources"
 _G2_COMMANDS = (
     "apply_character_condition",
     "remove_character_condition",
@@ -180,20 +175,6 @@ class Journey:
             )
         ]
 
-    def legacy(self) -> tuple[list[tuple], list[tuple]]:
-        def read(table: str) -> list[tuple]:
-            return [
-                tuple(r)
-                for r in self.c.execute(
-                    text(
-                        f"SELECT * FROM {table} WHERE timeline_id = :t AND character_id = :k ORDER BY 3"
-                    ),
-                    {"t": self.timeline, "k": self.k},
-                )
-            ]
-
-        return read(_LEGACY_COND), read(_LEGACY_RES)
-
     def attributed_to(self, event: str) -> set[str]:
         return {
             str(r[0])
@@ -212,7 +193,6 @@ class Journey:
                 text(f"""
                     SELECT
                       (SELECT count(*) FROM {_COND}), (SELECT count(*) FROM {_RES}),
-                      (SELECT count(*) FROM {_LEGACY_COND}), (SELECT count(*) FROM {_LEGACY_RES}),
                       (SELECT count(*) FROM narrative.events),
                       (SELECT count(*) FROM narrative.event_effects),
                       (SELECT count(*) FROM campaign.event_effect_attributions),
@@ -234,7 +214,6 @@ class Journey:
             "options": options.json(),
             "conditions": self.rows(_COND, self.b),
             "resources": self.rows(_RES, self.b),
-            "legacy": self.legacy(),
         }
 
 
@@ -280,18 +259,6 @@ def j(harness: AuthoringHarness, db_connection: Connection) -> Journey:
     ki = _definition(
         db_connection, "resource_definitions", "resource_definition_id", version, "ki_point"
     )
-    # The legacy rows a pre-switch database holds on the shared timeline, present throughout and never read.
-    for condition in (poisoned, prone):
-        make_character_condition(
-            db_connection,
-            timeline,
-            uuid.UUID(k),
-            uuid.UUID(condition),
-            source_description="legacy-only-note",
-        )
-    make_character_resource(
-        db_connection, timeline, uuid.UUID(k), uuid.UUID(ki), current_amount=1, maximum_amount=4
-    )
     return Journey(
         s=s,
         b=b,
@@ -323,8 +290,6 @@ def _listed(j: Journey, cid: str, actor: Actor) -> tuple[list[str], list[tuple[s
 
 
 def test_a1_the_t22_g2_journey_leaves_campaign_b_untouched_at_every_step(j: Journey) -> None:
-    legacy = j.legacy()
-    assert len(legacy[0]) == 2 and len(legacy[1]) == 1
     # B holds its own condition and its own tracked resource, so "unchanged" is not trivially "empty".
     b_applied = j.apply(j.b, j.stunned, actor=j.b_gm)
     assert b_applied.status_code == 200 and b_applied.json()["changed"] is True, b_applied.text
@@ -336,14 +301,13 @@ def test_a1_the_t22_g2_journey_leaves_campaign_b_untouched_at_every_step(j: Jour
     assert _listed(j, j.a, j.s.gm) == (
         [],
         [("ki_point", 3, 3)],
-    )  # the legacy rows are not A's either
+    )
     before = j.b_surfaces()
     assert before["player"][0] == 200  # the controller's tier, not a refusal
     a_events: list[str] = []
 
     def b_unchanged(step: str) -> None:
         assert j.b_surfaces() == before, step
-        assert j.legacy() == legacy, step
 
     def a_event(response: Any, step: str) -> str:
         assert response.status_code == 200, (step, response.text)
@@ -353,7 +317,7 @@ def test_a1_the_t22_g2_journey_leaves_campaign_b_untouched_at_every_step(j: Jour
         a_events.append(event)
         return str(event)
 
-    # A applies poisoned (held by a legacy row only) and stunned (held by B): both are real changes in A.
+    # A applies poisoned and stunned (held by B): both are real changes in A.
     key = j.s.gm.fresh_key()
     first = j.apply(j.a, j.poisoned, key=key, source_description="A's bite")
     a_event(first, "apply poisoned")
@@ -429,7 +393,7 @@ def test_a1_the_t22_g2_journey_leaves_campaign_b_untouched_at_every_step(j: Jour
         assert j.b_gm.get(f"/campaigns/{j.b}/events/{event}").status_code == 404
         assert j.b_gm.get(f"/campaigns/{j.b}/events/{event}/correction-preview").status_code == 404
 
-    # The end state: each campaign holds exactly its own state, and the legacy rows were never touched.
+    # The end state: each campaign holds exactly its own state.
     assert _listed(j, j.a, j.s.gm) == (["stunned"], [("ki_point", 2, 3)])
     assert _listed(j, j.b, j.b_gm) == (["stunned"], [("ki_point", 5, 5)])
 
@@ -437,15 +401,15 @@ def test_a1_the_t22_g2_journey_leaves_campaign_b_untouched_at_every_step(j: Jour
 def test_a3_k_reads_no_conditions_and_no_tracked_resources_in_a_campaign_that_holds_none(
     j: Journey,
 ) -> None:
-    """T54, G2 part. K holds conditions and a tracked resource in A and has legacy rows on the timeline; in B it holds
-    nothing. B's GM, B's player and a controller of K in B each read none, and no answer carries an A or legacy value."""
+    """T54, G2 part. K holds conditions and a tracked resource in A; in B it holds nothing. B's GM, B's player and a
+    controller of K in B each read none, and no answer carries an A value."""
     assert j.apply(j.a, j.poisoned, source_description="A-only-note").status_code == 200
     assert j.apply(j.a, j.stunned).status_code == 200
     j.track(j.a, 3)
     assert j.adjust(j.a, -1).status_code == 200
     controller = j.b_player  # the controller of K in B (see the fixture)
 
-    foreign = ("legacy-only-note", "A-only-note", j.poisoned, j.stunned, j.prone, j.ki, "ki_point")
+    foreign = ("A-only-note", j.poisoned, j.stunned, j.prone, j.ki, "ki_point")
     for name, actor in (("B GM", j.b_gm), ("B player and controller", controller)):
         view = j.view(j.b, actor)
         assert view.status_code == 200, (name, view.text)
@@ -468,7 +432,7 @@ def test_a3_k_reads_no_conditions_and_no_tracked_resources_in_a_campaign_that_ho
     # A no-op removal writes no row, event, effect, attribution or audit row; like a net-zero adjust it stores the
     # keyed replay receipt (one more `security.idempotent_requests` row), as S01 recorded.
     after = j.writes()
-    assert after[:8] == snapshot[:8] and after[8] == snapshot[8] + 1
+    assert after[:6] == snapshot[:6] and after[6] == snapshot[6] + 1
     assert j.rows(_COND, j.b) == [] and j.rows(_RES, j.b) == []
 
 
@@ -559,12 +523,6 @@ def g2(integration: Fixture, postgres_engine: Engine) -> Iterator[FoundryWorld]:
         poisoned = make_condition(setup, version, "poisoned")
         stunned = make_condition(setup, version, "stunned")
         ki = make_resource_definition(setup, version, "ki_point")
-        make_character_condition(
-            setup, f.timeline_id, f.defender_id, poisoned, source_description="legacy-only-note"
-        )
-        make_character_resource(
-            setup, f.timeline_id, f.defender_id, ki, current_amount=1, maximum_amount=4
-        )
         make_campaign_character_condition(setup, b, f.defender_id, stunned)
         for campaign, maximum in ((f.campaign_id, 3), (b, 5)):
             track_character_resource(
@@ -577,7 +535,7 @@ def g2(integration: Fixture, postgres_engine: Engine) -> Iterator[FoundryWorld]:
     yield FoundryWorld(f, b, f.defender_id, version, poisoned, stunned, ki)
     with postgres_engine.begin() as cleanup:
         cleanup.execute(text("SET LOCAL session_replication_role = replica"))
-        for table in (_COND, _RES, _LEGACY_COND, _LEGACY_RES):
+        for table in (_COND, _RES):
             cleanup.execute(
                 text(f"DELETE FROM {table} WHERE timeline_id = :t"), {"t": f.timeline_id}
             )
@@ -634,15 +592,7 @@ def test_a2_scoped_foundry_calls_write_a_rows_only_and_leave_campaign_b_untouche
             events = connection.execute(
                 text("SELECT count(*) FROM narrative.events WHERE campaign_id = :c"), {"c": b}
             ).scalar_one()
-            legacy = tuple(
-                tuple(r)
-                for table in (_LEGACY_COND, _LEGACY_RES)
-                for r in connection.execute(
-                    text(f"SELECT * FROM {table} WHERE timeline_id = :t ORDER BY 3"),
-                    {"t": f.timeline_id},
-                )
-            )
-            return (rows(connection, b), events, view, sheet, legacy)
+            return (rows(connection, b), events, view, sheet)
 
     def a_rows() -> tuple:
         with postgres_engine.connect() as connection:
@@ -740,7 +690,7 @@ def test_a2_scoped_foundry_calls_write_a_rows_only_and_leave_campaign_b_untouche
                 ),
                 {"c": f.campaign_id, "k": k},
             ).one()
-        assert (current, maximum) == (2, 3)  # A's row, not the legacy 1 of 4 and not B's 5 of 5
+        assert (current, maximum) == (2, 3)  # A's row, not B's 5 of 5
         assert b_state() == before_b
         snapshot, stored = writes(), receipts()
         assert len(stored) == len(before_receipts) + 2  # the adjust stored its own receipt

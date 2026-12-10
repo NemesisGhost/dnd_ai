@@ -15,8 +15,6 @@ lands, rather than growing them into a parallel write path.
 import hashlib
 import json
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime
 
 from sqlalchemy import Connection, text
@@ -3072,9 +3070,9 @@ def make_item_container(
     return item_instance_id
 
 
-def make_item_state(
+def make_campaign_item_state(
     connection: Connection,
-    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
     item_instance_id: uuid.UUID,
     *,
     quantity: int = 1,
@@ -3085,17 +3083,20 @@ def make_item_state(
     is_destroyed: bool = False,
     last_event_id: uuid.UUID | None = None,
 ) -> uuid.UUID:
+    """A campaign-keyed item-state row (`campaign.campaign_item_state`, revision 158; P15-C19 plan section 6.2).
+    `timeline_id` is the campaign's own (K1)."""
     value = connection.execute(
         text("""
-            INSERT INTO campaign.item_state
-                (timeline_id, item_instance_id, quantity, condition_percentage,
+            INSERT INTO campaign.campaign_item_state
+                (campaign_id, timeline_id, item_instance_id, quantity, condition_percentage,
                  charges_current, charges_maximum, is_equipped, is_destroyed, last_event_id)
-            VALUES (:timeline, :item, :quantity, :condition, :charges_cur, :charges_max,
-                    :equipped, :destroyed, :event)
-            RETURNING item_state_id
+            SELECT c.campaign_id, c.timeline_id, :item, :quantity, :condition, :charges_cur,
+                   :charges_max, :equipped, :destroyed, :event
+            FROM campaign.campaigns c WHERE c.campaign_id = :campaign
+            RETURNING campaign_item_state_id
         """),
         {
-            "timeline": timeline_id,
+            "campaign": campaign_id,
             "item": item_instance_id,
             "quantity": quantity,
             "condition": condition_percentage,
@@ -3103,6 +3104,72 @@ def make_item_state(
             "charges_max": charges_maximum,
             "equipped": is_equipped,
             "destroyed": is_destroyed,
+            "event": last_event_id,
+        },
+    ).scalar()
+    assert isinstance(value, uuid.UUID)
+    return value
+
+
+def make_campaign_inventory_entry(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    *,
+    holder_entity_id: uuid.UUID | None = None,
+    container_id: uuid.UUID | None = None,
+    location_id: uuid.UUID | None = None,
+    last_event_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """A campaign-keyed possession row (`campaign.campaign_inventory_entries`, revision 158; P15-C19 plan section 6.2)."""
+    value = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_inventory_entries
+                (campaign_id, timeline_id, item_instance_id, holder_entity_id, container_id,
+                 location_id, last_event_id)
+            SELECT c.campaign_id, c.timeline_id, :item, :holder, :container, :location, :event
+            FROM campaign.campaigns c WHERE c.campaign_id = :campaign
+            RETURNING campaign_inventory_entry_id
+        """),
+        {
+            "campaign": campaign_id,
+            "item": item_instance_id,
+            "holder": holder_entity_id,
+            "container": container_id,
+            "location": location_id,
+            "event": last_event_id,
+        },
+    ).scalar()
+    assert isinstance(value, uuid.UUID)
+    return value
+
+
+def make_campaign_item_attunement(
+    connection: Connection,
+    campaign_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    character_id: uuid.UUID,
+    *,
+    attuned_world_time_id: uuid.UUID | None = None,
+    broken_world_time_id: uuid.UUID | None = None,
+    last_event_id: uuid.UUID | None = None,
+) -> uuid.UUID:
+    """A campaign-keyed attunement row (`campaign.campaign_item_attunements`, revision 158; P15-C19 plan section 6.2)."""
+    value = connection.execute(
+        text("""
+            INSERT INTO campaign.campaign_item_attunements
+                (campaign_id, timeline_id, item_instance_id, character_id, attuned_world_time_id,
+                 broken_world_time_id, last_event_id)
+            SELECT c.campaign_id, c.timeline_id, :item, :character, :attuned, :broken, :event
+            FROM campaign.campaigns c WHERE c.campaign_id = :campaign
+            RETURNING campaign_item_attunement_id
+        """),
+        {
+            "campaign": campaign_id,
+            "item": item_instance_id,
+            "character": character_id,
+            "attuned": attuned_world_time_id,
+            "broken": broken_world_time_id,
             "event": last_event_id,
         },
     ).scalar()
@@ -3132,68 +3199,6 @@ def make_item_ownership(
             "item": item_instance_id,
             "owner": owner_entity_id,
             "acquired": acquired_world_time_id,
-            "event": last_event_id,
-        },
-    ).scalar()
-    assert isinstance(value, uuid.UUID)
-    return value
-
-
-def make_inventory_entry(
-    connection: Connection,
-    timeline_id: uuid.UUID,
-    item_instance_id: uuid.UUID,
-    *,
-    holder_entity_id: uuid.UUID | None = None,
-    container_id: uuid.UUID | None = None,
-    location_id: uuid.UUID | None = None,
-    last_event_id: uuid.UUID | None = None,
-) -> uuid.UUID:
-    value = connection.execute(
-        text("""
-            INSERT INTO campaign.inventory_entries
-                (timeline_id, item_instance_id, holder_entity_id, container_id, location_id,
-                 last_event_id)
-            VALUES (:timeline, :item, :holder, :container, :location, :event)
-            RETURNING inventory_entry_id
-        """),
-        {
-            "timeline": timeline_id,
-            "item": item_instance_id,
-            "holder": holder_entity_id,
-            "container": container_id,
-            "location": location_id,
-            "event": last_event_id,
-        },
-    ).scalar()
-    assert isinstance(value, uuid.UUID)
-    return value
-
-
-def make_item_attunement(
-    connection: Connection,
-    timeline_id: uuid.UUID,
-    item_instance_id: uuid.UUID,
-    character_id: uuid.UUID,
-    *,
-    attuned_world_time_id: uuid.UUID | None = None,
-    broken_world_time_id: uuid.UUID | None = None,
-    last_event_id: uuid.UUID | None = None,
-) -> uuid.UUID:
-    value = connection.execute(
-        text("""
-            INSERT INTO campaign.item_attunements
-                (timeline_id, item_instance_id, character_id, attuned_world_time_id,
-                 broken_world_time_id, last_event_id)
-            VALUES (:timeline, :item, :character, :attuned, :broken, :event)
-            RETURNING item_attunement_id
-        """),
-        {
-            "timeline": timeline_id,
-            "item": item_instance_id,
-            "character": character_id,
-            "attuned": attuned_world_time_id,
-            "broken": broken_world_time_id,
             "event": last_event_id,
         },
     ).scalar()
@@ -3381,108 +3386,6 @@ def make_encounter_turn(
     return value
 
 
-@contextmanager
-def legacy_character_state_fixture_write(connection: Connection) -> Iterator[None]:
-    """Allow a test to seed historical legacy rows after revision 161.
-
-    The bypass disables only the cutover refusal trigger, inside a savepoint; all FK, CHECK, and other row triggers
-    remain active. Runtime code and production scripts must never use this fixture helper.
-    """
-    with connection.begin_nested():
-        guarded = bool(
-            connection.execute(
-                text("""
-                SELECT EXISTS (
-                    SELECT 1 FROM pg_trigger
-                    WHERE tgrelid = 'campaign.character_state'::regclass
-                      AND tgname = 'tr_character_state_legacy_write_block'
-                      AND NOT tgisinternal
-                )
-            """)
-            ).scalar_one()
-        )
-        if guarded:
-            connection.execute(
-                text(
-                    "ALTER TABLE campaign.character_state DISABLE TRIGGER tr_character_state_legacy_write_block"
-                )
-            )
-        yield
-        if guarded:
-            connection.execute(
-                text(
-                    "ALTER TABLE campaign.character_state ENABLE TRIGGER tr_character_state_legacy_write_block"
-                )
-            )
-
-
-_LEGACY_G2_BLOCK_TRIGGERS = (
-    ("campaign.character_conditions", "tr_character_conditions_legacy_write_block"),
-    ("campaign.character_resources", "tr_character_resources_legacy_write_block"),
-)
-
-
-@contextmanager
-def legacy_condition_resource_fixture_write(connection: Connection) -> Iterator[None]:
-    """Allow a test to seed historical legacy condition and resource rows after revision 162 (P15-C18-S02-T01).
-
-    The bypass disables only the two G2 write-block triggers, inside a savepoint, and re-enables them on exit; every
-    foreign key, CHECK and other row trigger stays active. Runtime code and production scripts must never use it.
-    Before revision 162 the triggers do not exist and the helper changes nothing.
-    """
-    with connection.begin_nested():
-        guarded = [
-            (table, trigger)
-            for table, trigger in _LEGACY_G2_BLOCK_TRIGGERS
-            if connection.execute(
-                text("""
-                    SELECT EXISTS (
-                        SELECT 1 FROM pg_trigger
-                        WHERE tgrelid = CAST(:table AS regclass) AND tgname = :trigger AND NOT tgisinternal
-                    )
-                """),
-                {"table": table, "trigger": trigger},
-            ).scalar_one()
-        ]
-        for table, trigger in guarded:
-            connection.execute(text(f"ALTER TABLE {table} DISABLE TRIGGER {trigger}"))
-        yield
-        for table, trigger in guarded:
-            connection.execute(text(f"ALTER TABLE {table} ENABLE TRIGGER {trigger}"))
-
-
-def make_character_state(
-    connection: Connection,
-    timeline_id: uuid.UUID,
-    character_id: uuid.UUID,
-    *,
-    current_hit_points: int = 10,
-    maximum_hit_points: int = 10,
-    character_build_id: uuid.UUID | None = None,
-) -> None:
-    """character_build_id selects the character's active build on this
-    timeline (campaign.character_state.character_build_id) — see dnd_ai.
-    queries.character_sheet's own docstring for why this is the sole
-    active-build resolution rule. None (the default) leaves no active
-    build selected, matching every prior caller's expectation."""
-    with legacy_character_state_fixture_write(connection):
-        connection.execute(
-            text("""
-                INSERT INTO campaign.character_state
-                    (timeline_id, character_id, current_hit_points, maximum_hit_points,
-                     character_build_id)
-                VALUES (:timeline, :character, :current, :maximum, :build)
-            """),
-            {
-                "timeline": timeline_id,
-                "character": character_id,
-                "current": current_hit_points,
-                "maximum": maximum_hit_points,
-                "build": character_build_id,
-            },
-        )
-
-
 def make_campaign_character_state(
     connection: Connection,
     campaign_id: uuid.UUID,
@@ -3494,7 +3397,7 @@ def make_campaign_character_state(
 ) -> None:
     """A campaign-keyed character-core row (`campaign.campaign_character_state`, revision 157; P15-C17 plan §6.1).
     `timeline_id` is the campaign's own (K1) and the origin is `initialized`, as `initialize_character_state` will
-    write it after the G1 switch. `make_character_state` stays for tests that prove legacy rows are ignored."""
+    write it after the G1 switch."""
     inserted = connection.execute(
         text("""
             INSERT INTO campaign.campaign_character_state
@@ -3557,8 +3460,7 @@ def make_campaign_character_condition(
     last_event_id: uuid.UUID | None = None,
 ) -> None:
     """A campaign-keyed condition row (`campaign.campaign_character_conditions`, revision 157; P15-C18 plan §6.1).
-    `timeline_id` is the campaign's own (K1). `make_character_condition` stays for tests that prove legacy rows are
-    inert."""
+    `timeline_id` is the campaign's own (K1)."""
     inserted = connection.execute(
         text("""
             INSERT INTO campaign.campaign_character_conditions
@@ -3578,31 +3480,6 @@ def make_campaign_character_condition(
     assert inserted.rowcount == 1, f"no campaign {campaign_id}"
 
 
-def make_character_condition(
-    connection: Connection,
-    timeline_id: uuid.UUID,
-    character_id: uuid.UUID,
-    condition_id: uuid.UUID,
-    *,
-    source_description: str | None = None,
-) -> None:
-    """A legacy condition row, seeded through the revision-162 fixture helper (tests that prove legacy rows are inert)."""
-    with legacy_condition_resource_fixture_write(connection):
-        connection.execute(
-            text("""
-                INSERT INTO campaign.character_conditions
-                    (timeline_id, character_id, condition_id, source_description)
-                VALUES (:timeline, :character, :condition, :source)
-            """),
-            {
-                "timeline": timeline_id,
-                "character": character_id,
-                "condition": condition_id,
-                "source": source_description,
-            },
-        )
-
-
 def make_campaign_character_resource(
     connection: Connection,
     campaign_id: uuid.UUID,
@@ -3614,7 +3491,7 @@ def make_campaign_character_resource(
 ) -> None:
     """A campaign-keyed resource row (`campaign.campaign_character_resources`, revision 157; P15-C18 plan §6.2),
     tracked as `track_character_resource` would: no event, `last_event_id` NULL. `timeline_id` is the campaign's own
-    (K1). `make_character_resource` stays for tests that prove legacy rows are inert."""
+    (K1)."""
     inserted = connection.execute(
         text("""
             INSERT INTO campaign.campaign_character_resources
@@ -3633,33 +3510,6 @@ def make_campaign_character_resource(
         },
     )
     assert inserted.rowcount == 1, f"no campaign {campaign_id}"
-
-
-def make_character_resource(
-    connection: Connection,
-    timeline_id: uuid.UUID,
-    character_id: uuid.UUID,
-    resource_definition_id: uuid.UUID,
-    *,
-    current_amount: int = 1,
-    maximum_amount: int = 1,
-) -> None:
-    """A legacy resource row, seeded through the revision-162 fixture helper (tests that prove legacy rows are inert)."""
-    with legacy_condition_resource_fixture_write(connection):
-        connection.execute(
-            text("""
-                INSERT INTO campaign.character_resources
-                    (timeline_id, character_id, resource_definition_id, current_amount, maximum_amount)
-                VALUES (:timeline, :character, :resource, :current, :maximum)
-            """),
-            {
-                "timeline": timeline_id,
-                "character": character_id,
-                "resource": resource_definition_id,
-                "current": current_amount,
-                "maximum": maximum_amount,
-            },
-        )
 
 
 def make_character_location_history(

@@ -422,6 +422,8 @@ from dnd_ai.commands.entity_lifecycle import (
     publish_entity_as_canon,
     submit_entity_for_review,
 )
+from dnd_ai.commands.item_operations import award_item
+from dnd_ai.commands.items import _transfer_item_possession_impl
 from dnd_ai.commands.local_auth import (
     _activate_local_account_impl,
     _create_local_account_impl,
@@ -4975,68 +4977,99 @@ def _ensure_item_instance(
     return item_id
 
 
-def _ensure_item_state(
+def _ensure_item_award(
     connection: Connection,
     summary: _Summary,
     *,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
     timeline_id: uuid.UUID,
     item_instance_id: uuid.UUID,
     item_name: str,
-    charges_current: int,
-    charges_maximum: int,
+    holder_entity_id: uuid.UUID,
 ) -> None:
-    label = f"item state: {item_name!r}"
-    existing = connection.execute(
-        text("SELECT 1 FROM campaign.item_state WHERE timeline_id = :t AND item_instance_id = :i"),
-        {"t": timeline_id, "i": item_instance_id},
-    ).scalar()
-    if existing is not None:
-        summary.add(created=False, label=label, record_id=item_instance_id)
-        return
-    connection.execute(
-        text("""
-            -- authored-content-direct-insert: allowed (dev fixture: an item with state and custody for the dev world)
-            INSERT INTO campaign.item_state
-                (timeline_id, item_instance_id, quantity, charges_current, charges_maximum)
-            VALUES (:t, :i, 1, :cur, :max)
-        """),
-        {"t": timeline_id, "i": item_instance_id, "cur": charges_current, "max": charges_maximum},
-    )
-    summary.add(created=True, label=label, record_id=item_instance_id)
-
-
-def _ensure_inventory_entry(
-    connection: Connection,
-    summary: _Summary,
-    *,
-    timeline_id: uuid.UUID,
-    item_instance_id: uuid.UUID,
-    item_name: str,
-    holder_entity_id: uuid.UUID | None,
-    location_id: uuid.UUID | None,
-) -> None:
-    where = "holder_entity_id = :h" if holder_entity_id is not None else "location_id = :l"
+    """Award the fixture item to `holder_entity_id` in `campaign_id` through `award_item` (P15-C19-S01-T02, plan R8:
+    the script creates and changes item state only through the commands), with the explicit ownership intent
+    `unchanged`, at the campaign clock's current world time. A campaign that already holds the item is reused as is.
+    No charges are seeded (no command sets them; they belong to definition mechanics, a later phase). The script
+    refuses explicitly when the campaign has no clock, rather than creating a time or moving it."""
     label = f"inventory entry: {item_name!r}"
     existing = connection.execute(
         text(
-            f"SELECT 1 FROM campaign.inventory_entries "
-            f"WHERE timeline_id = :t AND item_instance_id = :i AND {where}"
+            "SELECT 1 FROM campaign.campaign_inventory_entries "
+            "WHERE campaign_id = :c AND item_instance_id = :i"
         ),
-        {"t": timeline_id, "i": item_instance_id, "h": holder_entity_id, "l": location_id},
+        {"c": campaign_id, "i": item_instance_id},
     ).scalar()
     if existing is not None:
         summary.add(created=False, label=label, record_id=item_instance_id)
         return
-    connection.execute(
-        text("""
-            -- authored-content-direct-insert: allowed (dev fixture: an item with state and custody for the dev world)
-            INSERT INTO campaign.inventory_entries
-                (timeline_id, item_instance_id, holder_entity_id, location_id)
-            VALUES (:t, :i, :h, :l)
-        """),
-        {"t": timeline_id, "i": item_instance_id, "h": holder_entity_id, "l": location_id},
+    clock = _require_fixture_clock(connection, campaign_id, timeline_id, what=label)
+    award_item(
+        connection,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
+        item_instance_id=item_instance_id,
+        holder_entity_id=holder_entity_id,
+        expected_last_event_id=None,
+        ownership="unchanged",
+        world_time_id=clock,
+        plan=_script_plan(connection, campaign_id, actor_user_id),
     )
     summary.add(created=True, label=label, record_id=item_instance_id)
+
+
+def _ensure_item_placement(
+    connection: Connection,
+    summary: _Summary,
+    *,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    timeline_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    item_name: str,
+    location_id: uuid.UUID,
+) -> None:
+    """Place the fixture item at `location_id` in `campaign_id` through the transfer command (plan R8), with the
+    explicit ownership intent `unchanged`, at the campaign clock's current world time. A campaign that already
+    records a place for the item is reused as is."""
+    label = f"inventory entry: {item_name!r}"
+    existing = connection.execute(
+        text(
+            "SELECT 1 FROM campaign.campaign_inventory_entries "
+            "WHERE campaign_id = :c AND item_instance_id = :i"
+        ),
+        {"c": campaign_id, "i": item_instance_id},
+    ).scalar()
+    if existing is not None:
+        summary.add(created=False, label=label, record_id=item_instance_id)
+        return
+    clock = _require_fixture_clock(connection, campaign_id, timeline_id, what=label)
+    _transfer_item_possession_impl(
+        connection,
+        item_instance_id=item_instance_id,
+        timeline_id=timeline_id,
+        world_time_id=clock,
+        location_id=location_id,
+        campaign_id=campaign_id,
+        expected_last_event_id=None,
+        ownership="unchanged",
+        actor_user_id=actor_user_id,
+    )
+    summary.add(created=True, label=label, record_id=item_instance_id)
+
+
+def _require_fixture_clock(
+    connection: Connection, campaign_id: uuid.UUID, timeline_id: uuid.UUID, *, what: str
+) -> uuid.UUID:
+    """The campaign's current world time, or an explicit refusal (plan R8: the script never invents a clock)."""
+    clock = resolve_effective_clock(connection, timeline_id=timeline_id)
+    if clock is None:
+        raise SystemExit(
+            f"campaign {campaign_id} has no campaign clock, so {what} has no world time to be recorded "
+            "at; set the clock first (this script does not invent one)."
+        )
+    return clock.world_time_id
 
 
 def _ensure_historical_event(
@@ -5509,24 +5542,6 @@ def _ensure_world_and_knowledge_fixtures(
         origin_notes=_HELD_ITEM_ORIGIN,
         item_definition_id=item_definition_id,
     )
-    _ensure_item_state(
-        connection,
-        summary,
-        timeline_id=timeline_a_id,
-        item_instance_id=held_item_id,
-        item_name=_HELD_ITEM_NAME,
-        charges_current=3,
-        charges_maximum=3,
-    )
-    _ensure_inventory_entry(
-        connection,
-        summary,
-        timeline_id=timeline_a_id,
-        item_instance_id=held_item_id,
-        item_name=_HELD_ITEM_NAME,
-        holder_entity_id=character_a_id,
-        location_id=None,
-    )
     loose_item_id = _ensure_item_instance(
         connection,
         summary,
@@ -5534,24 +5549,6 @@ def _ensure_world_and_knowledge_fixtures(
         name=_LOOSE_ITEM_NAME,
         origin_notes=_LOOSE_ITEM_ORIGIN,
         item_definition_id=item_definition_id,
-    )
-    _ensure_item_state(
-        connection,
-        summary,
-        timeline_id=timeline_a_id,
-        item_instance_id=loose_item_id,
-        item_name=_LOOSE_ITEM_NAME,
-        charges_current=1,
-        charges_maximum=1,
-    )
-    _ensure_inventory_entry(
-        connection,
-        summary,
-        timeline_id=timeline_a_id,
-        item_instance_id=loose_item_id,
-        item_name=_LOOSE_ITEM_NAME,
-        holder_entity_id=None,
-        location_id=a_locations["The Tidebound Crypt"],
     )
 
     # --- historical events + a relationship ----------------------------
@@ -5602,6 +5599,29 @@ def _ensure_world_and_knowledge_fixtures(
             ON CONFLICT (timeline_id) DO NOTHING
         """),
         {"t": timeline_a_id, "w": membership_start},
+    )
+    # The item possession is recorded through the commands at the campaign clock (P15-C19-S01-T02, plan R8), so
+    # it comes after the section above that gives the fixture timeline its clock when it has none.
+    assert _world_time_actor_user_id is not None, "the fixture user is set at the start of _run"
+    _ensure_item_award(
+        connection,
+        summary,
+        campaign_id=campaign_a_id,
+        actor_user_id=_world_time_actor_user_id,
+        timeline_id=timeline_a_id,
+        item_instance_id=held_item_id,
+        item_name=_HELD_ITEM_NAME,
+        holder_entity_id=character_a_id,
+    )
+    _ensure_item_placement(
+        connection,
+        summary,
+        campaign_id=campaign_a_id,
+        actor_user_id=_world_time_actor_user_id,
+        timeline_id=timeline_a_id,
+        item_instance_id=loose_item_id,
+        item_name=_LOOSE_ITEM_NAME,
+        location_id=a_locations["The Tidebound Crypt"],
     )
     _ensure_party_membership(
         connection,

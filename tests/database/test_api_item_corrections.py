@@ -91,7 +91,11 @@ def test_a_correction_is_refused_once_the_item_has_moved_on(s: ContentSetup) -> 
     later = op(s, item_id, "equip", first["last_event_id"]).json()
     preview = s.gm.get(events_url(s, first["event_id"], "/correction-preview")).json()
     assert preview["can_correct"] is False
-    assert {e["reason"] for e in preview["effects"]} == {"state_changed"}
+    # Adapted (R19-11): the award's shared-ownership effect is judged on the ownership token, which nothing
+    # changed, so only its mechanical effects are stale; the correction is still refused as a whole.
+    reasons = {e["component"]: e["reason"] for e in preview["effects"]}
+    assert reasons.pop("item_ownership") is None
+    assert set(reasons.values()) == {"state_changed"}
     refused = void(s, first["event_id"])
     assert (
         refused.status_code == 409
@@ -131,7 +135,10 @@ def test_voiding_an_attunement_and_its_end(s: ContentSetup) -> None:
     assert void(s, ended["event_id"]).status_code == 200
     assert view(s, item_id)["attuned_to"]["entity_id"] == holder
     assert void(s, attuned["event_id"]).status_code == 200
-    assert view(s, item_id)["attuned_to"] is None and rows(s, "item_attunements", item_id) == 0
+    assert (
+        view(s, item_id)["attuned_to"] is None
+        and rows(s, "campaign_item_attunements", item_id) == 0
+    )
 
 
 def test_a_destroy_can_be_voided_while_it_is_the_latest_event(s: ContentSetup) -> None:

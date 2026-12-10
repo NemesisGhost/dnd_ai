@@ -1,6 +1,6 @@
 # ADR 0021: Shared actor identity, campaign control, and authoring responsibility
 
-- **Status**: Accepted by the owner on 2026-11-06, as reviewed at `2ca4648` (the ADR file is unchanged from that revision). R19-P0 architecture deliverable, first drafted at `10a1a4e` and corrected after independent reviews: R19-01 to R19-04, then R19-10 to R19-13 and residual R19-02 at `74a10cb`, then R19-14 to R19-16 and residual items at `6ea0e73`, then residual R19-14 (withheld unclassified effects, with the Owner-approved stricter attribution rule of 2026-11-03) at `e812dcf`, then the universal event-effect disclosure rule (Owner-approved 2026-11-03) at `678db69`, then the confirmed attribution policy (`authorized_at_write` and `migration_reviewed` bases, Owner-approved 2026-11-03) at `2d17acf`. The second-review content (§2.8 controller path, §3.1.1 tokens and intent, §3.3 events, §3.7 item versions, §3.8 migration protocol) is proposed design, **not implemented, enabled or tested**. Owner decisions recorded, all 2026-11-02:
+- **Status**: Accepted by the owner on 2026-11-06, as reviewed at `2ca4648` (original acceptance scope, with subsequent amendments recorded below). R19-P0 architecture deliverable, first drafted at `10a1a4e` and corrected after independent reviews: R19-01 to R19-04, then R19-10 to R19-13 and residual R19-02 at `74a10cb`, then R19-14 to R19-16 and residual items at `6ea0e73`, then residual R19-14 (withheld unclassified effects, with the Owner-approved stricter attribution rule of 2026-11-03) at `e812dcf`, then the universal event-effect disclosure rule (Owner-approved 2026-11-03) at `678db69`, then the confirmed attribution policy (`authorized_at_write` and `migration_reviewed` bases, Owner-approved 2026-11-03) at `2d17acf`. The second-review content (§2.8 controller path, §3.1.1 tokens and intent, §3.3 events, §3.7 item versions, §3.8 migration protocol) is proposed design, **not implemented, enabled or tested**. Owner decisions recorded, all 2026-11-02:
   - **OD-1, Owner-approved:** independent mechanical state per campaign (§3).
   - **OD-20, Owner-approved:** shared narrative ownership and location; campaign-specific mechanical possession (§3.1.1).
   - **OD-21, Owner-approved:** separately authorized lineage seeding and cross-campaign copy, both disabled until enablement acceptance (§3.6).
@@ -26,7 +26,16 @@
   - The provisions that existed only to preserve that data are withdrawn throughout Phase 15 (§4.9): authoring responsibility, builds, the §3.8 mechanical-state migration, legacy controller promotion and the portrayal backfill. They are marked in place, and their text is kept as history.
   - API and client compatibility and the fresh-schema, authorization, atomicity and recovery checks remain.
   - OD-C13-2, OD-C13-6, OD-C13-7, OD-C13-8 and OD-C14-1 were approved the same day (§4.9).
-- **Acceptance record**: Owner approval followed independent review at `2ca4648`; the reviewed ADR content is unchanged. R19-P0 completion separately retains the plan criterion that the primary PC acknowledge ADR 0021. P03-B/P03-C/P03-S contracts freeze only after their applicable checkpoints and acceptance gates.
+
+  Owner decision recorded 2026-12-08 (**amendment A-2**, after acceptance):
+  - The application is pre-release until Phase 17 delivers the deployable application. Existing application data and intermediate designs need no preservation.
+  - Backfills, dual reads, compatibility layers and staged retirement whose only purpose is preserving pre-release installations are not required. Obsolete storage may be removed once nothing reads it.
+  - Per-family recovery drills and activation gates are withdrawn as pre-release development prerequisites. They are marked withdrawn, not passed; completed drill evidence stays.
+  - One consolidated backup and restore verification remains a Phase 17 release-readiness requirement.
+  - Targeted correctness and security checks, exact-head CI, and current client compatibility where actually required remain. Destructive operations on the owner's real databases still need explicit owner authorization (§4.10).
+  Owner clarification recorded 2026-12-08 ([§4.11](#material-timeline-history)). Routine mechanics may differ by campaign. Shared material timeline history and its enforcement are a Phase 16 requirement.
+
+- **Acceptance record**: Owner approval followed independent review at `2ca4648`; the original reviewed text is retained with prospective amendments. R19-P0 completion separately retains the plan criterion that the primary PC acknowledge ADR 0021. P03-B/P03-C/P03-S contracts freeze only after their applicable checkpoints and acceptance gates.
 - **Date**: 2026-11-02
 - **Would amend, once accepted**: [ADR 0020](0020-scoped-system-world-and-campaign-roles.md) decision 6, for player-character identity only (§4.6). ADR 0020 remains fully in force until this ADR is accepted *and* the P03-C cutover for each character has completed.
 - **Implemented by**: Phase 15 checkpoints P03-A, P03-B, P03-C, and **P03-S** (campaign mechanical-state isolation, §3). The P03-S name is provisional; Phase 15 may fold it into P03-B/C, but it must precede controller operations that write state ([roadmap](../delivery/roadmap.md) §8, 15H). Phase 19 consumes the contracts ([rules foundations §5.1](../delivery/rules-foundations.md#51-actor-contract-owner-phase-15)) and implements none of them.
@@ -221,6 +230,8 @@ No operation re-checks against a cached `AccessContext`.
 
 ### 3. Campaign mechanical-state isolation (owner decision OD-1: **Owner-approved**, 2026-11-02)
 
+> The [2026-12-08 clarification](#material-timeline-history) governs future delivery. This section records the original decision and the basis for the Phase 15 implementation.
+
 **Binding owner decision:** campaigns sharing a world or timeline must maintain independent mechanical character state.
 
 This replaces the earlier proposal, which is withdrawn. That proposal allowed campaign-scoped builds only on single-campaign timelines, required an acknowledgement for cross-campaign activation, and allowed one controlling campaign per timeline.
@@ -317,7 +328,7 @@ P03-S changes every boundary:
 
 #### 3.2 Campaign-keyed storage (Phase 15, checkpoint P03-S)
 
-The new tables are additive. The legacy tables are retained.
+The new tables are additive. The legacy tables are retained. *[Superseded by A-2 (§4.10), 2026-12-08: a legacy table may be removed once its family's readers and writers have switched; P15-C19 removes all six ([C19 plan §3.10](../delivery/p15-c19-item-state-cutover-plan.md#310-removing-retired-storage-s02-t01-revision-164)).]*
 
 | New table | Key | Mirrors | Additional invariants |
 |---|---|---|---|
@@ -715,7 +726,7 @@ The supported deployment is self-hosted Docker Compose on one host (ADR 0012, AD
    - **Data rollback before a group's writer cutover:** drop or empty that group's new rows. Legacy rows are untouched.
    - **After a group's writer cutover, once any campaign row has diverged:** the only data rollback is **restoring the backup taken in that group's stopped-writer window immediately before cutover**. This discards every write made after it. The backup is verified restorable before cutover (the Phase 17 runbook).
    - A reverse copy into legacy tables is not a supported rollback.
-   - Legacy tables are never dropped in Phase 15.
+   - Legacy tables are never dropped in Phase 15. *[Superseded by A-2 (§4.10), 2026-12-08.]*
 
 #### 3.9 Affected tables, commands, resolvers and APIs
 
@@ -723,8 +734,8 @@ The owner is Phase 15, P03-S, unless noted.
 
 | Kind | Item | Change |
 |---|---|---|
-| Tables | `campaign.character_state`, `character_conditions`, `character_resources` | Legacy, read-only after cutover; replaced by the campaign tables |
-| Tables | `campaign.item_state`, `inventory_entries`, `item_attunements` | Same |
+| Tables | `campaign.character_state`, `character_conditions`, `character_resources` | Legacy, read-only after cutover; replaced by the campaign tables *(A-2, 2026-12-08: removed once unread, by P15-C19 revision 164)* |
+| Tables | `campaign.item_state`, `inventory_entries`, `item_attunements` | Same *(A-2: switched and removed in P15-C19)* |
 | Tables | `narrative.event_effects` / `narrative.events` | Campaign required for new mechanical effects (deferred trigger) |
 | Tables | `rules.world_rulesets` dependency guard (revisions 031/035/037) | Extend to the new tables |
 | Commands | `commands/character_builds.py` (`initialize_character_state`, `activate_character_build`) | Campaign rows; per-campaign version guard |
@@ -905,6 +916,35 @@ All application data that exists before release is disposable test data. Nothing
 | §7 portrayal re-key steps 2–3 (backfill, chain and count verification) and its backup gate | **Withdrawn.** The re-key is a schema change on disposable data. |
 | §8 items 1–2 (manifest, old-versus-new comparison), 3 (preserve existing UUIDs and rows) and 6 (backup-gated irreversible steps) | Withdrawn for pre-release data. Item 5 (compatibility adapters) **remains**. |
 | Acceptance scenarios for restored-copy migration, manifest dispositions, family drift and "rollback leaves the legacy tables byte-identical" | Withdrawn. The isolation, concurrency, clock, disclosure (R19-10 to R19-14 and residual), routing and OD-4a/OD-18 scenarios **remain**. |
+
+#### 4.10 Amendment A-2: pre-release until Phase 17 (owner decision 2026-12-08)
+
+The application stays pre-release until Phase 17 delivers the deployable application. Existing application data and intermediate designs need no preservation. A-1 stays in force; A-2 extends it from data to the mechanisms built to protect data.
+
+| Rule | Meaning |
+|---|---|
+| No preservation mechanisms for pre-release installations | Backfills, dual reads, compatibility layers and staged retirement whose only purpose is preserving a pre-release installation are not required. Obsolete storage and code may be removed as soon as nothing reads them, by a new migration; merged migrations are never edited. A new family switch removes its legacy storage instead of adding a write block for it. |
+| Per-family recovery drills and activation gates withdrawn | The g2-live and g3-live recovery drills, and the separate per-family activation events and criteria (P15-C17 §8.5, P15-C18 §8.4–§8.5), are withdrawn as pre-release development prerequisites. They are marked **withdrawn, not passed**. Nothing that depended on them waits for them; it waits for the family's merge instead. |
+| Completed evidence preserved | g4-live (PASS, P15-C16 §10.23) and g1-live (PASS with verification limits, P15-C17 §10.18–§10.19) and every historical result stay exactly as recorded. |
+| One consolidated recovery check | Backup and restore of the release schema, including every campaign-keyed mechanical table, the effect registry, event attributions and per-campaign divergence, is verified once as a Phase 17 release-readiness requirement ([restore](../delivery/work-register.md#restore); T62, T69 as restated). |
+| Kept | Targeted correctness and security checks, mutation probes where they discriminate, exact-head CI on every checkpoint PR, fresh-schema install and the CI downgrade round trip, and compatibility for a client that actually uses a contract today (the portal and the Foundry module). |
+| Destructive operations on the owner's databases | Still need the owner's explicit authorization. A-2 authorizes no reset, restore, deletion or migration of a real database. Agents never run one against the owner's databases; upgrading such a database past a revision that removes storage is the owner's own act, under that revision's recorded precondition. |
+
+**Effect on this ADR:** §3.2's "the legacy tables are retained" and §3.8 item 7's "legacy tables are never dropped in Phase 15" are superseded. The §3.9 legacy-table rows are removed in P15-C19 ([C19 plan](../delivery/p15-c19-item-state-cutover-plan.md)). Revisions 161 and 162 stay in history; their write blocks are removed with their tables. OD-C17-2 (the owner's development database) stays open as the owner's own choice and gates no development task.
+
+#### 4.11 Material timeline history (owner clarification, 2026-12-08)
+
+<a id="material-timeline-history"></a>
+
+Campaigns on the same timeline share entity identities and material history. Different timelines may diverge. Campaigns may play at different world times. Different values at different times do not by themselves conflict.
+
+- **OD-1 is narrowed prospectively.** Resource spending and recovery, spell slots, charges, ordinary HP damage/healing and temporary HP may remain campaign-local. Resource expenditure mismatches must never enter shared-history conflict evaluation. Creation, destruction, death, revival, persistent transformation and other material changes require the Phase 16 consistency contract. Separate the parts of a mixed operation, such as spending an item charge and destroying the item when its last charge is spent.
+- **OD-20 and OD-22 are narrowed prospectively.** Legal ownership and possession remain distinct. Ownership, possession and location, including unheld whereabouts, can assert persistent facts. Phase 16 must decide which intents or effects do so. A condition, equipment operation, build change or numerical adjustment has no automatic material classification.
+- **OD-21 and access scope.** The disabled seeding and copy operations gain no enablement or authority from this decision. Phase 16 defines branch inheritance for material history. Campaign control, authoring authorization, origin attribution, audience visibility, private knowledge and source access continue to have independent rules.
+
+Phase 15 stores and validates routine mechanics against campaign rows. Its existing item paths can also store campaign-local effects that describe material changes. Shared legal ownership and location paths already exist, but they do not make all material writes mutually consistent at effective world time. Phase 15 evidence remains valid for the behavior it exercised. Scope Phase 15 acceptance to its implemented contracts and record the interim material-state limitation. Phase 15 exit does not depend on Phase 16 delivery. This clarification introduces no runtime restriction or acceptance verdict. It supersedes the earlier investigation's broader interpretation of independent mechanics as a conflict.
+
+[P16 material-history requirements](../delivery/roadmap.md#16f-material-timeline-history-and-canonization) define the delivery boundary. [P16 execution](../delivery/work-register.md#p16-c04) owns implementation and evidence.
 
 ### 5. Builds: definition scope versus activation
 

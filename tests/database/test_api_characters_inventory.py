@@ -34,15 +34,15 @@ from tests.factories import (
     make_access_group,
     make_access_group_membership,
     make_campaign,
+    make_campaign_inventory_entry,
+    make_campaign_item_state,
     make_campaign_membership,
     make_character,
     make_character_relationship_type,
-    make_inventory_entry,
     make_item_definition,
     make_item_identification,
     make_item_instance,
     make_item_ownership,
-    make_item_state,
     make_membership_character_relationship,
     make_membership_role,
     make_relationship_type_capability,
@@ -80,12 +80,12 @@ class Fixture:
         self.mundane_item_id = make_item_instance(
             connection, self.world_id, mundane_definition_id, name="A Longsword"
         )
-        make_item_state(connection, self.timeline_id, self.mundane_item_id, quantity=1)
+        make_campaign_item_state(connection, self.campaign_id, self.mundane_item_id, quantity=1)
         make_item_ownership(
             connection, self.timeline_id, self.mundane_item_id, owner_entity_id=self.character_id
         )
-        make_inventory_entry(
-            connection, self.timeline_id, self.mundane_item_id, holder_entity_id=self.character_id
+        make_campaign_inventory_entry(
+            connection, self.campaign_id, self.mundane_item_id, holder_entity_id=self.character_id
         )
 
         self.ring_definition_id = make_item_definition(
@@ -99,9 +99,9 @@ class Fixture:
         self.ring_item_id = make_item_instance(
             connection, self.world_id, self.ring_definition_id, name="A Mysterious Ring"
         )
-        make_item_state(connection, self.timeline_id, self.ring_item_id, quantity=1)
-        make_inventory_entry(
-            connection, self.timeline_id, self.ring_item_id, holder_entity_id=self.character_id
+        make_campaign_item_state(connection, self.campaign_id, self.ring_item_id, quantity=1)
+        make_campaign_inventory_entry(
+            connection, self.campaign_id, self.ring_item_id, holder_entity_id=self.character_id
         )
         # No knowledge.item_identification row at all — defaults to
         # 'unidentified', properties hidden.
@@ -117,9 +117,9 @@ class Fixture:
         self.partial_item_id = make_item_instance(
             connection, self.world_id, self.partial_definition_id, name="A Strange Wand"
         )
-        make_item_state(connection, self.timeline_id, self.partial_item_id, quantity=1)
-        make_inventory_entry(
-            connection, self.timeline_id, self.partial_item_id, holder_entity_id=self.character_id
+        make_campaign_item_state(connection, self.campaign_id, self.partial_item_id, quantity=1)
+        make_campaign_inventory_entry(
+            connection, self.campaign_id, self.partial_item_id, holder_entity_id=self.character_id
         )
         make_item_identification(
             connection,
@@ -141,9 +141,9 @@ class Fixture:
         self.full_item_id = make_item_instance(
             connection, self.world_id, self.full_definition_id, name="A Sunblade"
         )
-        make_item_state(connection, self.timeline_id, self.full_item_id, quantity=1)
-        make_inventory_entry(
-            connection, self.timeline_id, self.full_item_id, holder_entity_id=self.character_id
+        make_campaign_item_state(connection, self.campaign_id, self.full_item_id, quantity=1)
+        make_campaign_inventory_entry(
+            connection, self.campaign_id, self.full_item_id, holder_entity_id=self.character_id
         )
         make_item_identification(
             connection,
@@ -397,7 +397,7 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             )
             cleanup.execute(
                 text("""
-                    DELETE FROM campaign.inventory_entries WHERE timeline_id IN (
+                    DELETE FROM campaign.campaign_inventory_entries WHERE timeline_id IN (
                         SELECT timeline_id FROM campaign.timelines WHERE world_id = :w
                     )
                 """),
@@ -413,7 +413,7 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
             )
             cleanup.execute(
                 text("""
-                    DELETE FROM campaign.item_state WHERE timeline_id IN (
+                    DELETE FROM campaign.campaign_item_state WHERE timeline_id IN (
                         SELECT timeline_id FROM campaign.timelines WHERE world_id = :w
                     )
                 """),

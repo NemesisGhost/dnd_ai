@@ -144,6 +144,9 @@ def _make(w: World, kind: str) -> tuple[uuid.UUID, Callable[[], object]]:
             world_time_id=w.world_time_id,
             location_id=holder,
             campaign_id=w.campaign_id,
+            # Adapted: the token and the intent have no defaults now; the item has no state and keeps its owner.
+            expected_last_event_id=None,
+            ownership="unchanged",
         )
     if kind == "event_participant":
         entity = make_location(w.c, w.world_id, name="Participant")

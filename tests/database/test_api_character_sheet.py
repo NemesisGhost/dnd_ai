@@ -284,13 +284,6 @@ def f(postgres_engine: Engine) -> Iterator[Fixture]:
                 """),
                 {"w": world_id},
             )
-            cleanup.execute(
-                text(
-                    "DELETE FROM campaign.character_state WHERE timeline_id IN "
-                    "(SELECT timeline_id FROM campaign.timelines WHERE world_id = :w)"
-                ),
-                {"w": world_id},
-            )
             cleanup.execute(  # P15-C17: campaign-keyed state, written by the switched commands
                 text(
                     "DELETE FROM campaign.campaign_character_state WHERE timeline_id IN "

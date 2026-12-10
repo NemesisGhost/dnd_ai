@@ -36,9 +36,10 @@ check of its own.
 
 Unlike `dnd_ai.api.encounters`, there is no encounter-style "does this
 resource belong to my campaign" ownership check here: neither
-`world.item_instances` nor `campaign.inventory_entries`/`knowledge.
-item_identification` carries a `campaign_id` at all — they are scoped by
-`timeline_id`, which these routes always take from the resolved
+`world.item_instances` nor `knowledge.item_identification` carries a
+`campaign_id` — they are scoped by `timeline_id`; possession and item state
+(`campaign.campaign_inventory_entries`, `campaign_item_state`) are the route
+campaign's own rows, keyed by the `campaign_id` which these routes always take from the resolved
 `AccessContext` (the campaign's own pinned timeline), never from the
 request body. An item instance from a different world/timeline than the
 campaign's is rejected atomically by `campaign.
@@ -77,10 +78,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import Connection
 
-from dnd_ai.commands.item_operations import UNSET
+from dnd_ai.commands.item_operations import UNSET, require_ownership_token
 from dnd_ai.commands.items import _identify_item_impl, _transfer_item_possession_impl
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authorization import AuthorizationPlan
+from dnd_ai.domain.item_runtime import OwnershipIntent, OwnershipIntentRequiredError
 from dnd_ai.domain.session_authoring import SessionTimeRequiredError
 from dnd_ai.queries.campaign_clock import resolve_effective_clock
 
@@ -108,7 +110,7 @@ _IDENTIFY_COMMAND_NAME = "identify_item"
 
 # audit.change_actions.code (revision 007 seed) both routes record: each
 # call updates an existing conceptual resource's possession/identification
-# state, whether or not a campaign.inventory_entries/knowledge.
+# state, whether or not a campaign.campaign_inventory_entries/knowledge.
 # item_identification row already existed — "updated" fits a first
 # placement/identification too, the same way dnd_ai.commands.items' own
 # module docstring treats "insert vs. update the state row" as an
@@ -124,11 +126,15 @@ _UPDATED_CHANGE_ACTION = "updated"
 class TransferItemPossessionRequest(BaseModel):
     # Omitted: the campaign clock (Phase 15.3B-1b).
     world_time_id: uuid.UUID | None = None
-    # The event the caller last saw for this item (`null` when it had no state yet). Omit the key
-    # to skip the check (adapters that predate it).
-    expected_last_event_id: uuid.UUID | None = None
-    # Make the new holder the owner as well.
-    transfer_ownership: bool = False
+    # The event the caller last saw for this item (`null` when it had no state yet). Required: the
+    # key may not be omitted (plan R2).
+    expected_last_event_id: uuid.UUID | None
+    # Whether the transfer changes the shared owner. Required, with no default (R19-12): a missing
+    # value is 422 `ownership_intent_required`, raised before anything is reserved or written.
+    ownership: OwnershipIntent | None = None
+    # The ownership revision last seen: required (the key, `null` when the item has no owner row)
+    # for `assign_to_holder`, otherwise ignored.
+    expected_ownership_event_id: uuid.UUID | None = None
     holder_entity_id: uuid.UUID | None = None
     container_id: uuid.UUID | None = None
     location_id: uuid.UUID | None = None
@@ -191,6 +197,16 @@ def transfer_item_possession_endpoint(
     idempotency_key: Annotated[str | None, Depends(get_idempotency_key)],
     correlation_id: Annotated[str | None, Depends(get_request_correlation_id)],
 ) -> TransferItemPossessionResponse:
+    if body.ownership is None:
+        raise OwnershipIntentRequiredError("ownership is required")
+    expected_ownership = (
+        body.expected_ownership_event_id
+        if "expected_ownership_event_id" in body.model_fields_set
+        else UNSET
+    )
+    require_ownership_token(
+        body.ownership, expected_ownership
+    )  # before any idempotency lookup (F1)
     reservation_id: uuid.UUID | None = None
     if idempotency_key is not None:
         fingerprint_payload: dict[str, Any] = {
@@ -223,12 +239,9 @@ def transfer_item_possession_endpoint(
         campaign_id=campaign_id,
         session_id=body.session_id,
         event_details=body.event_details,
-        expected_last_event_id=(
-            body.expected_last_event_id
-            if "expected_last_event_id" in body.model_fields_set
-            else UNSET
-        ),
-        transfer_ownership=body.transfer_ownership,
+        expected_last_event_id=body.expected_last_event_id,
+        ownership=body.ownership,
+        expected_ownership_event_id=expected_ownership,
         actor_user_id=access.user_id,
     )
     assert result.inventory_entry_id is not None
@@ -237,7 +250,7 @@ def transfer_item_possession_endpoint(
         connection,
         change_action_code=_UPDATED_CHANGE_ACTION,
         schema_name="campaign",
-        table_name="inventory_entries",
+        table_name="campaign_inventory_entries",
         record_id=result.inventory_entry_id,
         entity_id=item_instance_id,
         world_id=result.world_id,
@@ -247,6 +260,22 @@ def transfer_item_possession_endpoint(
         event_id=result.event_id,
         changed_fields=result.changed_fields or None,
     )
+    if result.ownership_record_id is not None:
+        # One audit row per state family (R9): the shared ownership change is its own row.
+        record_change_log(
+            connection,
+            change_action_code=_UPDATED_CHANGE_ACTION,
+            schema_name="campaign",
+            table_name="item_ownership",
+            record_id=result.ownership_record_id,
+            entity_id=item_instance_id,
+            world_id=result.world_id,
+            actor_user_id=access.user_id,
+            correlation_id=correlation_id,
+            command_name=_TRANSFER_COMMAND_NAME,
+            event_id=result.event_id,
+            changed_fields=result.ownership_changed_fields or None,
+        )
 
     response = TransferItemPossessionResponse(
         inventory_entry_id=result.inventory_entry_id, event_id=result.event_id

@@ -42,7 +42,9 @@ const ITEM = (id: string, name: string, overrides: object = {}) => ({
 function setup(items: object[]) {
     const server = installMockServer()
     server.on("GET", "/campaigns/c1/authoring/items", { body: { items } })
-    server.on("GET", "/campaigns/c1/authoring/items/i1", { body: { last_event_id: "e9" } })
+    server.on("GET", "/campaigns/c1/authoring/items/i1", {
+        body: { last_event_id: "e9", ownership_last_event_id: "o4" },
+    })
     server.on("POST", "/campaigns/c1/items/i1/award", { body: { changed: true } })
     renderAuthoringRoutes({
         initialEntry: "/app/c1/run",
@@ -76,24 +78,48 @@ describe("AwardItemSection", () => {
         expect(who).toEqual(["Choose who receives it", "Aldric"])
     })
 
-    it("reads the item's token just before awarding it", async () => {
+    it("reads the item's tokens just before awarding it and assigns the owner when asked", async () => {
         const server = setup([ITEM("i1", "Free Sword")])
         fireEvent.change(await screen.findByRole("combobox", { name: "Item" }), { target: { value: "i1" } })
         fireEvent.change(screen.getByRole("combobox", { name: "Award to" }), { target: { value: "n1" } })
+        fireEvent.click(screen.getByRole("radio", { name: "Make the recipient the owner" }))
         fireEvent.click(screen.getByRole("button", { name: "Award item" }))
         await vi.waitFor(() => expect(server.callsTo("POST", "/campaigns/c1/items/i1/award")).toHaveLength(1))
         expect(server.callsTo("POST", "/campaigns/c1/items/i1/award")[0]!.body).toEqual({
             expected_last_event_id: "e9",
             holder_entity_id: "n1",
+            ownership: "assign_to_holder",
+            expected_ownership_event_id: "o4",
         })
     })
 
-    it("needs both choices", async () => {
+    it("leaving ownership alone sends the intent and no ownership token", async () => {
+        const server = setup([ITEM("i1", "Free Sword")])
+        fireEvent.change(await screen.findByRole("combobox", { name: "Item" }), { target: { value: "i1" } })
+        fireEvent.change(screen.getByRole("combobox", { name: "Award to" }), { target: { value: "n1" } })
+        fireEvent.click(screen.getByRole("radio", { name: "Leave ownership as it is" }))
+        fireEvent.click(screen.getByRole("button", { name: "Award item" }))
+        await vi.waitFor(() => expect(server.callsTo("POST", "/campaigns/c1/items/i1/award")).toHaveLength(1))
+        expect(server.callsTo("POST", "/campaigns/c1/items/i1/award")[0]!.body).toEqual({
+            expected_last_event_id: "e9",
+            holder_entity_id: "n1",
+            ownership: "unchanged",
+        })
+    })
+
+    it("needs the item and recipient, and an ownership choice with no default", async () => {
         const server = setup([ITEM("i1", "Free Sword")])
         await screen.findByRole("combobox", { name: "Item" })
+        expect(screen.getByRole("radio", { name: "Leave ownership as it is" })).not.toBeChecked()
+        expect(screen.getByRole("radio", { name: "Make the recipient the owner" })).not.toBeChecked()
         fireEvent.click(screen.getByRole("button", { name: "Award item" }))
         expect(await screen.findByText(/Choose an item and who receives it/)).toBeInTheDocument()
+        fireEvent.change(screen.getByRole("combobox", { name: "Item" }), { target: { value: "i1" } })
+        fireEvent.change(screen.getByRole("combobox", { name: "Award to" }), { target: { value: "n1" } })
+        fireEvent.click(screen.getByRole("button", { name: "Award item" }))
+        expect(await screen.findByText(/Choose who owns it afterwards/)).toBeInTheDocument()
         expect(server.callsTo("POST", "/campaigns/c1/items/i1/award")).toHaveLength(0)
+        expect(server.callsTo("GET", "/campaigns/c1/authoring/items/i1")).toHaveLength(0)
     })
 
     it("says when nothing is waiting", async () => {
@@ -110,7 +136,7 @@ describe("AwardItemSection", () => {
             const server = setup([ITEM("i1", "Free Sword")])
             let token = "e9"
             let posts = 0
-            server.on("GET", TOKEN, () => ({ body: { last_event_id: token } }))
+            server.on("GET", TOKEN, () => ({ body: { last_event_id: token, ownership_last_event_id: "o4" } }))
             server.on("POST", AWARD, () => {
                 posts += 1
                 if (posts === 1) {
@@ -125,6 +151,7 @@ describe("AwardItemSection", () => {
         async function award() {
             fireEvent.change(await screen.findByRole("combobox", { name: "Item" }), { target: { value: "i1" } })
             fireEvent.change(screen.getByRole("combobox", { name: "Award to" }), { target: { value: "n1" } })
+            fireEvent.click(screen.getByRole("radio", { name: "Make the recipient the owner" }))
             fireEvent.click(screen.getByRole("button", { name: "Award item" }))
             await screen.findByRole("alert")
         }
@@ -135,7 +162,12 @@ describe("AwardItemSection", () => {
             fireEvent.click(screen.getByRole("button", { name: "Retry" }))
             await vi.waitFor(() => expect(server.callsTo("POST", AWARD)).toHaveLength(2))
             const [first, second] = server.callsTo("POST", AWARD)
-            expect(first!.body).toEqual({ expected_last_event_id: "e9", holder_entity_id: "n1" })
+            expect(first!.body).toEqual({
+                expected_last_event_id: "e9",
+                holder_entity_id: "n1",
+                ownership: "assign_to_holder",
+                expected_ownership_event_id: "o4",
+            })
             expect(second!.body).toEqual(first!.body)
             expect(second!.headers["Idempotency-Key"]).toBe(first!.headers["Idempotency-Key"])
             expect(server.callsTo("GET", TOKEN)).toHaveLength(1)

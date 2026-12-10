@@ -4,15 +4,16 @@ knower currently knows about one, atomically.
 
 Mirrors dnd_ai.commands.relationships.evolve_relationship_reaction's shape:
 lock a structural row that always exists (world.item_instances) before
-touching the possibly-absent campaign.inventory_entries /
+touching the possibly-absent campaign.campaign_inventory_entries /
 knowledge.item_identification row, then record the causing narrative.events
 row, update the state table to match, and link the two through a
 narrative.event_effects row — all in one transaction.
 
-Ownership (campaign.item_ownership) has no command yet — no exit criterion
-requires an ownership-transfer command this increment, and the shape would
-be identical to transfer_item_possession's, so it is deferred to a concrete
-caller rather than built speculatively (conventions §33.1).
+Ownership (campaign.item_ownership) is shared narrative state with its own
+token and its own command (`item_operations.change_item_ownership`). A
+transfer states its ownership intent explicitly, with no default: `unchanged`
+leaves the owner alone, `assign_to_holder` makes the new holder the owner and
+checks the ownership token (ADR 0021 section 3.1.1, R19-11/R19-12).
 
 transfer_item_possession()'s narrative.event_effects.previous_value records
 the item's actual prior holder/container/location (added during Phase 9
@@ -47,6 +48,8 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, Engine, text
 
+from dnd_ai.domain.item_runtime import OwnershipIntent
+
 from ._effect_attribution import record_effect_attributions
 from ._shared import validate_session_campaign
 from .events import EventParticipant, _insert_event_row
@@ -59,6 +62,8 @@ class TransferItemPossessionResult:
     event_id: uuid.UUID
     world_id: uuid.UUID
     changed_fields: dict[str, object] = field(default_factory=dict)
+    ownership_record_id: uuid.UUID | None = None
+    ownership_changed_fields: dict[str, object] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -84,7 +89,7 @@ def _item_instance_world(connection: Connection, item_instance_id: uuid.UUID) ->
 def _lock_item_instance(connection: Connection, item_instance_id: uuid.UUID) -> None:
     """Acquire an exclusive row lock on the item instance itself (a
     structural row that always exists, unlike its possibly-absent
-    campaign.inventory_entries / knowledge.item_identification row) before
+    campaign.campaign_inventory_entries / knowledge.item_identification row) before
     touching either — the same first-write concurrency guard
     evolve_relationship_reaction applies via _lock_relationship."""
     connection.execute(
@@ -106,13 +111,14 @@ def _transfer_item_possession_impl(
     container_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
     actor_entity_id: uuid.UUID | None = None,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
     event_details: str | None = None,
-    expected_last_event_id: Token = UNSET,
-    transfer_ownership: bool = False,
+    expected_last_event_id: uuid.UUID | None,
+    ownership: OwnershipIntent,
+    expected_ownership_event_id: Token = UNSET,
     actor_user_id: uuid.UUID | None = None,
 ) -> TransferItemPossessionResult:
     """The actual work of transfer_item_possession(), on a connection the
@@ -131,8 +137,11 @@ def _transfer_item_possession_impl(
     this adapter now also refuses an unpublished or destroyed item, an equipped
     or attuned item changing holder, a holder that is not a published
     character, a container that would form a loop, and a move to where the item
-    already is. It takes no optimistic token (it predates it) and records the
-    same `item_state.last_event_id` the token reads."""
+    already is. The item token (`expected_last_event_id`, `None` for an item
+    with no state yet) and the ownership intent are both required, with no
+    default (plan R2, R19-12); `assign_to_holder` also needs the ownership
+    token. `campaign_id` is required: possession, item state and attunement are the route
+    campaign's rows (plan P15-C19 section 3.1)."""
     validate_session_campaign(connection, campaign_id=campaign_id, session_id=session_id)
 
     world_id = _item_instance_world(connection, item_instance_id)
@@ -147,8 +156,9 @@ def _transfer_item_possession_impl(
         container_id=container_id,
         location_id=location_id,
         session_id=session_id,
-        transfer_ownership=transfer_ownership,
+        ownership=ownership,
         expected=expected_last_event_id,
+        expected_ownership=expected_ownership_event_id,
         participants=(
             (EventParticipant(entity_id=actor_entity_id, role_code="actor"),)
             if actor_entity_id is not None
@@ -165,6 +175,8 @@ def _transfer_item_possession_impl(
         event_id=result.event_id,
         world_id=world_id,
         changed_fields=result.changed_fields,
+        ownership_record_id=result.ownership_record_id,
+        ownership_changed_fields=result.ownership_changed_fields,
     )
 
 
@@ -178,18 +190,21 @@ def transfer_item_possession(
     container_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
     actor_entity_id: uuid.UUID | None = None,
-    campaign_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID,
     session_id: uuid.UUID | None = None,
     cause_interaction_id: uuid.UUID | None = None,
     cause_event_id: uuid.UUID | None = None,
     event_details: str | None = None,
+    expected_last_event_id: uuid.UUID | None,
+    ownership: OwnershipIntent,
+    expected_ownership_event_id: Token = UNSET,
     actor_user_id: uuid.UUID | None = None,
 ) -> TransferItemPossessionResult:
     """Record the narrative.events row that moves an item instance to a new
-    holder/container/location and update campaign.inventory_entries to
+    holder/container/location and update campaign.campaign_inventory_entries to
     match, atomically. At most one of holder_entity_id/container_id/
-    location_id may be set — campaign.inventory_entries' own
-    ck_inventory_entries_at_most_one_place CHECK rejects any other
+    location_id may be set — the campaign table's own
+    ck_campaign_inventory_entries_at_most_one_place CHECK rejects any other
     combination; all three NULL is valid (item picked up from an unplaced
     state, or removed from play without a new location yet). Public
     convenience API: opens and commits its own transaction. See
@@ -210,6 +225,9 @@ def transfer_item_possession(
             cause_interaction_id=cause_interaction_id,
             cause_event_id=cause_event_id,
             event_details=event_details,
+            expected_last_event_id=expected_last_event_id,
+            ownership=ownership,
+            expected_ownership_event_id=expected_ownership_event_id,
             actor_user_id=actor_user_id,
         )
 

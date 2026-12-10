@@ -20,7 +20,6 @@ from sqlalchemy.exc import IntegrityError, InternalError, ProgrammingError
 from tests.factories import (
     WORLD_SHARED_BUILD_INSERT,
     current_ruleset_version_id,
-    legacy_condition_resource_fixture_write,
     make_ability,
     make_action,
     make_area_connection,
@@ -94,59 +93,6 @@ def test_removing_a_ruleset_a_character_builds_version_depends_on_is_rejected(
     with pytest.raises(CONSTRAINT_ERRORS) as exc:
         alf.delete(db_connection)
     assert "character build" in str(exc.value)
-
-
-def test_removing_a_ruleset_an_applied_condition_depends_on_is_rejected(
-    db_connection: Connection, alf: AllowListFixture
-) -> None:
-    timeline_id = make_timeline(db_connection, alf.world_id, is_primary=True)
-    character_id = make_character(db_connection, alf.world_id)
-    condition = db_connection.execute(
-        text(
-            "INSERT INTO rules.conditions (ruleset_version_id, code, display_name) "
-            "VALUES (:v, 'poisoned', 'Poisoned') RETURNING condition_id"
-        ),
-        {"v": alf.version_id},
-    ).scalar()
-    with legacy_condition_resource_fixture_write(db_connection):
-        db_connection.execute(
-            text(
-                "INSERT INTO campaign.character_conditions (timeline_id, character_id, condition_id) "
-                "VALUES (:t, :c, :cond)"
-            ),
-            {"t": timeline_id, "c": character_id, "cond": condition},
-        )
-
-    with pytest.raises(CONSTRAINT_ERRORS) as exc:
-        alf.delete(db_connection)
-    assert "applied character condition" in str(exc.value)
-
-
-def test_removing_a_ruleset_a_tracked_resource_depends_on_is_rejected(
-    db_connection: Connection, alf: AllowListFixture
-) -> None:
-    timeline_id = make_timeline(db_connection, alf.world_id, is_primary=True)
-    character_id = make_character(db_connection, alf.world_id)
-    resource = db_connection.execute(
-        text(
-            "INSERT INTO rules.resource_definitions (ruleset_version_id, code, display_name) "
-            "VALUES (:v, 'ki', 'Ki') RETURNING resource_definition_id"
-        ),
-        {"v": alf.version_id},
-    ).scalar()
-    with legacy_condition_resource_fixture_write(db_connection):
-        db_connection.execute(
-            text(
-                "INSERT INTO campaign.character_resources "
-                "(timeline_id, character_id, resource_definition_id, current_amount, maximum_amount) "
-                "VALUES (:t, :c, :r, 3, 3)"
-            ),
-            {"t": timeline_id, "c": character_id, "r": resource},
-        )
-
-    with pytest.raises(CONSTRAINT_ERRORS) as exc:
-        alf.delete(db_connection)
-    assert "tracked character resource" in str(exc.value)
 
 
 def test_repointing_an_unused_allowed_ruleset_actually_takes_effect(
@@ -379,14 +325,6 @@ def _cleanup_concurrency_world(engine: Engine, slug: str) -> None:
             "ruleset_code": f"concurrency_{slug.replace('-', '_')}%",
         }
         for statement in (
-            """DELETE FROM campaign.character_resources WHERE timeline_id IN (
-                SELECT timeline_id FROM campaign.timelines
-                WHERE world_id IN (SELECT world_id FROM core.worlds WHERE slug = :s)
-            )""",
-            """DELETE FROM campaign.character_conditions WHERE timeline_id IN (
-                SELECT timeline_id FROM campaign.timelines
-                WHERE world_id IN (SELECT world_id FROM core.worlds WHERE slug = :s)
-            )""",
             """DELETE FROM campaign.campaigns WHERE timeline_id IN (
                 SELECT timeline_id FROM campaign.timelines
                 WHERE world_id IN (SELECT world_id FROM core.worlds WHERE slug = :s)
@@ -501,73 +439,6 @@ def test_concurrent_build_creation_blocks_a_concurrent_removal(postgres_engine: 
 
         _assert_delete_races_dependent_creation(
             engine, cw.world_id, cw.ruleset_id, create, "character build"
-        )
-    finally:
-        _cleanup_concurrency_world(engine, slug)
-
-
-def test_concurrent_condition_creation_blocks_a_concurrent_removal(
-    postgres_engine: Engine,
-) -> None:
-    engine = postgres_engine
-    slug = f"conc-condition-{uuid.uuid4().hex[:8]}"
-    try:
-        with engine.begin() as setup:
-            cw = ConcurrencyWorld(setup, slug)
-            condition_id = setup.execute(
-                text(
-                    "INSERT INTO rules.conditions (ruleset_version_id, code, display_name) "
-                    "VALUES (:v, 'poisoned', 'Poisoned') RETURNING condition_id"
-                ),
-                {"v": cw.version_id},
-            ).scalar()
-
-        def create(conn: Connection) -> None:
-            with legacy_condition_resource_fixture_write(conn):
-                conn.execute(
-                    text(
-                        "INSERT INTO campaign.character_conditions "
-                        "(timeline_id, character_id, condition_id) VALUES (:t, :c, :cond)"
-                    ),
-                    {"t": cw.timeline_id, "c": cw.character_id, "cond": condition_id},
-                )
-
-        _assert_delete_races_dependent_creation(
-            engine, cw.world_id, cw.ruleset_id, create, "applied character condition"
-        )
-    finally:
-        _cleanup_concurrency_world(engine, slug)
-
-
-def test_concurrent_resource_creation_blocks_a_concurrent_removal(
-    postgres_engine: Engine,
-) -> None:
-    engine = postgres_engine
-    slug = f"conc-resource-{uuid.uuid4().hex[:8]}"
-    try:
-        with engine.begin() as setup:
-            cw = ConcurrencyWorld(setup, slug)
-            resource_id = setup.execute(
-                text(
-                    "INSERT INTO rules.resource_definitions (ruleset_version_id, code, display_name) "
-                    "VALUES (:v, 'ki', 'Ki') RETURNING resource_definition_id"
-                ),
-                {"v": cw.version_id},
-            ).scalar()
-
-        def create(conn: Connection) -> None:
-            with legacy_condition_resource_fixture_write(conn):
-                conn.execute(
-                    text(
-                        "INSERT INTO campaign.character_resources "
-                        "(timeline_id, character_id, resource_definition_id, current_amount, "
-                        "maximum_amount) VALUES (:t, :c, :r, 3, 3)"
-                    ),
-                    {"t": cw.timeline_id, "c": cw.character_id, "r": resource_id},
-                )
-
-        _assert_delete_races_dependent_creation(
-            engine, cw.world_id, cw.ruleset_id, create, "tracked character resource"
         )
     finally:
         _cleanup_concurrency_world(engine, slug)

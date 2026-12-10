@@ -150,6 +150,15 @@ def _qual(func: Callable[..., Any]) -> str:
     return f"{func.__module__}.{func.__qualname__}"
 
 
+#: Command-layer functions that only validate an already-parsed request value: no connection, no plan, no
+#: lock, no write and no authorization decision (P15-C19-S01-T01 F1 calls one before any idempotency lookup).
+#: Like `dnd_ai.commands._shared`, they are not commands, so the route-to-command edge skips them. Every entry
+#: needs a reason here; a function that takes a connection or writes is a command and does not belong.
+PURE_VALIDATORS: frozenset[str] = frozenset(
+    {"dnd_ai.commands.item_operations.require_ownership_token"}
+)
+
+
 def trace_function(
     func: Callable[..., Any],
     *,
@@ -184,7 +193,10 @@ def trace_function(
         ]
         for passed in referenced:
             if isinstance(passed, FunctionType) and _is_layer(passed.__module__):
-                if passed.__module__ == "dnd_ai.commands._shared":
+                if (
+                    passed.__module__ == "dnd_ai.commands._shared"
+                    or _qual(passed) in PURE_VALIDATORS
+                ):
                     continue
                 if stop_at_commands and passed.__module__.startswith("dnd_ai.commands."):
                     result.commands.add(_qual(passed))
@@ -201,8 +213,8 @@ def trace_function(
                 result.unresolved |= sub.unresolved
                 result.writes |= sub.writes
         if isinstance(target, FunctionType) and _is_layer(target.__module__):
-            if target.__module__ == "dnd_ai.commands._shared":
-                continue  # id lookups and shared guards, not commands
+            if target.__module__ == "dnd_ai.commands._shared" or _qual(target) in PURE_VALIDATORS:
+                continue  # id lookups, shared guards and pure request validators, not commands
             if stop_at_commands and target.__module__.startswith("dnd_ai.commands."):
                 # a pre-check or scope helper in the commands layer is still a command-layer edge
                 result.commands.add(_qual(target))
@@ -507,6 +519,7 @@ _S4_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/destroy"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/end-attunement"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/equip"),
+        ("POST", _CAMPAIGN + "/items/{item_instance_id}/ownership"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/repair"),
         ("POST", _CAMPAIGN + "/items/{item_instance_id}/unequip"),
         ("POST", _CAMPAIGN + "/knowledge/knowers/{entity_knowledge_id}/belief"),

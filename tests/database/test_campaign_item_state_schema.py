@@ -182,14 +182,8 @@ def test_b2_two_campaigns_on_one_timeline_hold_their_own_item_state_possession_a
         (s.b, 3, False, s.rival, s.rival),
     ]
 
-    # The legacy key (timeline, item) holds one row for both campaigns.
-    legacy = "INSERT INTO campaign.item_state (timeline_id, item_instance_id) VALUES (:t, :i)"
-    c.execute(text(legacy), {"t": s.timeline, "i": s.item})
-    _refused(
-        c,
-        "ux_item_state_timeline_item",
-        lambda c: c.execute(text(legacy), {"t": s.timeline, "i": s.item}),
-    )
+    # (The legacy timeline-keyed table that held one row for both campaigns was removed by revision 164; the
+    # per-campaign independence asserted above is what remains of that comparison.)
 
     # A second item-state or possession row for one (campaign, item) is refused.
     _refused(

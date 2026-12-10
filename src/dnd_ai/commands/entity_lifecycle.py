@@ -138,7 +138,6 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     # --- blocking: references to core.entities -------------------------------
     ("ai", "agent_assignments", "entity_id"): BLOCKING,
     ("campaign", "campaign_inventory_entries", "holder_entity_id"): BLOCKING,
-    ("campaign", "inventory_entries", "holder_entity_id"): BLOCKING,
     ("campaign", "item_ownership", "owner_entity_id"): BLOCKING,
     ("campaign", "party_memberships", "member_entity_id"): BLOCKING,
     # A character that has taken part in a session keeps that history (15.2D-2).
@@ -171,10 +170,7 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("narrative", "events", "event_id"): BLOCKING,
     ("narrative", "quest_objectives", "target_entity_id"): BLOCKING,
     ("narrative", "quest_participants", "participant_entity_id"): BLOCKING,
-    ("campaign", "inventory_entries", "item_instance_id"): BLOCKING,
-    ("campaign", "item_attunements", "item_instance_id"): BLOCKING,
     ("campaign", "item_ownership", "item_instance_id"): BLOCKING,
-    ("campaign", "item_state", "item_instance_id"): BLOCKING,
     # Campaign-keyed item state (revision 158, P15-C15-S01-T02), staged empty: classified like the
     # legacy tables. Its foreign keys are RESTRICT as well.
     ("campaign", "campaign_inventory_entries", "item_instance_id"): BLOCKING,
@@ -194,7 +190,6 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     # --- blocking: references to eligible subtype tables ---------------------
     ("campaign", "character_location_history", "location_id"): BLOCKING,
     ("campaign", "campaign_inventory_entries", "location_id"): BLOCKING,
-    ("campaign", "inventory_entries", "location_id"): BLOCKING,
     ("campaign", "location_state", "location_id"): BLOCKING,
     ("character", "characters", "origin_location_id"): BLOCKING,
     ("knowledge", "public_knowledge", "location_id"): BLOCKING,
@@ -240,11 +235,7 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("character", "character_senses", "character_id"): OWNED_CASCADE,
     # ... anything historical, mechanical, or access-granting blocks it.
     ("ai", "context_requests", "requesting_character_id"): BLOCKING,
-    ("campaign", "character_conditions", "character_id"): BLOCKING,
     ("campaign", "character_location_history", "character_id"): BLOCKING,
-    ("campaign", "character_resources", "character_id"): BLOCKING,
-    ("campaign", "character_state", "character_id"): BLOCKING,
-    ("campaign", "character_state", "transformed_into_id"): BLOCKING,
     # Campaign-keyed character state (revision 157, P15-C15-S01-T01), staged empty: classified like
     # the legacy tables. Its foreign keys are RESTRICT as well.
     ("campaign", "campaign_character_conditions", "character_id"): BLOCKING,
@@ -252,7 +243,6 @@ ENTITY_REFERENCE_CLASSIFICATION: dict[tuple[str, str, str], str] = {
     ("campaign", "campaign_character_state", "character_id"): BLOCKING,
     ("campaign", "campaign_character_state", "transformed_into_id"): BLOCKING,
     ("campaign", "campaign_item_attunements", "character_id"): BLOCKING,
-    ("campaign", "item_attunements", "character_id"): BLOCKING,
     ("character", "character_builds", "character_id"): BLOCKING,
     ("character", "character_religious_affiliations", "character_id"): BLOCKING,
     # A player character's marker row is part of its identity (Phase 15.2B-1).

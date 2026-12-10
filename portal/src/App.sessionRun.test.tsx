@@ -928,11 +928,13 @@ describe("stages and sections", () => {
       openApp(`${RUN}?section=award-item`)
       fireEvent.change(await screen.findByRole("combobox", { name: "Item" }), { target: { value: "i1" } })
       fireEvent.change(screen.getByRole("combobox", { name: "Award to" }), { target: { value: "c9" } })
+      fireEvent.click(screen.getByRole("radio", { name: "Leave ownership as it is" })) // the intent has no default
       fireEvent.click(screen.getByRole("button", { name: "Award item" }))
       await waitFor(() => expect(server.callsTo("POST", /campaigns\/mundivita\/items\/i1\/award/)).toHaveLength(1))
       expect(server.callsTo("POST", /campaigns\/mundivita\/items\/i1\/award/)[0]!.body).toMatchObject({
         expected_last_event_id: "ev3",
         holder_entity_id: "c9",
+        ownership: "unchanged",
       })
     })
   })

@@ -30,7 +30,6 @@ from tests.authoring_support import AuthoringHarness, harness_fixture_factory
 from tests.database.test_character_build_version_guard import TwoVersions
 from tests.database.test_character_build_version_guard import w as two_versions  # noqa: F401
 from tests.factories import (
-    legacy_character_state_fixture_write,
     make_campaign,
     make_character,
     make_character_build,
@@ -210,27 +209,8 @@ def test_a2_two_campaigns_on_one_timeline_hold_their_own_state(
     ).all()
     assert [tuple(r) for r in rows] == [(s.a, 4, "Bitten in A", 1), (s.b, 11, "Bitten in B", 2)]
 
-    # The legacy key (timeline, character) holds one row for both campaigns (X3). Since revision 161 (P15-C17) the
-    # legacy table refuses every ordinary write, so this historical shape is seeded under the shared fixture helper,
-    # which disables only that write-block trigger inside a savepoint (the primary key and every other constraint stay
-    # active, and the duplicate below is still refused by the key).
-    legacy = (
-        "INSERT INTO campaign.character_state (timeline_id, character_id, current_hit_points, "
-        "maximum_hit_points) VALUES (:t, :k, 5, 12)"
-    )
-    with legacy_character_state_fixture_write(c):
-        c.execute(text(legacy), {"t": s.timeline, "k": s.character})
-        _refused(
-            c,
-            "character_state_pkey",
-            lambda c: c.execute(text(legacy), {"t": s.timeline, "k": s.character}),
-        )
-    # Outside the helper the write block is back: an ordinary legacy insert is refused by revision 161's guard.
-    _refused(
-        c,
-        "P15-C17",
-        lambda c: c.execute(text(legacy), {"t": s.timeline, "k": s.character}),
-    )
+    # (The legacy timeline-keyed table that held one row for both campaigns (X3) was removed by revision 164; the
+    # per-campaign independence asserted above is what remains of that comparison.)
 
     # A duplicate within one campaign is refused in every table.
     for table, write in _writers(s).items():
