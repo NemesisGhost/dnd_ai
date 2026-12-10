@@ -63,7 +63,7 @@ function CharacterSheetRoute({ campaignId, characterId }: { campaignId: string; 
                                         characterId={characterId}
                                         fallback={() => <SummaryPanels character={character} live={live} />}
                                     >
-                                        {(sheet) => <CharacterSheetPage sheet={sheet} character={character} />}
+                                        {(sheet) => <CharacterSheetPage sheet={sheet} character={character} live={live} />}
                                     </CharacterSheetBoundary>
                                 ) : (
                                     <SummaryPanels character={character} live={live} />

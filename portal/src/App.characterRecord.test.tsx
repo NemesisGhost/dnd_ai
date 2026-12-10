@@ -908,3 +908,199 @@ describe("Character record: controller hit points", () => {
         expect(screen.queryByRole("button", { name: "Damage" })).not.toBeInTheDocument()
     })
 })
+
+// The normal full-tier Characters route: the sheet is offered and answers, so `CharacterSheetPage` (not the summary
+// fallback) is what renders (T03-R1). Nothing here forces /sheet to 404.
+describe("Character record: controller hit points on the full-tier sheet", () => {
+    const READ = "/campaigns/mundivita/characters/pc-1"
+    const SHEET_PATH = `${READ}/sheet`
+    const POST = `${READ}/controller/hit-points`
+
+    interface World {
+        current: number
+        operations: string[] | undefined
+        // What the character read answers instead of the full tier (a lost right), or a failing read.
+        override?: () => { status?: number; body: object }
+    }
+
+    function serve(world: World) {
+        server.on("GET", READ, () => {
+            const replaced = world.override?.()
+            if (replaced !== undefined) return replaced
+            return {
+                body: {
+                    ...character(FULL),
+                    current_hit_points: world.current,
+                    ...(world.operations === undefined ? {} : { controller_operations: world.operations }),
+                },
+            }
+        })
+        server.on("GET", SHEET_PATH, {
+            body: { ...characterSheetFixture, character_id: "pc-1", name: "Aldric" },
+        })
+        server.on("POST", POST, () => {
+            world.current = 4
+            return { body: { event_id: "e1", previous_hit_points: 9, new_hit_points: 4, changed: true } }
+        })
+    }
+
+    const hitPoints = () => screen.getByRole("meter", { name: "Hit points" }).getAttribute("aria-valuetext")
+    const posts = () => server.calls.filter((c) => c.method === "POST")
+    const sheetReads = () => calls("/sheet").length
+    async function opened() {
+        // The sheet's own content is on screen, and it is the sheet, not the summary fallback.
+        await screen.findByRole("heading", { level: 1, name: "Aldric" })
+        await screen.findByRole("heading", { name: "Current State" })
+        expect(screen.queryByText("The full sheet is not available to you.")).not.toBeInTheDocument()
+    }
+
+    it("offers exactly the listed controls on the successful sheet and sends the controller request", async () => {
+        serve({ current: 9, operations: ["adjust_hit_points", "set_temporary_hit_points"] })
+        openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await opened()
+        const panel = screen.getByRole("heading", { name: "Current State" }).closest("section")!
+        expect(within(panel).getByRole("form", { name: "Change hit points" })).toBeInTheDocument()
+        expect(within(panel).getByRole("form", { name: "Set temporary hit points" })).toBeInTheDocument()
+        expect(sheetReads()).toBe(1)
+        const reads = () => calls("").length
+        const before = reads()
+
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await waitFor(() => expect(hitPoints()).toBe("4 of 12 hit points"))
+        expect(posts().map((c) => [c.path, c.body])).toEqual([[POST, { delta: -5 }]])
+        expect(reads()).toBe(before + 1)
+        // The sheet is not read again and stays on screen: the change touched only the character read.
+        expect(sheetReads()).toBe(1)
+        expect(screen.getByRole("heading", { level: 1, name: "Aldric" })).toBeInTheDocument()
+        expect(screen.queryByText("Loading character sheet")).not.toBeInTheDocument()
+    })
+
+    it.each([
+        ["only the temporary operation", ["set_temporary_hit_points"], false, true],
+        ["only the adjust operation", ["adjust_hit_points"], true, false],
+        ["no operations", [], false, false],
+        ["no field", undefined, false, false],
+        ["an unknown code", ["roll_initiative"], false, false],
+    ])("offers %s and nothing else", async (_label, operations, adjust, temporary) => {
+        serve({ current: 9, operations })
+        openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await opened()
+        expect(screen.queryByRole("form", { name: "Change hit points" }) !== null).toBe(adjust)
+        expect(screen.queryByRole("form", { name: "Set temporary hit points" }) !== null).toBe(temporary)
+    })
+
+    it("holds further changes until the fresh character read arrives, and shows it", async () => {
+        const world: World = { current: 9, operations: ["adjust_hit_points"] }
+        serve(world)
+        let release!: () => void
+        const gate = new Promise<void>((resolve) => (release = resolve))
+        let hold = false
+        server.on("GET", READ, async () => {
+            if (hold) await gate
+            return { body: { ...character(FULL), current_hit_points: world.current, controller_operations: world.operations } }
+        })
+        server.on("POST", POST, () => {
+            world.current = 4
+            hold = true
+            return { body: { event_id: "e1", previous_hit_points: 9, new_hit_points: 4, changed: true } }
+        })
+        openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await opened()
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await waitFor(() => expect(posts()).toHaveLength(1))
+        await waitFor(() => expect(calls("")).toHaveLength(2)) // the re-read is in flight
+        expect(screen.getByRole("button", { name: "Damage" })).toBeDisabled()
+        expect(screen.getByRole("button", { name: "Heal" })).toBeDisabled()
+        expect(hitPoints()).toBe("9 of 12 hit points") // still the old numbers; nothing typed against them
+        await act(async () => release())
+        await waitFor(() => expect(hitPoints()).toBe("4 of 12 hit points"))
+        await waitFor(() => expect(screen.getByRole("button", { name: "Damage" })).toBeEnabled())
+        expect(posts()).toHaveLength(1)
+    })
+
+    it("never repeats a confirmed change to retry a failed read, and the sheet stays", async () => {
+        const world: World = { current: 9, operations: ["adjust_hit_points"] }
+        serve(world)
+        let failing = false
+        server.on("GET", READ, () =>
+            failing
+                ? { status: 500, body: { error: { code: "internal_error", message: "m", correlation_id: "c" } } }
+                : { body: { ...character(FULL), current_hit_points: world.current, controller_operations: world.operations } },
+        )
+        server.on("POST", POST, () => {
+            world.current = 4
+            failing = true
+            return { body: { event_id: "e1", previous_hit_points: 9, new_hit_points: 4, changed: true } }
+        })
+        openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await opened()
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await screen.findByRole("button", { name: "Read the character again" })
+        expect(screen.getByRole("button", { name: "Damage" })).toBeDisabled()
+        expect(hitPoints()).toBe("9 of 12 hit points")
+        expect(screen.getByRole("heading", { level: 1, name: "Aldric" })).toBeInTheDocument()
+        failing = false
+        fireEvent.click(screen.getByRole("button", { name: "Read the character again" }))
+        await waitFor(() => expect(hitPoints()).toBe("4 of 12 hit points"))
+        await waitFor(() => expect(screen.getByRole("button", { name: "Damage" })).toBeEnabled())
+        expect(posts()).toHaveLength(1) // reading never became a write
+    })
+
+    it("removes the controls when the next read no longer lists the operation, keeping the sheet", async () => {
+        const world: World = { current: 9, operations: ["adjust_hit_points", "set_temporary_hit_points"] }
+        serve(world)
+        server.on("POST", POST, () => {
+            world.operations = []
+            return {
+                status: 403,
+                body: { error: { code: "controller_operation_denied", message: "m", correlation_id: "c" } },
+            }
+        })
+        openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await opened()
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await waitFor(() => expect(screen.queryByRole("form", { name: "Change hit points" })).not.toBeInTheDocument())
+        expect(screen.queryByRole("form", { name: "Set temporary hit points" })).not.toBeInTheDocument()
+        expect(screen.getByRole("heading", { level: 1, name: "Aldric" })).toBeInTheDocument()
+        expect(posts()).toHaveLength(1)
+    })
+
+    it("leaves no protected content or controls when the next read is the public tier or unavailable", async () => {
+        const world: World = { current: 9, operations: ["adjust_hit_points"] }
+        serve(world)
+        server.on("POST", POST, () => {
+            world.override = () => ({ body: publicBody({ character_id: "pc-1", name: "Aldric" }) })
+            return {
+                status: 403,
+                body: { error: { code: "controller_operation_denied", message: "m", correlation_id: "c" } },
+            }
+        })
+        const first = openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await opened()
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await screen.findByText("Only this character's public profile is available to you.")
+        expect(screen.queryByRole("form")).not.toBeInTheDocument()
+        expect(screen.queryByRole("meter", { name: "Hit points" })).not.toBeInTheDocument()
+        expect(screen.queryByRole("heading", { name: "Current State" })).not.toBeInTheDocument()
+        first.unmount()
+
+        const gone: World = { current: 9, operations: ["adjust_hit_points"] }
+        serve(gone)
+        server.on("POST", POST, () => {
+            gone.override = () => NOT_FOUND
+            return { status: 404, body: { error: { code: "not_found", message: "m", correlation_id: "c" } } }
+        })
+        openApp(SHEET, ["campaign.view"], NO_PERSPECTIVE)
+        await opened()
+        fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "5" } })
+        fireEvent.click(screen.getByRole("button", { name: "Damage" }))
+        await screen.findByText("The requested character information is not available.")
+        expect(screen.queryByRole("form")).not.toBeInTheDocument()
+        expect(screen.queryByRole("meter", { name: "Hit points" })).not.toBeInTheDocument()
+    })
+})
