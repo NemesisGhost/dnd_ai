@@ -34,8 +34,8 @@ def _code(path: pathlib.Path) -> str:
 
 
 def test_the_allow_list_is_exactly_the_s01_and_s02_operations() -> None:
-    # S01's two hit-point codes, S02-T01's resource code and S02-T02's two condition codes; S03 extends it in its own
-    # tasks.
+    # S01's two hit-point codes, S02-T01's resource code and S02-T02's two condition codes, and (adapted in
+    # P15-C20-S03-T02) S03's four item codes: the nine C20 codes (EQ15).
     assert (
         frozenset(
             {
@@ -44,6 +44,10 @@ def test_the_allow_list_is_exactly_the_s01_and_s02_operations() -> None:
                 "adjust_character_resource",
                 "apply_character_condition",
                 "remove_character_condition",
+                "equip_item",
+                "unequip_item",
+                "attune_item",
+                "end_item_attunement",
             }
         )
         == CONTROLLER_OPERATIONS

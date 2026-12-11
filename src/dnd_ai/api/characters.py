@@ -316,6 +316,9 @@ class InventoryItemResponse(BaseModel):
     last_event_id: uuid.UUID | None = None
     # The shared ownership token (`null` with no owner row); not part of the inventory-only allowlist.
     ownership_last_event_id: uuid.UUID | None = None
+    # Whether the definition requires attunement (P15-C20-S03-T02, C20-R13): the value for a GM or once the holder has
+    # fully identified the item, otherwise `null`. A hidden property, so not part of the inventory-only allowlist.
+    requires_attunement: bool | None = None
 
 
 class RestrictedInventoryItemResponse(BaseModel):
@@ -1016,6 +1019,7 @@ def get_character_inventory_endpoint(
             name=item.name,
             last_event_id=item.last_event_id,
             ownership_last_event_id=item.ownership_last_event_id,
+            requires_attunement=item.requires_attunement,
         )
         for item in items
     ]

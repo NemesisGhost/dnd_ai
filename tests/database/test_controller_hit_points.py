@@ -738,8 +738,12 @@ def test_c16_the_character_read_names_the_controller_operations_only_for_a_live_
         "adjust_character_resource",  # P15-C20-S02-T01 added the resource code
         "adjust_hit_points",
         "apply_character_condition",  # P15-C20-S02-T02 added the two condition codes
+        "attune_item",  # P15-C20-S03-T02 added the four item codes
+        "end_item_attunement",
+        "equip_item",
         "remove_character_condition",
         "set_temporary_hit_points",
+        "unequip_item",
     ]
     for who in (g.o1_user_id, m.gm_user_id, plain):
         response = read(who)

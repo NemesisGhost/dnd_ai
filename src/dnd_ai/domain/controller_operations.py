@@ -28,7 +28,8 @@ from .access import CONTROL_ASSIGNMENT_CAPABILITIES, AccessContext
 from .errors import DomainAuthorizationError, SafeMessageError
 from .public_profiles import holds_character_view_tier, whole_character_denied
 
-#: The closed allow-list (plan §3.1). S01's two codes plus S02's resource (T01) and condition (T02) codes; S03 adds its own.
+#: The closed allow-list (plan §3.1). S01's two codes, S02's resource (T01) and condition (T02) codes, and S03-T02's four
+#: equipment and attunement codes: the nine C20 codes.
 CONTROLLER_OPERATIONS: Final[frozenset[str]] = frozenset(
     {
         "adjust_hit_points",
@@ -36,6 +37,10 @@ CONTROLLER_OPERATIONS: Final[frozenset[str]] = frozenset(
         "adjust_character_resource",
         "apply_character_condition",
         "remove_character_condition",
+        "equip_item",
+        "unequip_item",
+        "attune_item",
+        "end_item_attunement",
     }
 )
 
@@ -48,6 +53,10 @@ INTENT_SET_TEMPORARY_HIT_POINTS: Final = "controller_set_temporary_hit_points"
 INTENT_ADJUST_CHARACTER_RESOURCE: Final = "controller_adjust_character_resource"
 INTENT_APPLY_CHARACTER_CONDITION: Final = "controller_apply_character_condition"
 INTENT_REMOVE_CHARACTER_CONDITION: Final = "controller_remove_character_condition"
+INTENT_EQUIP_ITEM: Final = "controller_equip_item"
+INTENT_UNEQUIP_ITEM: Final = "controller_unequip_item"
+INTENT_ATTUNE_ITEM: Final = "controller_attune_item"
+INTENT_END_ITEM_ATTUNEMENT: Final = "controller_end_item_attunement"
 
 #: Bounds shared by the request models (plan §3.3, R9).
 CONTROLLER_DETAILS_MAX_LENGTH: Final = 1000

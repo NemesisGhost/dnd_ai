@@ -70,6 +70,7 @@ from .character_state import router as character_state_router
 from .characters import router as characters_router
 from .control_assignments import router as control_assignments_router
 from .controller_character_state import router as controller_character_state_router
+from .controller_items import router as controller_items_router
 from .correlation import CorrelationIdMiddleware
 from .deps import (
     commit_request_transaction,
@@ -205,6 +206,7 @@ def create_app() -> FastAPI:
     app.include_router(character_builds_router)
     app.include_router(character_state_router)
     app.include_router(controller_character_state_router)
+    app.include_router(controller_items_router)
     app.include_router(self_manageable_conditions_router)
     app.include_router(characters_router)
     app.include_router(dungeon_router)

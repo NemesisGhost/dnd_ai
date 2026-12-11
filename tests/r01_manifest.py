@@ -739,6 +739,18 @@ _C20_S02_ROUTES: frozenset[tuple[str, str]] = frozenset(
     }
 )
 
+#: P15-C20-S03-T02 adds the four controller equipment and attunement intents, keyed-optional **post-write** plans in the
+#: authoring-scope family exactly like the S01 and S02 intents above (`lock_controller_operation_scope` first).
+_C20_S03_ITEMS = _CAMPAIGN + "/characters/{character_id}/controller/items/{item_instance_id}"
+_C20_S03_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", _C20_S03_ITEMS + "/equip"),
+        ("POST", _C20_S03_ITEMS + "/unequip"),
+        ("POST", _C20_S03_ITEMS + "/attune"),
+        ("POST", _C20_S03_ITEMS + "/end-attunement"),
+    }
+)
+
 #: P15-C13-S02-T02 added the player-character authoring-delegation grant and revoke as keyed-optional post-write
 #: authoring-scope plans. P15-C13-S02-T03 reclassified them: the authority statement now reads
 #: `character.character_authoring_delegations`, which they write, so they are **unkeyed pre-write** plans
@@ -846,6 +858,7 @@ MIGRATED_ROUTES: frozenset[tuple[str, str]] = (
     | _C12_ROUTES
     | _C20_S01_T02_ROUTES
     | _C20_S02_ROUTES
+    | _C20_S03_ROUTES
     | _C13S02T02_ROUTES
     | _C14S02T02_ROUTES
     | E1_ROUTES

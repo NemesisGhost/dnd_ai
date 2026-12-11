@@ -97,6 +97,10 @@ class InventoryItemView:
     of active, as the attune/end-attunement commands and the item editor read it) for this campaign,
     this item and this holder. An ended attunement, another character's, and another campaign's
     all read `False`; nothing is inferred from the definition's attunement requirement."""
+    requires_attunement: bool | None = None
+    """Whether the item's definition requires attunement, revealed like the properties (P15-C20-S03-T02, C20-R13): the
+    value for a GM (`reveal_all_properties`) or when the holder's identification is `fully_identified`, otherwise
+    `None`. It is a hidden item property; the restricted projection does not carry it."""
 
 
 def get_inventory_view(
@@ -131,7 +135,7 @@ def get_inventory_view(
         text("""
             SELECT ii.item_instance_id, ie_ent.canonical_name AS instance_name,
                    idef.display_name, icat.code AS item_category_code,
-                   idef.rarity, idef.properties_jsonb, ist.last_event_id,
+                   idef.rarity, idef.properties_jsonb, idef.requires_attunement, ist.last_event_id,
                    (ie_cs.code = 'canon' AND ie_ls.code = 'active') AS is_published,
                    COALESCE(ist.quantity, 1) AS quantity, ist.condition_percentage,
                    ist.charges_current, ist.charges_maximum,
@@ -178,7 +182,8 @@ def get_inventory_view(
     items = []
     for row in rows:
         identification_level = row["identification_level"]
-        if reveal_all_properties or identification_level in _IDENTIFIED_LEVELS:
+        revealed = reveal_all_properties or identification_level in _IDENTIFIED_LEVELS
+        if revealed:
             properties = row["properties_jsonb"]
         elif identification_level == _PARTIAL_LEVEL:
             properties = row["known_properties_jsonb"]
@@ -205,6 +210,7 @@ def get_inventory_view(
                 ownership_last_event_id=row["ownership_last_event_id"],
                 is_published=bool(row["is_published"]),
                 is_attuned=bool(row["is_attuned"]),
+                requires_attunement=bool(row["requires_attunement"]) if revealed else None,
             )
         )
 

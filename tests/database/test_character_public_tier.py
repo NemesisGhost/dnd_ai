@@ -105,6 +105,8 @@ LEGACY_KEYS = {
     "lifecycle_status", "species_code", "size_category", "current_hit_points",
     "maximum_hit_points", "temporary_hit_points", "exhaustion_level", "death_save_successes",
     "death_save_failures", "current_location_id", "active_encounter_id", "conditions", "resources",
+    # P15-C20-S01-T02 added the controller affordance to the summary and full bodies (pin missed then; fixed in S03-T02).
+    "controller_operations",
 }  # fmt: skip
 MECHANICAL = (
     "active_encounter_id", "current_hit_points", "maximum_hit_points", "temporary_hit_points",

@@ -147,8 +147,8 @@ def test_post_write_routes_write_none_of_the_readers_tables_except_the_reviewed_
         if bad:
             offenders.append(f"{record['method']} {record['path']}: {sorted(bad)}")
     assert (
-        routes == 167
-    ), (  # P15-C13-S02-T02's grant and revoke left for the pre-write family at T03; +1 P15-C14-S02-T02; +1 P15-C19-S01-T01 item-ownership route; +1 P15-C20-S01-T01 canonical temporary-hit-points route; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C20-S02-T01 controller resource intent
+        routes == 171
+    ), (  # +4 P15-C20-S03-T02 controller item intents; P15-C13-S02-T02's grant and revoke left for the pre-write family at T03; +1 P15-C14-S02-T02; +1 P15-C19-S01-T01 item-ownership route; +1 P15-C20-S01-T01 canonical temporary-hit-points route; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C20-S02-T01 controller resource intent
         "the post-write families changed size; review this test"
     )  # 156 + P15-C12-S01-T02 controller profile edit
     assert offenders == []

@@ -5662,6 +5662,252 @@
   "audit": true,
   "command_markers": {
    "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_attune_item": [
+    "reader:access_context",
+    "scope:authoring"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_attune_item": [
+    "campaign.campaign_item_attunements",
+    "campaign.campaign_item_state",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands._controller_operations.require_may_operate",
+   "dnd_ai.commands.controller_items.controller_attune_item"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   },
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.controller_items.controller_attune_item_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/controller/items/{item_instance_id}/attune",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_end_item_attunement": [
+    "reader:access_context",
+    "scope:authoring"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_end_item_attunement": [
+    "campaign.campaign_item_attunements",
+    "campaign.campaign_item_state",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands._controller_operations.require_may_operate",
+   "dnd_ai.commands.controller_items.controller_end_item_attunement"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   },
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.controller_items.controller_end_item_attunement_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/controller/items/{item_instance_id}/end-attunement",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_equip_item": [
+    "reader:access_context",
+    "scope:authoring"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_equip_item": [
+    "campaign.campaign_item_state",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands._controller_operations.require_may_operate",
+   "dnd_ai.commands.controller_items.controller_equip_item"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   },
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.controller_items.controller_equip_item_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/controller/items/{item_instance_id}/equip",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_unequip_item": [
+    "reader:access_context",
+    "scope:authoring"
+   ]
+  },
+  "command_scope_markers": [
+   "reader:access_context",
+   "scope:authoring"
+  ],
+  "command_writes": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
+   "dnd_ai.commands.controller_items.controller_unequip_item": [
+    "campaign.campaign_item_state",
+    "core.entities",
+    "narrative.event_causes",
+    "narrative.event_effects",
+    "narrative.event_participants",
+    "narrative.events"
+   ]
+  },
+  "commands": [
+   "dnd_ai.commands._controller_operations.require_may_operate",
+   "dnd_ai.commands.controller_items.controller_unequip_item"
+  ],
+  "dependencies": [
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   },
+   {
+    "allow_archived_campaign": false,
+    "allow_foundry_access": false,
+    "capability": "campaign.view",
+    "foundry_scope": null,
+    "kind": "campaign_capability",
+    "world_capability": null
+   }
+  ],
+  "early_commit": false,
+  "family": "authoring_scope",
+  "handler": "dnd_ai.api.controller_items.controller_unequip_item_endpoint",
+  "idempotency": [
+   "idempotency:campaign"
+  ],
+  "method": "POST",
+  "path": "/campaigns/{campaign_id}/characters/{character_id}/controller/items/{item_instance_id}/unequip",
+  "precheck_markers": [],
+  "route_markers": [
+   "audit:change_log",
+   "idempotency:campaign"
+  ],
+  "unresolved": []
+ },
+ {
+  "audit": true,
+  "command_markers": {
+   "dnd_ai.commands._controller_operations.require_may_operate": [],
    "dnd_ai.commands.controller_character_state.controller_adjust_character_resource": [
     "reader:access_context",
     "scope:authoring"

@@ -70,6 +70,9 @@ _GM_FAMILIES: dict[str, tuple[str, str, bool]] = {
     "resource-grants": ("resource grants", "access.manage", False),
     "access-groups": ("access groups", "access.manage", False),
     "access-group-memberships": ("access-group membership", "access.manage", False),
+    # P15-C20-S02-T02: designate and end a self-manageable condition (campaign `canon.edit`, OD-10); the list is a member
+    # read (below). Classified in P15-C20-S03-T02: S02 added the routes without a family, which failed this manifest.
+    "self-manageable-conditions": ("self-manageable condition designation", "canon.edit", True),
     "access-overview": ("access overview", "access.manage", False),
     "eligible-accounts": ("eligible-account lookup", "access.manage", False),
     "members": ("member access preview", "access.manage", False),
@@ -100,11 +103,37 @@ _REVELATIONS_FAMILY = (
 # control assignment of the named character (`character.edit_player_profile`, resolved only from the
 # assignment); a caller who fails the read rule, a plain player included, gets the generic 404.
 CONTROLLER_PROFILE_EDIT = ("POST", f"{CAMPAIGN}/characters/{{character_id}}/player-profile")
+# P15-C20: the nine controller mechanical intents (S01 hit points, S02 resources and conditions, S03 items). Authority
+# is a live control assignment conferring `character.edit_mechanical_state` on the allow-listed operation; a member who
+# cannot discover the character gets the generic 404. Classified in P15-C20-S03-T02: S01 and S02 left their routes in
+# the `characters` GM family, whose 403 expectation does not hold for them.
+_C20_CONTROLLER = f"{CAMPAIGN}/characters/{{character_id}}/controller"
+C20_CONTROLLER_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("POST", f"{_C20_CONTROLLER}/hit-points"),
+        ("POST", f"{_C20_CONTROLLER}/temporary-hit-points"),
+        ("POST", f"{_C20_CONTROLLER}/resources"),
+        ("POST", f"{_C20_CONTROLLER}/conditions"),
+        ("POST", f"{_C20_CONTROLLER}/conditions/{{condition_id}}/remove"),
+        ("POST", f"{_C20_CONTROLLER}/items/{{item_instance_id}}/equip"),
+        ("POST", f"{_C20_CONTROLLER}/items/{{item_instance_id}}/unequip"),
+        ("POST", f"{_C20_CONTROLLER}/items/{{item_instance_id}}/attune"),
+        ("POST", f"{_C20_CONTROLLER}/items/{{item_instance_id}}/end-attunement"),
+    }
+)
 _CONTROLLER_ROUTES: dict[tuple[str, str], tuple[str, str, bool]] = {
     CONTROLLER_PROFILE_EDIT: (
         "controller player-profile edit",
         "character.edit_player_profile (live control assignment)",
         True,
+    ),
+    **dict.fromkeys(
+        C20_CONTROLLER_ROUTES,
+        (
+            "controller mechanical intent",
+            "character.edit_mechanical_state (live control assignment, allow-listed operation)",
+            True,
+        ),
     ),
 }
 
@@ -153,6 +182,8 @@ _MEMBER_READS = frozenset(
         f"{CAMPAIGN}/sessions",
         f"{CAMPAIGN}/sessions/{{session_id}}",
         f"{CAMPAIGN}/summary",
+        # P15-C20-S02-T02: the campaign's current designations (`campaign.view`; rules reference data only)
+        f"{CAMPAIGN}/self-manageable-conditions",
     }
 )
 # Everything under /world/ is the world explorer: player-safe reads.
