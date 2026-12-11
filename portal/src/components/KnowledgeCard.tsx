@@ -1,4 +1,6 @@
+import { useLocation } from "react-router"
 import type { KnowledgeListItem } from "../types/knowledge"
+import { rememberOpenedClaim } from "../navigation/knowledgeReturnFocus"
 import { humanizeCode } from "../utils/humanize"
 import { useTaskLinkState } from "../navigation/useTaskLinkState"
 import { EntityCard } from "./EntityCard"
@@ -18,6 +20,9 @@ interface KnowledgeCardProps {
     /** Opens the claim somewhere else (the Member preview keeps its own context in the address).
      * The subject link is then left out, because it would leave that context. */
     detailHref?: string
+    /** The router state for the claim and subject links: the task with this list's own state, so a
+     * return reopens the same filters and page. Defaults to the task the list is the page of. */
+    linkState?: object
 }
 
 function buildDetailPath(
@@ -45,10 +50,24 @@ function buildDetailPath(
     return query === "" ? path : `${path}?${query}`
 }
 
-// Only archived published history carries a badge: an archived claim, or one the world has
-// replaced or retired. Drafts and everyday active claims stay unbadged, as they always were.
+// What an author-only status says about a never-published claim, in the reader's words.
+const UNPUBLISHED_LABELS: Record<string, string> = {
+    draft: "Draft",
+    proposed: "In review",
+    approved: "Approved",
+    rejected: "Rejected",
+}
+
+// Badges: an archived claim, one the world has replaced or retired, and (only where the server sent the
+// authoring state, which it does for `canon.edit` holders alone) a claim that has never been published.
+// Everyday published, active claims stay unbadged. The status is the claim's own record state, never
+// a verdict on whether the claim is true.
 function historyStatusLabel(item: KnowledgeListItem): string | null {
     const labels: string[] = []
+
+    if (item.canon_status != null && UNPUBLISHED_LABELS[item.canon_status] !== undefined) {
+        labels.push(UNPUBLISHED_LABELS[item.canon_status]!)
+    }
 
     if (item.lifecycle_status === "archived") {
         labels.push("Archived")
@@ -78,9 +97,13 @@ export function KnowledgeCard({
     characterId,
     partyId,
     detailHref,
+    linkState,
 }: KnowledgeCardProps) {
     // A claim (or its subject) opened from a list is a step of the task the list is the page of.
-    const taskState = useTaskLinkState()
+    const ownTaskState = useTaskLinkState()
+    const taskState = linkState ?? ownTaskState
+    const location = useLocation()
+    const status = historyStatusLabel(item)
     const metadata: string[] = [humanizeCode(item.knowledge_type_code)]
 
     if (item.awareness_level !== null) {
@@ -102,15 +125,25 @@ export function KnowledgeCard({
     return (
         <EntityCard
             className="knowledge-card"
-            status={historyStatusLabel(item)}
+            status={status}
             title={item.statement}
             metadata={metadata}
             to={
                 detailHref ??
                 buildDetailPath(campaignId, item.knowledge_item_id, characterId, partyId)
             }
-            linkLabel={item.statement}
+            linkLabel={status === null ? item.statement : `${item.statement}, ${status}`}
             linkState={taskState}
+            onLinkClick={
+                detailHref === undefined
+                    ? () =>
+                          rememberOpenedClaim(
+                              campaignId,
+                              location.pathname + location.search,
+                              item.knowledge_item_id,
+                          )
+                    : undefined
+            }
             footer={
                 detailHref !== undefined ||
                 item.subject === null ||

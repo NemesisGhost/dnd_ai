@@ -1,4 +1,9 @@
 import { parseCharacterType } from "../hooks/useCharactersBrowseState"
+import {
+    parseKnowledgeLifecycle,
+    parseKnowledgePublication,
+    parseKnowledgeView,
+} from "../hooks/useKnowledgeBrowseState"
 import { REVIEW_STATUS_ORDER } from "../utils/reviewStatus"
 import { parseWorldCategory } from "../utils/worldCategories"
 
@@ -12,8 +17,9 @@ import { parseWorldCategory } from "../utils/worldCategories"
 //
 // Deliberately absent from every contract: perspective and scope keys (`character_id`, `party_id`,
 // campaign/world/timeline ids), return URLs (`returnTo`), and any key a page does not produce. The
-// Quests and Knowledge lists carry their perspective in the query, so their list state is empty
-// (a change of perspective is a context transition, never list state). `q` is a user-typed browse
+// Quests list carries its perspective in the query, so its list state is empty; the Knowledge list's
+// state is its own filters and page trail, never its party (a change of perspective is a context
+// transition, never list state). `q` is a user-typed browse
 // search that the page already carries in router state; it is permitted because the plan whitelists
 // browse queries, it is bounded, it never leaves `history.state`, and it is the only free text.
 
@@ -68,6 +74,17 @@ const WORLD_BROWSE = {
     cursor: CURSOR,
 }
 
+// Keys the Knowledge list builds (`useKnowledgeBrowseState`). `include_public` is written only for the
+// explicit opt-out, so `false` is its one value. The party perspective is never list state.
+const KNOWLEDGE_BROWSE = {
+    view: one({ kind: "enum", accepts: (value) => parseKnowledgeView(value) !== null }),
+    q: SEARCH,
+    lifecycle: one({ kind: "enum", accepts: (value) => parseKnowledgeLifecycle(value) !== null }),
+    publication: one({ kind: "enum", accepts: (value) => parseKnowledgePublication(value) !== null }),
+    include_public: one({ kind: "enum", accepts: (value) => value === "false" }),
+    cursor: CURSOR,
+}
+
 const LIST_CONTRACTS: Readonly<Record<string, Record<string, KeyContract>>> = {
     "characters.index": NONE,
     "characters.browse": CHARACTER_BROWSE,
@@ -86,7 +103,7 @@ const LIST_CONTRACTS: Readonly<Record<string, Record<string, KeyContract>>> = {
     "parties.list": NONE,
     "quests.list": NONE,
     "sessions.list": NONE,
-    "knowledge.list": NONE,
+    "knowledge.list": KNOWLEDGE_BROWSE,
     "worlds.timelines": NONE,
 }
 

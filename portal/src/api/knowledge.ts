@@ -6,13 +6,27 @@ import type {
 
 export class KnowledgeRequestError extends Error {
     readonly status: number
+    /** The server's stable refusal code (`publication_browse_forbidden`, `cursor_filter_mismatch`, ...),
+     * read from the error body when it has one. Never the message, which is not for logic. */
+    readonly code: string | null
 
-    constructor(status: number) {
+    constructor(status: number, code: string | null = null) {
         super(
             `Knowledge request failed with status ${status}`,
         )
         this.name = "KnowledgeRequestError"
         this.status = status
+        this.code = code
+    }
+}
+
+async function refusalCode(response: Response): Promise<string | null> {
+    try {
+        const body: unknown = await response.json()
+        const error = (body as { error?: { code?: unknown } } | null)?.error
+        return typeof error?.code === "string" ? error.code : null
+    } catch {
+        return null
     }
 }
 
@@ -77,6 +91,16 @@ function buildKnowledgePath(
         )
     }
 
+    if (
+        parameters.publication !== undefined &&
+        parameters.publication !== null
+    ) {
+        searchParameters.set(
+            "publication",
+            parameters.publication,
+        )
+    }
+
     if (parameters.cursor) {
         searchParameters.set(
             "cursor",
@@ -123,6 +147,7 @@ export async function fetchKnowledgeItems(
     if (!response.ok) {
         throw new KnowledgeRequestError(
             response.status,
+            await refusalCode(response),
         )
     }
 

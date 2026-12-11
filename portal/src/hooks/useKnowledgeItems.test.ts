@@ -165,6 +165,7 @@ describe("useKnowledgeItems", () => {
                 cursor: null,
                 includePublic: true,
                 lifecycle: "active",
+                publication: null,
             },
             expect.any(AbortSignal),
         )
@@ -225,6 +226,108 @@ describe("useKnowledgeItems", () => {
             expect.objectContaining({ lifecycle: "archived" }),
             expect.any(AbortSignal),
         )
+    })
+
+    const hookArgs = (cursor: string | null, lifecycle: "active" | "archived" = "active", publication: "unpublished" | null = "unpublished") =>
+        [
+            "campaign-a",
+            "known",
+            "character-a",
+            null,
+            "",
+            null,
+            cursor,
+            true,
+            lifecycle,
+            publication,
+        ] as const
+
+    it("sends the publication filter and reports a refused one as publication_rejected", async () => {
+        fetchKnowledgeItemsMock.mockRejectedValue(new KnowledgeRequestError(403, "publication_browse_forbidden"))
+
+        const { result } = renderHook(() => useKnowledgeItems(...hookArgs(null)))
+
+        await waitFor(() => expect(result.current.state).toEqual({ status: "publication_rejected" }))
+        expect(fetchKnowledgeItemsMock).toHaveBeenCalledWith(
+            "campaign-a",
+            expect.objectContaining({ publication: "unpublished" }),
+            expect.any(AbortSignal),
+        )
+    })
+
+    it("tells an archive refusal from a publication refusal by the server's code", async () => {
+        fetchKnowledgeItemsMock.mockRejectedValue(new KnowledgeRequestError(403, "archive_browse_forbidden"))
+
+        const { result } = renderHook(() => useKnowledgeItems(...hookArgs(null, "archived", null)))
+
+        await waitFor(() => expect(result.current.state).toEqual({ status: "lifecycle_rejected" }))
+    })
+
+    it("reports a refused publication/lifecycle combination as publication_rejected", async () => {
+        fetchKnowledgeItemsMock.mockRejectedValue(new KnowledgeRequestError(422, "publication_lifecycle_conflict"))
+
+        const { result } = renderHook(() => useKnowledgeItems(...hookArgs(null)))
+
+        await waitFor(() => expect(result.current.state).toEqual({ status: "publication_rejected" }))
+    })
+
+    it.each([
+        [400, "cursor_filter_mismatch"],
+        [422, "invalid_cursor"],
+    ])("reports a %s %s cursor as cursor_rejected and does not retry it", async (status, code) => {
+        fetchKnowledgeItemsMock.mockRejectedValue(new KnowledgeRequestError(status, code))
+
+        const { result } = renderHook(() => useKnowledgeItems(...hookArgs("stale")))
+
+        await waitFor(() => expect(result.current.state).toEqual({ status: "cursor_rejected" }))
+        expect(fetchKnowledgeItemsMock).toHaveBeenCalledTimes(1)
+    })
+
+    it("treats a bad-cursor code without a cursor as an ordinary failed read", async () => {
+        fetchKnowledgeItemsMock.mockRejectedValue(new KnowledgeRequestError(400, "cursor_filter_mismatch"))
+
+        const { result } = renderHook(() => useKnowledgeItems(...hookArgs(null)))
+
+        await waitFor(() => expect(result.current.state.status).toBe("error"))
+    })
+
+    it("keeps the previous page of the same collection beside a failed next page, and Retry repeats that read", async () => {
+        fetchKnowledgeItemsMock.mockResolvedValueOnce(firstPage)
+        const { result, rerender } = renderHook(
+            ({ cursor }: { cursor: string | null }) => useKnowledgeItems(...hookArgs(cursor)),
+            { initialProps: { cursor: null as string | null } },
+        )
+        await waitFor(() => expect(result.current.state.status).toBe("success"))
+
+        fetchKnowledgeItemsMock.mockRejectedValueOnce(new KnowledgeRequestError(500))
+        rerender({ cursor: "next-knowledge-page" })
+
+        await waitFor(() =>
+            expect(result.current.state).toMatchObject({ status: "error", page: firstPage }),
+        )
+        fetchKnowledgeItemsMock.mockResolvedValueOnce(secondPage)
+        const before = fetchKnowledgeItemsMock.mock.calls.length
+        act(() => result.current.retry())
+
+        await waitFor(() => expect(result.current.state).toEqual({ status: "success", page: secondPage }))
+        expect(fetchKnowledgeItemsMock.mock.calls.length).toBe(before + 1)
+        expect(fetchKnowledgeItemsMock.mock.calls.at(-1)![1]).toMatchObject({ cursor: "next-knowledge-page", publication: "unpublished" })
+    })
+
+    it("never carries results across a publication change", async () => {
+        fetchKnowledgeItemsMock.mockResolvedValueOnce(firstPage)
+        const { result, rerender } = renderHook(
+            ({ publication }: { publication: "unpublished" | null }) =>
+                useKnowledgeItems(...hookArgs(null, "active", publication)),
+            { initialProps: { publication: "unpublished" as "unpublished" | null } },
+        )
+        await waitFor(() => expect(result.current.state.status).toBe("success"))
+
+        fetchKnowledgeItemsMock.mockRejectedValueOnce(new KnowledgeRequestError(500))
+        rerender({ publication: null })
+
+        await waitFor(() => expect(result.current.state.status).toBe("error"))
+        expect(result.current.state).not.toHaveProperty("page")
     })
 
     it("reloads the session after an unauthorized response", async () => {
@@ -404,6 +507,7 @@ describe("useKnowledgeItems", () => {
                 cursor: "next-knowledge-page",
                 includePublic: true,
                 lifecycle: "active",
+                publication: null,
             },
             expect.any(AbortSignal),
         )

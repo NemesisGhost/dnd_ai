@@ -14,6 +14,7 @@ import { usePartyNotFoundEpisodes } from "./usePartyScopeRecovery"
 import type {
     KnowledgeLifecycle,
     KnowledgePage,
+    KnowledgePublication,
     KnowledgeView,
 } from "../types/knowledge"
 
@@ -38,16 +39,30 @@ export type KnowledgeItemsState =
         status: "lifecycle_rejected"
     }
     | {
+        // The server refused the publication filter (the caller may not use it, or the address
+        // combined it with archive browsing): the page drops the filter and says so.
+        status: "publication_rejected"
+    }
+    | {
+        // The server no longer accepts the cursor (a list issued before a filter or an upgrade): the
+        // page starts again from its first page and says so. It is never retried as it was.
+        status: "cursor_rejected"
+    }
+    | {
+        // A read that failed. `page` is the previous results of the same collection when there were
+        // any: they stay on screen, labelled as not current, beside the error and Retry.
         status: "error"
         error: unknown
+        page?: KnowledgePage
     }
 
 export interface UseKnowledgeItemsResult {
     state: KnowledgeItemsState
+    /** Repeats the identical failed GET (same filters, same cursor). It never issues any other request. */
     retry: () => void
 }
 
-interface KnowledgeItemsSnapshot {
+interface KnowledgeItemsScope {
     campaignId: string
     view: KnowledgeView
     characterId: string | null
@@ -57,7 +72,11 @@ interface KnowledgeItemsSnapshot {
     cursor: string | null
     includePublic: boolean
     lifecycle: KnowledgeLifecycle
+    publication: KnowledgePublication | null
     requestVersion: number
+}
+
+interface KnowledgeItemsSnapshot extends KnowledgeItemsScope {
     state: KnowledgeItemsState
 }
 
@@ -68,10 +87,27 @@ const initialState: KnowledgeItemsState = {
 function retainedPage(
     state: KnowledgeItemsState,
 ): KnowledgePage | null {
+    if (state.status === "error") {
+        return state.page ?? null
+    }
     return state.status === "success" ||
         state.status === "refreshing"
         ? state.page
         : null
+}
+
+// Whether two requests are the same collection for authorization: a different campaign, view,
+// perspective, lifecycle or publication filter is never a refinement, so results are not carried
+// across it (they would be mislabelled, or protected).
+function sameCollection(a: KnowledgeItemsScope, b: KnowledgeItemsScope): boolean {
+    return (
+        a.campaignId === b.campaignId &&
+        a.lifecycle === b.lifecycle &&
+        a.publication === b.publication &&
+        a.view === b.view &&
+        a.characterId === b.characterId &&
+        a.partyId === b.partyId
+    )
 }
 
 export function useKnowledgeItems(
@@ -84,6 +120,7 @@ export function useKnowledgeItems(
     cursor: string | null = null,
     includePublic = true,
     lifecycle: KnowledgeLifecycle = "active",
+    publication: KnowledgePublication | null = null,
 ): UseKnowledgeItemsResult {
     const { reload } = useSession()
     const partyEpisode = usePartyNotFoundEpisodes()
@@ -102,6 +139,7 @@ export function useKnowledgeItems(
             cursor,
             includePublic,
             lifecycle,
+            publication,
             requestVersion: 0,
             state: initialState,
         }))
@@ -113,28 +151,27 @@ export function useKnowledgeItems(
         )
     }, [])
 
+    const request: KnowledgeItemsScope = {
+        campaignId,
+        view,
+        characterId,
+        partyId,
+        query,
+        knowledgeType,
+        cursor,
+        includePublic,
+        lifecycle,
+        publication,
+        requestVersion,
+    }
+
     const snapshotMatchesRequest =
-        snapshot.campaignId === campaignId &&
-        snapshot.view === view &&
-        snapshot.characterId === characterId &&
-        snapshot.partyId === partyId &&
+        sameCollection(snapshot, request) &&
         snapshot.query === query &&
-        snapshot.knowledgeType ===
-        knowledgeType &&
+        snapshot.knowledgeType === knowledgeType &&
         snapshot.cursor === cursor &&
         snapshot.includePublic === includePublic &&
-        snapshot.lifecycle === lifecycle &&
-        snapshot.requestVersion ===
-        requestVersion
-
-    // A lifecycle change is a different collection, not a refinement: never keep showing the
-    // previous lifecycle's results while the new ones load (they would be mislabelled).
-    const authorizationScopeMatches =
-        snapshot.campaignId === campaignId &&
-        snapshot.lifecycle === lifecycle &&
-        snapshot.view === view &&
-        snapshot.characterId === characterId &&
-        snapshot.partyId === partyId
+        snapshot.requestVersion === requestVersion
 
     const previousPage =
         retainedPage(snapshot.state)
@@ -142,7 +179,7 @@ export function useKnowledgeItems(
     const state: KnowledgeItemsState =
         snapshotMatchesRequest
             ? snapshot.state
-            : authorizationScopeMatches &&
+            : sameCollection(snapshot, request) &&
                 previousPage !== null
                 ? {
                     status: "refreshing",
@@ -153,6 +190,21 @@ export function useKnowledgeItems(
     useEffect(() => {
         const controller =
             new AbortController()
+        const scope: KnowledgeItemsScope = {
+            campaignId,
+            view,
+            characterId,
+            partyId,
+            query,
+            knowledgeType,
+            cursor,
+            includePublic,
+            lifecycle,
+            publication,
+            requestVersion,
+        }
+        const settle = (next: KnowledgeItemsState) =>
+            setSnapshot({ ...scope, state: next })
 
         void fetchKnowledgeItems(
             campaignId,
@@ -165,6 +217,7 @@ export function useKnowledgeItems(
                 cursor,
                 includePublic,
                 lifecycle,
+                publication,
             },
             controller.signal,
         )
@@ -175,21 +228,9 @@ export function useKnowledgeItems(
                     return
                 }
 
-                setSnapshot({
-                    campaignId,
-                    view,
-                    characterId,
-                    partyId,
-                    query,
-                    knowledgeType,
-                    cursor,
-                    includePublic,
-                    lifecycle,
-                    requestVersion,
-                    state: {
-                        status: "success",
-                        page,
-                    },
+                settle({
+                    status: "success",
+                    page,
                 })
             })
             .catch((error: unknown) => {
@@ -208,51 +249,50 @@ export function useKnowledgeItems(
                     return
                 }
 
-                if (
-                    error instanceof
-                    KnowledgeRequestError &&
-                    error.status === 401
-                ) {
-                    setSnapshot({
-                        campaignId,
-                        view,
-                        characterId,
-                        partyId,
-                        query,
-                        knowledgeType,
-                        cursor,
-                        includePublic,
-                        lifecycle,
-                        requestVersion,
-                        state: initialState,
-                    })
+                const refusal =
+                    error instanceof KnowledgeRequestError
+                        ? error
+                        : null
 
+                if (refusal !== null && refusal.status === 401) {
+                    settle(initialState)
                     void reload()
                     return
                 }
 
+                if (refusal !== null && refusal.status === 403) {
+                    // Check order of the server: the lifecycle refusal comes before the publication one.
+                    if (refusal.code === "publication_browse_forbidden") {
+                        settle({ status: "publication_rejected" })
+                        return
+                    }
+                    if (
+                        refusal.code === "archive_browse_forbidden" ||
+                        (refusal.code === null && lifecycle !== "active")
+                    ) {
+                        settle({ status: "lifecycle_rejected" })
+                        return
+                    }
+                }
+
                 if (
-                    error instanceof
-                    KnowledgeRequestError &&
-                    error.status === 403 &&
-                    lifecycle !== "active"
+                    refusal !== null &&
+                    refusal.status === 422 &&
+                    refusal.code === "publication_lifecycle_conflict"
                 ) {
-                    setSnapshot({
-                        campaignId,
-                        view,
-                        characterId,
-                        partyId,
-                        query,
-                        knowledgeType,
-                        cursor,
-                        includePublic,
-                        lifecycle,
-                        requestVersion,
-                        state: {
-                            status:
-                                "lifecycle_rejected",
-                        },
-                    })
+                    settle({ status: "publication_rejected" })
+                    return
+                }
+
+                // A cursor the server no longer accepts for this request (mismatched or malformed):
+                // only when this request carried one, and never retried with the same cursor.
+                if (
+                    refusal !== null &&
+                    cursor !== null &&
+                    ((refusal.status === 400 && refusal.code === "cursor_filter_mismatch") ||
+                        (refusal.status === 422 && refusal.code === "invalid_cursor"))
+                ) {
+                    settle({ status: "cursor_rejected" })
                     return
                 }
 
@@ -261,25 +301,12 @@ export function useKnowledgeItems(
                 // for this episode, and the page then re-derives its selection or this stays an
                 // ordinary "unavailable".
                 if (
-                    error instanceof
-                    KnowledgeRequestError &&
-                    error.status === 404 &&
+                    refusal !== null &&
+                    refusal.status === 404 &&
                     characterId !== null &&
                     partyId !== null
                 ) {
-                    const scope = {
-                        campaignId,
-                        view,
-                        characterId,
-                        partyId,
-                        query,
-                        knowledgeType,
-                        cursor,
-                        includePublic,
-                        lifecycle,
-                        requestVersion,
-                    }
-                    setSnapshot({ ...scope, state: initialState })
+                    settle(initialState)
                     void partyEpisode(
                         [
                             campaignId,
@@ -291,6 +318,7 @@ export function useKnowledgeItems(
                             cursor,
                             includePublic,
                             lifecycle,
+                            publication ?? "",
                             requestVersion,
                         ].join("|"),
                     ).then((outcome) => {
@@ -298,58 +326,36 @@ export function useKnowledgeItems(
                             return
                         }
 
-                        setSnapshot({
-                            ...scope,
-                            state:
-                                outcome === "failed"
-                                    ? { status: "error", error }
-                                    : { status: "unavailable" },
-                        })
+                        settle(
+                            outcome === "failed"
+                                ? { status: "error", error }
+                                : { status: "unavailable" },
+                        )
                     })
                     return
                 }
 
                 if (
-                    error instanceof
-                    KnowledgeRequestError &&
-                    (error.status === 403 ||
-                        error.status === 404)
+                    refusal !== null &&
+                    (refusal.status === 403 ||
+                        refusal.status === 404)
                 ) {
-                    setSnapshot({
-                        campaignId,
-                        view,
-                        characterId,
-                        partyId,
-                        query,
-                        knowledgeType,
-                        cursor,
-                        includePublic,
-                        lifecycle,
-                        requestVersion,
-                        state: {
-                            status:
-                                "unavailable",
-                        },
-                    })
+                    settle({ status: "unavailable" })
                     return
                 }
 
-                setSnapshot({
-                    campaignId,
-                    view,
-                    characterId,
-                    partyId,
-                    query,
-                    knowledgeType,
-                    cursor,
-                    includePublic,
-                    lifecycle,
-                    requestVersion,
+                // A failed read keeps the previous results of the same collection on screen (as
+                // not current) so the person is not left with nothing.
+                setSnapshot((previous) => ({
+                    ...scope,
                     state: {
                         status: "error",
                         error,
+                        ...(sameCollection(previous, scope) && retainedPage(previous.state) !== null
+                            ? { page: retainedPage(previous.state)! }
+                            : {}),
                     },
-                })
+                }))
             })
 
         return () => {
@@ -365,6 +371,7 @@ export function useKnowledgeItems(
         cursor,
         includePublic,
         lifecycle,
+        publication,
         requestVersion,
         partyEpisode,
         reload,

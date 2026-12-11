@@ -21,6 +21,8 @@ export interface EntityCardProps {
     linkLabel?: string
     /** Router state carried on the card's link (e.g. where "Back" returns to). */
     linkState?: unknown
+    /** Called when the card's link is followed (a click or Enter), before the navigation. */
+    onLinkClick?: () => void
     /** Show the eyebrow under the title, as secondary information. */
     eyebrowAfterTitle?: boolean
     /** Content rendered below the card's link, never inside it — the place
@@ -44,6 +46,7 @@ export function EntityCard({
     to,
     linkLabel,
     linkState,
+    onLinkClick,
     eyebrowAfterTitle = false,
     footer,
     className,
@@ -87,6 +90,7 @@ export function EntityCard({
                 <Link
                     to={to}
                     state={linkState}
+                    onClick={onLinkClick}
                     className="entity-card__link"
                     aria-label={linkLabel ?? title}
                 >

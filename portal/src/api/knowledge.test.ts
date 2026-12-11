@@ -270,6 +270,64 @@ describe("fetchKnowledgeItems", () => {
         )
     })
 
+    it("sends publication only when one is chosen, before the cursor", async () => {
+        const emptyPage = { items: [], next_cursor: null } satisfies KnowledgePage
+        const fetchMock = vi.fn().mockImplementation(() =>
+            Promise.resolve(new Response(JSON.stringify(emptyPage), { status: 200 })),
+        )
+        vi.stubGlobal("fetch", fetchMock)
+        const base = { view: "known" as const, characterId: null, partyId: null, query: "", knowledgeType: null }
+
+        await fetchKnowledgeItems("campaign-a", { ...base, publication: null })
+        await fetchKnowledgeItems("campaign-a", { ...base, publication: "published" })
+        await fetchKnowledgeItems("campaign-a", { ...base, publication: "unpublished", cursor: "c" })
+
+        expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+            "/api/campaigns/campaign-a/knowledge?view=known",
+            "/api/campaigns/campaign-a/knowledge?view=known&publication=published",
+            "/api/campaigns/campaign-a/knowledge?view=known&publication=unpublished&cursor=c",
+        ])
+    })
+
+    it.each([
+        [403, "publication_browse_forbidden"],
+        [400, "cursor_filter_mismatch"],
+        [422, "invalid_cursor"],
+        [422, "publication_lifecycle_conflict"],
+    ])("carries the refusal code of a %s response (%s) and never the message", async (status, code) => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn().mockResolvedValue(
+                new Response(JSON.stringify({ error: { code, message: "words", correlation_id: "c" } }), { status }),
+            ),
+        )
+
+        await expect(
+            fetchKnowledgeItems("campaign-a", {
+                view: "known",
+                characterId: null,
+                partyId: null,
+                query: "",
+                knowledgeType: null,
+            }),
+        ).rejects.toMatchObject({ status, code })
+    })
+
+    it("has no code when the body is empty, not JSON or not shaped like an error", async () => {
+        for (const body of [null, "<html>", JSON.stringify({ error: "x" }), JSON.stringify({ error: { code: 7 } })]) {
+            vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { status: 500 })))
+            await expect(
+                fetchKnowledgeItems("campaign-a", {
+                    view: "known",
+                    characterId: null,
+                    partyId: null,
+                    query: "",
+                    knowledgeType: null,
+                }),
+            ).rejects.toMatchObject({ status: 500, code: null })
+        }
+    })
+
     it("throws a typed error for an unsuccessful response", async () => {
         const fetchMock = vi.fn().mockResolvedValue(
             new Response(null, {
