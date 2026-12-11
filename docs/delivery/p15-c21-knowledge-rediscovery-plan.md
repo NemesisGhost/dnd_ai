@@ -641,3 +641,74 @@ The independent `q`-binding probe temporarily removed `q` from the digest in `kn
 `git diff --check` passed before the review record update. The documentation checker passed (local Markdown links, API operation coverage and declared table names agree), and final `git diff --check` is clean. No shard runner, portal suite, migration check or CI was run; these are outside this slice review's required scope. No production or owner database was used. Both scratch clusters are stopped. Their task-owned directories remain under `.tmp` because the environment rejected recursive removal; test fixtures dropped their per-session databases.
 
 **Scored findings.** None. The archived-deny and archived-draft detail observations are accepted as baseline behavior, not newly authorized policy. No correction commit or focused re-review is required. **Next eligible action:** begin P15-C21-S02-T01 from this reviewed head; do not prepare the checkpoint PR until both slice reviews and checkpoint preparation are complete.
+
+### 12.5 S02 slice record (Sonnet, 2026-12-11)
+
+**Status: S02 ready for independent review. Not reviewed, not accepted.** No PR is open; checkpoint integration has not begun.
+
+**Range.** Baseline `f448ff1b1558f031ceb163b8ecd53fb34c765611` (S01 review record; HEAD equalled `origin/phase15/completion` and the worktree was clean at the start; no concurrent writer was seen) -> `53547cea7f53a06ccbe778537a7829d645fe3229` S02-T01 -> this records commit. The C21 backend is untouched; no migration, no backend test and no database was run or needed.
+
+**What changed (T01, 23 files).** Portal: `api/knowledge.ts` (refusal `code` read from `error.code` only, `publication` parameter), `types/knowledge.ts`, `hooks/useKnowledgeBrowseState.ts` (new: the address contract), `hooks/useKnowledgeItems.ts` (publication in the request and scope; `publication_rejected`, `cursor_rejected`; a failed read keeps the previous page of the same collection), `components/KnowledgeItemsBoundary.tsx` (availability, recovery callbacks, stale page with Try again), `components/KnowledgeCard.tsx` and `EntityCard.tsx` (never-published badges; a link-click hook), `pages/KnowledgePage.tsx` (Publication select, status region), `pages/CampaignKnowledgePage.tsx` (address-driven state, pager, return focus, empty states), `navigation/listState.ts` (a real `knowledge.list` contract), `navigation/knowledgeReturnFocus.ts` (new), `components/navigation/TaskBreadcrumb.tsx` (adds the perspective to a recorded list search). Docs: `portal-behavior`, `portal-navigation`, `portal-style`.
+
+**Behavior as built.**
+- **Control.** A labelled native **Publication** select (All / Published / Unpublished) after Lifecycle, offered only while the latest page carries `publication_browse_available === true` (a missing, malformed or false flag offers nothing; roles are never consulted). Under Lifecycle Archived or All it is disabled and reads **Published history only**, with a link to the review queue's Archived filter; choosing Archived or All while Unpublished is selected drops `publication` in the same navigation, and the address-to-request mapping nulls `publication` whenever lifecycle is not active, so the refused pair is never requested.
+- **Address.** `view`, `q`, `lifecycle`, `publication`, `include_public=false` and one `cursor` per page after the first; `party_id` stays the perspective. Every filter change clears the trail; Next pushes, Previous page pops, the heading reads **Results — page N**; unknown values are replaced, not pushed. The cursor is never in router state (asserted).
+- **Badges.** Draft / In review / Approved / Rejected from `canon_status` where the server sent it (ground-truth callers only), joined with Archived/Superseded/Deprecated, and part of the card link's accessible name.
+- **Return.** A card records the list's own address in the task (`knowledge.list` contract, perspective excluded); the breadcrumb merges the perspective back in; Back, the breadcrumb and a reload reopen the same page. Focus returns once to the opened card, else to the results heading with one announcement; a reload or another address moves nothing.
+- **Recovery (by the server's stable code, never the message).** 403 `publication_browse_forbidden` and 422 `publication_lifecycle_conflict` drop the filter (replace) with the plan's notice; 400 `cursor_filter_mismatch` and 422 `invalid_cursor` clear the trail (replace) with the plan's notice and load page one; neither loops (one extra GET), neither moves focus, each notice is one status-region text.
+- **Failed reads.** A failed first read is the existing error with Try again (never an empty list); a failed next page keeps the previous page, labelled not current, with the paging disabled and Try again repeating exactly that GET; a superseded response is dropped; the list sends no non-GET request.
+- **Availability** follows the latest answer and is withdrawn by any refusal or an unavailable collection, so a revoked caller loses the control and the unpublished content at once.
+- Unchanged: `MemberPreviewShell` and its page, the claim page, C03's save-read recovery (their suites ran).
+
+**Acceptance mapping.** Real hooks, real API client and a scripted `fetch` inside a router with a claim route and a real `TaskBreadcrumb`: `CampaignKnowledgePage.publication.test.tsx` (31 tests).
+
+| Case | Test(s) | Result |
+|---|---|---|
+| PB1 | control present for the author, absent for the non-author flags, absent for a malformed flag, order and options | pass |
+| PB2 | Unpublished pushes, requests and badges four states; All removes | pass |
+| PB3 | Archived/All disables, no refused pair in any request; a hand-edited pair is cleaned | pass |
+| PB4 | direct link to every key; unknown values replaced (Back does not revisit); Back restores | pass |
+| PB5 | trail in the address, not in state; Previous; filter change clears; deep link to page two | pass |
+| PB6 | Back focuses the opened card; claim gone: heading focus and one announcement; reload and other address move nothing | pass |
+| PB7 | breadcrumb return to the same address, same request; perspective cleaned when unauthorized | pass |
+| PB8 | 403 recovery, one notice, one refused request; revocation removes controls and content | pass |
+| PB9 | 400 and 422 cursor recovery without looping; the combination conflict; no focus movement | pass |
+| PB10 | failed next page keeps the page; Try again is one identical GET; late superseded response ignored; failed first read is not empty | pass |
+| PB11 | empty unpublished text and the ordinary empty text | pass |
+| PB12 | native labelled select, one polite status region, no alert on success, only GETs | pass (jsdom only) |
+| PB13 | C03 save-read and claim-page suites unchanged and passing in the neighboring run | pass |
+| PB14 | a refused or missing collection is Knowledge unavailable, no claim-gone inference, no controls | pass |
+
+Unit additions: `api/knowledge.test.ts` (publication order, code carried, no code on a malformed body), `useKnowledgeItems.test.ts` (the five new outcomes, retained page, no carry across publication), `listState.test.ts` (accepts and rejects of the new contract), `TaskBreadcrumb.test.tsx` (perspective merge), `KnowledgeCard.test.tsx` (the four badges).
+
+**Probes (deliberate breaks; each restored byte-identically and verified).**
+
+| Probe | Break | Result | Hash before -> mutated -> restored |
+|---|---|---|---|
+| 1 | stop writing `publication` to the address (`useKnowledgeBrowseState.ts`) | 9 failed incl. PB2, PB4, PB5, PB7 | `5c77d65f...` -> `6335b46e...` -> `5c77d65f...` |
+| 2 | keep the trail on a publication change (same file) | 2 failed: PB5 and revocation | `5c77d65f...` -> `40540762...` -> `5c77d65f...` |
+| 3 | accept a response of a superseded request (`useKnowledgeItems.ts`) | 3 failed incl. PB10 | `619f9375...` -> `ee697f1b...` -> `619f9375...` |
+
+Probe 3 also failed PB1's order test and the revocation test; I did not diagnose why those two depend on the guard, so they are recorded as collateral, not as designed coverage. Outputs: scratchpad `probe1.out`-`probe3.out`.
+
+**Checks.** `tsc -b` (via `npm run build`) and `npm run lint` clean; `npm run build` ok (the chunk-size warning is the existing one). Bounded portal run of `src/pages`, `src/components`, `src/navigation`, `src/hooks`, `src/api`: 386 files, 5035 tests passed. `scripts/check_documentation.py` passed; `git diff --check` and `git -c core.whitespace=cr-at-eol diff --check` clean. Vitest was run from PowerShell in a `C:\` working directory. Backend `ruff`, `mypy` and pytest were not run: no backend file changed.
+
+**Failures, repairs and reruns (kept separate).**
+1. First run after the page rewrite: 29 failed. 15 were `KnowledgePage` tests that render without a router; the new review-queue link called `useTaskLinkState` in the page body. Repair: the link is its own component rendered only in the disabled state (the existing `NewClaimLink` pattern). 14 were intended changes (below).
+2. Two lint errors (`react-hooks`): a ref written during render and a computed dependency list. Repaired (effect-updated ref; no memo).
+3. My new test file: four failures on first run, all test timing or fixture order (the control appears one effect after the page; a query key order in a literal address); repaired in the test only, no behavior change.
+4. The probe harness first failed to decode vitest's output (cp1252); every file was restored byte-identically, the harness was given an explicit encoding and the probes were rerun. Only the rerun results are recorded above.
+
+No test was skipped or quarantined, and no run passed only after an unexplained rerun.
+
+**Adaptations of existing tests (each an intended change).** `CampaignKnowledgePage.test.tsx`: 19 positional call assertions gain the tenth argument `null`; one Back test's expected address lists `q` before `lifecycle` (the single writer's key order). `useKnowledgeItems.test.ts` and `KnowledgeItemsBoundary.test.tsx`: the request and call carry `publication: null`. `KnowledgeCard.test.tsx`: the old "draft stays unbadged" case is replaced, by design, with the four never-published badge cases (the field only arrives for ground-truth callers).
+
+**Deviations and limits.**
+- **Heading added.** The list region gains a visible `Results` heading (the focus target the plan requires). Deviation in wording only.
+- **Return focus is in-memory.** A claim opened and then left by a path other than the list (a link elsewhere) leaves a remembered claim that would act if that exact list address is later opened first; it is also discarded by any other list read. The plan's known limit, not removed.
+- **Perspective.** Only `party_id` is a perspective key on this list; the character is the persisted selection, as before.
+- **jsdom only.** Focus and announcements are checked in the document, not a real browser or screen reader; no manual or assistive-technology pass was made. The browser author/member/deny proof remains the checkpoint's gate.
+- **Not run.** Backend and database suites, the shard runner, the full portal suite, CI.
+- **Scratch.** No database or server was started for S02. The two S01 review clusters under `.tmp` are stopped and their directories remain (recursive removal was rejected earlier); I removed nothing and claim no cleanup.
+
+**Review handoff.** One independent review of the whole S02 range (section 7.3): PB1-PB14 against the code; at least one probe rerun; scope (no backend change, no new audience, claims never presented as canonical truth); and the limits above. Do not prepare the checkpoint PR until this review and checkpoint preparation are complete.
