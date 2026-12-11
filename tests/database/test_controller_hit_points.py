@@ -487,14 +487,11 @@ def test_c6_a_controller_of_one_campaign_changes_nothing_in_another_and_c7_nothi
     client_factory: Factory, postgres_engine: Engine, g: Gate, hp: Table
 ) -> None:
     with postgres_engine.begin() as connection:
-        # F-S03-3 (plan §8): both campaigns' ruleset versions are explicit. Campaign A's is the pin the shared `Gate`
-        # fixture gave it in its fresh world, before any other ruleset existed there. The world now also holds the NPC's
-        # species ruleset (`make_character` provisions one), so an unpinned campaign B could take either; B is pinned to
-        # A's version, as the scenario intends (the same rules in both campaigns, only the campaign differs).
-        version = connection.execute(
-            text("SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :c"),
-            {"c": g.campaign_id},
-        ).scalar_one()
+        # F-S03-3 (plan §8): both campaigns' ruleset versions are explicit at creation. `Gate` creates campaign A with
+        # `ruleset_version_id=g.ruleset_version_id`. The world now also holds the NPC's species ruleset (`make_character`
+        # provisions one), so campaign B is created with the same explicit version, as the scenario intends (the same
+        # rules in both campaigns, only the campaign differs).
+        version = g.ruleset_version_id
         species_version = connection.execute(
             text("""
                 SELECT s.ruleset_version_id FROM character.characters c

@@ -38,6 +38,7 @@ from tests.factories import (
     make_membership_role,
     make_role,
     make_role_capability,
+    make_ruleset_for_world,
     make_timeline,
     make_user,
     make_world,
@@ -58,13 +59,30 @@ def _template_role_id(connection: Connection, code: str) -> uuid.UUID:
 
 class Gate:
     """An active campaign with two built-in owners (`o1`, `o2`), a custom-role `access.manage`
-    holder (`manager`), and a plain player (`player`). `new_user_id` is an addable account."""
+    holder (`manager`), and a plain player (`player`). `new_user_id` is an addable account.
+
+    `ruleset_version_id` is the campaign's ruleset version, chosen explicitly when the campaign is
+    created (P15-C20 plan §8, F-S03-3): the current version of the ruleset this fixture provisions
+    for its fresh world, the same ruleset (and world default) the factory's omitted-version path
+    provisioned before. A multi-campaign test pins its other campaigns to it by this name."""
 
     def __init__(self, connection: Connection, slug: str) -> None:
         self.world_id = make_world(connection, slug=slug)
         self.timeline_id = make_timeline(connection, self.world_id, is_primary=True)
+        ruleset_id = make_ruleset_for_world(connection, self.world_id)
+        self.ruleset_version_id: uuid.UUID = connection.execute(
+            text(
+                "SELECT ruleset_version_id FROM rules.ruleset_versions "
+                "WHERE ruleset_id = :r AND is_current"
+            ),
+            {"r": ruleset_id},
+        ).scalar_one()
         self.campaign_id = make_campaign(
-            connection, self.timeline_id, "Owner Gate", lifecycle_status_code="active"
+            connection,
+            self.timeline_id,
+            "Owner Gate",
+            ruleset_version_id=self.ruleset_version_id,
+            lifecycle_status_code="active",
         )
         self.owner_role_id = _template_role_id(connection, "campaign_owner")
         self.gm_role_id = _template_role_id(connection, "gm")
