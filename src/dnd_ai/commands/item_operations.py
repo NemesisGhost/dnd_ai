@@ -333,6 +333,7 @@ def _begin(
     with_mechanics: bool = True,
     advisory: str | None = None,
     actor_user_id: uuid.UUID | None = None,
+    required_holder_id: uuid.UUID | None = None,
 ) -> _Context:
     _require_item_in_world(connection, world_id, item_id)
     if advisory is not None:
@@ -353,6 +354,11 @@ def _begin(
         with_ownership=with_ownership,
         with_mechanics=with_mechanics,
     )
+    # A controller intent (P15-C20-S03) names the character that must hold the item directly in the route campaign.
+    # Checked under the item locks and before either token, so an item held elsewhere (or nowhere) is the 404 of a
+    # nonexistent item and never discloses its token, its destroyed flag or any other state. Canonical callers pass none.
+    if required_holder_id is not None and ctx.entry.holder_entity_id != required_holder_id:
+        raise EntityNotFoundError(f"item {item_id} is not in this world")
     # Both tokens are compared under the locks. A stale one refuses the whole operation, naming the side
     # that was stale and nothing else (no other campaign's value is read into the message).
     if not isinstance(expected, _Unset) and expected != ctx.state.last_event_id:
@@ -994,14 +1000,53 @@ def _state_operation(
         session_id=session_id,
         plan=plan,
     )
-    ctx = _begin(
+    return _state_operation_impl(
         connection,
+        operation=operation,
         world_id=scope.world_id,
         timeline_id=scope.timeline_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
+        item_instance_id=item_instance_id,
+        expected_last_event_id=expected_last_event_id,
+        time_id=time_id,
+        session_id=session_id,
+        details=details,
+        count=count,
+        points=points,
+    )
+
+
+def _state_operation_impl(
+    connection: Connection,
+    *,
+    operation: str,
+    world_id: uuid.UUID,
+    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    expected_last_event_id: uuid.UUID | None,
+    time_id: uuid.UUID,
+    session_id: uuid.UUID | None,
+    details: str | None,
+    count: int | None = None,
+    points: int | None = None,
+    required_holder_id: uuid.UUID | None = None,
+) -> ItemOperationResult:
+    """The shared state-operation implementation (P15-C20-S03-T01): the caller has already taken its scope, checked
+    the session and resolved the time, and normalized the note and amount. It takes no authorization scope itself.
+    `required_holder_id` (controller intents only) must hold the item directly in the route campaign; `_begin` checks it
+    under the item locks before the token compare."""
+    ctx = _begin(
+        connection,
+        world_id=world_id,
+        timeline_id=timeline_id,
         campaign_id=campaign_id,
         item_id=item_instance_id,
         expected=expected_last_event_id,
         actor_user_id=actor_user_id,
+        required_holder_id=required_holder_id,
     )
     _require_live(ctx)
     s = ctx.state
@@ -1113,6 +1158,38 @@ def attune_item(
         session_id=session_id,
         plan=plan,
     )
+    return _attune_item_impl(
+        connection,
+        world_id=scope.world_id,
+        timeline_id=scope.timeline_id,
+        campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
+        item_instance_id=item_instance_id,
+        character_id=character_id,
+        expected_last_event_id=expected_last_event_id,
+        time_id=time_id,
+        session_id=session_id,
+        details=details,
+    )
+
+
+def _attune_item_impl(
+    connection: Connection,
+    *,
+    world_id: uuid.UUID,
+    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    character_id: uuid.UUID,
+    expected_last_event_id: uuid.UUID | None,
+    time_id: uuid.UUID,
+    session_id: uuid.UUID | None,
+    details: str | None,
+    required_holder_id: uuid.UUID | None = None,
+) -> ItemOperationResult:
+    """The shared attune implementation (P15-C20-S03-T01), after the caller's scope, session check and time. It begins
+    with the ED-12 check and the per-(campaign, character) advisory lock, exactly where the public command ran them."""
     # ED-12: the item's definition must belong to the campaign's ruleset version. Checked after the scope
     # lock and before any advisory or row lock or write; the message names no other campaign.
     mismatched = connection.execute(
@@ -1136,16 +1213,17 @@ def attune_item(
     )
     ctx = _begin(
         connection,
-        world_id=scope.world_id,
-        timeline_id=scope.timeline_id,
+        world_id=world_id,
+        timeline_id=timeline_id,
         campaign_id=campaign_id,
         item_id=item_instance_id,
         others=(character_id,),
         expected=expected_last_event_id,
         actor_user_id=actor_user_id,
+        required_holder_id=required_holder_id,
     )
     _require_live(ctx)
-    _require_world_entity(connection, scope.world_id, character_id, HOLDER_TYPE_CODES)
+    _require_world_entity(connection, world_id, character_id, HOLDER_TYPE_CODES)
     if not ctx.requires_attunement or ctx.attunement_id is not None:
         raise AttunementNotAllowedError(f"item {item_instance_id} cannot be attuned")
     if ctx.entry.holder_entity_id != character_id:
@@ -1177,7 +1255,7 @@ def attune_item(
         """),
         {
             "camp": campaign_id,
-            "t": scope.timeline_id,
+            "t": timeline_id,
             "i": item_instance_id,
             "c": character_id,
             "w": time_id,
@@ -1223,16 +1301,56 @@ def end_item_attunement(
         session_id=session_id,
         plan=plan,
     )
-    ctx = _begin(
+    return _end_item_attunement_impl(
         connection,
         world_id=scope.world_id,
         timeline_id=scope.timeline_id,
         campaign_id=campaign_id,
+        actor_user_id=actor_user_id,
+        item_instance_id=item_instance_id,
+        expected_last_event_id=expected_last_event_id,
+        time_id=time_id,
+        session_id=session_id,
+        details=details,
+    )
+
+
+def _end_item_attunement_impl(
+    connection: Connection,
+    *,
+    world_id: uuid.UUID,
+    timeline_id: uuid.UUID,
+    campaign_id: uuid.UUID,
+    actor_user_id: uuid.UUID,
+    item_instance_id: uuid.UUID,
+    expected_last_event_id: uuid.UUID | None,
+    time_id: uuid.UUID,
+    session_id: uuid.UUID | None,
+    details: str | None,
+    required_holder_id: uuid.UUID | None = None,
+    required_attuned_character_id: uuid.UUID | None = None,
+) -> ItemOperationResult:
+    """The shared end-attunement implementation (P15-C20-S03-T01), after the caller's scope, session check and time.
+    `required_attuned_character_id` (controller intents only): the open attunement must be that character's, otherwise
+    the same refusal as an item that is not attuned."""
+    ctx = _begin(
+        connection,
+        world_id=world_id,
+        timeline_id=timeline_id,
+        campaign_id=campaign_id,
         item_id=item_instance_id,
         expected=expected_last_event_id,
         actor_user_id=actor_user_id,
+        required_holder_id=required_holder_id,
     )
-    if ctx.attunement_id is None or ctx.attuned_character_id is None:
+    if (
+        ctx.attunement_id is None
+        or ctx.attuned_character_id is None
+        or (
+            required_attuned_character_id is not None
+            and ctx.attuned_character_id != required_attuned_character_id
+        )
+    ):
         raise AttunementNotAllowedError(f"item {item_instance_id} is not attuned")
     ordered = connection.execute(
         text("""
