@@ -5,7 +5,8 @@ acceptance case CD12; plan section 4.1.3).
 - A clean downgrade drops the table and its function; a re-upgrade to head passes `alembic check`.
 - The downgrade refuses, by name and without removing anything, while a row exists.
 - The runtime role can insert, update and read but not delete or truncate, and the history guard refuses everything but
-  one ending.
+  one ending. The integration worker and the reporting role can do nothing. (The exact grant matrix is asserted in
+  test_role_grants.py's TABLE_SPECIFIC_GRANTS.)
 """
 
 import uuid
@@ -189,10 +190,53 @@ def test_the_runtime_role_cannot_delete_truncate_or_edit_an_ended_row_or_any_oth
                 ),
                 {"c": campaign, "k": condition, "u": user},
             ).scalar_one()
+        # the runtime role designates and reads as itself
+        with engine.begin() as connection:
+            third = make_condition(
+                connection,
+                connection.execute(
+                    text(
+                        "SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :c"
+                    ),
+                    {"c": campaign},
+                ).scalar_one(),
+                "deafened",
+            )
+            connection.execute(text("SET LOCAL ROLE app_read_write"))
+            connection.execute(
+                text(
+                    f"INSERT INTO {TABLE} (campaign_id, condition_id, designated_by_user_id) "  # noqa: S608
+                    "VALUES (:c, :k, :u)"
+                ),
+                {"c": campaign, "k": third, "u": user},
+            )
+            assert (
+                connection.execute(
+                    text(f"SELECT count(*) FROM {TABLE} WHERE campaign_id = :c"),  # noqa: S608
+                    {"c": campaign},
+                ).scalar_one()
+                == 2
+            )
         for statement in (f"DELETE FROM {TABLE}", f"TRUNCATE {TABLE}"):  # noqa: S608
             with pytest.raises(DBAPIError, match="permission denied"), engine.begin() as connection:
                 connection.execute(text("SET LOCAL ROLE app_read_write"))
                 connection.execute(text(statement))
+        # the integration worker and the reporting role can neither read nor write it
+        for role in ("integration_worker", "app_read_only"):
+            for statement in (
+                f"SELECT count(*) FROM {TABLE}",
+                f"INSERT INTO {TABLE} (campaign_id, condition_id, designated_by_user_id) "
+                f"VALUES ('{campaign}', '{condition}', '{user}')",
+                f"UPDATE {TABLE} SET ended_at = now()",
+                f"DELETE FROM {TABLE}",
+                f"TRUNCATE {TABLE}",
+            ):
+                with (
+                    pytest.raises(DBAPIError, match="permission denied"),
+                    engine.begin() as connection,
+                ):
+                    connection.execute(text(f"SET LOCAL ROLE {role}"))
+                    connection.execute(text(statement))
         # another column cannot change, even for the migration owner (the history guard)
         with (
             pytest.raises(DBAPIError, match="only ended_at and ended_by_user_id"),

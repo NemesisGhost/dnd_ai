@@ -85,6 +85,9 @@ MANAGED_TABLES = [
     ("campaign", "campaign_character_state"),
     ("campaign", "campaign_character_conditions"),
     ("campaign", "campaign_character_resources"),
+    # P15-C20-S02-T02 (revision 166): designation history. Its narrower grants are asserted exactly in
+    # TABLE_SPECIFIC_GRANTS below instead of the blanket full-DML expectation; every other check still applies.
+    ("campaign", "campaign_self_manageable_conditions"),
     # Phase 5 — locations and dungeon structure
     ("world", "locations"),
     ("world", "settlements"),
@@ -356,12 +359,6 @@ EXCLUDED_TABLES: dict[tuple[str, str], str] = {
         "INSERT only, never UPDATE, DELETE or TRUNCATE, and the other roles hold nothing - asserted in "
         "test_effect_classification_migration.py"
     ),
-    ("campaign", "campaign_self_manageable_conditions"): (
-        "P15-C20-S02-T02 condition designations (revision 166), history: app_read_write holds SELECT, "
-        "INSERT and UPDATE (a trigger admits only the end pair), never DELETE or TRUNCATE - asserted in "
-        "test_self_manageable_conditions_migration.py; the reporting role holds nothing - asserted by "
-        "test_reporting_role_boundary.py's deny-by-default check"
-    ),
     ("character", "character_authoring_delegations"): (
         "P15-C13 authoring responsibility (revisions 153-154), stored and not consulted: "
         "app_read_write holds SELECT, INSERT and UPDATE of the revocation pair only, never DELETE "
@@ -406,6 +403,34 @@ EXPECTED_GRANTS = {
     "app_read_write": {"SELECT", "INSERT", "UPDATE", "DELETE"},
 }
 
+
+#: Managed tables whose deliberately narrower grants replace the blanket `EXPECTED_GRANTS` expectation, and only
+#: that one: they stay in MANAGED_TABLES, so the owner, read-only-write and completeness checks still cover them.
+#: Each entry is the exact set of table privileges every listed role holds, taken from the migrations and the role
+#: policy (DATABASE_CONVENTIONS §27.1), not read back from a database:
+#: - campaign.campaign_self_manageable_conditions (revision 166). app_read_write: the campaign schema's default
+#:   SELECT/INSERT/UPDATE/DELETE (revision 001) minus the DELETE and TRUNCATE revision 166 revokes; its history
+#:   trigger then admits only the one ending UPDATE. integration_worker: nothing (its default table privileges are
+#:   in the `integration` schema only, revision 001, with USAGE on that schema only, revision 083; 166's revoke is
+#:   defensive). app_read_only: nothing (deny-by-default since revision 115, and 166 revokes all).
+TABLE_SPECIFIC_GRANTS: dict[tuple[str, str], dict[str, frozenset[str]]] = {
+    ("campaign", "campaign_self_manageable_conditions"): {
+        "app_read_write": frozenset({"SELECT", "INSERT", "UPDATE"}),
+        "integration_worker": frozenset(),
+        "app_read_only": frozenset(),
+    },
+}
+#: Every table privilege PostgreSQL 18 knows, so an exact comparison also catches an excess grant.
+TABLE_PRIVILEGES = (
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "TRUNCATE",
+    "REFERENCES",
+    "TRIGGER",
+    "MAINTAIN",
+)
 
 #: The role the owner check expects to own every managed table (ADR 0009).
 EXPECTED_OWNER = "migration_owner"
@@ -474,12 +499,40 @@ def missing_grant_mismatches(privileges: Privileges) -> list[str]:
     for role in sorted(EXPECTED_GRANTS):
         expected = EXPECTED_GRANTS[role]
         for schema, table in sorted(MANAGED_TABLES):
+            if (schema, table) in TABLE_SPECIFIC_GRANTS:
+                continue  # asserted exactly by table_specific_grant_mismatches
             key = (schema, table, role)
             granted = privileges.get(key, frozenset())
             if not expected <= granted:
                 found.append(
                     f"{schema}.{table}: {role} is missing {sorted(expected - granted)}"
                     + ("" if key in privileges else f" (no privilege is listed for {role} at all)")
+                )
+    return found
+
+
+def table_specific_grant_mismatches(connection: Connection) -> list[str]:
+    """Every table-specific entry is a managed table, and each listed role's effective privileges on it
+    (`has_table_privilege`, so a grant through PUBLIC or a role membership counts) are exactly the expected set: a
+    missing privilege and an excess one are both reported."""
+    found = [
+        f"{schema}.{table}: has table-specific grants but is not in MANAGED_TABLES"
+        for schema, table in sorted(TABLE_SPECIFIC_GRANTS)
+        if (schema, table) not in MANAGED_TABLES
+    ]
+    for (schema, table), roles in sorted(TABLE_SPECIFIC_GRANTS.items()):
+        for role, expected in sorted(roles.items()):
+            held = frozenset(
+                privilege
+                for privilege in TABLE_PRIVILEGES
+                if connection.execute(
+                    text("SELECT has_table_privilege(:role, :table, :privilege)"),
+                    {"role": role, "table": f"{schema}.{table}", "privilege": privilege},
+                ).scalar()
+            )
+            if held != expected:
+                found.append(
+                    f"{schema}.{table}: {role} holds {sorted(held)}, expected exactly {sorted(expected)}"
                 )
     return found
 
@@ -512,6 +565,15 @@ def test_application_roles_hold_the_expected_grants_on_every_managed_table(
         f"{len(mismatches)} managed table/role pairs lack an expected grant. ALTER DEFAULT PRIVILEGES "
         "did not fire — most likely the table was not created by migration_owner.\n"
         + "\n".join(f"  - {m}" for m in mismatches)
+    )
+
+
+def test_tables_with_narrower_grants_hold_exactly_their_table_specific_privileges(
+    db_connection: Connection,
+) -> None:
+    mismatches = table_specific_grant_mismatches(db_connection)
+    assert not mismatches, f"{len(mismatches)} table-specific grant mismatch(es):\n" + "\n".join(
+        f"  - {m}" for m in mismatches
     )
 
 
