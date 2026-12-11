@@ -12,7 +12,9 @@ campaign. Each runs, in this order and no other:
    campaign's inventory entry names the path character as its holder. Anything else (another holder, a container, a
    location, unplaced, nonexistent, another world, unpublished) is the 404 of a nonexistent item (C20-R14, C20-R15);
 5. attune only: the character's identification of the item on the campaign's timeline is `fully_identified`, otherwise
-   `attunement_not_allowed`, the same refusal as an item that needs no attunement (C20-R13);
+   `attunement_not_allowed`, the same refusal as an item that needs no attunement (C20-R13). This read takes no lock and
+   is an early refusal only; the authoritative check is repeated inside `_attune_item_impl` under the item instance
+   `FOR UPDATE` (F-S03-1), which every identification write takes first;
 6. the **shared** implementation the canonical command uses (`_state_operation_impl`, `_attune_item_impl`,
    `_end_item_attunement_impl`) with `required_holder_id` = the path character, which repeats the holder check under the
    item locks before the token compare.
@@ -28,7 +30,6 @@ from sqlalchemy import Connection, text
 
 from dnd_ai.domain.authoring import normalize_description
 from dnd_ai.domain.authorization import AuthorizationPlan
-from dnd_ai.domain.item_runtime import AttunementNotAllowedError
 
 from ._content import EntityNotFoundError
 from ._controller_operations import (
@@ -42,6 +43,7 @@ from .item_operations import (
     _attune_item_impl,
     _end_item_attunement_impl,
     _state_operation_impl,
+    require_full_identification,
 )
 
 #: The allow-listed operation each intent performs (the codes of `CONTROLLER_OPERATIONS`).
@@ -49,8 +51,6 @@ EQUIP_OPERATION = "equip_item"
 UNEQUIP_OPERATION = "unequip_item"
 ATTUNE_OPERATION = "attune_item"
 END_ATTUNEMENT_OPERATION = "end_item_attunement"
-
-_FULLY_IDENTIFIED = "fully_identified"
 
 __all__ = [
     "ATTUNE_OPERATION",
@@ -120,18 +120,15 @@ def _require_fully_identified(
     character_id: uuid.UUID,
     item_instance_id: uuid.UUID,
 ) -> None:
-    """Step 5 (C20-R13): attunement is offered, and allowed, only once the character has fully identified the item on
-    the campaign's timeline. Otherwise the same refusal as an item that needs no attunement, so the refusal does not
-    reveal whether this one does."""
-    level = connection.execute(
-        text("""
-            SELECT identification_level FROM knowledge.item_identification
-            WHERE timeline_id = :timeline AND item_instance_id = :item AND knower_entity_id = :character
-        """),
-        {"timeline": timeline_id, "item": item_instance_id, "character": character_id},
-    ).scalar()
-    if level != _FULLY_IDENTIFIED:
-        raise AttunementNotAllowedError(f"item {item_instance_id} cannot be attuned")
+    """Step 5 (C20-R13), the early refusal: attunement is allowed only once the character has fully identified the item
+    on the campaign's timeline, otherwise the same refusal as an item that needs no attunement. Lock-free, so a GM may
+    downgrade the identification after it; `_attune_item_impl` repeats the check under the item lock (F-S03-1)."""
+    require_full_identification(
+        connection,
+        timeline_id=timeline_id,
+        knower_id=character_id,
+        item_instance_id=item_instance_id,
+    )
 
 
 def _prepare(
@@ -340,6 +337,7 @@ def controller_attune_item(
         session_id=session_id,
         details=details,
         required_holder_id=character_id,
+        required_identified_knower_id=character_id,
     )
     return _receipt(connection, campaign_id=campaign_id, character_id=character_id, result=result)
 

@@ -12,6 +12,11 @@ No sleeps. Each case asserts the status codes, the committed rows and that the d
 - EQ11: a controller equip and a GM transfer of the same item serialize on the item row, in both orders: whichever
   commits second is refused (the GM's concurrent transfer by its now stale token, and `item_equipped` once it rereads;
   the controller's equip by the 404 of an item its character no longer holds).
+- F-S03-1: a controller attunement and a GM identification downgrade of the same item serialize on the item instance
+  row, which the identification writer locks before its identification row and the attunement's protected recheck
+  reads under. Downgrade first: the controller passed its early check, waits on the item row, re-reads the downgraded
+  level and is refused `attunement_not_allowed` with no footprint and a still-current token. Controller first: the GM
+  downgrade waits on the item row until the attunement commits, then applies.
 """
 
 import uuid
@@ -59,7 +64,13 @@ from tests.database.test_player_profile_controller_edit_races import (
 )
 from tests.database.test_player_profile_copy_races import run_gated
 from tests.factories import make_campaign_item_attunement
-from tests.http_race_support import deadlock_count, run_in_thread, wait_until_pid_blocks
+from tests.http_race_support import (
+    StatementGate,
+    deadlock_count,
+    run_in_thread,
+    wait_until_blocked,
+    wait_until_pid_blocks,
+)
 
 pytestmark = pytest.mark.database
 
@@ -288,4 +299,139 @@ def test_eq11_transfer_first_the_equip_waits_on_the_item_and_is_the_404(
     assert [r[0] for r in audit_rows(postgres_engine, g)] == [
         "transfer_item_possession"
     ]  # the GM transfer only
+    assert deadlock_count(postgres_engine) == baseline
+
+
+# --- F-S03-1: identification and attunement --------------------------------------------------------------------------
+
+# The controller's identification read (the early pre-check and the protected recheck share this exact query); the GM
+# writer's own lock read selects `item_identification_id` first and does not match.
+IDENTIFICATION_READ = r"^SELECT identification_level FROM knowledge\.item_identification"
+
+
+def gm_identify(
+    factory: Factory, g: Gate, it: Items, item: uuid.UUID, level: str
+) -> Callable[[], Any]:
+    def run() -> Any:
+        with factory(g.o1_user_id) as client:
+            return client.post(
+                f"/campaigns/{g.campaign_id}/items/{item}/identify",
+                json={
+                    "world_time_id": str(it.now),
+                    "knower_entity_id": str(it.npc),
+                    "new_level": level,
+                },
+            )
+
+    return run
+
+
+def identification_level(engine: Engine, g: Gate, it: Items, item: uuid.UUID) -> str | None:
+    with engine.connect() as connection:
+        value = connection.execute(
+            text(
+                "SELECT identification_level FROM knowledge.item_identification "
+                "WHERE timeline_id = :t AND item_instance_id = :i AND knower_entity_id = :k"
+            ),
+            {"t": g.timeline_id, "i": item, "k": it.npc},
+        ).scalar()
+        return None if value is None else str(value)
+
+
+def waiting_statements(engine: Engine, holder_pid: int) -> list[str]:
+    """The statements of the sessions that wait on `holder_pid`'s locks, whitespace-normalised."""
+    with engine.connect() as connection:
+        return [
+            " ".join(str(q).split())
+            for q in connection.execute(
+                text(
+                    "SELECT query FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND wait_event_type = 'Lock' AND :holder = ANY(pg_blocking_pids(pid))"
+                ),
+                {"holder": holder_pid},
+            ).scalars()
+        ]
+
+
+def gated_with_waiter(
+    engine: Engine, pattern: str, first: Callable[[], Any], second: Callable[[], Any]
+) -> tuple[Any, Any, list[str], int]:
+    """As `run_gated`, and also returns the statement(s) the second request was observed waiting in."""
+    baseline = deadlock_count(engine)
+    with StatementGate(engine, pattern) as gate:
+        a = run_in_thread("first", first)
+        gate.wait_reached()
+        b = run_in_thread("second", second)
+        try:
+            wait_until_blocked(engine, gate)
+        except AssertionError as missed:
+            raise AssertionError(f"{missed}\n{a.describe()}\n{b.describe()}") from None
+        assert gate.pid is not None
+        waiting = waiting_statements(engine, gate.pid)
+        assert not b.finished()
+        gate.release()
+        ra, rb = a.wait("first"), b.wait("second")
+    return ra, rb, waiting, baseline
+
+
+def _on_the_item_row(waiting: list[str]) -> bool:
+    return any("FROM world.item_instances" in q and "FOR UPDATE" in q for q in waiting)
+
+
+def test_f_s03_1_downgrade_first_the_controller_rereads_identification_under_the_item_lock_and_is_refused(
+    client_factory: Factory, postgres_engine: Engine, g: Gate, it: Items
+) -> None:
+    ring = it.rings[0]
+    user, _ = controller(postgres_engine, g, it.npc, "FS031a")
+    token = token_of(postgres_engine, g.campaign_id, ring)
+    rows = item_rows(postgres_engine, g.campaign_id)
+    attuned = open_attunements(postgres_engine, g.campaign_id, it.npc)
+    audited = audit_rows(postgres_engine, g)
+    assert identification_level(postgres_engine, g, it, ring) == "fully_identified"
+    with watching(postgres_engine, IDENTIFICATION_READ) as reads:
+        gms, mine, waiting, baseline = gated_with_waiter(
+            postgres_engine,
+            AUDIT_INSERT,  # the GM has downgraded under the item lock and not yet committed
+            gm_identify(client_factory, g, it, ring, "partially_identified"),
+            lambda: send(client_factory, user, g, it, ring, ATTUNE, token),
+        )
+    assert code(gms) == 200, body(gms)
+    # C20-R13 holds against the committed downgrade: the attunement is refused, by the attunement refusal (not
+    # `stale_write`: the downgrade does not move the item's token, which is still the one the controller sent).
+    assert code(mine) == 409, body(mine)
+    assert error_code(mine) == "attunement_not_allowed"  # type: ignore[arg-type]
+    assert token_of(postgres_engine, g.campaign_id, ring) == token
+    # The controller passed the early check against the committed level, then waited on the item row, not elsewhere,
+    # and re-read the identification after the wait.
+    assert _on_the_item_row(waiting), waiting
+    assert len(reads) == 2, reads  # the early check and the protected recheck
+    assert identification_level(postgres_engine, g, it, ring) == "partially_identified"
+    assert item_rows(postgres_engine, g.campaign_id) == rows
+    assert open_attunements(postgres_engine, g.campaign_id, it.npc) == attuned
+    assert [r[0] for r in audit_rows(postgres_engine, g)[len(audited) :]] == ["identify_item"]
+    assert deadlock_count(postgres_engine) == baseline
+
+
+def test_f_s03_1_controller_first_the_gm_downgrade_waits_on_the_item_lock_then_applies(
+    client_factory: Factory, postgres_engine: Engine, g: Gate, it: Items
+) -> None:
+    ring = it.rings[0]
+    user, _ = controller(postgres_engine, g, it.npc, "FS031b")
+    token = token_of(postgres_engine, g.campaign_id, ring)
+    attuned = open_attunements(postgres_engine, g.campaign_id, it.npc)
+    with watching(postgres_engine, IDENTIFICATION_READ) as reads:
+        mine, gms, waiting, baseline = gated_with_waiter(
+            postgres_engine,
+            AUDIT_INSERT,  # the controller has rechecked, attuned and holds the item lock; it has not audited
+            lambda: send(client_factory, user, g, it, ring, ATTUNE, token),
+            gm_identify(client_factory, g, it, ring, "unidentified"),
+        )
+    assert len(reads) == 2, reads  # both of the controller's reads ran before the GM could write
+    assert _on_the_item_row(waiting), waiting  # the GM waited on the item row the recheck ran under
+    assert code(mine) == 200, body(mine)
+    assert code(gms) == 200, body(
+        gms
+    )  # the GM's downgrade authority is unchanged: it applies after the attunement
+    assert open_attunements(postgres_engine, g.campaign_id, it.npc) == attuned + 1
+    assert identification_level(postgres_engine, g, it, ring) == "unidentified"
     assert deadlock_count(postgres_engine) == baseline

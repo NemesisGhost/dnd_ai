@@ -16,6 +16,7 @@ from dnd_ai.domain.controller_operations import CONTROLLER_OPERATIONS
 ROOT = pathlib.Path(__file__).resolve().parents[2] / "src" / "dnd_ai"
 COMMANDS = ROOT / "commands" / "controller_items.py"
 ROUTES = ROOT / "api" / "controller_items.py"
+ITEM_OPERATIONS = ROOT / "commands" / "item_operations.py"
 
 #: Every public item command, the transfer core, award and the ownership change: none is reachable from here.
 _FORBIDDEN_CALLS = frozenset(
@@ -132,6 +133,11 @@ def test_eq15_each_intent_scopes_checks_the_session_and_clock_then_possession_th
         for c in _called(functions["controller_end_item_attunement"])
         if _name(c) == "_end_item_attunement_impl"
     )
+    attune_impl = next(
+        c for c in _called(functions["controller_attune_item"]) if _name(c) == "_attune_item_impl"
+    )
+    knower = next(k for k in attune_impl.keywords if k.arg == "required_identified_knower_id")
+    assert isinstance(knower.value, ast.Name) and knower.value.id == "character_id"
     attuned = next(k for k in end.keywords if k.arg == "required_attuned_character_id")
     assert isinstance(attuned.value, ast.Name) and attuned.value.id == "character_id"
     for name in ("controller_equip_item", "controller_unequip_item"):
@@ -147,7 +153,11 @@ def test_eq15_the_possession_check_is_the_route_campaigns_direct_holder_and_publ
     assert "e.world_id = :world" in source
     assert "cs.code = 'canon'" in source and "ls.code = 'active'" in source
     assert "EntityNotFoundError" in source
-    identification = ast.unparse(_functions(COMMANDS)["_require_fully_identified"])
+    # The early pre-check and the protected recheck share one query (F-S03-1 moved it to `item_operations`).
+    assert [_name(c) for c in _called(_functions(COMMANDS)["_require_fully_identified"])] == [
+        "require_full_identification"
+    ]
+    identification = ast.unparse(_functions(ITEM_OPERATIONS)["require_full_identification"])
     assert "timeline_id = :timeline" in identification
     assert "knower_entity_id = :character" in identification
     assert "AttunementNotAllowedError" in identification
@@ -191,3 +201,27 @@ def test_eq15_every_controller_item_handler_finalizes_its_plan_exactly_once_and_
             if a.arg == "_precheck_done"  # the rule runs before the idempotency lookup and the body
         ]
         assert precheck, handler.name
+
+
+def test_f_s03_1_the_attune_implementation_rechecks_identification_under_the_item_lock() -> None:
+    """F-S03-1: the authoritative C20-R13 check runs after `_begin` (which takes the item instance `FOR UPDATE` that
+    every identification write takes first) and before any other refusal or write; it takes no lock of its own."""
+    attune = _functions(ITEM_OPERATIONS)["_attune_item_impl"]
+    names = [_name(c) for c in _called(attune)]
+    assert (
+        names.index("_begin")
+        < names.index("require_full_identification")
+        < names.index("_require_live")
+        < names.index("_record")
+    )
+    sql = " ".join(
+        str(arg.value)
+        for call in _called(_functions(ITEM_OPERATIONS)["require_full_identification"])
+        if _name(call) == "text"
+        for arg in call.args
+        if isinstance(arg, ast.Constant)
+    )
+    assert "knowledge.item_identification" in sql
+    assert "FOR UPDATE" not in sql and "FOR SHARE" not in sql and "advisory" not in sql
+    writer = ast.unparse(_functions(ROOT / "commands" / "items.py")["_identify_item_impl"])
+    assert writer.index("_lock_item_instance(") < writer.index("_lock_item_identification(")
