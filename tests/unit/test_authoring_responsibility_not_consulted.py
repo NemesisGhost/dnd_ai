@@ -150,6 +150,7 @@ def test_the_responsibility_module_is_a_pure_rule() -> None:
             "queries/character_authoring.py",
             "queries/character_private_read.py",  # the private-read decision (correction F-3)
             "queries/entity_lifecycle.py",
+            "queries/knowledge_browse.py",  # NEVER_PUBLISHED_STATUSES only: the unpublished filter's status set (P15-C21-S01-T01)
             "queries/pc_visibility.py",  # the in-statement visibility gate (correction C-3)
         ]
     )

@@ -1010,6 +1010,7 @@ describe("portal routing", () => {
       null,
       true,
       "active",
+      null,
     )
 
     expect(
