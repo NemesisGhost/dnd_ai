@@ -708,3 +708,136 @@ In C6, campaign B now receives `ruleset_version_id=g.ruleset_version_id` at its 
 **Disposition.** F-S03-3 is closed; its original **0/10** score and earlier CHANGES REQUIRED verdicts remain history. Whole-slice P15-C20-S03 is **PASS WITH VERIFICATION LIMITS**. F-S03-1 and F-S03-2 remain closed on their prior evidence. The unresolved CD7/RS5 historical failures, portal intermittent/M9, `.env` configuration dependence and nested-session timing result remain unattributed or unresolved; these focused fixture tests do not explain them. Earlier S01/S02 and remaining S03 verification limits are carried forward, not broadly reverified.
 
 Under checkpoint plan §5, checkpoint preparation is eligible now that S01, S02 and S03 have PASS or PASS WITH VERIFICATION LIMITS dispositions. This review did not begin cross-slice integration or checkpoint preparation, and did not prepare or open a PR, merge or activate. Next eligible action is the single checkpoint preparation task: run and record cross-slice acceptance, changed-module coverage and checks CI omits, then proceed under §5 to the one checkpoint PR gate.
+
+### 10.14 Checkpoint preparation record (Sonnet, 2026-12-11)
+
+**Scope and state.**
+- **Starting state.** Baseline `2372c650fb47bca022932acc71d2eb69d6bb2518` on `phase15/completion`. HEAD equalled origin and the worktree was clean. `origin/main` is `452aca8f0f23e611e90afcca4687bacd907cdb17` (the C19 merge), an ancestor of the baseline.
+- **Range.** The unmerged C20 range at the baseline was `452aca8f..2372c650`, 41 commits.
+- **Existing PRs.** None open (`gh pr list` returned `[]`); the last merged PR is #89 (C19). No unrelated work was present.
+- **Commits.**
+  - Preparation task: `a43376df8845d248f9260e070e30bfd0e73baa47`.
+  - Checkpoint test correction: `36f9c87b4eda7b9305fc329f2db166e471c94d93`.
+  - This records commit follows them.
+- **Not changed.** No production, migration or portal file. No PR was opened.
+
+**Database.** A task-owned disposable PostgreSQL 18.4 cluster on loopback port 55437. `SHOW data_directory` was verified as the session scratchpad `pgtmp/pgdata`, at version 18.4. No development or owner database or server was used.
+
+**Cross-slice acceptance: `tests/scenario/test_p15_c20_controller_mechanics.py` (preparation task `a43376df`).**
+
+One composed fixture serves every case:
+- one clock;
+- the NPC's hit points (10 of 20) and a tracked resource (3 of 7) in campaign A;
+- a condition designated through the real route by the campaign GM. The GM's template role holds `canon.edit` and not `access.manage`; the fixture asserts this from `security.role_capabilities`. This is designation reachability without `access.manage`;
+- a plain sword, a fully identified attunement ring and a partially identified ring, all held directly;
+- campaign B on the same timeline, created with `ruleset_version_id` explicitly equal to A's `Gate.ruleset_version_id`. Campaign A's own creation pin comes from `Gate` (§10.12). B holds its own state, resource and possession rows for the NPC.
+
+Every request is real HTTP. Controllers are real control-assignment rows, and revocation goes through the real revoke route. The slice suites already prove each intent in depth, so this module adds only handoffs and combined invariants.
+
+| Case | What it proves |
+|---|---|
+| X1 | One controller makes all nine changes: HP, temporary HP, spend, apply, remove, equip, unequip, attune and end (after a clock move). The A read shows the combined end state. Every attribution in A is that controller's, `authorized_at_write`, on events in A, targeting the NPC, sword and ring. The nine `controller_*` audit commands appear in order. B's state, resource, condition and item rows, events, effects, attributions, receipts and B read are unchanged. A keyed replay returns the stored body, writes nothing new and changes nothing in B. |
+| X2 | After the revoke route, all nine are refused with 403/404 and the structured `code`/`message`/`correlation_id` body. No hit-point value appears in the body. Neither campaign gains a row or audit entry, and the read lists `[]`. The receipt stored before revocation is not replayed. |
+| X3 | With the primary revoked, its nine intents are refused without trace. The co-controller then makes all nine, every attribution is the co-controller's, and the read lists the nine codes. |
+| X4 | A `character.edit_mechanical_state` deny gives 403 `controller_operation_denied` for all nine, with no trace. The character read's mechanics and the inventory read are unchanged, and `controller_operations` is `[]`. |
+| X5 | The inventory is derived, not assumed. `CONTROLLER_OPERATIONS`, the nine driven intents, the app's OpenAPI paths containing `/controller/`, and `C20_CONTROLLER_ROUTES` all agree on 9. Only the controller is offered the codes; an owner, the GM, a plain member and the B read get `[]`. `requires_attunement` is `true` for the fully identified ring, `false` for the sword and `null` for the partially identified ring. Attuning the partial ring gives 409 `attunement_not_allowed`, the same body as for the non-attunable sword, and no write. |
+| X6 | Across all nine, these are unchanged: item ownership rows (byte-identical text), core entity canon/lifecycle ids, item placement (holder, location, container), the whole state row apart from current and temporary hit points, and the resource maximum. Death saves, exhaustion, location, lifecycle and maximum HP are unchanged in the read. |
+| Stale and refresh | After the GM's canonical temporary-hit-points set (S01-T01 route), the controller's old expected value gives 409 `stale_write`. The body is non-disclosing (no 10, 20 or 4) and nothing is written. A fresh read gives 4 and the retry succeeds. An item token from before the controller's own equip is 409 `stale_write`; the inventory read's `last_event_id` (equal to the stored token) recovers. |
+| Binding | An A assignment gives nothing in B for any of the nine (403/404) and writes nothing in B. |
+
+Runs:
+
+| Run | Result |
+|---|---|
+| The new file, first run | **7 passed, 1 failed.** X5's route probe read `create_app().routes` and found no controller path; the probe was wrong, not the product. It now reads the OpenAPI path table, as `test_phase15_acceptance_guards.py` does. No assertion was weakened. |
+| The new file, after that change | **8 passed** (21 s). |
+| With the scenario neighbours: `test_phase15_receipt_guard_isolation.py`, `test_phase15_acceptance_guards.py`, `test_phase15_completion_flow.py` | **33 passed**. The receipt guards found no leaked receipt. |
+
+**Changed-module coverage.**
+- **Tool.** As in C19 §10.16: a transient `uv run --with coverage` overlay with `coverage run --branch --source=src/dnd_ai`. The data file is outside the repository. No lockfile or environment change.
+- **Revision.** Source at `2372c650`; the source is unchanged since. The tests are those of `a43376df`.
+- **Selection.** 99 files:
+  - every test file added or modified in `452aca8f..HEAD`;
+  - the new scenario file;
+  - every test file naming the changed command, query or domain modules (`item_operations`, `character_state`, `queries.inventory`, `queries.character`, `event_corrections`, `effect_classes`, `controller_operations`, `self_manageable`).
+- **Run.** **1387 passed, 1 failed** in 28 min 53 s. The failure is recorded under "New failure" below.
+- **Result.** The 23 changed `src/dnd_ai` modules together cover **2661 of 2772 statements (96%)** and **424 of 504 branches**. **639 of 650 statements the range added or changed are covered.**
+
+| Module | Statements | Missed | Cover | Changed covered |
+|---|---|---|---|---|
+| `api/app.py` | 192 | 14 | 92% | 6/6 |
+| `api/character_state.py` | 171 | 2 | 99% | 33/33 |
+| `api/characters.py` | 351 | 6 | 97% | 5/5 |
+| `api/controller_character_state.py` | 127 | 1 | 99% | 126/127 |
+| `api/controller_items.py` | 95 | 3 | 94% | 92/95 |
+| `api/r01_pending_routes.py` | 8 | 0 | 100% | 0/0 |
+| `api/self_manageable_conditions.py` | 70 | 1 | 98% | 69/70 |
+| `commands/_controller_operations.py` | 49 | 2 | 92% | 47/49 |
+| `commands/character_state.py` | 179 | 5 | 97% | 33/36 |
+| `commands/controller_character_state.py` | 38 | 0 | 100% | 38/38 |
+| `commands/controller_items.py` | 58 | 0 | 100% | 58/58 |
+| `commands/event_corrections.py` | 207 | 12 | 93% | 5/5 |
+| `commands/item_operations.py` | 355 | 19 | 92% | 19/19 |
+| `commands/self_manageable_conditions.py` | 38 | 0 | 100% | 38/38 |
+| `domain/access.py` | 369 | 38 | 86% | 0/0 (removals only) |
+| `domain/controller_operations.py` | 49 | 1 | 96% | 48/49 |
+| `domain/effect_classes.py` | 13 | 0 | 100% | 0/0 |
+| `domain/event_corrections.py` | 43 | 3 | 88% | 0/0 |
+| `persistence/tables/__init__.py` | 18 | 0 | 100% | 0/0 |
+| `persistence/tables/campaign.py` | 185 | 0 | 100% | 5/5 |
+| `queries/character.py` | 67 | 1 | 97% | 2/2 |
+| `queries/inventory.py` | 79 | 3 | 94% | 4/4 |
+| `queries/self_manageable_conditions.py` | 11 | 0 | 100% | 11/11 |
+
+Every module is at or above the >85% floor. Dispositions for the 11 uncovered changed statements:
+
+- **Five keyed-replay `return idem.replay` lines.** They are in the temporary-HP, unequip, attune and end-attunement controller routes (`controller_character_state.py:250`, `controller_items.py:234, 276, 318`) and the designation-end route (`self_manageable_conditions.py:177`). Each route repeats the same two-line exit from the shared idempotency helper. Replay is exercised through sibling routes and the same helper: X1, C12, RS10, CD10 and EQ12 cover adjust-HP, resource, apply and equip replay. Not exercised per route. A test gap; not a behavioral concern.
+- **`_controller_operations.py:60` and `:123`.** `access is None` raises; branch 108→121 is the non-member path. The route dependency refuses a caller with no campaign access before the command runs. Defensive.
+- **`commands/character_state.py:401`.** The out-of-range guard. The request schema answers 422 first (C18). Defensive.
+- **`commands/character_state.py:503-504`.** The public convenience wrapper that opens its own transaction. The routes call `_set_temporary_hit_points_impl` inside the request transaction. Not on a route path.
+- **`domain/controller_operations.py:113`.** The operation is not allow-listed. Every caller passes an allow-listed constant, and the structure tests pin this. Defensive.
+
+Exclusions and limits:
+- Migrations 165 and 166 run in `alembic` subprocesses outside the measured process. Their evidence is the migration test files (in the selection, passing) and CI's upgrade/downgrade/re-upgrade and `alembic check`.
+- The portal is outside `--source`. Its evidence is the slices' vitest runs and CI's portal job; these are jsdom results, not browser or assistive-technology evidence.
+- This is a targeted selection, not a full suite. Exact-head CI supplies the full suite.
+
+**New failure (kept; triaged; corrected).**
+- **Identity.** `tests/database/test_role_grants.py::test_managed_tables_covers_every_table_in_every_managed_schema`.
+- **Error.** `AssertionError: tables present in a managed schema but missing from MANAGED_TABLES/EXCLUDED_TABLES in test_role_grants.py: [('campaign', 'campaign_self_manageable_conditions')]`, raised at `tests/database/test_role_grants.py:627`.
+- **Cause (deterministic).**
+  - Revision 166 (S02-T02, `c18eddf0`) created the table without registering it in the grant inventory.
+  - No earlier bounded C20 selection ran this file, so neither the S02 review nor the S02 records caught it.
+  - It reproduced alone at the unmodified file (hash `8c002c23…1a53b`): 1 failed.
+  - It would have failed a CI shard.
+- **Correction (test-only, `36f9c87b`).** The table is history: runtime roles hold SELECT/INSERT/UPDATE, DELETE and TRUNCATE are revoked, and the reporting role is denied. It therefore cannot meet `MANAGED_TABLES`' full-DML expectation and is listed in `EXCLUDED_TABLES`, following the `character_public_profiles` precedent. The reason text names where the narrower grants are asserted:
+  - `test_self_manageable_conditions_migration.py` (runtime DELETE/TRUNCATE refused);
+  - `test_reporting_role_boundary.py`'s deny-by-default check.
+
+  No assertion was weakened, and no production or migration file changed. The file is CRLF and was edited byte-wise; the new hash is `07dcc42f…70b2ff`.
+- **After the correction.** `test_role_grants.py`, `test_reporting_role_boundary.py` and `test_self_manageable_conditions_migration.py`: **46 passed**. The coverage selection was not rerun.
+
+**Checks CI omits.** `.github/workflows/ci.yml` runs ruff format/check, `mypy src` and `mypy scripts/wait_for_ci.py`, and the portal tests, lint and build. Its postgres-verification job runs alembic upgrade head/current/downgrade base/upgrade, seed idempotency and **`alembic check`**. It also runs the Foundry tests and packaging, and the eight test shards. It does **not** run the documentation checker, `uv lock --check`, a PR-range `git diff --check` or coverage. Run locally:
+
+| Check | Result |
+|---|---|
+| `uv run python scripts/check_documentation.py` | Clean, at the baseline and again on this records head |
+| `uv lock --check` | Clean (54 packages) |
+| `ruff format --check .` / `ruff check .` | Clean (1144 files) |
+| `mypy src` / `mypy scripts/wait_for_ci.py` | Clean (330 files / 1 file) |
+| `git diff --check 452aca8f..HEAD` (plain and `cr-at-eol`) | Clean, on the baseline range and again on this records head |
+| Coverage | Above |
+
+**Prior failures (carried forward, separate, not explained by these passes).**
+- CD7 and RS5 (the T02 bounded run, unattributed);
+- the portal `ControllerMechanicsSections` intermittent (1 of 1720; it passed 3 of 3 isolated reruns);
+- M9 (`CampaignRevealAuthorityPage.write`);
+- the original S02 portal result of 6,166 passed and 2 failed;
+- `test_config` (dependent on this machine's `.env`);
+- the Windows nested-session deadline timing test.
+
+**Review gate (stop).** The checkpoint test correction `36f9c87b` changes a test inside the PR range after the slice reviews. Under the C19 precedent (§10.17, reviewed in §10.18), a checkpoint test correction gets independent review before PR readiness. The preparation task `a43376df` is new test-only coverage, offered for the same review.
+- **Range for focused independent review.** `2372c650fb47bca022932acc71d2eb69d6bb2518..` this records commit. It contains `a43376df` (cross-slice scenario) and `36f9c87b` (role-grant registry).
+- **Not claimed.** PR readiness. The C20 PR is not opened. Exact-head CI, owner acceptance and merge remain outstanding.
+- **Retained gates.** Browser, accessibility, persona and final P15 acceptance keep their existing gates. No merge, auto-merge, activation (none required under A-2) or C21 work.
+- **P16 boundary.** Routine accounting stays campaign-specific; shared material-history consistency is P16 work.
