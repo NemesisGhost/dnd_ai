@@ -9,6 +9,7 @@ import { TaskBreadcrumb } from "../components/navigation/TaskBreadcrumb"
 import { CharacterPerspectiveContext } from "../context/CharacterPerspectiveContext"
 import { SessionContext } from "../context/SessionContext"
 import type { SessionBootstrapState } from "../hooks/useSessionBootstrap"
+import { KnowledgeReturnJourneyObserver } from "../navigation/KnowledgeReturnJourneyObserver"
 import { forgetOpenedClaim } from "../navigation/knowledgeReturnFocus"
 import { CampaignKnowledgePage } from "./CampaignKnowledgePage"
 
@@ -122,6 +123,9 @@ function ClaimStub() {
             <h1>Claim page</h1>
             <TaskBreadcrumb current="Claim" />
             <Link to="/app/campaign-a/knowledge">Plain list link</Link>
+            <Link to="/app/campaign-a/review">Elsewhere</Link>
+            <Link to="/app/campaign-a/knowledge?publication=unpublished">Other filter</Link>
+            <Link to="/app/campaign-b/knowledge?q=o&publication=published&cursor=c1">Other campaign</Link>
         </main>
     )
 }
@@ -133,11 +137,22 @@ function renderList(path: string, capabilities: string[] = ["canon.edit"]) {
                 value={{ getSelectedCharacterId: () => null, selectCharacter: vi.fn() }}
             >
                 <MemoryRouter initialEntries={[path]}>
+                    <KnowledgeReturnJourneyObserver />
                     <LocationProbe />
                     <Routes>
                         <Route path="/app/:campaignId/knowledge" element={<CampaignKnowledgePage />} />
                         <Route path="/app/:campaignId/knowledge/:knowledgeItemId" element={<ClaimStub />} />
-                        <Route path="/app/:campaignId/review" element={<h1>Review queue</h1>} />
+                        <Route
+                            path="/app/:campaignId/review"
+                            element={
+                                <>
+                                    <h1>Review queue</h1>
+                                    <Link to="/app/campaign-a/knowledge?q=o&publication=published&cursor=c1">
+                                        Knowledge again
+                                    </Link>
+                                </>
+                            }
+                        />
                     </Routes>
                 </MemoryRouter>
             </CharacterPerspectiveContext.Provider>
@@ -400,6 +415,73 @@ describe("Opening a claim and returning (PB6, PB7)", () => {
 
         await waitFor(() => expect(screen.getByRole("heading", { name: /^Results/ })).toHaveFocus())
         expect(screen.getAllByText("The claim you opened is no longer on this page.")).toHaveLength(1)
+    })
+
+    // F-S02-1: the focus belongs to the journey list -> that claim -> back to that list, not to the address.
+    describe("the return journey (F-S02-1)", () => {
+        async function leaveBy(linkName: string, arrived: RegExp) {
+            fireEvent.click(await screen.findByRole("link", { name: linkName }))
+            await screen.findByRole("heading", { name: arrived })
+        }
+
+        it("does not focus the old card when the claim is left by another route and the list is opened again", async () => {
+            renderList(address)
+            await listReady()
+            await openClaim(/The shard sleeps/)
+            await leaveBy("Elsewhere", /Review queue/)
+
+            fireEvent.click(screen.getByRole("link", { name: "Knowledge again" }))
+
+            await listReady()
+            expect(location()).toBe(address)
+            expect(screen.getByRole("link", { name: /The shard sleeps/ })).not.toHaveFocus()
+            expect(document.body).toHaveFocus()
+            expect(screen.queryByText("The claim you opened is no longer on this page.")).not.toBeInTheDocument()
+        })
+
+        it("does not announce a missing claim on an unrelated visit either", async () => {
+            renderList(address)
+            await listReady()
+            await openClaim(/The shard sleeps/)
+            await leaveBy("Elsewhere", /Review queue/)
+            script = () => json(listBody([ROWS[0]!]))
+
+            fireEvent.click(screen.getByRole("link", { name: "Knowledge again" }))
+
+            await listReady()
+            expect(screen.queryByText("The claim you opened is no longer on this page.")).not.toBeInTheDocument()
+            expect(document.body).toHaveFocus()
+        })
+
+        it("a different filter cannot consume the journey, and the original address then finds none", async () => {
+            renderList(address)
+            await listReady()
+            await openClaim(/The shard sleeps/)
+
+            fireEvent.click(screen.getByRole("link", { name: "Other filter" }))
+            await listReady()
+            await waitFor(() => expect(location()).toBe("/app/campaign-a/knowledge?publication=unpublished"))
+            expect(document.body).toHaveFocus()
+
+            fireEvent.click(screen.getByRole("button", { name: "Probe back" })) // to the claim
+            await screen.findByRole("heading", { name: "Claim page" })
+            fireEvent.click(screen.getByRole("button", { name: "Probe back" })) // to the original list
+            await listReady()
+            expect(location()).toBe(address)
+            expect(document.body).toHaveFocus()
+        })
+
+        it("another campaign's list cannot consume it", async () => {
+            renderList(address)
+            await listReady()
+            await openClaim(/The shard sleeps/)
+
+            fireEvent.click(screen.getByRole("link", { name: "Other campaign" }))
+            await waitFor(() => expect(location()).toContain("/app/campaign-b/knowledge"))
+            await listReady()
+
+            expect(document.body).toHaveFocus()
+        })
     })
 
     it("PB6: a reload of the list moves no focus", async () => {
