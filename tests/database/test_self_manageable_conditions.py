@@ -338,7 +338,13 @@ def test_cd4_a_member_lists_the_current_designations_sorted_and_never_another_ca
     assert code(designate(client_factory, g, cd.blinded)) == 200
     with postgres_engine.begin() as connection:
         other = make_campaign(
-            connection, g.timeline_id, "Campaign B", lifecycle_status_code="pending"
+            connection,
+            g.timeline_id,
+            "Campaign B",
+            # F-S03-2: pinned to A's version explicitly. The fixture's `foreign` condition adds a second ruleset to the
+            # world, and an unpinned campaign would take whichever one the lookup returns first.
+            ruleset_version_id=cd.version,
+            lifecycle_status_code="pending",
         )
         connection.execute(
             text(

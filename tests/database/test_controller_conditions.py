@@ -310,7 +310,13 @@ def test_cd7_a_designation_or_assignment_in_one_campaign_gives_nothing_in_anothe
     user, membership = controller(postgres_engine, g, cd.npc, "CD7")
     with postgres_engine.begin() as connection:
         other = make_campaign(
-            connection, g.timeline_id, "Campaign B", lifecycle_status_code="pending"
+            connection,
+            g.timeline_id,
+            "Campaign B",
+            # F-S03-2: pinned to A's version explicitly. The fixture's `foreign` condition adds a second ruleset to the
+            # world, and an unpinned campaign would take whichever one the lookup returns first.
+            ruleset_version_id=cd.version,
+            lifecycle_status_code="pending",
         )
         other_membership = make_campaign_membership(connection, other, user)
         make_membership_role(connection, other_membership, g.player_role_id)

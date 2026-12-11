@@ -366,8 +366,18 @@ def test_rs5_a_controller_of_one_campaign_changes_nothing_in_another(
     client_factory: Factory, postgres_engine: Engine, g: Gate, rs: Table
 ) -> None:
     with postgres_engine.begin() as connection:
+        version = connection.execute(
+            text("SELECT ruleset_version_id FROM campaign.campaigns WHERE campaign_id = :c"),
+            {"c": g.campaign_id},
+        ).scalar_one()
         other = make_campaign(
-            connection, g.timeline_id, "Campaign B", lifecycle_status_code="pending"
+            connection,
+            g.timeline_id,
+            "Campaign B",
+            # F-S03-2: pinned to A's version explicitly (the one `ki` belongs to). The fixture's `foreign` definition
+            # adds a second ruleset to the world, and an unpinned campaign would take whichever one is found first.
+            ruleset_version_id=version,
+            lifecycle_status_code="pending",
         )
         make_campaign_character_resource(
             connection, other, rs.npc, rs.ki, current_amount=3, maximum_amount=7
