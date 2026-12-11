@@ -1,0 +1,484 @@
+# P15-C21 checkpoint plan: rediscover unpublished Knowledge
+
+**Status (2026-12-11): governing plan for the whole checkpoint (Opus).** C21 is planned once, covering both admitted slices; nothing is implemented. The checkpoint's entry prerequisite is met ([P15-C03-S01](work-register.md#p15-c03-s01) independently reviewed; C03 merged as PR #72). **S01's own prerequisite, [knowledge-case](work-register.md#knowledge-case), has not been run and is not verified.** This plan supplies its protocol and expected matrix (§4); Sonnet runs it first, as the opening commit of the S01 range. S02 waits for S01's independent review.
+
+**Baseline:** `phase15/completion` at `2ebfbfd8a40e4ce32fec5163946d21a5d6a326f9` (the C20 merge, PR #90), equal to `origin/main`; the branch was fast-forwarded to it from `df4a0e9f` ([C20 plan §10.19](p15-c20-controller-mechanics-plan.md#1019-merge-verification-and-bookkeeping-opus-2026-12-11)). Migration head: `166_self_manageable_conditions`. C21 needs no migration.
+
+**Register rows:** [P15-C21](work-register.md#p15-c21); [S01](work-register.md#p15-c21-s01), [S01-T01](work-register.md#p15-c21-s01-t01); [S02](work-register.md#p15-c21-s02), [S02-T01](work-register.md#p15-c21-s02-t01); the record [knowledge-case](work-register.md#knowledge-case). Downstream: [p15-integration](work-register.md#p15-integration), [browser](work-register.md#browser).
+
+**Governing sources:**
+- **The requirement, R15 "Unpublished Knowledge author browsing"** (register text at `cea31dd3`, retained in the register's crosswalk as P15-C07-S01-T01, R15/P14/DR-5; quoted in §2.1), and the review finding **K01** ([review 2026-11-11](review-2026-11-11.md)).
+- [ENTITY_LIFECYCLE.md](../ENTITY_LIFECYCLE.md): the browse/reference visibility rule and **Archive browsing (CP-7, DR-5)**.
+- [ADR 0020](../adr/0020-scoped-system-world-and-campaign-roles.md) D6: unpublished world canon needs campaign `canon.edit` **and** `world.canon.read_private`.
+- [ACCESS_CONTROL.md](../api/ACCESS_CONTROL.md) and [READ_API.md](../api/READ_API.md): Knowledge list views, perspective, public additivity and the two independent visibility decisions.
+- [portal-behavior.md](../reference/portal-behavior.md) (the Knowledge list, Archived knowledge, Subject), [portal-style.md](../reference/portal-style.md) §11 and the breadcrumb and list-state rules.
+- The [C03-S01 plan](p15-c03-s01-knowledge-read-recovery-plan.md) (R05): Knowledge read recovery and confirmed-save feedback, which S02 must not regress.
+- [DEVELOPMENT §11.3](../DEVELOPMENT.md#113-phase-15-verification): the verification policy and the delivery boundaries.
+
+## 1. Delivery structure
+
+| Level | Owns | Here |
+|---|---|---|
+| Checkpoint | Planning and the single PR | This plan; one C21 PR after both slice reviews (§8) |
+| Slice | Independent review | S01 is reviewed before S02 starts; S02 is reviewed before checkpoint preparation |
+| Task | One implementation commit | S01-T01; S02-T01 |
+
+Tasks commit in order with no review between them. Each slice ends with a records commit and one independent review of the whole slice range. CHANGES REQUIRED leads to correction commits and a focused re-review before dependent work. There is no slice-only PR and no separate slice-planning gate.
+
+The **knowledge-case** record (§4) is a register investigation, not a task. Its evidence commit opens the S01 range, so S01's independent review also verifies it.
+
+## 2. Scope
+
+### 2.1 Requirement (R15, verbatim from the register at `cea31dd3`)
+
+> **Source evidence:** the Knowledge API already opts eligible active browsing into noncanon records; lifecycle filtering enforces world-private authority. The UI offers perspective/lifecycle filters, not explicit publication-state author browsing. Also, archive `all` currently means published history and excludes unpublished claims; it is not literally every author-visible record.
+>
+> **Application impact:** authors struggle to rediscover drafts; weakening the query could expose private world work to campaign-only GMs or members. Counts, paging and subject/reference labels need the same authorization boundary as details.
+>
+> **Remaining work:** reproduce the missing-record persona/state first. Add an explicit author mode/publication filter by extending existing queries and DTOs where needed; keep publication state distinct from operational lifecycle and perspective. Define allowed combinations and cursor identity. Reuse R05's Knowledge recovery so the new browse route does not reintroduce lost confirmation context.
+>
+> **Acceptance:** world author/reviewer with the required campaign entry authority, campaign-only GM, ordinary member, explicit deny, draft/review/published/archived cases; filter before pagination/counts; unauthorized query tampering; return context and read retries. A world-only workspace is deferred below: do not accidentally make it a prerequisite for this campaign-route repair.
+
+K01 adds: "Eligible draft/review states outside Review; campaign-only GM/readers remain denied as appropriate; counts/detail/preview agree."
+
+Register criteria: C21 "Browser author/member/deny proof → browser. No world-only workspace." S01 "World author and campaign-only reader see the contracted lifecycle/perspective combinations." S02 "Preserve archived semantics and confirmed-save feedback."
+
+### 2.2 In scope
+
+- **S01:** an explicit, optional `publication` filter on `GET /campaigns/{campaign_id}/knowledge`, available only to authors who may already see unpublished claims, applied in SQL before paging. A cursor bound to the whole request scope. A server-computed `publication_browse_available` flag.
+- **S02:** the portal's Publication control and status badges. The list's filters and page trail move into the address (the Characters and World browser convention). Return from a claim restores the list and focus. Rejected filters and stale cursors recover visibly. The read retry is tied to the request it repeats.
+
+### 2.3 Out of scope
+
+- A world-only workspace (deferred by R15).
+- New Knowledge views, and any change to perspective, audience or ground-truth rules.
+- The review queue, which already lists archived drafts and has its own counts.
+- The detail route's visibility rules.
+- The member preview's filters: it gains no publication filter and always reports the flag `false`.
+- Player notes and theories, and every other Phase 16 subject.
+- Treating publication as truth: a published claim is canon about what the world records, not a statement that the claim is true. `truth_status` stays a separate, GM-only field.
+
+### 2.4 Dependencies
+
+C21 entry: P15-C03-S01 reviewed (met). S01: knowledge-case verified (§4; not met at planning). S02: S01 independently reviewed. Checkpoint preparation: S02 independently reviewed. Nothing depends on C20's controller code or on Phase 16.
+
+## 3. Current behavior at the baseline (verified by reading the code; the runtime matrix is knowledge-case's job)
+
+### 3.1 Server
+
+- **Route.** `list_knowledge_endpoint` → `resolve_knowledge_list` in `src/dnd_ai/api/knowledge.py`.
+  - Route filter: `campaign.view`.
+  - Parameters: `view` (`known`, `rumors`, `party_shared`, `character_private`, `recent`, `public`), `character_id`, `party_id`, `q` (≤ `_MAX_QUERY_LEN`), `type` (≤64), `include_public` (default true), `limit`, `cursor` and `lifecycle` (`active`, `archived`, `all`; DR-5).
+  - Response: `KnowledgeListResponse{items, next_cursor, archive_browse_available}`. There is **no total count** anywhere in the list contract.
+- **Who sees unpublished claims today.** On the default `active` list, `lifecycle_hidden_entity_ids(mode="browse", can_edit_canon=include_ground_truth, include_noncanon=include_ground_truth)` hides every non-`canon` or non-`active` claim unless the caller has *baseline* campaign `canon.edit`, re-checked against `world.canon.read_private` on the campaign's world (ADR 0020 D6). Such an author therefore already sees drafts, proposed, approved and rejected claims, plus active superseded and deprecated ones, **mixed in** with no way to tell them apart or narrow to them.
+  - Unpublished claims come only from the canonical source `_canonical_source` in `src/dnd_ai/queries/knowledge_browse.py`. That source is used in `known` and `rumors` when no party pair is selected; `known` excludes rumor kinds.
+  - Audience tables (`party_knowledge`, `entity_knowledge`, `public_knowledge`) can hold only claims that were published when recorded (portal-behavior: "Only a published (canon, active) claim can be recorded as known").
+- **Archive browsing (DR-5).** `lifecycle=archived|all` needs the same eligibility (`can_browse_archived_knowledge`: baseline `canon.edit` and `world.canon.read_private`); otherwise 403 `archive_browse_forbidden`. Its scope is published history only, via `knowledge_archive_scope` in `src/dnd_ai/queries/entity_lifecycle.py`. An archived draft or rejected claim is therefore unreachable from the Knowledge list. It is reachable from the review queue (`GET /campaigns/{id}/review-queue?status=archived`, which needs the same world private read).
+- **Filtering before paging.** Every visibility decision (a targeted `campaign.view` deny, lifecycle-hidden ids, the archive scope, the per-item ground-truth expression) is applied in the list SQL before the keyset predicate and `LIMIT :limit_plus_one`. The cursor is built by `build_page` from the returned (authorized) rows only.
+- **Cursor.** The cursor is opaque and validated but not signed (`src/dnd_ai/api/pagination.py`). Its keyset value is `(statement_sort, record_id)`, or `(time_sort, record_id)` for `recent`. The keyset name binds only the sort family and the lifecycle: `active` keeps the original name, and `:archived` and `:all` are suffixed. A cursor from another lifecycle is 400 `cursor_filter_mismatch`; a malformed one is 422 `invalid_cursor`.
+  - **Gap:** a cursor is accepted across a change of `q`, `type`, `view` (within one sort family), perspective, `include_public` or campaign. That does not disclose anything, since every page is re-authorized and the keyset only positions, but the cursor does not identify the request it came from.
+- **Subjects and sources.** `_resolve_related_id_redaction` returns a subject summary, `subject_entity_id`, `source_event_id` and `source_interaction_id` only when the caller may open each one; otherwise they are `null` with no hint. It runs per page in a fixed number of queries. `canon_status` and `lifecycle_status` are filled only for a caller with baseline ground truth.
+- **Preview.** `preview_knowledge_list_endpoint` in `src/dnd_ai/api/preview.py` calls the same resolver with the subject's access and `allow_archive_browse=False`.
+- **Read-only.** The list writes nothing: no audit, no idempotency record.
+
+### 3.2 Portal
+
+- `CampaignKnowledgePage.tsx` keeps `view`, `q`, `party_id` and `lifecycle` in the address, but `includePublic` only in component state, and the cursor in component state behind a filter signature. Returning from a claim therefore restores the filters but loses the page and the public opt-out. There is no Previous page.
+- `listState.ts` declares `"knowledge.list": NONE`, so no list state is persisted for the task. The Characters and World browsers, by contrast, keep a forward cursor trail in the address (`useCharactersBrowseState`) and declare their keys with a `cursor` trail.
+- `KnowledgePage.tsx` shows the Lifecycle select only when `archive_browse_available`. `KnowledgeCard.tsx` badges only archived and superseded/deprecated claims: "Drafts and everyday active claims stay unbadged."
+- `useKnowledgeItems.ts` (C03) aborts superseded requests, keeps the previous page as "refreshing" within one authorization scope, maps a lifecycle 403 to `lifecycle_rejected` (fall back to active), and retries by bumping a version that belongs to the current request snapshot. Its 400 and 422 cursor errors reach the generic error state.
+- The claim page's breadcrumb returns along the task the claim was opened in (`useTaskLinkState`, `retainedState`).
+
+### 3.3 Gaps C21 closes
+
+| Gap | Where |
+|---|---|
+| G1. No way to list only unpublished (or only published) claims; drafts are mixed in and unbadged | S01 filter; S02 control and badges |
+| G2. No server flag telling a client whether the filter is available | S01 `publication_browse_available` |
+| G3. The cursor does not identify its request scope | S01 |
+| G4. Return from a claim loses the page position and the public opt-out | S02 |
+| G5. A stale cursor or a lost eligibility ends in a generic error, not recovery | S02 |
+| G6. Persona coverage for author, campaign-only GM, member and deny on this route | S01 server tests; S02 portal tests; [browser](work-register.md#browser) for the real-browser proof |
+
+**Recorded, not closed:**
+- **L-1.** `known` excludes rumor kinds, so an author looking for an unpublished rumor uses Rumors.
+- **L-2.** As in the Characters and World browsers, the address carries opaque, unsigned cursors whose sort value includes a bounded statement prefix of the previous page's last row. A copied address shows that prefix to whoever receives it, and the server still authorizes every page.
+- **L-3.** Pages are not snapshots. A claim published, archived or denied between two page requests moves out of the filtered list, with no duplicates and no gaps among the rest.
+
+## 4. knowledge-case: the prerequisite record (Sonnet, before S01-T01)
+
+**Purpose.** Capture the actual persona and state behavior of the list, the detail route and the cursor at the baseline, so S01 changes a known starting point. The register row asks to "capture actual persona/state and permitted lifecycle/publication/cursor combinations".
+
+**Method.**
+- Add a characterization test, `tests/database/test_api_knowledge_author_browse.py`, written with the existing Knowledge API test fixtures on a per-session throwaway database.
+- Commit it alone as `test: characterize Knowledge author browsing (knowledge-case)`. Its cases assert **current** behavior; S01-T01 then updates the ones it intends to change, each with a test-grading line.
+- Record the observed matrix as plan §12.2 in the same commit, or in an immediately following records commit.
+
+**Personas.**
+- **A**, world author: baseline campaign `canon.edit` plus `world.canon.read_private`.
+- **G**, campaign-only GM: campaign `canon.edit`, no world role.
+- **W**, world private reader whose campaign role has only `campaign.view`.
+- **M**, ordinary member and controller of a character in a party.
+- **D**, A with a claim-targeted `campaign.view` deny on claim X.
+- **T**, M with a claim-targeted `canon.edit` allow on a draft claim Y.
+- **O**, A's world role but GM of campaign B on the same world, reading campaign A as a member.
+
+**States, all in one world.** Claims in each of these states, of a settled kind unless noted:
+- draft;
+- proposed;
+- approved;
+- rejected;
+- canon;
+- superseded and deprecated, both active;
+- archived canon;
+- archived draft;
+- archived rejected;
+- deleted draft;
+- an unpublished rumor-kind draft;
+- a draft whose subject is an unpublished entity;
+- a canon claim known to M's party.
+
+**Expected matrix, derived from the code (§3.1).** Any deviation stops the work for Opus.
+
+| Case | Expected at the baseline |
+|---|---|
+| K1 A, `known`, no perspective, `active` | Every active non-rumor claim except the deleted one, published and unpublished; `canon_status` and `lifecycle_status` present; `archive_browse_available` true |
+| K2 A, `rumors` | The unpublished rumor draft is listed; the settled drafts are not |
+| K3 A with an authorized party pair | No unpublished claim (no canonical source) |
+| K4 A, `lifecycle=archived` / `all` | Archived canon only / published history (canon, superseded and deprecated, active or archived); never a draft, rejected or deleted claim |
+| K5 G | Active canon claims only; superseded and deprecated hidden; `archive_browse_available` false; `lifecycle=archived` is 403 `archive_browse_forbidden` |
+| K6 W and M | Canon active claims through their audience and public sources only; no ground-truth fields; 403 for `lifecycle=archived` |
+| K7 D | X absent from every view and lifecycle; detail of X is the generic 404 |
+| K8 T | The draft Y is not listed and its detail is 404 (a targeted allow is never baseline) |
+| K9 O, reading campaign A | As M (no campaign `canon.edit` in A); no draft of the world appears |
+| K10 Detail | A opens every unpublished claim by id (200); G, W and M get the generic 404 for each |
+| K11 Paging | With `limit=2` for A, pages contain only visible rows and `next_cursor` is null exactly on the last page |
+| K12 Cursor | An `active` cursor under `lifecycle=archived` is 400 `cursor_filter_mismatch`; a malformed cursor is 422 `invalid_cursor`; an `active` cursor reused with a different `q`, `type` or `include_public` is accepted (the gap G3) |
+| K13 Subject | For the draft with an unpublished subject: A gets the summary; G does not see the claim at all |
+| K14 Read-only | No audit, idempotency or event row is written by any list or detail request |
+
+**Verified** means every case has an observed result. Cases matching the table are recorded as verified. A deviation is recorded with its observed values, and the work stops for Opus to amend §5 before S01-T01. The S01 slice review re-checks the record.
+
+## 5. Shared contract (S01; consumed by S02)
+
+### 5.1 The publication filter
+
+`GET /campaigns/{campaign_id}/knowledge` gains `publication: Literal["published", "unpublished"] | None = None`.
+- **Omitted:** behavior is unchanged for every lifecycle (compatibility; K1–K14 stay true except K12's gap, §5.3).
+- **`published`:** canon status in `canon`, `superseded` or `deprecated` (`REFERENCE_VISIBLE_CANON_STATUSES`, published history).
+- **`unpublished`:** canon status in `draft`, `proposed`, `approved` or `rejected`. Reuse `NEVER_PUBLISHED_STATUSES`, or name an equivalent constant beside it; never a second hand-written list.
+- **Placement:** the predicate is item-level. It joins `core.canon_statuses` in `_item_filters`, beside the type filter, so it is applied **inside the list statement, before precedence, `q`, the keyset predicate and `LIMIT`**. It is never a Python post-filter and never a precomputed id set. It composes with every view. Audience and public sources contain only once-published claims, so `unpublished` with a party pair, `character_private`, `recent` or `public` is a valid, normally empty page, never an error.
+
+**Eligibility.** An explicit `publication` value needs exactly the archive-browse eligibility: baseline campaign `canon.edit` **and** `world.canon.read_private` on the campaign's world. Factor `can_browse_archived_knowledge` into one shared predicate; do not copy it.
+- An ineligible caller who sends any value gets **403 `publication_browse_forbidden`**. The text is fixed ("Filtering Knowledge by publication is not available to you.") and identical whether or not the world has unpublished claims. Like DR-5's lifecycle rule, the value is never silently ignored, so a client can never label results as unpublished.
+- This covers a campaign-only GM, a world reader without campaign `canon.edit`, a member, a holder of only a claim-targeted allow, and a GM of another campaign on the world.
+- An unknown value is 422.
+
+**Lifecycle combinations (DR-5 kept).**
+
+| `lifecycle` | `publication` omitted | `published` | `unpublished` |
+|---|---|---|---|
+| `active` | unchanged | active published-history claims | active never-published claims |
+| `archived` | unchanged (archived canon) | identical to omitted | **422 `publication_lifecycle_conflict`** |
+| `all` | unchanged (published history) | identical to omitted | **422 `publication_lifecycle_conflict`** |
+
+Archive browsing is published history by DR-5, and archived drafts already live in the review queue's Archived filter; C21 does not move them.
+
+**Check order.** Query validation (422) → eligibility (403 `archive_browse_forbidden` for a lifecycle, then 403 `publication_browse_forbidden`) → combination (422 `publication_lifecycle_conflict`) → cursor (400/422). An ineligible caller never reaches the combination check.
+
+**Response.** `KnowledgeListResponse` gains `publication_browse_available: bool = False`, computed by the same predicate. The member preview always reports `false`, and its route gains no `publication` parameter.
+
+**Visibility is unchanged.** The filter only narrows what the caller may already list. It does not touch `lifecycle_hidden_entity_ids`, the ground-truth expression, targeted denies, subject or source redaction, the detail route or the preview.
+
+### 5.2 Concurrency and failure semantics
+
+- Eligibility is decided once per request at its start. The publication predicate reads canon status in the same statement that lists the rows, so one page is internally consistent.
+- A cursor carries no authority. Every page re-runs every decision, so a permission lost between pages yields 403 (eligibility) or simply fewer rows (deny or lifecycle). A claim whose publication state changes between pages leaves the filtered list without duplicating or skipping the others (L-3).
+- No list request writes anything. A retry is a plain repeat of the GET.
+
+### 5.3 Cursor identity
+
+- **Keyset name.** `{base}:v2:{digest}`, where `base` is `knowledge_by_statement` or `knowledge_recent` and `digest` is the first 16 hex characters of SHA-256 over canonical JSON of:
+  - the surface: `"list"`, or `"preview"` plus the previewed subject's identifier;
+  - `campaign_id`;
+  - `view`;
+  - the authorized `character_id` and `party_id` as received;
+  - `q` (with `None` and `""` normalized to `None`);
+  - `type`;
+  - `include_public`;
+  - `lifecycle`;
+  - `publication`, normalized: `published` under `archived` or `all` becomes `None`, since §5.1 makes them identical.
+
+  It never contains a user id, a role or any authorization result.
+- **Mismatch.** Add a pagination helper that reads a cursor's keyset name without trusting it. A well-formed cursor whose keyset name is in either Knowledge family but differs from the expected one, including every pre-C21 name, is **400 `cursor_filter_mismatch`**. Anything else malformed, or a cursor of another endpoint family, stays **422 `invalid_cursor`**.
+- **Order.** This replaces `_reject_foreign_lifecycle_cursor`, which the new rule subsumes. It runs after eligibility and the combination check.
+- **Intended change, recorded as C21-R3.** Cursors from before C21, and a cursor reused after any filter change, now get 400. The portal already restarts paging on any filter change. Tests that asserted cursor compatibility across `active` or across `q` are updated with grading lines.
+
+## 6. S01: filter within authorized queries
+
+### 6.1 Outcome and boundaries
+
+**Outcome.** An author with world private read and campaign `canon.edit` can ask the campaign's Knowledge list for only unpublished claims, or only published ones. Pages and the cursor are formed after authorization, and the cursor identifies the request scope.
+
+Every other persona is refused the filter explicitly and sees exactly what it sees today. No portal change, no migration, no write path.
+
+### 6.2 <a id="c21-s01-t01"></a>S01-T01: publication filter, eligibility and cursor identity
+
+**Baseline:** the knowledge-case commit (§4), which follows this plan's commit.
+
+**Title terms.** The register title's "count tests" are the page-size and `next_cursor` assertions (PA7, PA8). The list has no total count and C21 adds none, so a count can never be formed before authorization.
+
+**Files:**
+- `src/dnd_ai/api/knowledge.py` (parameter, eligibility, combination, cursor scope, response flag);
+- `src/dnd_ai/queries/knowledge_browse.py` (the `publication` argument to `list_knowledge` and `_item_filters`, and the canon-status join in `_ITEM_JOINS` and `_canonical_source`);
+- `src/dnd_ai/api/pagination.py` (the keyset-name helper);
+- `src/dnd_ai/api/errors.py` (`PublicationBrowseForbiddenError` 403 and `PublicationLifecycleConflictError` 422, registered like `ArchiveBrowseForbiddenError`);
+- `src/dnd_ai/api/preview.py` (passes its cursor surface; no new parameter);
+- the domain constant, if one is needed.
+
+**Tests:**
+- `tests/database/test_api_knowledge_author_browse.py` (extended from knowledge-case);
+- `tests/database/test_api_knowledge_browse.py` and `tests/database/test_api_knowledge_archive_browse.py` (only the cursor cases §5.3 changes);
+- unit tests for the digest and the keyset-name helper.
+
+**Docs, same commit:**
+- ENTITY_LIFECYCLE (a **Publication filter** paragraph after Archive browsing);
+- READ_API §3/§9 (the parameter, flag, errors and cursor identity);
+- ACCESS_CONTROL (the eligibility line);
+- the operation catalog, if the documentation checker requires it.
+
+**Acceptance cases.** Personas and states are as in §4.
+
+| Case | Assertion |
+|---|---|
+| PA1 | A, `known`, `active`, `unpublished`: exactly the active draft, proposed, approved and rejected settled claims, each with `canon_status` and `lifecycle_status`; `rumors` gives the rumor draft |
+| PA2 | A, `published`: exactly active canon, superseded and deprecated |
+| PA3 | A, omitted: byte-identical items to the K1 result (regression) |
+| PA4 | A, `archived` or `all` with `published`: identical items to omitted. With `unpublished`: 422 `publication_lifecycle_conflict` |
+| PA5 | G, W, M, T and O with `published` or `unpublished`: 403 `publication_browse_forbidden`, with a byte-identical body in a world with and without unpublished claims; their default list is unchanged and carries `publication_browse_available: false` |
+| PA6 | Check order: G with `lifecycle=archived&publication=unpublished` gets 403 `archive_browse_forbidden`, never a 422; an unknown value is 422 |
+| PA7 | D: X absent under every publication value, and absent from page sizes and `next_cursor` (filter before paging) |
+| PA8 | Filter before paging: 5 unpublished claims interleaved by statement with 5 published, `limit=2`: three full or final pages of unpublished only; no empty intermediate page; `next_cursor` null exactly on the last |
+| PA9 | Cursor identity: a cursor from (`known`, `active`, `unpublished`, q=None) reused with each one of `publication`, `lifecycle`, `q`, `type`, `view`, `include_public`, `character_id`, `party_id` or another campaign changed is 400 `cursor_filter_mismatch`. A preview cursor on the list is 400. A pre-C21 cursor is 400. A malformed cursor and a cursor of another endpoint family are 422 |
+| PA10 | Between pages: a claim published, a claim archived, a new targeted deny, and A losing `world.canon.read_private`. The next page omits the first three without duplicates or skips; the last is 403 |
+| PA11 | Subjects and sources: the draft with an unpublished subject shows the summary to A. A claim whose subject A cannot open has a `null` subject and `subject_entity_id`. Source ids follow the existing redaction |
+| PA12 | `unpublished` with a party pair, `character_private`, `recent` and `public`: 200 and empty for this fixture |
+| PA13 | `q` and `type` compose: a term that only a published claim matches gives an empty `unpublished` page |
+| PA14 | List and detail agree: every claim A lists under `unpublished` opens by id with 200 |
+| PA15 | Preview: the response flag is `false` and an added `publication` query parameter changes nothing about the preview's items |
+| PA16 | Read-only: no audit, idempotency, event or state row after any PA request; repeating a request gives an identical body |
+
+**Mutation probes** (restore each file byte-identically and record its hash):
+1. Skip the eligibility check: PA5 fails.
+2. Apply the publication predicate after `LIMIT` in Python: PA8 fails.
+3. Drop `q` from the digest: PA9 fails.
+4. Pass the unchecked campaign capability as `can_edit_canon`, skipping the world check: the K5/PA5 default-list regression fails.
+
+**Checks:** the §10 per-task checks.
+
+### 6.3 S01 slice review gate
+
+After T01, Sonnet's records commit (a dated §12 subsection after the knowledge-case record) ends the range (this plan's commit → knowledge-case → T01 → records). One independent review covers:
+- the knowledge-case record against §4;
+- the §5 contract and PA1–PA16;
+- at least one probe;
+- scope: no portal, no migration, and no visibility change beyond §5.1.
+
+S02 starts only after PASS or PASS WITH VERIFICATION LIMITS, or after correction commits and a focused re-review.
+
+## 7. S02: browse and return to the claim
+
+### 7.1 Outcome and boundaries
+
+**Outcome.** On the Knowledge page an eligible author chooses **Publication: All / Published / Unpublished** and sees each unpublished claim's status. The author opens a claim and comes back to the same filters, page and claim. A rejected filter or a stale page recovers with a plain message, and retrying a failed read repeats only that read.
+
+Members, campaign-only GMs and the member preview see no new control and no change. Archived semantics (DR-5) and C03's confirmed-save feedback are unchanged.
+
+### 7.2 <a id="c21-s02-t01"></a>S02-T01: filters, return state and the request-bound read retry
+
+**Baseline:** S01's reviewed records head, or the correction head its re-review passed.
+
+**Title terms.** The "owner-bound read retry" is the retry described in item 6: a retry belongs to the request snapshot that owns it, as in the owner-bound read reset `useAuthoringResource` already has, and never outlives a filter change.
+
+**Files:**
+- `portal/src/pages/KnowledgePage.tsx` and `CampaignKnowledgePage.tsx`;
+- `portal/src/hooks/useKnowledgeItems.ts`;
+- `portal/src/api/knowledge.ts` and `portal/src/types/knowledge.ts`;
+- `portal/src/components/KnowledgeCard.tsx` and `KnowledgeItemsBoundary.tsx`;
+- `portal/src/navigation/listState.ts` (a `knowledge.list` contract);
+- optionally a `useKnowledgeBrowseState` hook modelled on `useCharactersBrowseState`;
+- their tests.
+
+**Docs, same commit:**
+- portal-behavior (the Knowledge list row, **Archived knowledge** and the card badge sentence);
+- portal-style §11.1 (the status badge).
+
+**Behavior:**
+1. **Control.** A **Publication** select (All, Published, Unpublished; native `<select>` with a visible label, placed after Lifecycle) appears only when the latest page says `publication_browse_available`. "All" omits the parameter. While Lifecycle is Archived or All, the select is disabled and shows "Published history only". A short note says archived drafts are in Review, linking to the review queue's Archived filter.
+   - Choosing Archived or All while Unpublished is selected removes `publication` from the address in the same navigation, so the client never sends the 422 combination.
+2. **Address.** `view`, `q`, `lifecycle`, `publication` and `include_public` (written only when `false`) and the forward **cursor trail** live in the query, following `useCharactersBrowseState`:
+   - every filter change clears the trail;
+   - Next page appends a cursor (push);
+   - Previous page removes one;
+   - a page number is shown.
+
+   `character_id` and `party_id` stay perspective parameters, as today. `listState.ts` declares `knowledge.list` with these keys and the cursor trail, and not the perspective keys (its existing rule). An unknown `publication`, `lifecycle` or `view` value in the address is treated as omitted and replaced (no push).
+3. **Badges.** A card whose `canon_status` is never-published shows that status, humanized as Draft, In review, Approved or Rejected, as a text badge beside the existing archived and history badges. The field is present only for ground-truth callers, so nobody else sees a badge.
+4. **Return.** Opening a card keeps the list's full address in the task state (the existing `useTaskLinkState` path), with the claim id and no name. Returning by Back, the breadcrumb or the claim page's list link restores the filters and trail and requests that page.
+   - Focus goes to the opened claim's card link when it is on the page.
+   - Otherwise focus goes to the results heading, with one polite announcement: "The claim you opened is no longer on this page."
+   - The claim page's existing breadcrumb and section behavior are unchanged.
+5. **Recovery.**
+   - **403 `publication_browse_forbidden`:** remove `publication` from the address (replace), show "Filtering by publication is no longer available to you; showing all claims you can see." in the page's status region, and load the default list. This mirrors `lifecycle_rejected`.
+   - **400 `cursor_filter_mismatch` or 422 `invalid_cursor`:** clear the trail (replace), show "The list changed; showing the first page.", and load page one.
+   - **422 `publication_lifecycle_conflict`** (only from a tampered address): treat as an unknown combination; drop `publication` (replace).
+   - Focus is not moved by recovery. Each message is announced once.
+6. **Request-bound retry.** The existing snapshot model stays: a retry repeats the identical GET (same parameters and cursor) and only while the request it belongs to is still current. A response for superseded filters or an older trail is discarded.
+   - A failed next page keeps the previous page visible and labelled, with the error and **Retry** beside it.
+   - No list path issues a non-GET request.
+7. **Empty states.** "No unpublished claims match." adds: "Unpublished claims are listed under Known and Rumors without a party filter, because nobody can know a claim until it is published." The Published and All texts follow the existing ones.
+8. **Unchanged.** `MemberPreviewShell`, the claim page and C03's save-read recovery: a confirmed save followed by a failed read still shows its confirmed state, and returning to the list keeps the filters.
+
+**Acceptance cases** (vitest with server-shaped fixtures; persona = the response flags and statuses the server returns for that persona):
+
+| Case | Assertion |
+|---|---|
+| PB1 | Author fixture: the Publication select is present and labelled. Campaign-only GM, member and deny fixtures: absent. Member preview: absent |
+| PB2 | Choosing Unpublished pushes `publication=unpublished`, requests it, and renders Draft, In review, Approved and Rejected badges; All removes the parameter |
+| PB3 | Lifecycle Archived or All disables Publication with "Published history only" and the Review link; switching while Unpublished drops the parameter in one navigation; no request carries the conflict |
+| PB4 | Round trip: every key in item 2 survives reload, Back and Forward; `include_public=false` is restored; an invalid address value is replaced, not pushed |
+| PB5 | Cursor trail: Next pushes, Previous pops, a filter change clears it, and the page number matches. The address holds only server-issued cursors, and no cursor appears in router state |
+| PB6 | Return: open a card on page 2, then Back. The same filters and page load and focus lands on that card's link. If the claim is gone from the page, focus lands on the heading with the single announcement |
+| PB7 | The breadcrumb from the claim page returns to the same list address |
+| PB8 | 403 `publication_browse_forbidden` triggers item 5's recovery, with one announcement and focus unmoved |
+| PB9 | 400 `cursor_filter_mismatch` and 422 `invalid_cursor` on a restored trail go back to page one with the notice |
+| PB10 | A next page fails with a 500 or a network error. The previous page stays and Retry repeats the identical GET once per press. A late response after a filter change is ignored. Only GET requests are made |
+| PB11 | Empty states per publication value |
+| PB12 | Keyboard and semantics: tab order filters → results → pager; visible focus; no duplicate live announcements (one per event) |
+| PB13 | C03 regression: the confirmed-save and failed-read cases of the C03 suite still pass unchanged, and returning to the list after a save keeps the filters |
+| PB14 | Deny fixture: a claim missing from the server page is never inferred or shown |
+
+**Mutation probes:**
+1. Stop writing `publication` to the address: PB4 fails.
+2. Keep the trail on a filter change: PB5 fails.
+3. Accept a response from a superseded snapshot: PB10 fails.
+
+**Checks:** the §10 portal checks.
+
+### 7.3 S02 slice review gate
+
+After T01, Sonnet's records commit (a dated §12 subsection) ends the range. One independent review covers:
+- §7.2 behavior and PB1–PB14;
+- at least one probe;
+- portal lint, type and test runs;
+- the documentation;
+- scope: no server change except a documented contract bug fix, which would be a stop condition.
+
+jsdom results are not browser or assistive-technology evidence. The real-browser author, member and deny proof stays with [browser](work-register.md#browser).
+
+## 8. Checkpoint completion gate
+
+After S01 and S02 are each reviewed PASS or PASS WITH VERIFICATION LIMITS:
+
+1. **Checkpoint preparation (Sonnet: one task commit, then a records commit).**
+   - **Cross-slice acceptance**, `tests/scenario/test_p15_c21_knowledge_rediscovery.py`, through the API and commands on a throwaway database:
+     - **X1.** An author creates a draft claim and finds it under `unpublished`, page by page, then opens it. After approval and publication it appears under `published` and not `unpublished`.
+     - **X2.** A campaign-only GM, a member and a GM of another campaign on the same world never list it under any value and are refused the filter.
+     - **X3.** A targeted deny removes it for the author under every value.
+     - **X4.** Losing world private read between pages makes the next page 403.
+     - **X5.** An archived draft is absent from `active` + `unpublished`, is refused under `archived` + `unpublished` (422), and is present in the review queue's Archived filter.
+     - **X6.** No row is written by any of the reads.
+   - **Changed-module coverage record.** Branch coverage for every backend module C21 changed, from the targeted runs (`uv run --with coverage coverage run --branch --source=src/dnd_ai -m pytest …`, since pytest-cov is not installed), read against the >85% floor with a 100% goal. Name every gap with a disposition. Portal changed files: vitest coverage for the changed modules if the project's configuration supports it; otherwise record the limitation.
+   - **Checks CI omits**, on the final head: the documentation checker, `uv lock --check`, PR-range `git diff --check` (plain and with `core.whitespace=cr-at-eol`), `ruff format --check`, `ruff check`, `mypy src` and `alembic check`. Read the workflow first and run whichever it does not.
+   - **Review.** If preparation changes any test or code beyond the X file, or the coverage run exposes a defect, the correction gets a focused independent review before the PR is opened.
+2. **PR.** One draft C21 PR from `phase15/completion` to `main` covering S01 and S02. CI must pass on its **exact final head**; any head change needs CI again. Failures and reruns are recorded separately and never replaced by a green rerun.
+3. **Merge** is the owner's act.
+
+| Event | What it establishes | What it does not |
+|---|---|---|
+| Merge readiness | Both slices reviewed; PA, PB and X cases passing; coverage and omitted-check records; exact-head CI green | Acceptance of any kind |
+| Merge | C21 is on `main`; [p15-integration](work-register.md#p15-integration)'s last checkpoint prerequisite is met | Checkpoint or P15 acceptance |
+| Checkpoint acceptance | The owner's record that authors can rediscover unpublished Knowledge with the §5 boundary | Browser, accessibility or persona results |
+| Final P15 acceptance | [p15-integration](work-register.md#p15-integration), [browser](work-register.md#browser) (author, member and deny proof), [ax](work-register.md#ax), [p15-owner](work-register.md#p15-owner) | |
+
+Under A-2 there is no activation, drill or recovery gate for C21.
+
+## 9. Decisions
+
+### 9.1 Already decided (reused, not reopened)
+
+- **DR-5:** archive browsing is published history, with the same eligibility and an explicit refusal.
+- **ADR 0020 D6:** unpublished world canon needs `world.canon.read_private`.
+- **The two visibility decisions** (`campaign.view` per item; `canon.edit` per item for ground truth).
+- **Public additivity.**
+- **The Characters/World cursor-trail convention.**
+- **R15:** no world-only workspace.
+
+### 9.2 Routine choices (made here; the owner may override before the task that uses them)
+
+| ID | Choice | Why |
+|---|---|---|
+| C21-R1 | `publication` is optional, with two values; omitted keeps today's behavior | Compatibility, and no client is forced into a mode |
+| C21-R2 | Eligibility equals archive-browse eligibility, and an ineligible explicit value is 403, never ignored | One author boundary; DR-5's labelling argument |
+| C21-R3 | The cursor binds the whole request scope; any mismatch is 400 and restarts paging | Cursor identity as required; the portal already restarts |
+| C21-R4 | `unpublished` with `archived` or `all` is 422; archived drafts stay in Review | DR-5 unchanged; no silently empty page |
+| C21-R5 | No new view; the filter is item-level in every view (L-1 recorded) | Smallest change; views keep their audience meaning |
+| C21-R6 | Never-published statuses get a card badge, visible only to ground-truth callers | Rediscovery needs the status at a glance; it reverses the "drafts unbadged" sentence for authors only |
+| C21-R7 | Knowledge adopts the address cursor trail (L-2 recorded, as for Characters and World) | Return to the same page; an existing accepted convention |
+
+### 9.3 Owner decisions
+
+None blocks C21. R4 and R6 are the user-visible defaults the owner may want to confirm before S01-T01 and S02-T01 respectively.
+
+## 10. Stop conditions and checks
+
+**Stop and report to Opus if:**
+- knowledge-case deviates from §4;
+- the work needs any visibility change beyond §5.1, a migration or a new view;
+- an existing PA- or PB-adjacent test fails for a reason outside the planned changes;
+- the preview or the detail route would change;
+- another writer is active on the branch;
+- any non-test database would be touched.
+
+**Per-task checks:**
+- **S01:** `uv run pytest` for the three Knowledge browse files, the preview tests and the pagination unit tests. Then `ruff format --check`, `ruff check`, `mypy src`, the documentation checker and `git diff --check`.
+- **S02:** from PowerShell with a `C:\` working directory, run `npm test -- <changed test files>` (`vitest run`), then `npm run lint` and `npm run build` (which runs `tsc -b`).
+
+Report a failure and its rerun separately. No full shard run is required per task. CI is the checkpoint gate.
+
+## 11. Prompts
+
+### 11.1 Sonnet slice prompt (S01 first; then S02 after S01's review)
+
+> You are implementing **P15-C21-⟨slice⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3, `docs/delivery/test-grading.md` and `docs/delivery/p15-c21-knowledge-rediscovery-plan.md` (§1–§5, your slice's section, §9–§10 and every §12 record). Also read ENTITY_LIFECYCLE's browse and Archive browsing paragraphs, READ_API §3/§9, and for S02 portal-style §11 and the list-state and breadcrumb rules.
+>
+> **Gate.** HEAD equals your slice's baseline (§6.2 or §7.2) and `origin/phase15/completion`; the worktree is clean apart from preserved untracked files. Check for another active writer before starting and before each commit. Never run `uv run --python X` in the main checkout.
+>
+> **S01 only, first:** run knowledge-case (§4). Commit the characterization test and the §12.2 record, and push. Stop for Opus on any deviation.
+>
+> **Then implement the slice's task as one commit**:
+> - **Scope:** only the planned files and behavior. No visibility, preview or detail change; no migration; no Phase 16 behavior.
+> - **Data:** tests only on per-session or throwaway databases. Never touch the development database, the owner's servers (8000/5173), port 5433's project or any other database.
+> - **Tests:** every acceptance case and probe of the task. Restore probed files byte-identically and record their hashes. Make only necessary adaptations, each with a test-grading line. Never sleep to order a race.
+>
+> Push after each commit. Then one records commit adds the slice record (§12) and updates the register rows. Every commit ends with the co-author line. Never open a PR or merge. **Report** full SHAs, tests and counts, probes, adaptations, deviations and open items, then stop for the slice's independent review.
+
+### 11.2 Independent slice review prompt (once per slice; again for a correction)
+
+> Review **P15-C21-⟨slice⟩** in `C:\Users\nemes\dnd_ai` on `phase15/completion` at the records head Sonnet reported. Read the C21 plan (§1–§10 and the §12 records), DR-5 in ENTITY_LIFECYCLE, ADR 0020 D6 and DEVELOPMENT §11.3.
+> 1. **Ancestry and scope.** Plan commit (S01) or S01 review head (S02) → commits → records; clean worktree; HEAD equals origin; only the planned files.
+> 2. **Contract.**
+>    - S01: knowledge-case against §4; §5 eligibility, combinations, check order, the in-statement predicate before paging, cursor identity and error bodies; no visibility change.
+>    - S02: §7.2 items 1–8.
+> 3. **Tests.** Run the slice's files and the existing files they adapt; judge each adaptation; rerun at least one probe.
+>
+> Record a verdict (PASS, PASS WITH VERIFICATION LIMITS, or CHANGES REQUIRED with scored findings) as a dated §12 subsection, update the register rows, and commit and push. Do not fix code, open a PR, merge or touch any non-test database.
+
+## 12. Records
+
+### 12.1 Checkpoint planning (Opus, 2026-12-11)
+
+- **Baseline.** `phase15/completion` at `df4a0e9f…`, clean and equal to origin, was fast-forwarded to the C20 merge `2ebfbfd8…` (C20 plan §10.19) before this plan was written.
+- **Method.** Scope was read from the register's C21 rows and criteria, R15's original text (`cea31dd3`), K01, ENTITY_LIFECYCLE (DR-5) and the code named in §3. The current-behavior inventory is from code reading. No test, application suite, migration or database was run.
+- **Prerequisite status.** knowledge-case is **not verified**: it has never been run, and §4 is its protocol and expected matrix.
+- **Owner decisions.** None. The next eligible action is Sonnet's knowledge-case run, from the commit that adds this plan, followed by S01-T01.
