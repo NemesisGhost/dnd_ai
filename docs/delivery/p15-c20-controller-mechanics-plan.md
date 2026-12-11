@@ -859,3 +859,72 @@ The scenario's queries do not compare each of the nine operation receipts indivi
 Finding G1 (score **6/10, Medium**): exposure 2 (a future revision creating this table can miss grants); impact 2 (the runtime feature can lose read/write access while migrations still succeed); triggerability 1 (requires a future grant/ownership regression); detection 1 (the current registry skips it silently); blast radius 0 (bounded table). Required before draft readiness: correct the test inventory/expectations so owner and exact role grants are checked without assuming full DML. This score concerns test detection; it is not a finding that revision 166's current grants are broken.
 
 **Retained checks and disposition.** The preparation record's documentation checker, ruff format/check, mypy, lock check, Alembic check and baseline diff checks are carried forward; the bounded rerun above adds direct evidence for the new scenario and named grant/security tests. The measured source and prior slice reviews are not reopened. Checkpoint cross-slice acceptance has passed with the route-specific replay limit above. The registry correction is not accepted as complete, so eligibility to prepare/open the single C20 draft PR is **NO, pending G1 correction and independent review**. No PR was opened, no merge or activation occurred, and C21 was not started. Exact-final-head CI, owner acceptance and merge remain outstanding; no activation gate applies under A-2.
+
+### 10.16 G1 correction record (Sonnet, 2026-12-11)
+
+**State.** Baseline `901ea0a749d475668b3e72fa86eb60b6ecce8ba2` (the §10.15 review record) on `phase15/completion`. HEAD equalled origin, `261aaa17` was an ancestor, and the worktree was clean; no unrelated work was present. The correction is `8e5a3f7b3fcd66b995b4fa4acc35a0c4b6f377af`, followed by this records commit. Both are test- and records-only: no production grant, migration, source or portal file changed. G1's §10.15 **CHANGES REQUIRED** verdict and **6/10** grade stay as history.
+
+**Authoritative matrix for `campaign.campaign_self_manageable_conditions`.** It is derived from the migrations and the role policy (DATABASE_CONVENTIONS §27.1), not read from a database:
+
+| Role | Holds | Source |
+|---|---|---|
+| owner | `migration_owner` | ADR 0009; migrations `SET ROLE migration_owner` |
+| `app_read_write` | exactly SELECT, INSERT, UPDATE; never DELETE or TRUNCATE. UPDATE is further limited by the history trigger to one ending of `ended_at`/`ended_by_user_id` | revision 001's campaign-schema defaults (S/I/U/D), minus revision 166's `REVOKE DELETE, TRUNCATE` |
+| `integration_worker` | nothing | revision 001 gives it default table privileges only in schema `integration`; revision 083 gives it `USAGE` only on `integration`; revision 166's revoke from it is defensive |
+| `app_read_only` | nothing | revision 115 deny-by-default; revision 166's `REVOKE ALL` |
+
+§10.15 describes `integration_worker` as retaining SELECT/INSERT/UPDATE. The migrations and role policy grant it nothing on `campaign` tables, which agrees with the C02 precedent in `test_character_public_profile_schema.py` ("The integration worker holds no grants in the campaign schema at all"). The probe database's starting ACL also shows no `integration_worker` entry. This is recorded for the reviewer; no production-grant defect is indicated.
+
+**Correction (`8e5a3f7b`), in `tests/database/test_role_grants.py`.**
+- **Inventory restored.** The table is back in `MANAGED_TABLES` and its `EXCLUDED_TABLES` entry from `36f9c87b` is withdrawn. Three checks cover it again: ownership by `migration_owner`, the `app_read_only` write-privilege check, and the managed-schema completeness tripwire (no stale and no missing table).
+- **Exception narrowed.** A new `TABLE_SPECIFIC_GRANTS` map holds the matrix above. `missing_grant_mismatches` skips only the tables listed there, so only the blanket full-DML expectation is replaced.
+- **New test.** `test_tables_with_narrower_grants_hold_exactly_their_table_specific_privileges` compares each listed role's effective privileges with the exact expected set. It uses `has_table_privilege` over all eight PostgreSQL 18 table privileges (SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN), so grants through PUBLIC or role membership count. Both a missing and an excess privilege are reported. It also requires every table-specific entry to be in `MANAGED_TABLES`.
+
+**Correction (`8e5a3f7b`), in `tests/database/test_self_manageable_conditions_migration.py`.** The behavioural cells are added to the existing runtime-role test, without duplicating cells it already proved:
+- `app_read_write` inserts a designation and reads the table as itself. Its refused DELETE/TRUNCATE and its end-only UPDATE were already asserted and are kept.
+- `integration_worker` and `app_read_only` are each refused SELECT, INSERT, UPDATE, DELETE and TRUNCATE (`permission denied`).
+
+The existing assertion in `test_reporting_role_boundary.py` that `app_read_only` has no SELECT outside the allowlist still applies; it is not duplicated.
+
+**Coverage of the matrix after the correction.**
+
+| Cell | Grant-level assertion | Behaviour |
+|---|---|---|
+| owner = `migration_owner` | `test_every_managed_table_is_owned_by_migration_owner` (restored) | — |
+| `app_read_write` S/I/U | exact matrix (new) | INSERT, SELECT (new); end-only UPDATE (existing) |
+| `app_read_write` no D/T | exact matrix (new) | DELETE, TRUNCATE refused (existing) |
+| `integration_worker` nothing | exact matrix (new) | S/I/U/D/T refused (new) |
+| `app_read_only` nothing | exact matrix (new); write check (restored); deny-by-default SELECT (existing) | S/I/U/D/T refused (new) |
+| completeness | tripwire (restored); table-specific entry ⊆ `MANAGED_TABLES` (new) | — |
+
+**Verification.** The task-owned PostgreSQL 18.4 cluster on loopback port 55437 was used, with `SHOW data_directory` at the session scratchpad `pgtmp/pgdata`. **Encoding was checked before testing:** `server_encoding` UTF8, and `postgres`, `template0`, `template1` and `dnd_ai_tmp` are all UTF8. No development or owner database or server was used. `test_role_grants.py`, `test_reporting_role_boundary.py` and `test_self_manageable_conditions_migration.py` gave **47 passed**: the earlier 46 plus the new exact-matrix test, with the extended migration test passing.
+
+Ruff format and check are clean (1144 files), the documentation checker is clean, and `git diff --check` is clean. No broad suite, no portal run, and no repeat of the 99-file coverage selection.
+
+**Probes.** A standalone script ran against a fresh database on that cluster. It was provisioned with the repository's `_provision_database`, migrated to head and confirmed UTF8. The script judged each catalog mutation with `test_role_grants.py`'s own check functions, restored it, and confirmed the table's owner and ACL (compared as a sorted set) equalled the starting snapshot. All checks were clean again after each probe, and the database was dropped at the end. The test files' SHA-256 hashes were unchanged across the probes.
+
+Two script errors came first. Both are kept, and neither touched a test file:
+- A SQL bind error in the snapshot query failed before any mutation; the database was dropped.
+- The second run's restore check correctly failed P1, because an ownership change to and back from `app_read_write` drops that role's own ACL entry. P1 and P10 now re-grant it.
+- The order-sensitive snapshot was then made order-insensitive.
+
+| Probe | Mutation | Caught by |
+|---|---|---|
+| P0 | none | nothing (clean baseline) |
+| P1 | owner → `app_read_write` | ownership check (and the exact matrix) |
+| P2 | revoke runtime INSERT | exact matrix only (the blanket check skips the table, as intended) |
+| P3 | revoke runtime SELECT | exact matrix |
+| P4 | grant runtime DELETE (excess) | exact matrix |
+| P5 | grant `integration_worker` SELECT | exact matrix |
+| P6 | grant `app_read_only` SELECT | exact matrix |
+| P7 | grant `app_read_only` INSERT | exact matrix and the read-only write check |
+| P8 | grant TRUNCATE to PUBLIC | exact matrix, for all three roles |
+| P9 | table-specific entry removed from `MANAGED_TABLES` (in memory) | the new guard |
+| P10 | the withdrawn exclusion (table out of `MANAGED_TABLES`) plus owner → `app_read_write` | **nothing**: G1's gap, reproduced |
+
+**Carried forward, not reopened.** The §10.14/§10.15 cross-slice acceptance (PASS WITH VERIFICATION LIMITS) and the changed-module coverage record (accepted with its limitation, valid for measured source revision `2372c650`) stand. That includes the five individually uncovered replay exits (temporary HP, unequip, attune, end-attunement, designation end); this correction claims no coverage for them. Prior CD7/RS5, portal/M9, `.env` configuration, timing and earlier S02 results keep their dispositions.
+
+**Status.** G1 is **corrected and ready for focused independent review**; it is not closed or passed.
+- **Review range.** `901ea0a7..` this records commit.
+- **Blocked until then.** Draft PR preparation. No PR is open.
+- **Outstanding.** Exact-final-head CI, owner acceptance and merge. No activation applies under A-2, and C21 is not started.
