@@ -482,3 +482,55 @@ Report a failure and its rerun separately. No full shard run is required per tas
 - **Method.** Scope was read from the register's C21 rows and criteria, R15's original text (`cea31dd3`), K01, ENTITY_LIFECYCLE (DR-5) and the code named in §3. The current-behavior inventory is from code reading. No test, application suite, migration or database was run.
 - **Prerequisite status.** knowledge-case is **not verified**: it has never been run, and §4 is its protocol and expected matrix.
 - **Owner decisions.** None. The next eligible action is Sonnet's knowledge-case run, from the commit that adds this plan, followed by S01-T01.
+
+### 12.2 knowledge-case record (Sonnet, 2026-12-11)
+
+**Result: K1-K14 verified. No deviation from §4's expected matrix.** Nothing in §5 needs amending.
+
+- **Baseline.** `181d46d026db502e4cefb7342c531f1995c8ec85` (this plan's commit), equal to `origin/phase15/completion`; worktree clean. No production, migration, portal or other test file changed; the only new file is `tests/database/test_api_knowledge_author_browse.py`.
+- **Database.** A task-owned PostgreSQL 18.4 cluster (`initdb` into the session scratchpad, loopback port 52372; `SHOW data_directory` confirmed the scratchpad path). The test fixtures created their own throwaway database on it. No owner or development server or database was connected to; the cluster is stopped and removed when S01's work ends.
+- **Setup.** One world, two campaigns on its one timeline (campaign A under test; campaign B only to make O a GM elsewhere), the existing browse fixture's ruleset and party, and the personas below, each with real memberships, roles, world roles and grants. A is also given a character relationship to Aria so that K3's party pair is an authorized one.
+
+| Persona | Built as |
+|---|---|
+| A | campaign role `campaign.view` + `canon.edit`; world role `world_editor` |
+| G | the fixture's GM: `campaign.view` + `canon.edit`; no world role |
+| W | `campaign.view` only; world role `world_editor` |
+| M | the fixture's player: controller of Aria, a party member |
+| D | as A, plus targeted `campaign.view` denies on X (active canon) and X2 (archived canon) |
+| T | `campaign.view` only, plus a targeted `canon.edit` allow on the draft Y |
+| O | `campaign.view` only in A, `world_editor`, and a GM role (`campaign.view` + `canon.edit`) in B |
+
+Claims (all kind `fact` except the rumor draft): canon, X, X2 (archived), superseded and deprecated (active), archived canon, draft (= Y), proposed, approved, rejected, an unpublished rumor-kind draft, a draft whose subject is a draft location, an archived draft, an archived rejected claim, a deleted draft, plus the fixture's five canon claims (one known to M's party, one entity-known, one public).
+
+| Case | Test | Observed | vs §4 |
+|---|---|---|---|
+| K1 | `test_k1_...` | A, `known`, `active`: the 8 published and 5 unpublished active non-rumor claims exactly (the fixture's rumor-kind canon claim and the rumor draft excluded); every item has `canon_status` and `lifecycle_status` (draft, proposed, approved, rejected, canon, superseded, deprecated all present; all `active`); `archive_browse_available` true; archived and deleted claims absent; the default equals explicit `active` | as expected |
+| K2 | `test_k2_...` | A, `rumors`: the rumor draft listed, none of the settled drafts; the rumor draft is not in `known` | as expected |
+| K3 | `test_k3_...` | A with an authorized (Aria, party) pair, `known`, `rumors`, `party_shared`: 200, no unpublished claim; the party's fact is listed under `known` | as expected |
+| K4 | `test_k4_...` | A, `archived`: archived canon and X2 only. `all`: the published active claims plus the two archived canon claims; no draft, rejected, rumor draft or deleted claim in either | as expected |
+| K5 | `test_k5_...` | G, `known`: the six active canon claims only (superseded, deprecated and every unpublished claim absent); `archive_browse_available` false; `archived` and `all` are 403 `archive_browse_forbidden`, and the archived claim's id is not in the body | as expected |
+| K6 | `test_k6_...` | W (no perspective): only the public claim. M (Aria and her party): the party fact, the entity-known claim and the public claim. Neither shows `canon_status` or `lifecycle_status`; both are 403 `archive_browse_forbidden` for `archived` and `all` | as expected |
+| K7 | `test_k7_...` | D: X absent from `known`, `rumors`, `recent` and `public` under `active`, `archived` and `all`; D's `known` list is A's minus X; X's detail is the 404 body of a random id (compared whole, apart from the per-request `correlation_id`) | as expected |
+| K8 | `test_k8_...` | T: Y absent from `known` and `rumors`; T's list is the public claim only; `archive_browse_available` false and `archived` 403; Y's detail is the generic 404 | as expected |
+| K9 | `test_k9_...` | O in campaign A: the public claim only; `all` 403; O's own `known` list in campaign B is 200 | as expected |
+| K10 | `test_k10_...` | A opens each of the six active unpublished claims (200, matching id). G, W and M each get the generic 404 for every one | as expected |
+| K11 | `test_k11_...` | A, `limit=2`: 7 pages of 13 rows (every page full, last page 1 row), `next_cursor` null only on the last, no duplicates; D: the denied claim is in no page, 12 rows, same shape | as expected |
+| K12 | `test_k12_...` | An `active` cursor under `archived`: 400 `cursor_filter_mismatch`; `not-a-cursor`: 422 `invalid_cursor`. The `active` cursor reused with a different `q`, `type`, `include_public` or `view` (within the statement sort family) is **accepted (200)** (gap G3 confirmed). A `recent` cursor on `known` is 422 `invalid_cursor`. A forged cursor with another lifecycle's keyset name is 400; an unknown keyset name is 422 | as expected |
+| K13 | `test_k13_...` | A: the draft whose subject is a draft location lists with `subject` populated (name, matching `subject_entity_id`). G does not list the claim, and the subject's name is not in G's body | as expected |
+| K14 | `test_k14_...` | Seven personas, five list requests each (including archive and recent) and three detail reads each: row counts of the audit log, both idempotency tables, events, claims, entities, grants, party knowledge and public knowledge are unchanged | as expected |
+
+**Additional observations (beyond §4's matrix; pinned as tests, not deviations).**
+- `test_k7_observation_...`: a targeted `campaign.view` deny on an **archived** claim has no effect. D still lists X2 under `archived` and `all`, and X2's detail is 200. This is the existing rule that a resource grant resolves only while its target is `active` (the same note appears in `test_api_knowledge_archive_browse`), not a C21 behavior. §4's K7 and S01's PA7 concern an active X, which is hidden everywhere (above). S01 neither changes nor relies on this; the review may want to know that PA7's claim must be read for an active X.
+- `test_additional_observation_...`: A's detail read returns 200 for an archived draft and an archived rejected claim, and 404 for a deleted draft. §4 K10's "every unpublished claim" holds for the active ones and for archived history; a deleted claim is gone for everyone.
+
+**Failures, setup errors and repairs (kept separate).** No test failed against production behavior. Three of my own harness errors were found on the first runs and repaired before the record, with no expectation changed to obtain a pass:
+1. *Setup (K3).* A had no character relationship, so the explicit (Aria, party) pair was unauthorized and the list was 404. Repair: A is given the fixture's relationship type to Aria. This is the persona the case names ("an authorized party pair").
+2. *Harness (K7, K8, K10).* Comparing 404 bodies whole failed because `correlation_id` differs per request. Repair: `_refusal` compares the whole error object except that one field and asserts it is present.
+3. *Scope (K7).* My first K7 also denied X2 and asserted it absent from archive browsing; it was present. The observation above is the evidence; K7's assertions were limited to the plan's X (active), and the X2 behavior pinned separately.
+
+One run was blocked by the tool-permission classifier because my shell lacked the `DATABASE_URL` export, so the command would have used the `.env` server. It was not executed; I reran it with the task-owned cluster's URL. No other run touched any server but the task-owned cluster.
+
+**Checks.** `uv run pytest tests/database/test_api_knowledge_author_browse.py`: 16 passed (final run, 14 s). `ruff format` and `ruff check` clean on the file. The test file is outside the gated `mypy src` scope; the file itself reports no mypy errors (the neighbouring browse test it imports has pre-existing ones).
+
+**Hand-off to S01-T01.** K12 is the only case S01-T01 intends to change (§5.3's C21-R3): the four "accepted" cursor reuses become 400 `cursor_filter_mismatch`, and the forged foreign-lifecycle and `recent`-on-`known` cases follow §5.3's family rule. The existing browse tests that forge a cross-view cursor (`test_a_wellformed_cursor_with_bad_values_is_422_not_500`) are the other place the family rule bites.
