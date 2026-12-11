@@ -356,6 +356,12 @@ EXCLUDED_TABLES: dict[tuple[str, str], str] = {
         "INSERT only, never UPDATE, DELETE or TRUNCATE, and the other roles hold nothing - asserted in "
         "test_effect_classification_migration.py"
     ),
+    ("campaign", "campaign_self_manageable_conditions"): (
+        "P15-C20-S02-T02 condition designations (revision 166), history: app_read_write holds SELECT, "
+        "INSERT and UPDATE (a trigger admits only the end pair), never DELETE or TRUNCATE - asserted in "
+        "test_self_manageable_conditions_migration.py; the reporting role holds nothing - asserted by "
+        "test_reporting_role_boundary.py's deny-by-default check"
+    ),
     ("character", "character_authoring_delegations"): (
         "P15-C13 authoring responsibility (revisions 153-154), stored and not consulted: "
         "app_read_write holds SELECT, INSERT and UPDATE of the revocation pair only, never DELETE "
