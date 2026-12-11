@@ -11,6 +11,10 @@ export type ControllerOperation =
     | "adjust_character_resource"
     | "apply_character_condition"
     | "remove_character_condition"
+    | "equip_item"
+    | "unequip_item"
+    | "attune_item"
+    | "end_item_attunement"
 
 const KNOWN_OPERATIONS: ReadonlySet<string> = new Set<ControllerOperation>([
     "adjust_hit_points",
@@ -18,6 +22,10 @@ const KNOWN_OPERATIONS: ReadonlySet<string> = new Set<ControllerOperation>([
     "adjust_character_resource",
     "apply_character_condition",
     "remove_character_condition",
+    "equip_item",
+    "unequip_item",
+    "attune_item",
+    "end_item_attunement",
 ])
 
 // The server's bounds, mirrored for input checks only (the server stays authoritative).

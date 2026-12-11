@@ -23,6 +23,8 @@ import { OrganizationPanels } from "../../pages/WorldOrganizationDetailPage"
 import { ReligionPanels } from "../../pages/WorldReligionDetailPage"
 import { isPublicTier } from "../../types/character"
 import { editorCharacterRead } from "../../api/character"
+import { controllerOperationsOf } from "../../api/controllerHitPoints"
+import type { ControllerOperation } from "../../api/controllerHitPoints"
 import type { EntityLifecycleView } from "../../types/entityLifecycle"
 import type { Provenance } from "../../types/provenance"
 import type { RevisionHistory } from "../../types/review"
@@ -715,7 +717,15 @@ function Workspace({
                     />
                 )
             case "inventory":
-                return <CharacterInventoryPanel embedded campaignId={campaignId} characterId={entityId} />
+                return (
+                    <CharacterInventoryPanel
+                        embedded
+                        campaignId={campaignId}
+                        characterId={entityId}
+                        controllerOperations={inventoryControllerOperations(data)}
+                        characterLive={live}
+                    />
+                )
         }
     }
 
@@ -1026,4 +1036,11 @@ function PlayerSection({ campaignId, characterId, version }: { campaignId: strin
             )}
         </>
     )
+}
+
+// The controller operations the character read in this workspace lists, for its inventory section: none for an
+// answer that is not a recognized character read (P15-C20-S03).
+function inventoryControllerOperations(data: unknown): ReadonlySet<ControllerOperation> {
+    const read = editorCharacterRead(data)
+    return read === null ? new Set() : controllerOperationsOf(read)
 }

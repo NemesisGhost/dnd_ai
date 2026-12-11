@@ -56,6 +56,7 @@ function CharacterSheetRoute({ campaignId, characterId }: { campaignId: string; 
                             characterId={characterId}
                             character={character}
                             route="sheet"
+                            live={live}
                             main={
                                 sectionsOf(character).sheet && !isPublicTier(character) ? (
                                     <CharacterSheetBoundary

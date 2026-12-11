@@ -158,6 +158,7 @@ export function CampaignWorldDetailPage() {
                         characterId={entityId}
                         character={character}
                         route="world"
+                        live={live}
                         main={<CharacterDetailPage character={character} live={live} />}
                     />
                 </div>
