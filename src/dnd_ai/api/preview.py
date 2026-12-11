@@ -583,6 +583,7 @@ def preview_knowledge_list_endpoint(
                 limit=limit,
                 cursor=cursor,
                 allow_archive_browse=False,
+                cursor_surface=("preview", str(campaign_membership_id)),
             )
             if access.has_capability("campaign.view")
             else None

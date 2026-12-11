@@ -45,6 +45,8 @@ navigation, returned only when the caller may open the subject itself —
 key, no `audit.change_log` row, no mutation.
 """
 
+import hashlib
+import json
 import uuid
 from dataclasses import dataclass
 from typing import Annotated, Literal, cast
@@ -67,6 +69,7 @@ from dnd_ai.queries.knowledge_browse import (
     KNOWN_KEYSET,
     RECENT_KEYSET,
     KnowledgeListItem,
+    KnowledgePublication,
     list_knowledge,
 )
 from dnd_ai.queries.party_membership_period import (
@@ -91,8 +94,9 @@ from .deps import get_connection
 from .errors import (
     ArchiveBrowseForbiddenError,
     CursorFilterMismatchError,
-    InvalidCursorError,
     NotFoundError,
+    PublicationBrowseForbiddenError,
+    PublicationLifecycleConflictError,
 )
 from .pagination import (
     DEFAULT_PAGE_SIZE,
@@ -100,6 +104,7 @@ from .pagination import (
     CursorFieldType,
     build_page,
     decode_typed_cursor,
+    peek_cursor_keyset,
 )
 from .world_explorer import resolve_world_entity_visibility
 
@@ -112,6 +117,8 @@ _CHARACTER_KNOWLEDGE_CAPABILITY = "character.view_knowledge"
 KnowledgeView = Literal["known", "rumors", "party_shared", "character_private", "recent", "public"]
 
 KnowledgeLifecycle = Literal["active", "archived", "all"]
+
+# `KnowledgePublication` (`published` | `unpublished`) is defined beside the query that applies it.
 
 _MAX_QUERY_LEN = 200
 
@@ -212,6 +219,9 @@ class KnowledgeListResponse(BaseModel):
     # Whether this caller may request `lifecycle=archived|all`: baseline campaign `canon.edit`
     # and `world.canon.read_private`. Server-computed; a member preview is always `false`.
     archive_browse_available: bool = False
+    # Whether this caller may send an explicit `publication` filter -- the same standing as
+    # `archive_browse_available`, computed by the same predicate. A member preview is always `false`.
+    publication_browse_available: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -586,6 +596,7 @@ def list_knowledge_endpoint(
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
     cursor: Annotated[str | None, Query()] = None,
     lifecycle: Annotated[KnowledgeLifecycle, Query()] = "active",
+    publication: Annotated[KnowledgePublication | None, Query()] = None,
 ) -> KnowledgeListResponse:
     """The audience-filtered Knowledge screen list. See
     `dnd_ai.queries.knowledge_browse` for the `view` vocabulary and
@@ -611,13 +622,15 @@ def list_knowledge_endpoint(
         limit=limit,
         cursor=cursor,
         lifecycle=lifecycle,
+        publication=publication,
     )
 
 
-def can_browse_archived_knowledge(
+def can_author_browse_knowledge(
     connection: Connection, *, access: AccessContext, world_id: uuid.UUID
 ) -> bool:
-    """Archive browsing needs the **baseline** campaign `canon.edit` (a claim-targeted grant is
+    """The one author-browse standing behind both `lifecycle=archived|all` (DR-5) and an explicit
+    `publication` filter (C21): the **baseline** campaign `canon.edit` (a claim-targeted grant is
     never baseline) and `world.canon.read_private` on the campaign's world. Independent of the
     historical direct read by id, which stays open to every caller who can see published history."""
     if not access.has_capability(_KNOWLEDGE_GROUND_TRUTH_CAPABILITY):
@@ -626,30 +639,53 @@ def can_browse_archived_knowledge(
     return authority is not None and authority.has_capability(WORLD_CANON_READ_PRIVATE)
 
 
-def _lifecycle_cursor_keyset(base: str, lifecycle: KnowledgeLifecycle) -> str:
-    # `active` keeps the original keyset name, so existing cursors stay valid.
-    return base if lifecycle == "active" else f"{base}:{lifecycle}"
-
-
-def _reject_foreign_lifecycle_cursor(
-    cursor: str | None,
+def knowledge_cursor_keyset(
     *,
     base: str,
+    surface: tuple[str, ...],
+    campaign_id: uuid.UUID,
+    view: str,
+    character_id: uuid.UUID | None,
+    party_id: uuid.UUID | None,
+    q: str | None,
+    type: str | None,
+    include_public: bool,
     lifecycle: KnowledgeLifecycle,
-    fields: tuple[CursorFieldType, ...],
-) -> None:
-    """A cursor that is valid for another lifecycle filter is a safe 400, not a malformed (422)
-    one: it tells the client to restart rather than page across filters."""
-    if cursor is None or cursor == "":
+    publication: KnowledgePublication | None,
+) -> str:
+    """`{base}:v2:{digest}`: a Knowledge cursor's keyset name, binding the cursor to the whole request
+    scope it was issued under (C21 plan section 5.3). `base` is the sort family; the digest is the
+    first 16 hex characters of SHA-256 over the canonical JSON of the surface (the list, or one
+    member's preview), the campaign and every filter. It holds no user, role or authorization result:
+    a cursor carries no authority, and every page re-runs every decision. `q` normalizes `""` to
+    `None`; `publication` must already be normalized by the caller (`published` under an archived or
+    `all` lifecycle is the same request as none)."""
+    scope = {
+        "surface": list(surface),
+        "campaign_id": str(campaign_id),
+        "view": view,
+        "character_id": None if character_id is None else str(character_id),
+        "party_id": None if party_id is None else str(party_id),
+        "q": q or None,
+        "type": type,
+        "include_public": include_public,
+        "lifecycle": lifecycle,
+        "publication": publication,
+    }
+    canonical = json.dumps(scope, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+    return f"{base}:v2:{digest}"
+
+
+def _reject_mismatched_cursor(cursor: str | None, *, expected_keyset: str) -> None:
+    """A well-formed cursor of this list's own families (`knowledge_by_statement` or
+    `knowledge_recent`) under any other keyset name -- another filter, another campaign, another
+    surface or a pre-C21 name -- is a safe 400: restart rather than page across filters. Anything
+    else (malformed, or another endpoint's cursor) is left to `decode_typed_cursor`, the 422."""
+    name = peek_cursor_keyset(cursor)
+    if name is None or name == expected_keyset:
         return
-    others: tuple[KnowledgeLifecycle, ...] = ("active", "archived", "all")
-    for other in others:
-        if other == lifecycle:
-            continue
-        try:
-            decode_typed_cursor(cursor, keyset=_lifecycle_cursor_keyset(base, other), fields=fields)
-        except InvalidCursorError:
-            continue
+    if name.split(":", 1)[0] in (KNOWN_KEYSET, RECENT_KEYSET):
         raise CursorFilterMismatchError()
 
 
@@ -667,18 +703,30 @@ def resolve_knowledge_list(
     limit: int,
     cursor: str | None,
     lifecycle: KnowledgeLifecycle = "active",
+    publication: KnowledgePublication | None = None,
     allow_archive_browse: bool = True,
+    cursor_surface: tuple[str, ...] = ("list",),
 ) -> KnowledgeListResponse:
     """The audience-filtered list for `access`. The one derivation behind both a member's own
     request and the audience preview (`dnd_ai.api.preview`), which passes the **subject's**
-    resolved `AccessContext` in place of the actor's."""
+    resolved `AccessContext` in place of the actor's, no `publication` and its own `cursor_surface`.
+
+    Check order: eligibility (403 `archive_browse_forbidden` for a lifecycle, then 403
+    `publication_browse_forbidden`), the publication/lifecycle combination (422), then the cursor
+    (400/422). An ineligible caller never reaches the combination check."""
     include_ground_truth = access.has_capability(_KNOWLEDGE_GROUND_TRUTH_CAPABILITY)
     world_id = timeline_world_id(connection, access.timeline_id)
-    archive_browse_available = allow_archive_browse and can_browse_archived_knowledge(
+    author_browse_available = allow_archive_browse and can_author_browse_knowledge(
         connection, access=access, world_id=world_id
     )
-    if lifecycle != "active" and not archive_browse_available:
+    if lifecycle != "active" and not author_browse_available:
         raise ArchiveBrowseForbiddenError()
+    if publication is not None and not author_browse_available:
+        raise PublicationBrowseForbiddenError()
+    if publication == "unpublished" and lifecycle != "active":
+        raise PublicationLifecycleConflictError()
+    # Archive browsing is published history, so `published` there is the same request as none.
+    effective_publication = None if lifecycle != "active" else publication
 
     eligible_party_ids: tuple[uuid.UUID, ...] = ()
     authorized_knower_id: uuid.UUID | None = None
@@ -710,7 +758,19 @@ def resolve_knowledge_list(
 
     time_ordered = view == "recent"
     base_keyset = RECENT_KEYSET if time_ordered else KNOWN_KEYSET
-    keyset_name = _lifecycle_cursor_keyset(base_keyset, lifecycle)
+    keyset_name = knowledge_cursor_keyset(
+        base=base_keyset,
+        surface=cursor_surface,
+        campaign_id=campaign_id,
+        view=view,
+        character_id=character_id,
+        party_id=party_id,
+        q=q,
+        type=type,
+        include_public=include_public,
+        lifecycle=lifecycle,
+        publication=effective_publication,
+    )
     # `recent` orders by an integer world-time sort key (nullable); every
     # other view orders by a bounded statement-prefix string. A cursor
     # shaped for the wrong one — or carrying a non-int / non-UUID / `null`
@@ -719,9 +779,7 @@ def resolve_knowledge_list(
     cursor_fields: tuple[CursorFieldType, ...] = (
         ("int_or_none", "uuid") if time_ordered else ("str", "uuid")
     )
-    _reject_foreign_lifecycle_cursor(
-        cursor, base=base_keyset, lifecycle=lifecycle, fields=cursor_fields
-    )
+    _reject_mismatched_cursor(cursor, expected_keyset=keyset_name)
     keyset = decode_typed_cursor(cursor, keyset=keyset_name, fields=cursor_fields)
     after_statement: str | None = None
     after_time_sort: int | None = None
@@ -774,6 +832,7 @@ def resolve_knowledge_list(
         after_record_id=after_record_id,
         include_public=include_public,
         only_item_ids=only_item_ids,
+        publication=effective_publication,
     )
 
     if time_ordered:
@@ -833,7 +892,8 @@ def resolve_knowledge_list(
             for item, subject in zip(page.items, subjects, strict=True)
         ],
         next_cursor=page.next_cursor,
-        archive_browse_available=archive_browse_available,
+        archive_browse_available=author_browse_available,
+        publication_browse_available=author_browse_available,
     )
 
 

@@ -54,6 +54,16 @@ for a caller without `world.canon.read_private`). The world-wide sources index, 
 a player character's replacement candidates (other records) stay world-scoped
 (`world.canon.read_private`).
 
+**Knowledge author browsing (P15-C21).** On the campaign Knowledge list (`GET /campaigns/{id}/knowledge`)
+two explicit parameters need one standing, the **baseline** campaign `canon.edit` (never a
+claim-targeted grant) **and** `world.canon.read_private` on the campaign's world: `lifecycle=archived|all`
+(403 `archive_browse_forbidden`) and `publication=published|unpublished` (403
+`publication_browse_forbidden`). A campaign-only GM, a world reader without campaign `canon.edit`, a
+member, a holder of only a targeted allow and the GM of another campaign on the same world all hold
+neither; each is refused with a fixed body that does not depend on what the world contains, and keeps
+the list they have today. The filter adds no visibility: the list is still what the caller could
+already see, narrowed. See [ENTITY_LIFECYCLE](../ENTITY_LIFECYCLE.md) "Publication filter".
+
 **Linked records and visibility** (review corrections C-1 and C-3 of F-3). A record linked from a
 player character's private side (its origin location) obeys **its own** visibility rule, judged in
 the same statement: a reader who may read the character but not the location gets no id, name or
