@@ -955,3 +955,39 @@ Two failures from this review's own probe setup are retained separately: an init
 **Corrected role-matrix documentation verdict: ACCEPT WITH CORRECTION RECORDED.** The effective matrix and the §10.15 discrepancy are now explicit here. Preserve §10.15's original statement as history; do not treat it as evidence for the grant expectation. The historical CD7/RS5, portal/M9, configuration and timing dispositions and the five uncovered replay branches remain unchanged.
 
 **C20 draft PR preparation eligibility: YES.** G1 is closed and the existing cross-slice acceptance and changed-module coverage records carry forward with their stated limits. The next eligible action is preparation of the single C20 draft PR under §5. This review did not open it. Exact-final-head CI, owner acceptance and merge remain pending; no activation gate applies under A-2, and C21 has not started.
+
+### 10.18 Draft PR and exact-head CI record (Sonnet, 2026-12-11)
+
+**Starting state.** Baseline `a3e4def7381aa51832de5fe65b3ebd670cb90ed3` on `phase15/completion`. HEAD equalled origin and the worktree was clean. `origin/main` was `452aca8f0f23e611e90afcca4687bacd907cdb17` (the C19 merge), the merge base. No PR from the branch was open; the last was #89 (C19, merged).
+
+**Range.** `452aca8f..a3e4def7` is 48 commits, every one C20 work or its records: the planning records (`ede20a75`, `79db89d6`, `5d4932dd`), S01, S02 and S03 with their corrections, checkpoint preparation (`a43376df`), the superseded registry entry (`36f9c87b`), the G1 correction (`8e5a3f7b`) and the review records. 114 files, +16,497/−156; production, migrations and portal account for 58 files. No unrelated work.
+
+**Draft PR.** [PR #90](https://github.com/NemesisGhost/dnd_ai/pull/90), draft, `phase15/completion` into `main`. Its description covers the S01–S03 behavior, the authorization, revocation and isolation rules, migrations 165 and 166 with their refusing downgrades, the rules boundaries (damage does not consume temporary HP; zero HP triggers no lifecycle change), the P16 material-history boundary, the reviewed coverage and the limits below.
+
+**Checks CI omits, on `a3e4def7`.**
+
+| Check | Result |
+|---|---|
+| `uv run python scripts/check_documentation.py` | Clean |
+| `uv lock --check` | Clean (54 packages) |
+| `git diff --check 452aca8f..HEAD`, plain and with `core.whitespace=cr-at-eol` | Clean (exit 0 both) |
+| `ruff format --check .` / `ruff check .` | Clean (1144 files) |
+| `mypy src` | Clean (330 files) |
+
+No local test suite or coverage was rerun: the reviewed evidence of §10.14–§10.17 carries forward at its measured revisions (cross-slice 8 passed and 33 with the scenario guards; coverage at source `2372c650`, unchanged since; grant selection 47 and 61 passed). The commits after those measurements are records and the G1 test-only correction that §10.17 reviewed.
+
+**CI on the PR (event `pull_request`, testing GitHub's synthetic merge of the head into `main`).**
+
+| Run | Attempt | Head | Base | Synthetic merge | Result |
+|---|---|---|---|---|---|
+| [48805424295](https://github.com/NemesisGhost/dnd_ai/actions/runs/48805424295) | 1 | `a3e4def7381aa51832de5fe65b3ebd670cb90ed3` | `452aca8f0f23e611e90afcca4687bacd907cdb17` | `c9f4609002f8a41e4034ec72d9710a2121a2fdf9` | **Success, 14 of 14 jobs** |
+
+Jobs: Lint and Type Check; Migrations (PostgreSQL 18); Tests (PostgreSQL 18) shards 1–8; Portal tests, lint, and build; Foundry module tests and packaging; Application image and compose smoke test; Named volume survives container recreation. No failure and no rerun. The first local wait for this run found no run yet (it had not been queued); that was a lookup miss, not a CI result.
+
+**Head change.** This records commit advances the PR head. It changes only this plan and the work register, so it needs its own exact-head run. That run's identity and result go in the PR description rather than a further commit, as in C19, so the head stops moving.
+
+**Carried forward, unchanged.** The five individually unexercised keyed-replay exits (controller temporary HP, unequip, attune, end attunement, designation end) and the other coverage dispositions of §10.14. CD7/RS5, the portal `ControllerMechanicsSections` intermittent, M9, the S02 portal 2-failure run, `test_config` (local `.env`) and the Windows nested-session timing test keep their recorded dispositions; the green CI run does not explain them. jsdom results are not browser or assistive-technology evidence.
+
+**New review obligations.** None: this task changed no code or test.
+
+**Not done.** No owner acceptance recorded, draft status unchanged, no auto-merge, no merge, no activation (none applies under A-2), no C21 work. Browser, accessibility, persona and final P15 acceptance keep their gates. Remaining: exact-head CI on this records commit, owner checkpoint acceptance ([actor-b](work-register.md#actor-b)) and the owner's merge.
