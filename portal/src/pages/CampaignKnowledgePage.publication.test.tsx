@@ -148,6 +148,13 @@ function renderList(path: string, capabilities: string[] = ["canon.edit"]) {
 const location = () => screen.getByTestId("location").textContent
 const publicationSelect = () => screen.queryByRole("combobox", { name: "Publication" })
 
+// The author's controls come from the list response's own flags, one effect after the results are
+// shown, so a test that needs them waits for the control itself, not for the results.
+async function authorListReady() {
+    await listReady()
+    await screen.findByRole("combobox", { name: "Publication" })
+}
+
 async function listReady() {
     await screen.findByRole("region", { name: "Knowledge results" })
     await waitFor(() => expect(screen.queryByText("Loading knowledge")).not.toBeInTheDocument())
@@ -186,7 +193,7 @@ describe("Publication filter (PB1-PB3)", () => {
 
     it("PB1: shows the labelled control after Lifecycle for the author", async () => {
         renderList("/app/campaign-a/knowledge")
-        await listReady()
+        await authorListReady()
 
         const controls = screen.getAllByRole("combobox").map((control) => control.getAttribute("id"))
         const lifecycle = screen.getByRole("combobox", { name: "Lifecycle" })
@@ -201,7 +208,7 @@ describe("Publication filter (PB1-PB3)", () => {
 
     it("PB2: Unpublished pushes the parameter, requests it and badges never-published claims; All removes it", async () => {
         renderList("/app/campaign-a/knowledge")
-        await listReady()
+        await authorListReady()
         script = () =>
             json(
                 listBody([
@@ -231,7 +238,7 @@ describe("Publication filter (PB1-PB3)", () => {
 
     it("PB3: Archived or All disables Publication, drops Unpublished in the same navigation and never sends the refused pair", async () => {
         renderList("/app/campaign-a/knowledge?publication=unpublished")
-        await listReady()
+        await authorListReady()
 
         fireEvent.change(screen.getByRole("combobox", { name: "Lifecycle" }), { target: { value: "archived" } })
 
@@ -260,7 +267,7 @@ describe("Publication filter (PB1-PB3)", () => {
 describe("Address and cursor trail (PB4, PB5)", () => {
     it("PB4: reads every key from a direct link into the request and the controls", async () => {
         renderList("/app/campaign-a/knowledge?view=rumors&q=shard&publication=published&include_public=false")
-        await listReady()
+        await authorListReady()
 
         const parameters = requests()[0]!.searchParams
         expect(parameters.get("view")).toBe("rumors")
@@ -307,7 +314,7 @@ describe("Address and cursor trail (PB4, PB5)", () => {
             return json(listBody([{ id: "p3", statement: "Page three claim." }]))
         }
         renderList("/app/campaign-a/knowledge")
-        await listReady()
+        await authorListReady()
 
         fireEvent.click(screen.getByRole("button", { name: "Next page" }))
         await screen.findByText("Page two claim.")
@@ -482,7 +489,7 @@ describe("Recovery (PB8, PB9)", () => {
 
     it("revocation: a publication read refused after the filter was in use removes the controls and unpublished content", async () => {
         renderList("/app/campaign-a/knowledge")
-        await listReady()
+        await authorListReady()
         script = (url) =>
             url.searchParams.has("publication")
                 ? refusal(403, "publication_browse_forbidden")
@@ -535,7 +542,7 @@ describe("Failed reads and retry (PB10)", () => {
                   })
                 : json(listBody(ROWS))
         renderList("/app/campaign-a/knowledge")
-        await listReady()
+        await authorListReady()
 
         fireEvent.change(publicationSelect()!, { target: { value: "unpublished" } })
         await waitFor(() => expect(requests().some((r) => r.searchParams.get("publication") === "unpublished")).toBe(true))
@@ -606,7 +613,7 @@ describe("Semantics (PB12)", () => {
 
     it("PB12: no request other than a GET is ever issued by the list", async () => {
         renderList("/app/campaign-a/knowledge")
-        await listReady()
+        await authorListReady()
         fireEvent.change(publicationSelect()!, { target: { value: "unpublished" } })
         await waitFor(() => expect(requests().length).toBeGreaterThan(1))
 
