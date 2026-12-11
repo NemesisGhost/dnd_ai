@@ -1,5 +1,7 @@
 # P15-C21 checkpoint plan: rediscover unpublished Knowledge
 
+**Update (Sonnet, 2026-12-11): knowledge-case is verified ([section 12.2](#122-knowledge-case-record-sonnet-2026-12-11)) and S01-T01 is implemented; S01 is ready for independent review ([section 12.3](#123-s01-slice-record-sonnet-2026-12-11)). S02 has not started and no PR is open. The status below is as written at planning.**
+
 **Status (2026-12-11): governing plan for the whole checkpoint (Opus).** C21 is planned once, covering both admitted slices; nothing is implemented. The checkpoint's entry prerequisite is met ([P15-C03-S01](work-register.md#p15-c03-s01) independently reviewed; C03 merged as PR #72). **S01's own prerequisite, [knowledge-case](work-register.md#knowledge-case), has not been run and is not verified.** This plan supplies its protocol and expected matrix (§4); Sonnet runs it first, as the opening commit of the S01 range. S02 waits for S01's independent review.
 
 **Baseline:** `phase15/completion` at `2ebfbfd8a40e4ce32fec5163946d21a5d6a326f9` (the C20 merge, PR #90), equal to `origin/main`; the branch was fast-forwarded to it from `df4a0e9f` ([C20 plan §10.19](p15-c20-controller-mechanics-plan.md#1019-merge-verification-and-bookkeeping-opus-2026-12-11)). Migration head: `166_self_manageable_conditions`. C21 needs no migration.
@@ -534,3 +536,88 @@ One run was blocked by the tool-permission classifier because my shell lacked th
 **Checks.** `uv run pytest tests/database/test_api_knowledge_author_browse.py`: 16 passed (final run, 14 s). `ruff format` and `ruff check` clean on the file. The test file is outside the gated `mypy src` scope; the file itself reports no mypy errors (the neighbouring browse test it imports has pre-existing ones).
 
 **Hand-off to S01-T01.** K12 is the only case S01-T01 intends to change (§5.3's C21-R3): the four "accepted" cursor reuses become 400 `cursor_filter_mismatch`, and the forged foreign-lifecycle and `recent`-on-`known` cases follow §5.3's family rule. The existing browse tests that forge a cross-view cursor (`test_a_wellformed_cursor_with_bad_values_is_422_not_500`) are the other place the family rule bites.
+
+### 12.3 S01 slice record (Sonnet, 2026-12-11)
+
+**Status: S01 ready for independent review. Not reviewed, not accepted.** S02 has not started; no PR is open.
+
+**Range.** `181d46d0` (this plan) -> `8201cc0c` knowledge-case (test and §12.2) -> `cdee32a2` S01-T01 -> this records commit. HEAD equalled `origin/phase15/completion` at each step; the worktree was clean before each commit; no other writer was seen on the branch. C20's evidence is untouched.
+
+**What changed (T01, 13 files, +991/-49).** `src/dnd_ai/api/{knowledge,errors,pagination,preview}.py`, `src/dnd_ai/queries/knowledge_browse.py`; tests `test_api_knowledge_author_browse.py` (extended), `test_api_knowledge_browse.py` (adapted), `tests/unit/test_api_pagination.py` (extended), `tests/unit/test_knowledge_cursor_keyset.py` (new); ENTITY_LIFECYCLE, READ_API, ACCESS_CONTROL; one `.gitattributes` line. No portal file, no migration, no write path, and no change to the detail route, `lifecycle_hidden_entity_ids`, the ground-truth expression, subject/source redaction or the preview's visibility.
+
+**Behavior as built.**
+- **Filter.** `publication=published|unpublished` on `GET /campaigns/{id}/knowledge`, an item-level predicate inside the list statement (`_item_filters`, applied by every source including the canonical and `recent` ones), so it runs before precedence, `q`, the keyset predicate and `LIMIT`. Statuses come from `REFERENCE_VISIBLE_CANON_STATUSES` and `NEVER_PUBLISHED_STATUSES`; there is no second list and no Python post-filter.
+- **Eligibility.** `can_browse_archived_knowledge` became the one shared `can_author_browse_knowledge` (baseline campaign `canon.edit` and `world.canon.read_private`). `archive_browse_available` and the new `publication_browse_available` are the same value; the member preview reports both `false` and has no `publication` parameter (a sent one is ignored: PA15).
+- **Refusals.** Any explicit value from an ineligible caller: 403 `publication_browse_forbidden`, with a fixed message and a body identical with and without unpublished claims (PA5). `unpublished` with `archived` or `all`: 422 `publication_lifecycle_conflict`; `published` there is identical to no filter. Order: validation, `archive_browse_forbidden`, `publication_browse_forbidden`, the combination, the cursor.
+- **Cursor.** The keyset name is `{base}:v2:{digest}` (16 hex of SHA-256 over surface, campaign, view, `character_id`, `party_id`, `q`, `type`, `include_public`, `lifecycle` and normalized `publication`; no user or role). A well-formed cursor of either Knowledge family under any other name is 400 `cursor_filter_mismatch`; anything else malformed or from another endpoint stays 422 `invalid_cursor`. This replaces `_reject_foreign_lifecycle_cursor`.
+- **Compatibility, as the plan chose (C21-R3).** Every cursor issued before C21, and any cursor reused after a filter change, is now a 400. No fallback bypasses the binding. The portal already restarts paging on a filter change, but until S02 a stale cursor in an open page shows the generic list error (S02 owns that recovery).
+
+**Acceptance mapping.**
+
+| Case | Test(s) | Result |
+|---|---|---|
+| K1-K14 | `test_k1_...` to `test_k14_...`, plus the two observation tests | 16 pass. K12 updated by T01 (the four accepted reuses are now 400; the `recent`-on-`known` cursor is 400, was 422). K1-K11, K13, K14 and the observations are unchanged |
+| PA1 | `test_pa1_...` | pass: exactly the five active unpublished claims with state; `rumors` gives the rumor draft |
+| PA2 | `test_pa2_...` | pass: canon, superseded, deprecated |
+| PA3 | `test_pa3_...` | pass: the omitted list equals the two filtered lists item for item |
+| PA4 | `test_pa4_...` (archived, all) | pass: `published` identical to omitted; `unpublished` 422 with the complete error body |
+| PA5 | `test_pa5_...` | pass: G, W, M, T, O both values 403, whole body identical in a world with and without unpublished claims (compared apart from the per-request `correlation_id`); default list and both flags unchanged |
+| PA6 | `test_pa6_...` | pass: G, W, M with archived + unpublished get `archive_browse_forbidden`; an unknown value is 422 for A, G and M |
+| PA7 | `test_pa7_...` | pass: D's X is absent under all three values, from every page and from every decoded cursor; pages are 2,2,2,1 |
+| PA8 | `test_pa8_...` | pass: 5 + 5 interleaved claims, `limit=2`: pages of 2, 2, 1 for each value, `next_cursor` null only on the last |
+| PA9 | `test_pa9_...` | pass: 400 with the whole body for `publication` (both ways), `q`, `type`, `view`, `include_public`, `character_id`, `party_id`, the pair, `lifecycle`, another campaign, and a preview cursor on the list and a list cursor on the preview; pre-C21 names 400; malformed and another endpoint's cursor 422 |
+| PA10 | `test_pa10_...` | pass: with one claim published, one archived and one denied between pages the pages are 1-2, 6-7, 8 (no duplicate, no skip); losing the world role then gives 403 `publication_browse_forbidden` with no claim id in the body |
+| PA11 | `test_pa11_...` | pass: an openable subject is summarized; a claim whose subject A cannot open is listed with `subject` and `subject_entity_id` null and the subject's name absent from the body; unpublished items carry no source ids |
+| PA12 | `test_pa12_...` (7 requests) | pass: `known`, `rumors`, `party_shared` with a pair, `character_private`, `recent` (with and without a pair), `public`: 200, empty |
+| PA13 | `test_pa13_...` | pass: `q` and `type` compose with each value |
+| PA14 | `test_pa14_...` | pass: every claim listed under `unpublished` (known and rumors) opens by id |
+| PA15 | `test_pa15_...` | pass: both flags false; `publication=unpublished|published|bogus` returns a body identical to no parameter |
+| PA16 | `test_pa16_...` | pass: row counts of audit log, both idempotency tables, events, claims, entities, grants, party and public knowledge unchanged after 16 distinct requests (each sent twice), and every repeat is identical |
+
+Units: `tests/unit/test_knowledge_cursor_keyset.py` (the digest: format, determinism, every input, surface, `q` normalization, no authorization input) and `peek_cursor_keyset` cases in `tests/unit/test_api_pagination.py`.
+
+**Checks and results** (all against the task-owned cluster, `DATABASE_URL` pinned to its loopback port 52372; its data directory confirmed under the scratchpad with `SHOW data_directory`).
+
+| Check | Result |
+|---|---|
+| `pytest tests/database/test_api_knowledge_author_browse.py` | 39 passed (K and observations 16; PA 23) |
+| Focused neighbouring set: author browse, archive browse, browse, `test_api_preview`, `test_api_knowledge`, unit pagination, unit keyset, `test_api_app` | **310 passed**, 104 s |
+| `uv run ruff format --check` / `ruff check` | 1146 files formatted; all checks passed |
+| `uv run mypy src` | no issues, 330 files |
+| `uv run python scripts/check_documentation.py` | clean |
+| `git diff --check`, plain and with `core.whitespace=cr-at-eol` | clean (see the `.gitattributes` note) |
+
+Not run, by the plan: the shard runner, the portal, `alembic check` (no migration), CI.
+
+**Probes** (each patched one production file, ran `tests/database/test_api_knowledge_author_browse.py`, plus the unit keyset file for probe 3, then restored the file from a byte copy):
+
+| # | Break | Failed tests | File sha256 before = after restore |
+|---|---|---|---|
+| 1 | Skip the eligibility check for an explicit `publication` | PA5, PA10 | `knowledge.py` `f47d1413f2e1462163d4820d052922aa87268443c6e2bfefcb34251799ca4ade` |
+| 2 | Apply the predicate in Python after `LIMIT` | PA7, PA8, PA9, PA10 | `knowledge.py` (same) |
+| 3 | Drop `q` from the digest | PA9, K12; unit: the `q` input test, the empty-`q` test | `knowledge.py` (same) |
+| 4 | Skip the world check behind the campaign `canon.edit` (in `lifecycle_hidden_entity_ids`) | K5, K8, K10, K13, PA5 | `entity_lifecycle.py` `d5fd4c1c200cdf6dca268cdaf6c923bbb419f560f0f224e8dc95b2d35e263bd0` |
+
+Patched hashes (`knowledge.py`): probe 1 `a19b66a0...`, probe 2 `664a5501...`, probe 3 `19d46e9e...`; (`entity_lifecycle.py`): probe 4 `21588b08...`. Every restore was verified identical, and `git status` shows `entity_lifecycle.py` untouched. Probe 4 breaks a file outside T01's list, as the plan's probe 4 requires; the file is unchanged.
+
+**Failures, setup errors, repairs and reruns (kept separate).**
+1. *Expected failures after the implementation (first focused run: 13 failed, 128 passed).* K12 (the intended change); nine parametrized cases of `test_a_wellformed_cursor_with_bad_values_is_422_not_500`, whose forged cursors carried a pre-C21 name; three exact-body assertions in `test_api_knowledge_browse.py` that lacked the new flag. Adaptations below. After them the same set passed.
+2. *Harness error, PA5.* The second phase turned the unpublished claims into canon and then still asserted G's default list was unchanged; the list legitimately grew. Repair: the unchanged-list assertion applies to the first phase only; the refusals and flags are compared in both.
+3. *Harness error, PA11 (never run).* My first draft passed the wrong grantee for the subject deny; rewritten before any run.
+4. *Tool refusal.* One earlier command was blocked by the permission classifier because the shell had no `DATABASE_URL` and would have used the `.env` server. It did not run. Every later pytest command sets the task-owned URL explicitly.
+5. *Server start.* `pg_ctl start` piped into `tail` held the shell and was moved to the background by the tool; the server was already up and was verified before use.
+
+No test was weakened, skipped or quarantined, and no run passed only after a rerun.
+
+**Adaptations, deviations and limits.**
+- **Adaptation of existing tests (each with a grading line in the test):** `test_a_wellformed_cursor_with_bad_values_is_422_not_500` now forges the request's own keyset name so the value checks stay reachable (exposure 2, consequence 2, evidence 3: the only direct check of per-field validation on this route); its two cross-family cases moved to `test_a_cursor_of_the_other_knowledge_sort_family_is_a_filter_mismatch` (400, the §5.3 family rule; evidence 2). Three exact-body assertions gained `publication_browse_available: false` (a mechanical contract extension). `test_cursor_is_bound_to_the_lifecycle_filter` in the archive file still passes unchanged.
+- **Deviation from the plan's wording (placement only).** §6.2 lists the canon-status join in `_ITEM_JOINS` and `_canonical_source`. It is a correlated `EXISTS` on `core.canon_statuses` inside `_item_filters`, which every source already applies, so it covers all of them (including `recent`) in one place with the same effect: inside the statement, before `LIMIT`.
+- **PA9, lifecycle row.** Under `unpublished` a lifecycle change is the 422 combination, which precedes the cursor, so the lifecycle mismatch is shown from a `published` cursor.
+- **PA11, sources.** The unpublished list comes only from the canonical source, which carries no source ids; the test asserts they are null. The redaction of party-sourced ids is unchanged and covered by the existing browse tests.
+- **PA16 excludes the preview,** which writes its audit row by existing design (`_audit_preview`); PA15 covers the preview.
+- **`.gitattributes`.** `errors.py` is stored with CRLF, so its added lines read as trailing whitespace to plain `git diff --check`; it takes the same `cr-at-eol` attribute as `auth.py` and `character_state.py`.
+- **Observation carried from §12.2.** A targeted deny on an archived claim does not apply (grants resolve only for active targets); PA7 concerns an active X.
+- **Limits.** One database and one world per test; the preview audit write, the shards, the portal and CI are not run here. The cursor is still unsigned, so a copied cursor still shows its bounded statement prefix (L-2); a claim that changes state between pages leaves the filtered list without duplicates or gaps (L-3).
+- **Environment.** The task-owned cluster is stopped and its directory removed at the end of this record's work.
+
+**Review handoff.** One independent review of the whole S01 range (§6.3): the knowledge-case record against §4; the §5 contract and PA1-PA16; at least one probe rerun; scope (no portal, no migration, no visibility change beyond §5.1). S02 starts only after PASS or PASS WITH VERIFICATION LIMITS, or after correction commits and a focused re-review.
