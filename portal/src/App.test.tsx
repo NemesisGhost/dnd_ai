@@ -273,6 +273,8 @@ beforeEach(() => {
       status: "unavailable",
     },
     retry: vi.fn(),
+    refresh: vi.fn(),
+    stale: false,
     authority: null,
   })
 

@@ -79,6 +79,7 @@ from dataclasses import dataclass
 
 from sqlalchemy import Connection, Engine, text
 
+from dnd_ai.domain.authoring import StaleWriteError
 from dnd_ai.domain.errors import DomainAuthorizationError, SafeMessageError
 
 from ._effect_attribution import record_effect_attributions
@@ -142,6 +143,17 @@ class CharacterResourceAlreadyTrackedError(SafeMessageError):
     safe_status_code = 409
     safe_error_code = "character_resource_already_tracked"
     safe_message = "This campaign already tracks that resource for the character."
+
+
+class CharacterResourceOutOfBoundsError(SafeMessageError):
+    """Raised by `_adjust_character_resource_impl()` when the change would leave the amount below 0 or above the
+    resource's maximum (P15-C20-S02-T01, C20-R10). The amount is never clamped: a spend the character cannot afford is
+    refused. The status is the 400 the table's CHECK gave before; only the code is specific. The message is fixed and
+    carries no amount. Raised after the row lock and before the event, so nothing is written."""
+
+    safe_status_code = 400
+    safe_error_code = "resource_out_of_bounds"
+    safe_message = "That change would take the resource outside its limits."
 
 
 class CharacterResourceNotTrackedError(DomainAuthorizationError):
@@ -335,6 +347,167 @@ def adjust_hit_points(
             character_id=character_id,
             world_time_id=world_time_id,
             delta=delta,
+            campaign_id=campaign_id,
+            session_id=session_id,
+            details=details,
+            actor_user_id=actor_user_id,
+        )
+
+
+# ---------------------------------------------------------------------------
+# set_temporary_hit_points
+# ---------------------------------------------------------------------------
+
+#: The inclusive upper bound of a temporary-hit-points value (plan P15-C20-S01 §3.3; the same bound as a delta).
+MAX_TEMPORARY_HIT_POINTS = 10000
+
+
+@dataclass(frozen=True)
+class SetTemporaryHitPointsResult:
+    event_id: uuid.UUID | None
+    previous_temporary_hit_points: int
+    new_temporary_hit_points: int
+    changed: bool
+
+
+def _set_temporary_hit_points_impl(
+    connection: Connection,
+    *,
+    timeline_id: uuid.UUID,
+    character_id: uuid.UUID,
+    world_time_id: uuid.UUID,
+    temporary_hit_points: int,
+    expected_temporary_hit_points: int,
+    campaign_id: uuid.UUID,
+    session_id: uuid.UUID | None = None,
+    details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
+) -> SetTemporaryHitPointsResult:
+    """Sets the route campaign's temporary hit points for `character_id` to exactly `temporary_hit_points`
+    (0..`MAX_TEMPORARY_HIT_POINTS`; 0 clears) — P15-C20-S01-T01, plan §3.3, §3.5, R4. The same implementation serves
+    the canonical GM route and, in a later task, the controller intent (ADR 0021 §2.8).
+
+    An absolute set, never a delta, and no server rule stacks or keeps the higher value. The caller must say what it
+    last read (`expected_temporary_hit_points`): the compare is on the temporary value alone, under the state row's
+    `FOR UPDATE` lock, so two sets from the same read cannot both apply while a concurrent current-HP change never
+    makes a set stale. A mismatch raises `StaleWriteError` (409 `stale_write`) and writes nothing; it carries no
+    current value. The comparison runs before the no-op test, so a stale caller is always told.
+
+    A missing state row is `CharacterStateNotInitializedError` after the lock; nothing is created. A set to the value
+    already held is a no-op: no event, no effect, no row write. Current and maximum hit points and every other column
+    are untouched. `last_event_id` moves to the new event, which is what makes a later correction reversible only
+    while nothing else has changed the row."""
+    if not 0 <= temporary_hit_points <= MAX_TEMPORARY_HIT_POINTS:
+        raise SafeMessageError(f"temporary hit points {temporary_hit_points} out of range")
+    validate_session_campaign(connection, campaign_id=campaign_id, session_id=session_id)
+
+    world_id = _world_id_for_timeline(connection, timeline_id=timeline_id)
+    _assert_character_in_world(connection, character_id=character_id, world_id=world_id)
+
+    previous = connection.execute(
+        text("""
+            SELECT temporary_hit_points
+            FROM campaign.campaign_character_state
+            WHERE campaign_id = :campaign AND character_id = :character
+            FOR UPDATE
+        """),
+        {"campaign": campaign_id, "character": character_id},
+    ).scalar()
+    if previous is None:
+        raise CharacterStateNotInitializedError(
+            f"character {character_id} has no state in campaign {campaign_id}"
+        )
+    previous_temporary_hit_points = int(previous)
+    if previous_temporary_hit_points != expected_temporary_hit_points:
+        raise StaleWriteError(
+            f"character {character_id} temporary hit points are {previous_temporary_hit_points}, "
+            f"not the expected {expected_temporary_hit_points}"
+        )
+
+    if temporary_hit_points == previous_temporary_hit_points:
+        return SetTemporaryHitPointsResult(
+            event_id=None,
+            previous_temporary_hit_points=previous_temporary_hit_points,
+            new_temporary_hit_points=temporary_hit_points,
+            changed=False,
+        )
+
+    event_id = _insert_event_row(
+        connection,
+        world_id=world_id,
+        timeline_id=timeline_id,
+        world_time_id=world_time_id,
+        event_type_code="temporary_hit_points_set",
+        name="Character temporary hit points set",
+        details=details,
+        campaign_id=campaign_id,
+        session_id=session_id,
+        participants=(EventParticipant(entity_id=character_id, role_code="actor"),),
+    )
+
+    connection.execute(
+        text("""
+            UPDATE campaign.campaign_character_state
+            SET temporary_hit_points = :temporary, last_event_id = :event, updated_at = now()
+            WHERE campaign_id = :campaign AND character_id = :character
+        """),
+        {
+            "temporary": temporary_hit_points,
+            "event": event_id,
+            "campaign": campaign_id,
+            "character": character_id,
+        },
+    )
+    connection.execute(
+        text("""
+            INSERT INTO narrative.event_effects
+                (event_id, target_entity_id, target_component, previous_value, new_value,
+                 effective_world_time_id)
+            VALUES (:event, :character, 'temporary_hit_points', :previous, :new, :world_time)
+        """),
+        {
+            "event": event_id,
+            "character": character_id,
+            "previous": json.dumps(previous_temporary_hit_points),
+            "new": json.dumps(temporary_hit_points),
+            "world_time": world_time_id,
+        },
+    )
+    record_effect_attributions(
+        connection, event_id=event_id, campaign_id=campaign_id, actor_user_id=actor_user_id
+    )
+
+    return SetTemporaryHitPointsResult(
+        event_id=event_id,
+        previous_temporary_hit_points=previous_temporary_hit_points,
+        new_temporary_hit_points=temporary_hit_points,
+        changed=True,
+    )
+
+
+def set_temporary_hit_points(
+    engine: Engine,
+    *,
+    timeline_id: uuid.UUID,
+    character_id: uuid.UUID,
+    world_time_id: uuid.UUID,
+    temporary_hit_points: int,
+    expected_temporary_hit_points: int,
+    campaign_id: uuid.UUID,
+    session_id: uuid.UUID | None = None,
+    details: str | None = None,
+    actor_user_id: uuid.UUID | None = None,
+) -> SetTemporaryHitPointsResult:
+    """Sets `character_id`'s temporary hit points in the route campaign and records the change as a narrative event.
+    Public convenience API: opens and commits its own transaction. See `_set_temporary_hit_points_impl()`."""
+    with engine.begin() as connection:
+        return _set_temporary_hit_points_impl(
+            connection,
+            timeline_id=timeline_id,
+            character_id=character_id,
+            world_time_id=world_time_id,
+            temporary_hit_points=temporary_hit_points,
+            expected_temporary_hit_points=expected_temporary_hit_points,
             campaign_id=campaign_id,
             session_id=session_id,
             details=details,
@@ -671,14 +844,13 @@ def _adjust_character_resource_impl(
     `delta` may be positive (a resource restored — a long rest, a
     recharge) or negative (a resource spent); this module has no separate
     "use"/"restore" command, the same single-code reasoning as
-    `adjust_hit_points`. The resulting `current_amount` is *not* clamped
-    here — `campaign.campaign_character_resources`' own `ck_campaign_character_resources_
-    current_within_max` CHECK and `core.nonnegative_integer` domain
-    already reject an out-of-range result at the database level, mapped
-    to a clean 400 by the existing generic `IntegrityError` handler (see
-    this module's own docstring); a silently-clamping command would hide
-    a caller's own arithmetic mistake (e.g. spending more of a resource
-    than was actually available) instead of surfacing it."""
+    `adjust_hit_points`. The resulting `current_amount` is *not* clamped:
+    a result below 0 or above the maximum is `CharacterResourceOutOfBoundsError`
+    (400 `resource_out_of_bounds`, P15-C20-S02-T01), raised under the row lock
+    before anything is written; the table's CHECK stays the backstop. A
+    silently-clamping command would hide a caller's own arithmetic mistake (e.g.
+    spending more of a resource than was actually available) instead of
+    surfacing it."""
     validate_session_campaign(connection, campaign_id=campaign_id, session_id=session_id)
 
     world_id = _world_id_for_timeline(connection, timeline_id=timeline_id)
@@ -687,7 +859,7 @@ def _adjust_character_resource_impl(
     row = (
         connection.execute(
             text("""
-                SELECT current_amount FROM campaign.campaign_character_resources
+                SELECT current_amount, maximum_amount FROM campaign.campaign_character_resources
                 WHERE campaign_id = :campaign AND character_id = :character
                   AND resource_definition_id = :resource
                 FOR UPDATE
@@ -708,6 +880,12 @@ def _adjust_character_resource_impl(
         )
     previous_amount = row["current_amount"]
     new_amount = previous_amount + delta
+    if new_amount < 0 or new_amount > row["maximum_amount"]:
+        # Refused, never clamped (C20-R10); nothing has been written and the message carries no amount.
+        raise CharacterResourceOutOfBoundsError(
+            f"resource {resource_definition_id} of {character_id}: {previous_amount} + {delta} "
+            f"is outside 0..{row['maximum_amount']}"
+        )
 
     if new_amount == previous_amount:
         return AdjustCharacterResourceResult(

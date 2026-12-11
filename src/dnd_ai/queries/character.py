@@ -71,11 +71,13 @@ class CharacterNotFoundError(DomainAuthorizationError):
 class CharacterConditionView:
     condition_code: str
     source_description: str | None
+    condition_id: uuid.UUID
 
 
 @dataclass(frozen=True)
 class CharacterResourceView:
     resource_code: str
+    resource_definition_id: uuid.UUID
     current_amount: int
     maximum_amount: int
 
@@ -249,7 +251,7 @@ def get_character_view(
 
     condition_rows = connection.execute(
         text("""
-            SELECT rc.code AS condition_code, cc.source_description
+            SELECT rc.code AS condition_code, cc.condition_id, cc.source_description
             FROM campaign.campaign_character_conditions cc
             JOIN rules.conditions rc ON rc.condition_id = cc.condition_id
             WHERE cc.campaign_id = :campaign AND cc.character_id = :character
@@ -261,13 +263,15 @@ def get_character_view(
         CharacterConditionView(
             condition_code=cond_row["condition_code"],
             source_description=cond_row["source_description"],
+            condition_id=cond_row["condition_id"],
         )
         for cond_row in condition_rows
     )
 
     resource_rows = connection.execute(
         text("""
-            SELECT rr.code AS resource_code, cr.current_amount, cr.maximum_amount
+            SELECT rr.code AS resource_code, cr.resource_definition_id, cr.current_amount,
+                   cr.maximum_amount
             FROM campaign.campaign_character_resources cr
             JOIN rules.resource_definitions rr
                 ON rr.resource_definition_id = cr.resource_definition_id
@@ -279,6 +283,7 @@ def get_character_view(
     resources = tuple(
         CharacterResourceView(
             resource_code=res_row["resource_code"],
+            resource_definition_id=res_row["resource_definition_id"],
             current_amount=res_row["current_amount"],
             maximum_amount=res_row["maximum_amount"],
         )

@@ -31,6 +31,7 @@ EVENT_DETAILS_MAX_LENGTH = 4000
 REVERSIBLE_COMPONENTS = frozenset(
     {
         "current_hit_points",
+        "temporary_hit_points",
         "character_build_id",
         "party_membership",
         "quest_status_id",

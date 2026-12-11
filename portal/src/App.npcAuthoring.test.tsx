@@ -121,6 +121,54 @@ describe("NPC authoring routes", () => {
     )
   })
 
+  // P15-C20-S03-T03: the workspace's inventory section offers the item controls the character read lists.
+  it("offers the controller's item controls in the workspace inventory only for the listed codes", async () => {
+    server.on("GET", "/campaigns/mundivita/characters/n1", { body: { ...CHARACTER, controller_operations: ["unequip_item"] } })
+    server.on("GET", "/campaigns/mundivita/characters/n1/inventory", {
+      body: [
+        {
+          item_instance_id: "i1",
+          name: "Longsword",
+          display_name: "Longsword",
+          item_category_code: "weapon",
+          rarity: "common",
+          quantity: 1,
+          condition_percentage: null,
+          is_equipped: true,
+          is_destroyed: false,
+          is_attuned: false,
+          last_event_id: "e1",
+          requires_attunement: true,
+        },
+      ],
+    })
+    openApp("/app/mundivita/world/character/n1?section=inventory")
+    expect(await screen.findByRole("button", { name: "Unequip Longsword" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^(Equip|Attune) Longsword$/ })).not.toBeInTheDocument()
+  })
+
+  it("offers no item controls in the workspace inventory when the character read lists none", async () => {
+    server.on("GET", "/campaigns/mundivita/characters/n1/inventory", {
+      body: [
+        {
+          item_instance_id: "i1",
+          name: "Longsword",
+          display_name: "Longsword",
+          item_category_code: "weapon",
+          rarity: "common",
+          quantity: 1,
+          condition_percentage: null,
+          is_equipped: true,
+          is_destroyed: false,
+          last_event_id: "e1",
+        },
+      ],
+    })
+    openApp("/app/mundivita/world/character/n1?section=inventory")
+    expect(await screen.findByRole("link", { name: "Longsword" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Longsword$/ })).not.toBeInTheDocument()
+  })
+
   it("offers the lifecycle steps in the Publication section", async () => {
     openApp("/app/mundivita/world/character/n1?section=publication")
     expect(await screen.findByRole("heading", { level: 2, name: "Publication" })).toBeInTheDocument()

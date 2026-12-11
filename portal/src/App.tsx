@@ -84,6 +84,7 @@ import { TimelinesPage } from "./pages/TimelinesPage"
 import { WorldWorkspaceLayout } from "./layouts/WorldWorkspaceLayout"
 import { CreateCalendarPage } from "./pages/CreateCalendarPage"
 import { WorldTimesPage } from "./pages/WorldTimesPage"
+import { PlayerConditionsPage } from "./pages/PlayerConditionsPage"
 import { EditTimelinePage } from "./pages/EditTimelinePage"
 import { CreateTimelineBranchPage } from "./pages/CreateTimelineBranchPage"
 import { CreateWorldRoute, EditWorldRoute } from "./layouts/WorldAccessRoutes"
@@ -473,6 +474,11 @@ function App() {
             <Route
               path="world-times"
               element={<WorldTimesPage />}
+            />
+
+            <Route
+              path="player-conditions"
+              element={<PlayerConditionsPage />}
             />
 
             <Route

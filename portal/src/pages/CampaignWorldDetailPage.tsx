@@ -150,7 +150,7 @@ export function CampaignWorldDetailPage() {
     // open.
     return (
         <CharacterBoundary campaignId={campaignId} characterId={entityId}>
-            {(character) => (
+            {(character, live) => (
                 <div className="world-detail__layout">
                     <CharacterBreadcrumb campaignId={campaignId} characterId={entityId} />
                     <CharacterRecordSections
@@ -158,7 +158,8 @@ export function CampaignWorldDetailPage() {
                         characterId={entityId}
                         character={character}
                         route="world"
-                        main={<CharacterDetailPage character={character} />}
+                        live={live}
+                        main={<CharacterDetailPage character={character} live={live} />}
                     />
                 </div>
             )}

@@ -2,11 +2,18 @@ import { DetailPanel } from "../components/DetailPanel"
 import { FactGrid } from "../components/FactGrid"
 import { HitPointsMeter } from "../components/HitPointsMeter"
 import { CharacterPublicProfilePanel } from "../components/characters/CharacterPublicProfilePanel"
+import { ControllerHitPointsSection } from "../components/characters/ControllerHitPointsSection"
+import { ControllerResourcesSection } from "../components/characters/ControllerResourcesSection"
+import { ControllerConditionsSection } from "../components/characters/ControllerConditionsSection"
+import type { CharacterLive } from "../components/characters/ControllerHitPointsSection"
 import { isPublicTier } from "../types/character"
 import type { CharacterRead } from "../types/character"
 
 interface CharacterDetailPageProps {
     character: CharacterRead
+    // How the page reads this character again in place. Without it (a page that cannot) no change is offered:
+    // a control that changes the character is never shown on numbers the page cannot refresh.
+    live?: CharacterLive
 }
 
 // The reading panels of the restricted World character read model: only the fields the
@@ -14,6 +21,7 @@ interface CharacterDetailPageProps {
 // not the character sheet. Shared by the reader and the editors' workspace.
 export function CharacterPanels({
     character,
+    live,
 }: CharacterDetailPageProps) {
     // The public tier has no live definition, state or mechanics to read: only the released profile.
     if (isPublicTier(character)) {
@@ -88,6 +96,9 @@ export function CharacterPanels({
                                     },
                                 ]}
                             />
+                            {live !== undefined ? <ControllerHitPointsSection character={character} live={live} /> : null}
+                            {live !== undefined ? <ControllerResourcesSection character={character} live={live} /> : null}
+                            {live !== undefined ? <ControllerConditionsSection character={character} live={live} /> : null}
                         </DetailPanel>
                         <DetailPanel
                             title="Conditions"
@@ -130,6 +141,7 @@ export function CharacterPanels({
 
 export function CharacterDetailPage({
     character,
+    live,
 }: CharacterDetailPageProps) {
     return (
         <section aria-labelledby="character-heading">
@@ -139,7 +151,7 @@ export function CharacterDetailPage({
                 <p className="authoring-note">Only this character&apos;s public profile is available to you.</p>
             ) : null}
 
-            <CharacterPanels character={character} />
+            <CharacterPanels character={character} live={live} />
         </section>
     )
 }

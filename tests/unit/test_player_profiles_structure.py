@@ -444,8 +444,11 @@ def test_the_controller_profile_codes_appear_only_in_the_two_constants() -> None
     allowed_constants = {"domain/access.py", "domain/player_profiles.py"}
     assert naming("CONTROLLER_PROFILE_READ") == allowed_constants
     assert naming("CONTROLLER_PROFILE_EDIT") == allowed_constants
+    # `domain/controller_operations.py` (P15-C20-S01-T02) reads the map to judge a controller operation; the baseline
+    # test predated it and failed from that commit on (recorded in the S02 slice record).
     assert naming("CONTROL_ASSIGNMENT_CAPABILITIES") == allowed_constants | {
-        "queries/effective_access.py"
+        "queries/effective_access.py",
+        "domain/controller_operations.py",
     }
 
     # 3. no seed and no migration holds a quoted code, except revision 152, which inserts the two vocabulary rows

@@ -17,11 +17,14 @@ import { useHeldWorldCapability, WORLD_CANON_READ_PRIVATE } from "../../hooks/us
 import { usePageArrival } from "../../hooks/usePageArrival"
 import { useReviewBackPath, useWorldBackPath } from "../../hooks/useWorldBackPath"
 import { CharacterPanels } from "../../pages/CharacterDetailPage"
+import type { CharacterLive } from "../characters/ControllerHitPointsSection"
 import { LocationPanels } from "../../pages/WorldLocationDetailPage"
 import { OrganizationPanels } from "../../pages/WorldOrganizationDetailPage"
 import { ReligionPanels } from "../../pages/WorldReligionDetailPage"
 import { isPublicTier } from "../../types/character"
 import { editorCharacterRead } from "../../api/character"
+import { controllerOperationsOf } from "../../api/controllerHitPoints"
+import type { ControllerOperation } from "../../api/controllerHitPoints"
 import type { EntityLifecycleView } from "../../types/entityLifecycle"
 import type { Provenance } from "../../types/provenance"
 import type { RevisionHistory } from "../../types/review"
@@ -400,6 +403,7 @@ function Workspace({
     headingRef: RefObject<HTMLHeadingElement | null>
 }) {
     const location = useLocation()
+    const live: CharacterLive = { campaignId, refetch: refetchDetail, stale: refreshFailed }
     // Router state naming where the record was opened from (the World browser, the Review queue)
     // rides along every in-page link, so moving between sections never forgets where Back returns.
     const worldBack = useWorldBackPath(campaignId)
@@ -565,6 +569,7 @@ function Workspace({
                         changes={changes}
                         editState={editState}
                         linkState={linkState}
+                        live={live}
                     />
                 )
             case "areas":
@@ -712,7 +717,15 @@ function Workspace({
                     />
                 )
             case "inventory":
-                return <CharacterInventoryPanel embedded campaignId={campaignId} characterId={entityId} />
+                return (
+                    <CharacterInventoryPanel
+                        embedded
+                        campaignId={campaignId}
+                        characterId={entityId}
+                        controllerOperations={inventoryControllerOperations(data)}
+                        characterLive={live}
+                    />
+                )
         }
     }
 
@@ -738,6 +751,7 @@ function Workspace({
                     changes={changes}
                     editState={editState}
                     linkState={linkState}
+                    live={live}
                 />
             </section>
         )
@@ -871,6 +885,7 @@ function DetailsSection({
     changes,
     editState,
     linkState,
+    live,
 }: {
     campaignId: string
     category: WorkspaceCategory
@@ -879,6 +894,8 @@ function DetailsSection({
     changes: number
     editState: object
     linkState: object | undefined
+    // How this page reads the record again in place (for the controller's hit-point controls).
+    live: CharacterLive
 }) {
     const root = `/app/${encodeURIComponent(campaignId)}`
     switch (category) {
@@ -955,7 +972,7 @@ function DetailsSection({
             // NPC); a bare character row has none.
             return (
                 <>
-                    <CharacterPanels character={character} />
+                    <CharacterPanels character={character} live={live} />
                     {/* The sheet is its own page: linked, never embedded a second time here. */}
                     <p className="authoring-page__actions-row">
                         <Link
@@ -1019,4 +1036,11 @@ function PlayerSection({ campaignId, characterId, version }: { campaignId: strin
             )}
         </>
     )
+}
+
+// The controller operations the character read in this workspace lists, for its inventory section: none for an
+// answer that is not a recognized character read (P15-C20-S03).
+function inventoryControllerOperations(data: unknown): ReadonlySet<ControllerOperation> {
+    const read = editorCharacterRead(data)
+    return read === null ? new Set() : controllerOperationsOf(read)
 }

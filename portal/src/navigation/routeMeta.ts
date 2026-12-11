@@ -331,6 +331,7 @@ export const ROUTE_METAS: readonly RouteMeta[] = [
     }),
 
     campaign("worldTimes", "world-times", "campaign", ["campaign", "world", "parties", "sessions"], "other", "World time"),
+    campaign("playerConditions", "player-conditions", "campaign", ["campaign"], "other", "Conditions players may manage"),
 
     // Quests.
     campaign("quests.list", "quests", "quests", ["quests", "characters", "sessions"], "list", "Quests"),

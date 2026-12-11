@@ -330,4 +330,77 @@ describe("useCharacter tiers", () => {
         await Promise.resolve()
         expect(result.current.state).toEqual({ status: "success", character: summaryRead })
     })
+
+    describe("refresh (in place)", () => {
+        it("replaces the answer without going back to loading, and a failed read keeps it and marks it stale", async () => {
+            const changed = { ...characterFixture, current_hit_points: 3 }
+            fetchCharacterMock.mockResolvedValueOnce(characterFixture)
+            const { result } = renderHook(() => useCharacter("campaign-a", "character-a"))
+            await waitFor(() => expect(result.current.state.status).toBe("success"))
+
+            fetchCharacterMock.mockResolvedValueOnce(changed)
+            let outcome: unknown
+            await act(async () => {
+                outcome = await result.current.refresh()
+            })
+            expect(outcome).toBe("ok")
+            expect(result.current.state).toEqual({ status: "success", character: changed })
+            expect(result.current.stale).toBe(false)
+
+            fetchCharacterMock.mockRejectedValueOnce(new CharacterRequestError(500))
+            await act(async () => {
+                outcome = await result.current.refresh()
+            })
+            expect(outcome).toBe("failed")
+            expect(result.current.state).toEqual({ status: "success", character: changed })
+            expect(result.current.stale).toBe(true)
+
+            fetchCharacterMock.mockResolvedValueOnce(characterFixture)
+            await act(async () => {
+                await result.current.refresh()
+            })
+            expect(result.current.stale).toBe(false)
+        })
+
+        it("turns a 404 into unavailable and a 401 into a session reload", async () => {
+            fetchCharacterMock.mockResolvedValueOnce(characterFixture)
+            const { result } = renderHook(() => useCharacter("campaign-a", "character-a"))
+            await waitFor(() => expect(result.current.state.status).toBe("success"))
+
+            fetchCharacterMock.mockRejectedValueOnce(new CharacterRequestError(401))
+            await act(async () => {
+                expect(await result.current.refresh()).toBe("failed")
+            })
+            expect(reloadMock).toHaveBeenCalledTimes(1)
+            expect(result.current.state.status).toBe("success")
+
+            fetchCharacterMock.mockRejectedValueOnce(new CharacterRequestError(404))
+            await act(async () => {
+                expect(await result.current.refresh()).toBe("ok")
+            })
+            expect(result.current.state).toEqual({ status: "unavailable" })
+        })
+
+        it("drops an answer that arrives after the page moved to another character", async () => {
+            fetchCharacterMock.mockResolvedValueOnce(characterFixture)
+            const { result, rerender } = renderHook(({ id }) => useCharacter("campaign-a", id), {
+                initialProps: { id: "character-a" },
+            })
+            await waitFor(() => expect(result.current.state.status).toBe("success"))
+            let resolveLate: ((read: unknown) => void) | undefined
+            fetchCharacterMock.mockImplementationOnce(() => new Promise((resolve) => { resolveLate = resolve }))
+            let pending: Promise<unknown> = Promise.resolve()
+            act(() => {
+                pending = result.current.refresh()
+            })
+            fetchCharacterMock.mockResolvedValueOnce(secondCharacterFixture)
+            rerender({ id: "character-b" })
+            await waitFor(() => expect(result.current.state).toEqual({ status: "success", character: secondCharacterFixture }))
+            await act(async () => {
+                resolveLate?.({ ...characterFixture, current_hit_points: 1 })
+                expect(await pending).toBe("superseded")
+            })
+            expect(result.current.state).toEqual({ status: "success", character: secondCharacterFixture })
+        })
+    })
 })

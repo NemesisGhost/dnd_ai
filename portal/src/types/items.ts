@@ -140,4 +140,10 @@ export interface CharacterInventoryItem {
     is_destroyed: boolean
     // The holder is attuned to it (the server's open attunement for this timeline).
     is_attuned?: boolean
+    // The item's optimistic token (the last event seen), sent back with a controller intent; null before any event.
+    // Absent on the inventory-only read.
+    last_event_id?: string | null
+    // Whether the definition requires attunement: a boolean for a GM or once the holder has fully identified the
+    // item, otherwise null (P15-C20-S03, C20-R13). Absent on the inventory-only read.
+    requires_attunement?: boolean | null
 }

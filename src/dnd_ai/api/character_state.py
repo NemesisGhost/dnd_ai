@@ -31,6 +31,12 @@ was persisted at pairing time but never actually enforced). The legacy
 `dnd_ai.api.auth`'s own docstring — and is rejected before it can ever
 reach this module's own authorization at all.
 
+Temporary hit points (P15-C20-S01-T01, plan §3.3): `POST .../temporary-hit-points` is the canonical GM command
+(`canon.edit`, OIDC only: a Foundry principal is refused because the route sets no `allow_foundry_access`). It sets
+the exact value, requires `expected_temporary_hit_points`, which `_set_temporary_hit_points_impl` compares under the
+state row lock (409 `stale_write`), and records an event `temporary_hit_points_set` with a `temporary_hit_points`
+effect. The existing `hit-points` route is unchanged and never writes temporary hit points.
+
 Missing starting state: `hit-points` on a character with no `campaign.
 campaign_character_state` row in the route campaign answers 409 `character_state_not_
 initialized` (`CharacterStateNotInitializedError`), whatever another campaign on the
@@ -79,14 +85,16 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Connection
 
 from dnd_ai.commands.character_state import (
+    MAX_TEMPORARY_HIT_POINTS,
     _adjust_character_resource_impl,
     _adjust_hit_points_impl,
     _apply_character_condition_impl,
     _remove_character_condition_impl,
+    _set_temporary_hit_points_impl,
 )
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.authorization import AuthorizationPlan
@@ -113,6 +121,7 @@ _CANON_EDIT_CAPABILITY = "canon.edit"
 _CHARACTER_STATE_SYNC_SCOPE = "character_state_sync"
 
 _ADJUST_HIT_POINTS_COMMAND_NAME = "adjust_hit_points"
+_SET_TEMPORARY_HIT_POINTS_COMMAND_NAME = "set_temporary_hit_points"
 _APPLY_CONDITION_COMMAND_NAME = "apply_character_condition"
 _REMOVE_CONDITION_COMMAND_NAME = "remove_character_condition"
 _ADJUST_RESOURCE_COMMAND_NAME = "adjust_character_resource"
@@ -138,6 +147,25 @@ class AdjustHitPointsResponse(BaseModel):
     event_id: uuid.UUID | None
     previous_hit_points: int
     new_hit_points: int
+    changed: bool
+
+
+class SetTemporaryHitPointsRequest(BaseModel):
+    """P15-C20-S01-T01: an absolute set with a required compare value (plan §3.3, R4). Unknown fields are refused."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    world_time_id: uuid.UUID
+    temporary_hit_points: int = Field(ge=0, le=MAX_TEMPORARY_HIT_POINTS)
+    expected_temporary_hit_points: int = Field(ge=0, le=MAX_TEMPORARY_HIT_POINTS)
+    session_id: uuid.UUID | None = None
+    details: str | None = None
+
+
+class SetTemporaryHitPointsResponse(BaseModel):
+    event_id: uuid.UUID | None
+    previous_temporary_hit_points: int
+    new_temporary_hit_points: int
     changed: bool
 
 
@@ -270,6 +298,90 @@ def adjust_hit_points_endpoint(
         event_id=result.event_id,
         previous_hit_points=result.previous_hit_points,
         new_hit_points=result.new_hit_points,
+        changed=result.changed,
+    )
+
+    if reservation_id is not None:
+        complete_idempotent_request(
+            connection,
+            idempotent_request_id=reservation_id,
+            response_status_code=200,
+            response_body=response.model_dump(mode="json"),
+        )
+
+    plan.finalize(connection)  # R01: the last statement
+    return response
+
+
+@router.post(
+    "/campaigns/{campaign_id}/characters/{character_id}/temporary-hit-points",
+    response_model=SetTemporaryHitPointsResponse,
+    status_code=200,
+)
+def set_temporary_hit_points_endpoint(
+    campaign_id: uuid.UUID,  # noqa: ARG001
+    character_id: uuid.UUID,
+    body: SetTemporaryHitPointsRequest,
+    # `canon.edit`, OIDC only: no Foundry client calls this route (plan R6), so `allow_foundry_access` stays off.
+    access: Annotated[AccessContext, Depends(require_campaign_capability(_CANON_EDIT_CAPABILITY))],
+    plan: _Plan,
+    connection: Annotated[Connection, Depends(get_connection)],
+    idempotency_key: Annotated[str | None, Depends(get_idempotency_key)],
+    correlation_id: Annotated[str | None, Depends(get_request_correlation_id)],
+) -> SetTemporaryHitPointsResponse:
+    assert access.principal is not None
+    reservation_id: uuid.UUID | None = None
+    if idempotency_key is not None:
+        fingerprint_payload: dict[str, Any] = {
+            "character_id": str(character_id),
+            **body.model_dump(mode="json"),
+        }
+        outcome = begin_idempotent_request(
+            connection,
+            actor_user_id=access.user_id,
+            campaign_id=campaign_id,
+            idempotency_key=idempotency_key,
+            command_name=_SET_TEMPORARY_HIT_POINTS_COMMAND_NAME,
+            payload=fingerprint_payload,
+            correlation_id=correlation_id,
+        )
+        if isinstance(outcome, IdempotentReplay):
+            plan.finalize(connection)  # R01: a replay is judged before the receipt leaves
+            return SetTemporaryHitPointsResponse.model_validate(outcome.response_body)
+        reservation_id = outcome.idempotent_request_id
+
+    result = _set_temporary_hit_points_impl(
+        connection,
+        timeline_id=access.timeline_id,
+        character_id=character_id,
+        world_time_id=body.world_time_id,
+        temporary_hit_points=body.temporary_hit_points,
+        expected_temporary_hit_points=body.expected_temporary_hit_points,
+        campaign_id=campaign_id,
+        session_id=body.session_id,
+        details=body.details,
+        actor_user_id=access.user_id,
+    )
+
+    if result.changed:
+        record_change_log(
+            connection,
+            change_action_code=_UPDATED_CHANGE_ACTION,
+            schema_name="campaign",
+            table_name="campaign_character_state",
+            record_id=None,
+            entity_id=character_id,
+            world_id=timeline_world_id(connection, access.timeline_id),
+            actor_user_id=access.user_id,
+            correlation_id=correlation_id,
+            command_name=_SET_TEMPORARY_HIT_POINTS_COMMAND_NAME,
+            event_id=result.event_id,
+        )
+
+    response = SetTemporaryHitPointsResponse(
+        event_id=result.event_id,
+        previous_temporary_hit_points=result.previous_temporary_hit_points,
+        new_temporary_hit_points=result.new_temporary_hit_points,
         changed=result.changed,
     )
 

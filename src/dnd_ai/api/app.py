@@ -69,6 +69,8 @@ from .character_revelations import router as character_revelations_router
 from .character_state import router as character_state_router
 from .characters import router as characters_router
 from .control_assignments import router as control_assignments_router
+from .controller_character_state import router as controller_character_state_router
+from .controller_items import router as controller_items_router
 from .correlation import CorrelationIdMiddleware
 from .deps import (
     commit_request_transaction,
@@ -114,6 +116,7 @@ from .relationship_authoring import router as relationship_authoring_router
 from .relationships import router as relationships_router
 from .review_queue import router as review_queue_router
 from .rulesets import router as rulesets_router
+from .self_manageable_conditions import router as self_manageable_conditions_router
 from .session_authoring import router as session_authoring_router
 from .session_play import router as session_play_router
 from .sessions import router as sessions_router
@@ -202,6 +205,9 @@ def create_app() -> FastAPI:
     app.include_router(campaigns_router)
     app.include_router(character_builds_router)
     app.include_router(character_state_router)
+    app.include_router(controller_character_state_router)
+    app.include_router(controller_items_router)
+    app.include_router(self_manageable_conditions_router)
     app.include_router(characters_router)
     app.include_router(dungeon_router)
     app.include_router(encounter_preparation_router)

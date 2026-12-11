@@ -17,7 +17,7 @@ _CALL = re.compile(r"\brecord_effect_attributions\(")
 _PRODUCERS = {
     "campaign_clock.py": 1,
     "character_builds.py": 1,
-    "character_state.py": 4,
+    "character_state.py": 5,  # +1 P15-C20-S01-T01 temporary hit points
     "dungeon_state.py": 1,
     "encounters.py": 1,
     "event_corrections.py": 1,
@@ -48,7 +48,7 @@ def _scan() -> dict[str, tuple[int, int]]:
 def test_the_producer_inventory_is_the_planned_one() -> None:
     found = _scan()
     assert {name: inserts for name, (inserts, _calls) in found.items()} == _PRODUCERS
-    assert sum(_PRODUCERS.values()) == 25
+    assert sum(_PRODUCERS.values()) == 26  # 25 planned + P15-C20-S01-T01 temporary hit points
     assert len(_PRODUCERS) == 17
 
 

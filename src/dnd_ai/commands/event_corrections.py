@@ -417,6 +417,21 @@ def _assess_effect(
             and current.last_event_id == event_id
             and current.current_hit_points == effect.new_value
         )
+    elif (
+        component == "temporary_hit_points"
+    ):  # P15-C20-S01-T01: the same two guards as current hit points
+        temporary = connection.execute(
+            text(
+                "SELECT temporary_hit_points, last_event_id FROM campaign.campaign_character_state "
+                "WHERE campaign_id = :campaign AND character_id = :c" + suffix
+            ),
+            {"campaign": campaign_id, "c": character},
+        ).one_or_none()
+        ok = (
+            temporary is not None
+            and temporary.last_event_id == event_id
+            and temporary.temporary_hit_points == effect.new_value
+        )
     elif component == "character_build_id":
         row = connection.execute(
             text(
@@ -608,6 +623,20 @@ def _compensate(
         connection.execute(
             text(
                 "UPDATE campaign.campaign_character_state SET current_hit_points = :v, "
+                "last_event_id = :e, updated_at = now() "
+                "WHERE campaign_id = :campaign AND character_id = :c"
+            ),
+            {
+                "v": effect.previous,
+                "e": correcting_event_id,
+                "campaign": campaign_id,
+                "c": character,
+            },
+        )
+    elif effect.component == "temporary_hit_points":
+        connection.execute(
+            text(
+                "UPDATE campaign.campaign_character_state SET temporary_hit_points = :v, "
                 "last_event_id = :e, updated_at = now() "
                 "WHERE campaign_id = :campaign AND character_id = :c"
             ),

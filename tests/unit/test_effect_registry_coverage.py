@@ -124,17 +124,17 @@ def test_every_emitted_code_is_registered_and_every_registered_code_is_emitted()
 
 
 def test_the_scan_is_not_vacuous() -> None:
-    """Every source kind contributes, and the scan sees the plan's 25 insert sites in 17 modules."""
+    """Every source kind contributes, and the scan sees the plan's 25 insert sites in 17 modules (+1 in `character_state.py`: P15-C20-S01-T01's temporary hit points)."""
     _emitted, inserts, codes = _scan()
     assert all(codes.values()), {kind: len(found) for kind, found in codes.items()}
-    assert sum(inserts.values()) == 25, inserts
+    assert sum(inserts.values()) == 26, inserts
     assert len(inserts) == 17, sorted(inserts)
     assert set(inserts) >= _BOUND_CODE_WRITERS
 
 
-def test_the_mirror_has_35_codes_in_three_classes() -> None:
+def test_the_mirror_has_36_codes_in_three_classes() -> None:
     by_class: dict[str, int] = {}
     for effect_class in EFFECT_COMPONENT_CLASSES.values():
         by_class[effect_class] = by_class.get(effect_class, 0) + 1
     assert set(by_class) == set(EFFECT_CLASSES)
-    assert by_class == {CAMPAIGN_MECHANICAL: 8, SHARED_NARRATIVE: 17, SHARED_KNOWLEDGE: 10}
+    assert by_class == {CAMPAIGN_MECHANICAL: 9, SHARED_NARRATIVE: 17, SHARED_KNOWLEDGE: 10}

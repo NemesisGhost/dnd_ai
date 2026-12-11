@@ -27,6 +27,7 @@ from tests.database.test_api_campaign_clock import Times, _advance, _branch_camp
 from tests.database.test_api_routes_travel import clock_at
 from tests.scenario.phase15_route_manifest import (
     AUTHORING_DELEGATION_ROUTES,
+    C20_CONTROLLER_ROUTES,
     CAMPAIGN,
     CONTROLLER_PROFILE_EDIT,
     FOUNDRY_PERMITTED,
@@ -37,12 +38,12 @@ from tests.scenario.phase15_route_manifest import (
 pytestmark = pytest.mark.scenario
 
 # Pinned on purpose: adding or removing a route changes these and forces a conscious update.
-EXPECTED_GUARDED = 262  # (+1 in P15-C19-S01-T01: the item ownership route, class `gm`; that pin was missed there and caught by S01-T02's structural run) (+2 in P15-C14-S02-T02: the character portrayal read and save, class `gm`) (+3 in P15-C13-S02-T02: the authoring-delegation read, grant and revoke routes, class `gm`) (+1 in P15-C12-S01-T02: the controller player-profile edit, class `controller`, derived from the route inventory: 253 gm + 2 world + 1 controller) (+3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes) (+4 in P15-C11-S02-T01: the control-assignment read, assign, replace and revoke routes) (+1 in P15-C02-S03: the read-only reveal-delegation state GET, access.manage) (+1 in A5c: the player-profile copy route) 194 Phase 15 (incl. the clock cause-choices read, CP-9b, (incl. session-scoped travel and the area runtime projection) + 45 earlier-phase GM routes (two are Knowledge preview reads; one is campaign ownership transfer; two are the character.reveal delegation grant and revoke) + 2 world-scoped
-EXPECTED_CONTROLLER = 1  # P15-C12-S01-T02: the controller player-profile edit (not a `gm` route: no Phase 15 GM change)
-EXPECTED_PHASE15_GM = 210  # +1 in P15-C19-S01-T01: the item ownership route (the pin was missed there); +2 in P15-C14-S02-T02: the character portrayal read and save; +3 in P15-C13-S02-T02: the authoring-delegation read, grant and revoke routes; +3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes; +1 in P15-C11-S02-T01: the control-assignment revoke route; +1 in A5c: the player-profile copy route
+EXPECTED_GUARDED = 274  # (+12 for P15-C20, re-pinned in P15-C20-S03-T02 because S01 and S02 missed it: S01-T01 the canonical temporary-hit-points route, class `gm`; the nine controller intents of S01-T02, S02 and S03-T02, class `controller`; S02-T02 the designation and end routes, class `gm`) (+1 in P15-C19-S01-T01: the item ownership route, class `gm`; that pin was missed there and caught by S01-T02's structural run) (+2 in P15-C14-S02-T02: the character portrayal read and save, class `gm`) (+3 in P15-C13-S02-T02: the authoring-delegation read, grant and revoke routes, class `gm`) (+1 in P15-C12-S01-T02: the controller player-profile edit, class `controller`, derived from the route inventory: 253 gm + 2 world + 1 controller) (+3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes) (+4 in P15-C11-S02-T01: the control-assignment read, assign, replace and revoke routes) (+1 in P15-C02-S03: the read-only reveal-delegation state GET, access.manage) (+1 in A5c: the player-profile copy route) 194 Phase 15 (incl. the clock cause-choices read, CP-9b, (incl. session-scoped travel and the area runtime projection) + 45 earlier-phase GM routes (two are Knowledge preview reads; one is campaign ownership transfer; two are the character.reveal delegation grant and revoke) + 2 world-scoped
+EXPECTED_CONTROLLER = 10  # P15-C12-S01-T02: the controller player-profile edit (not a `gm` route: no Phase 15 GM change); +9 P15-C20 controller mechanical intents (classified in S03-T02)
+EXPECTED_PHASE15_GM = 212  # +2 in P15-C20-S02-T02: the designation and end routes (pinned in S03-T02); +1 in P15-C19-S01-T01: the item ownership route (the pin was missed there); +2 in P15-C14-S02-T02: the character portrayal read and save; +3 in P15-C13-S02-T02: the authoring-delegation read, grant and revoke routes; +3 in P15-C11-S02-T02: the assign-control delegation read, grant and revoke routes; +1 in P15-C11-S02-T01: the control-assignment revoke route; +1 in A5c: the player-profile copy route
 # 25 + the character's party list + the party roster + the World category counts + the character's reader relationships
 # + the location children read (P15-C08-S01)
-EXPECTED_MEMBER_READS = 35
+EXPECTED_MEMBER_READS = 36  # +1 P15-C20-S02-T02: the designation list (pinned in P15-C20-S03-T02)
 
 
 @pytest.fixture
@@ -179,13 +180,35 @@ def test_the_controller_profile_edit_is_controller_guarded_and_swept(s: ContentS
     assert entry.insufficient_authority == 404
     assert entry.phase15 and entry.mutating
     assert entry.capability.startswith("character.edit_player_profile")
-    assert [e for e in entries if e.klass == "controller"] == [entry]
+    # The other controller routes are the P15-C20 mechanical intents (their own test below).
+    assert [
+        e
+        for e in entries
+        if e.klass == "controller" and (e.method, e.template) not in C20_CONTROLLER_ROUTES
+    ] == [entry]
     assert entry in guarded(s)
     assert CONTROLLER_PROFILE_EDIT not in FOUNDRY_PERMITTED
     # The neighbouring reads stay member reads; only the exact POST is controller-guarded.
     read = f"{CAMPAIGN}/characters/{{character_id}}/player-profile"
     assert by_route[("GET", read)].klass == "member_read"
     assert by_route[("GET", read + "/versions/{profile_row_version}")].klass == "member_read"
+
+
+def test_the_c20_controller_intents_are_controller_guarded_and_swept(s: ContentSetup) -> None:
+    """P15-C20: the nine controller mechanical intents are guarded by a live control assignment, not a campaign
+    capability, exactly like the profile edit: a member who cannot discover the character gets the generic 404, and each
+    route stays in every guarded sweep. None is Foundry-permitted."""
+    entries = manifest(s)
+    by_route = {(e.method, e.template): e for e in entries}
+    assert len(C20_CONTROLLER_ROUTES) == 9
+    swept = guarded(s)
+    for route in C20_CONTROLLER_ROUTES:
+        entry = by_route[route]
+        assert entry.klass == "controller" and entry.phase15 and entry.mutating, route
+        assert entry.insufficient_authority == 404, route
+        assert entry.capability.startswith("character.edit_mechanical_state"), route
+        assert entry in swept, route
+        assert route not in FOUNDRY_PERMITTED, route
 
 
 def test_the_authoring_delegation_routes_are_phase15_gm_routes_and_swept(s: ContentSetup) -> None:

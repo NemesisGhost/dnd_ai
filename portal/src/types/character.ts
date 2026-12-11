@@ -3,11 +3,15 @@ import type { RecordAuthoring } from "../utils/recordAuthoring"
 export type CharacterKind = "npc" | "player_character" | "character"
 
 export interface CharacterCondition {
+    // The rules condition's id. Optional: an answer from before it was listed carries none, and nothing is offered on it.
+    condition_id?: string
     condition_code: string
     source_description: string | null
 }
 
 export interface CharacterResource {
+    // The rules resource definition's id (optional for the same reason as `condition_id`).
+    resource_definition_id?: string
     resource_code: string
     current_amount: number
     maximum_amount: number
@@ -51,6 +55,9 @@ export interface CharacterDetail {
     public_profile?: CharacterPublicProfile | null
     // Absent only in an answer from a server that predates it (see utils/characterSections).
     sections?: CharacterSections
+    // What the caller may do to this character's hit points as a controller, resolved by the server
+    // (sorted codes). Absent in an answer from a server that predates it, which offers nothing.
+    controller_operations?: string[]
     authoring?: RecordAuthoring
     character_id: string
     name: string

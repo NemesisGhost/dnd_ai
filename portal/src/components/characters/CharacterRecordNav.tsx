@@ -1,10 +1,12 @@
 import { useRef } from "react"
 import type { ReactNode } from "react"
 import { useLocation } from "react-router"
+import { controllerOperationsOf } from "../../api/controllerHitPoints"
 import { useCampaignCapability } from "../../hooks/useCampaignCapability"
 import { retainedState } from "../../navigation/breadcrumbModel"
 import { isPublicTier } from "../../types/character"
 import type { CharacterRead } from "../../types/character"
+import type { CharacterLive } from "./ControllerHitPointsSection"
 import { characterKindLabel } from "../../utils/characterKind"
 import { sectionsOf } from "../../utils/characterSections"
 import { CharacterInventoryPanel } from "../InventoryPanels"
@@ -41,12 +43,16 @@ export function CharacterRecordSections({
     character,
     route,
     main,
+    live,
 }: {
     campaignId: string
     characterId: string
     character: CharacterRead
     route: CharacterRoute
     main: ReactNode
+    // How the page reads the character again: with it, the inventory offers the controller's item controls the
+    // read lists (P15-C20-S03); without it, none.
+    live?: CharacterLive
 }) {
     const sections = sectionsOf(character)
     const canEdit = useCampaignCapability(campaignId, "canon.edit")
@@ -125,7 +131,13 @@ export function CharacterRecordSections({
                         {nav.section === "inventory" ? (
                             <section aria-labelledby="character-inventory-heading">
                                 <h2 id="character-inventory-heading">Inventory</h2>
-                                <CharacterInventoryPanel embedded campaignId={campaignId} characterId={characterId} />
+                                <CharacterInventoryPanel
+                                    embedded
+                                    campaignId={campaignId}
+                                    characterId={characterId}
+                                    controllerOperations={controllerOperationsOf(character)}
+                                    characterLive={live}
+                                />
                             </section>
                         ) : null}
                         {nav.section === "parties" ? (

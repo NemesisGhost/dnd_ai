@@ -42,9 +42,9 @@ _EXCLUDED = (
     "character.assign_control",
 )
 
-# The two operation codes stay reserved for C20. The two profile codes have a consumer since P15-C12 (domain only,
-# through `CONTROLLER_PROFILE_READ` and `CONTROLLER_PROFILE_EDIT`); no route or command passes any of the four as a
-# literal.
+# `character.control` stays reserved. The two profile codes have a consumer since P15-C12 (domain only, through
+# `CONTROLLER_PROFILE_READ` and `CONTROLLER_PROFILE_EDIT`), and `character.edit_mechanical_state` since P15-C20-S01-T02
+# (domain only, through `CONTROLLER_MECHANICAL_STATE`); no route or command passes any of the four as a literal.
 _RESERVED_FOR_LATER_CHECKPOINTS = (
     "character.control",
     "character.edit_mechanical_state",
@@ -92,3 +92,35 @@ def test_no_route_or_command_consumes_the_reserved_codes_yet() -> None:
                 ):
                     offenders.append(f"{path.relative_to(SRC).as_posix()}:{node.lineno}")
     assert offenders == []
+
+
+def test_edit_mechanical_state_has_exactly_one_consumer_and_character_control_has_none() -> None:
+    """P15-C20-S01-T02: `character.edit_mechanical_state` is named once outside the matrix, as
+    `CONTROLLER_MECHANICAL_STATE` in the controller-operation module (and consumed only through it), and
+    `character.control` is still named by no module but the matrix and the capability catalog."""
+
+    def literals(code: str) -> set[str]:
+        found: set[str] = set()
+        for path in sorted(SRC.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            docstrings = {
+                id(node.value)
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+            }
+            if any(
+                isinstance(node, ast.Constant) and node.value == code and id(node) not in docstrings
+                for node in ast.walk(tree)
+            ):
+                found.add(path.relative_to(SRC).as_posix())
+        return found
+
+    consumers = literals("character.edit_mechanical_state") - {
+        "domain/access.py",
+        "persistence/tables/security.py",
+    }
+    assert consumers == {"domain/controller_operations.py"}
+    assert (
+        literals("character.control") - {"domain/access.py", "persistence/tables/security.py"}
+        == set()
+    )

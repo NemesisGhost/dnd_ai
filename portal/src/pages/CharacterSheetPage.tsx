@@ -2,6 +2,10 @@ import { useId } from "react"
 import { AbilityScoreCard } from "../components/AbilityScoreCard"
 import { DetailPanel } from "../components/DetailPanel"
 import { FactGrid } from "../components/FactGrid"
+import { ControllerHitPointsSection } from "../components/characters/ControllerHitPointsSection"
+import { ControllerResourcesSection } from "../components/characters/ControllerResourcesSection"
+import { ControllerConditionsSection } from "../components/characters/ControllerConditionsSection"
+import type { CharacterLive } from "../components/characters/ControllerHitPointsSection"
 import { CharacterDetailsPanel } from "./CharacterDetailsPanel"
 import { CharacterSkillsTables } from "./CharacterSkillsTables"
 import { FeatureCard } from "./FeatureCard"
@@ -20,6 +24,9 @@ import formatSignedNumber from "../utils/signedNumbers"
 interface CharacterSheetPageProps {
     sheet: CharacterSheet
     character: CharacterDetail
+    // How the page reads the character again in place. The sheet itself carries no hit points: the shown hit
+    // points are the character read's, so that read is the only one a change needs. Without it nothing is offered.
+    live?: CharacterLive
 }
 
 interface SpellLevelGroup {
@@ -116,6 +123,7 @@ function SpellcastingProfileSection({
 export function CharacterSheetPage({
     sheet,
     character,
+    live,
 }: CharacterSheetPageProps) {
     const conditions = character.conditions
     const resources = character.resources
@@ -176,6 +184,9 @@ export function CharacterSheetPage({
                     { key: "death-saves", label: "Death saves", value: hasKnownDeathSaves
                         ? `${character.death_save_successes} / ${character.death_save_failures}` : "Not recorded" },
                 ]} />
+                {live !== undefined ? <ControllerHitPointsSection character={character} live={live} /> : null}
+                {live !== undefined ? <ControllerResourcesSection character={character} live={live} /> : null}
+                {live !== undefined ? <ControllerConditionsSection character={character} live={live} /> : null}
             </DetailPanel>
 
             <div className="character-sheet__panel-grid">

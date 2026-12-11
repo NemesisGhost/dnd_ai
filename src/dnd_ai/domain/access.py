@@ -223,8 +223,9 @@ ADMITTED_RELATIONSHIP_TYPES: frozenset[str] = frozenset(BUILTIN_RELATIONSHIP_CAP
 # It never holds `canon.edit`, `access.manage`, a world capability, `character.view_private`, `view_knowledge`,
 # `edit_narrative`, `interact`, `reveal`, `view_public_profile` or `assign_control`. The two profile codes are named
 # once, by the constants below, and consumed only by `domain/player_profiles.py` (P15-C12); `character.control` and
-# `character.edit_mechanical_state` have no consumer yet (C20 adds them behind its own gate; a structural test pins
-# that).
+# `character.edit_mechanical_state` had no consumer until P15-C20-S01-T02, which names the latter once, as
+# `CONTROLLER_MECHANICAL_STATE` in `domain/controller_operations.py`, consumed only by the controller-operation rule;
+# `character.control` stays reserved for a later checkpoint (a structural test pins both).
 CONTROLLER_PROFILE_READ: Final = "character.view_player_profile"
 CONTROLLER_PROFILE_EDIT: Final = "character.edit_player_profile"
 _CONTROL_ASSIGNMENT_SET: Final[frozenset[str]] = frozenset(

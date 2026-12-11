@@ -119,6 +119,7 @@ from pydantic import BaseModel
 from sqlalchemy import Connection, text
 
 from dnd_ai.domain.access import AccessContext
+from dnd_ai.domain.controller_operations import controller_operations_for
 from dnd_ai.domain.public_profiles import may_read_released_profile
 from dnd_ai.queries.character import (
     UNFILTERED_ENCOUNTER_READER,
@@ -184,11 +185,13 @@ _CHARACTER_MANAGE_CAPABILITY = "canon.edit"
 
 
 class CharacterConditionResponse(BaseModel):
+    condition_id: uuid.UUID
     condition_code: str
     source_description: str | None
 
 
 class CharacterResourceResponse(BaseModel):
+    resource_definition_id: uuid.UUID
     resource_code: str
     current_amount: int
     maximum_amount: int
@@ -283,6 +286,11 @@ class CharacterResponse(BaseModel):
     active_encounter_id: uuid.UUID | None
     conditions: list[CharacterConditionResponse] | None
     resources: list[CharacterResourceResponse] | None
+    # P15-C20-S01-T02 (plan §3.1): the controller operations the caller may use on this character in this campaign,
+    # resolved by the server from the caller's own in-effect control assignment, the allow-list and grant denies:
+    # sorted codes, `[]` when none. Never inferred from roles or relationship labels, never another player's rights,
+    # and absent from the public tier (`PublicCharacterResponse`).
+    controller_operations: list[str] = []
 
 
 class InventoryItemResponse(BaseModel):
@@ -308,6 +316,9 @@ class InventoryItemResponse(BaseModel):
     last_event_id: uuid.UUID | None = None
     # The shared ownership token (`null` with no owner row); not part of the inventory-only allowlist.
     ownership_last_event_id: uuid.UUID | None = None
+    # Whether the definition requires attunement (P15-C20-S03-T02, C20-R13): the value for a GM or once the holder has
+    # fully identified the item, otherwise `null`. A hidden property, so not part of the inventory-only allowlist.
+    requires_attunement: bool | None = None
 
 
 class RestrictedInventoryItemResponse(BaseModel):
@@ -704,7 +715,9 @@ def get_character_endpoint(
             if view.conditions is None
             else [
                 CharacterConditionResponse(
-                    condition_code=c.condition_code, source_description=c.source_description
+                    condition_id=c.condition_id,
+                    condition_code=c.condition_code,
+                    source_description=c.source_description,
                 )
                 for c in view.conditions
             ]
@@ -714,12 +727,17 @@ def get_character_endpoint(
             if view.resources is None
             else [
                 CharacterResourceResponse(
+                    resource_definition_id=r.resource_definition_id,
                     resource_code=r.resource_code,
                     current_amount=r.current_amount,
                     maximum_amount=r.maximum_amount,
                 )
                 for r in view.resources
             ]
+        ),
+        # A paired Foundry credential has no controller route (plan R6), so it is offered none.
+        controller_operations=(
+            [] if is_foundry_access(access) else controller_operations_for(access, character_id)
         ),
     )
 
@@ -1001,6 +1019,7 @@ def get_character_inventory_endpoint(
             name=item.name,
             last_event_id=item.last_event_id,
             ownership_last_event_id=item.ownership_last_event_id,
+            requires_attunement=item.requires_attunement,
         )
         for item in items
     ]

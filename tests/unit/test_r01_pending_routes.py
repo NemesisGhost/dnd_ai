@@ -43,6 +43,15 @@ from tests.r01_manifest import (
     _C14S02T02_ROUTES as C14S02T02_ROUTES,
 )
 from tests.r01_manifest import (
+    _C20_S01_T02_ROUTES as C20_S01_T02_ROUTES,
+)
+from tests.r01_manifest import (
+    _C20_S02_ROUTES as C20_S02_ROUTES,
+)
+from tests.r01_manifest import (
+    _C20_S03_ROUTES as C20_S03_ROUTES,
+)
+from tests.r01_manifest import (
     _S3_ROUTES as S3_ROUTES,
 )
 from tests.r01_manifest import (
@@ -139,8 +148,8 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
     # (the three keyed control-assignment routes): 190 / 0 / 5; P15-C11-S02-T02 (the two unkeyed assign-control
     # delegation routes): 192 / 0 / 5.
     assert (
-        len(R01_FINALIZED_ROUTES) == 197
-    )  # +1 P15-C19-S01-T01 item-ownership route; 192 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke + P15-C14-S02-T02 character portrayal save
+        len(R01_FINALIZED_ROUTES) == 209
+    )  # +4 P15-C20-S03-T02 controller item intents; +4 P15-C20-S02-T02 (two controller condition intents, two designation routes); +1 P15-C20-S02-T01 controller resource intent; +2 P15-C20-S01-T02 controller hit-point intents; +1 P15-C20-S01-T01 canonical temporary-hit-points route; +1 P15-C19-S01-T01 item-ownership route; 192 + P15-C12-S01-T02 controller profile edit + 2 P15-C13-S02-T02 authoring-delegation grant and revoke + P15-C14-S02-T02 character portrayal save
     assert len(R01_PENDING_ROUTES) == 0 and len(R01_EXCLUDED_WORLD_ROUTES) == 5
     assert set(R01_FINALIZED_ROUTES) >= E4_ROUTES and len(E4_ROUTES) == 4
     assert set(R01_FINALIZED_ROUTES) >= E3_ROUTES and len(E3_ROUTES) == 1
@@ -164,6 +173,9 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
         | C11S02_ROUTES
         | C11S02T02_ROUTES
         | C12_ROUTES  # P15-C12-S01-T02: the controller profile edit
+        | C20_S01_T02_ROUTES  # P15-C20-S01-T02: the two controller hit-point intents
+        | C20_S02_ROUTES  # P15-C20-S02: the controller resource, condition and designation routes
+        | C20_S03_ROUTES  # P15-C20-S03-T02: the four controller item intents
         | C13S02T02_ROUTES  # P15-C13-S02-T02: the authoring-delegation grant and revoke
         | C14S02T02_ROUTES  # P15-C14-S02-T02: the character portrayal save
         | E1_ROUTES
@@ -185,7 +197,7 @@ def test_the_finalized_routes_are_s2s_six_s3s_71_s4s_54_s4bs_21_s5ds_5_s5e1s_3_s
     assert set(R01_FINALIZED_ROUTES) >= S3_ROUTES
     assert len(S4_ROUTES) == 55  # 54 + P15-C19-S01-T01 item-ownership route
     assert set(R01_FINALIZED_ROUTES) >= S4_ROUTES
-    assert len(S4B_ROUTES) == 21
+    assert len(S4B_ROUTES) == 22  # 21 + P15-C20-S01-T01 canonical temporary-hit-points route
     assert set(R01_FINALIZED_ROUTES) >= S4B_ROUTES
     assert len(S5D_ROUTES) == 5
     assert set(R01_FINALIZED_ROUTES) >= S5D_ROUTES
@@ -273,7 +285,9 @@ def test_routes_without_a_scope_helper_are_pinned_by_route() -> None:
         E1_ROUTES | E2_ROUTES | E3_ROUTES | E4_ROUTES
     ):  # R01 E1, E2, E3 and E4: migrated, no longer pending
         assert route not in R01_PENDING_ROUTES and route in R01_FINALIZED_ROUTES, route
-    assert len(ROUTE_CAPABILITY_ONLY) == 21
+    assert (
+        len(ROUTE_CAPABILITY_ONLY) == 22
+    )  # 21 + P15-C20-S01-T01 canonical temporary-hit-points route
     assert len(ENGINE_EARLY_COMMIT) == 8
 
 
