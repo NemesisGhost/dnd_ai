@@ -8,6 +8,107 @@ Use the [maintained work register](work-register.md#maintained-work-register) fo
 
 The [owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history) preserves routine campaign mechanics and assigns shared material history to P16. When completing P15, record the shipped routine allow-list and the interim limits of the current item and effective-time paths at [actor-s](work-register.md#actor-s) and [actor-b](work-register.md#actor-b). P15 acceptance does not certify P16 consistency. This note changes no run result, tested head or owner signoff below.
 
+## C22 run: candidate C22-RC1
+
+Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-plan.md). Candidate **C22-RC1** is `591a19ba4738a17fc29e2ee42d1420b2f99b190c` (schema `166_self_manageable_conditions`); the run header and every section below this one belong to the earlier CP-11 baseline and are history, not C22 evidence. Every row here starts `Unexecuted`. Each evidence kind has its own column and none fills another ([C22 plan section 8.1](p15-c22-release-verification-plan.md#81-evidence-kinds-never-substituted-for-one-another)). Checks that are not guide tasks are recorded by checklist ID in the validation record (`p15-c22-validation-record.md`).
+
+### Changed and amended expectations
+
+| ID | Case / task | Ref | Persona | Result | Automated (J) | Database/API (D) | Scripted browser (S) | Human (H) | Assistive technology (A) | Candidate @ SHA | Finding | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.draft | Draft is the same 404 as missing (TC-10) | K1 | player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1 |
+| 10.archived | Archived or superseded published readable by reference (TC-10) | K1 | player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1 |
+| 31.browse | Archive browse and eligibility (TC-31) | K2 | gm, player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1, DR-5 |
+| 31.archived-direct | Archived claim direct read by audience member (TC-31) | K2 | player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1 |
+| 31.supersede | Replacement inherits no knowers (TC-31) | K2 | gm | Unexecuted | — | — | — | — | — | — | — |  |
+| 10.cross-scope | Branch campaign: parent history bounded, no inherited mechanical state | K3 | admin, player_a | Unexecuted | — | — | — | — | — | — | — | Changed in C22 |
+| 22.member-undiscovered | Undiscovered participant absent from the roster | K7 | admin, player_a, player_b | Unexecuted | — | — | — | — | — | — | — | Steps changed in C22 |
+
+### Guide tasks
+
+| ID | Case / task | Ref | Persona | Result | Automated (J) | Database/API (D) | Scripted browser (S) | Human (H) | Assistive technology (A) | Candidate @ SHA | Finding | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| L-A1 | Sign in as the Administrator and read the session | A1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-A2 | Login return, deep links and "opening is not creating" | A2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-A3 | A disabled account cannot sign in | A3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-B1 | Read the Platform accounts list | B1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-B2 | Every other persona starts with nothing — and cannot reach platform or creation pages | B2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-C1 | Create The Saltmarch and its primary timeline | C1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-C2 | Add a second timeline for later branch and archive checks | C2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-C3 | Create the calendar | C3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-C4 | Edit the world and timeline descriptions | C4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-D1 | Read the world's sharing page | D1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-D2 | Give the Game Master the world's Editor and Reviewer roles | D2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-E1 | Setup cancellation and recovery (before creating the real campaign) | E1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-E2 | Create The Drowned Archive | E2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-E3 | Inspect Home and Settings; edit the campaign description | E3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-E4 | Bring in the five accounts and give each a campaign role | E4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-E5 | Read the access overview and the access audit | E5 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-E6 | Record the world's named times | E6 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-E7 | Advance and correct the campaign clock (before any session) | E7 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-F1 | Places: a region, a settlement and a building | F1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-F2 | Every other location category, and the hierarchy guards | F2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-F3 | Organizations and a religion | F3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-F4 | The NPC: Archivist Sella | F4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-G1 | Two player characters | G1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-G2 | Link each player to their character | G2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-G3 | Starting state and immutable builds | G3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-G4 | Parties and temporal membership | G4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-G5 | One coherent character record | G5 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-G6 | Relationships between records | G6 | see task | Unexecuted | — | — | — | — | — | — | — | Restore-reason step depends on Q-2 |
+| L-G7 | Organization members and offices | G7 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H1 | Schedule both sessions and prepare Session 1's participants | H1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H2 | Staged navigation of the Run page | H2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H3 | The quest: Recover the Lost Ledger | H3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H4 | Knowledge claims, review and publication | H4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H5 | The dungeon: The Cellar Vaults | H5 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H6 | A route between Hollowmere and The Archive | H6 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H7 | Item definitions | H7 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H8 | Item instances: Brass Token and Tide Charm | H8 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H9 | NPC portrayal for Archivist Sella | H9 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H10 | Prepare the Vault dispute encounter | H10 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-H11 | Provenance across typed records | H11 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I1 | Start the session; the log; the world-time bar | I1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I2 | Record a manual event, void it, correct another | I2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I3 | Advance the clock with a cause and a member-safe explanation | I3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I4 | Travel for individuals and the whole party | I4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I5 | Quest runtime | I5 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I6 | Knowledge: reveal, learn, tell, believe, make public | I6 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I7 | Dungeon runtime | I7 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I8 | Items in play: award, equip, transfer, custody, quantity, attunement | I8 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I9 | NPC runtime: hit points, condition, location, resources | I9 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I10 | Run, finish, discard and abort encounters | I10 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-I11 | Review the session, then end it | I11 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J1 | The completed session is read-only; archive and restore it | J1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J2 | Member-safe session roster | J2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J3 | Knowledge as a player and as the observer | J3 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J4 | World browse, counts and navigation state | J4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J5 | Member preview | J5 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J6 | Revision history and comparison | J6 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J7 | Review queue and the general lifecycle | J7 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J8 | Privacy sweep: UI and returned data, plus read-only database corroboration | J8 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-J9 | The plain-player denial matrix | J9 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-K1 | Archived and superseded places, and what a player can still reach | K1 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-K2 | Archive, restore and supersede a claim; archive browse | K2 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-K3 | Branch the timeline; the second campaign; denial against a foreign campaign | K3 | see task | Unexecuted | — | — | — | — | — | — | — | Changed in C22 |
+| L-K4 | Archive guards and restore | K4 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-K5 | Validation, stale writes and uncertain retries | K5 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-K6 | CSRF, signed-out writes and authority revoked mid-edit | K6 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-K7 | Prepare Session 2, including the "undiscovered participant" variant | K7 | see task | Unexecuted | — | — | — | — | — | — | — | Changed in C22 |
+| L-K8 | Targeted claim grants and preview agreement | K8 | see task | Unexecuted | — | — | — | — | — | — | — |  |
+| L-L1 | Assign, replace and revoke control | L1 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L2 | Delegate assign-control to an assistant GM | L2 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L3 | Controller player profile | L3 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L4 | A fresh character and authoring delegation | L4 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L5 | Build scope, player-character portrayal and legacy routes | L5 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L6 | Campaign isolation of mechanical state | L6 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L7 | Controller hit points and temporary hit points | L7 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L8 | Self-manageable conditions and resources | L8 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L9 | Controller equipment and attunement | L9 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L10 | Revoke a controller mid-use | L10 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L11 | Events across campaigns | L11 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-L12 | Rediscover unpublished Knowledge and return | L12 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+
 ## Run header (fill in at the start of the human run)
 
 | Field | Value |
