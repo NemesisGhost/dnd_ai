@@ -113,7 +113,7 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 | L-M1c | Knowledge read recovery: V-FEAT-13 | M1.c | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
 | L-M1d | Knowledge read recovery: V-FEAT-14 | M1.d | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
 | L-M1e | Knowledge read recovery: V-FEAT-15 | M1.e | gm | Unexecuted | — | — | — | — | — | — | — | New in C22; real denial by removing canon.edit, simulated variants recorded separately |
-| L-M1f | Knowledge read recovery: V-FEAT-16 | M1.f | gm | Unexecuted | — | — | — | — | — | — | — | New in C22; simulated client recovery only; real party boundary on V-ACC-04 |
+| L-M1f | Knowledge read recovery: V-FEAT-16 | M1.f | gm | Unexecuted | — | — | — | — | — | — | — | New in C22; simulated client recovery only; real party boundary on V-ACC-04; record T and join < T (guide M1 membership timing) |
 | L-M1g | Knowledge read recovery: V-FEAT-17 | M1.g | gm | Unexecuted | — | — | — | — | — | — | — | New in C22; impact set includes CampaignKnowledgeDetailPage |
 | L-M2a | Startup preference recovery: V-FEAT-02 | M2.a | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
 | L-M2b | Startup preference recovery: V-FEAT-18 | M2.b | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
