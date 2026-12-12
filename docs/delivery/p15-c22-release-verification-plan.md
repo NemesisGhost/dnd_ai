@@ -432,6 +432,30 @@ Use §10.1's gate, environment and stop rules, with the slice's §7 table and §
 - **What was not done.** No validation, test, browser journey, migration or database access. Nothing was marked tested, accepted or deferred.
 - **Next eligible action.** S01-T01 (§10.1), from the commit adding this revision.
 
+### 11.3 S01 records: validation checklist and candidate (Sonnet, 2026-12-12)
+
+**Gate.** `phase15/completion` at `347107cf6ce153149c38b6b25af1f6efbf381375`, equal to origin, worktree clean, no untracked file (ignored `.tmp` directories kept).
+
+| Task | Commit | Result |
+|---|---|---|
+| T01 | `10e92a9ad89d4f4f1ce212812e398fc5d5e624e1` | [Validation checklist](p15-c22-validation-checklist.md): 169 rows (SET 18, BLD 22, RUN 11, REV 9, MNT 8, PUB 6, KNW 5, FEAT 11, CTL 6, AUT 5, MEC 9, ACC 4, EVT 4, REL 8, ENC 3, PIL 3, DEF 11, INS 5, AX 6, GATE 15); nine ambiguities |
+| T02 | `67ca32aa1b7bfeb63792c75f99a018dc38451366` | Guide section L (L1 to L12), K3 and K7 corrected, DR-1 cited on K1/K2, Q-2 note on G6; ledger [C22-RC1 run section](acceptance-ledger.md#c22-run-candidate-c22-rc1), every row `Unexecuted` |
+| T03 | `8813a763ec30caf40dba2e2e30b455c1f7b7d09b` | [Validation record](p15-c22-validation-record.md); RC1 pinned; findings F-C22-001 to F-C22-011 |
+
+**Checks at `8813a763`**, range `591a19ba..8813a763`: documentation checker **passed**; `uv lock --check` **passed**; `git diff --check` plain and `cr-at-eol` **passed**. The diff over the executable paths and `tests` is empty. This records commit follows that head; it is documentation only.
+
+**Findings.** Nine ambiguities (F-C22-001 to 009) and two guide corrections made in T02 (F-C22-010, 011). No implementation mismatch or product defect is logged. F-C22-003 and F-C22-004 wait on decisions that are not among Q-1 to Q-5.
+
+**Limits for the reviewer.**
+- Expectations for C11 to C20 were taken from ADR 0021 and access control, the accepted contracts those checkpoints implement, with targeted searches of the C20 and C21 plans. The C11 to C19 plans were **not read in full**, so a plan-level acceptance case that neither contract restates may have no row.
+- Register records were read from targeted extracts of each row, not the whole register.
+- C03 to C10 rows use each register criteria entry, not the slice plans.
+- Some rows lean on the guide where no separate contract sentence was located (V-SET-02, V-SET-12, V-BLD-13, V-INS-05, V-AX-05); broad sources (an ADR or lifecycle document without a section) on guide A to J rows were not checked sentence by sentence.
+- Impact sets name modules by responsibility; they were not derived from an import analysis.
+- Source reading only: no application, database, browser or migration was run.
+
+**Status: S01 is ready for independent review.** Nothing is tested, accepted or deferred. No PR, merge or deployment. **Next eligible action:** the [S01 review](#103-independent-slice-review-s01s04-s05-as-release-review); S02 starts after it.
+
 ## 12. Superseded planning decisions (revision 1)
 
 Superseded by the owner clarification of 2026-12-12. Kept as history; nothing in revision 1 was executed.
