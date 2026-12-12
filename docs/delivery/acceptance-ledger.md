@@ -10,7 +10,7 @@ The [owner clarification](../adr/0021-shared-actor-identity-control-and-authorin
 
 ## C22 run: candidate C22-RC1
 
-Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-plan.md). Candidate **C22-RC1** is `591a19ba4738a17fc29e2ee42d1420b2f99b190c` (schema `166_self_manageable_conditions`); the run header and every section below this one belong to the earlier CP-11 baseline and are history, not C22 evidence. Every row here starts `Unexecuted`. Each evidence kind has its own column and none fills another ([C22 plan section 8.1](p15-c22-release-verification-plan.md#81-evidence-kinds-never-substituted-for-one-another)). Checks that are not guide tasks are recorded by checklist ID in the validation record (`p15-c22-validation-record.md`).
+Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-plan.md). Candidate **C22-RC1** is `591a19ba4738a17fc29e2ee42d1420b2f99b190c` (schema `166_self_manageable_conditions`); the run header and every section below this one belong to the earlier CP-11 baseline and are history, not C22 evidence. Every row here starts `Unexecuted`. Each evidence kind has its own column and none fills another ([C22 plan section 8.1](p15-c22-release-verification-plan.md#81-evidence-kinds-never-substituted-for-one-another)). Checks that are not guide tasks are recorded by checklist ID in the [validation record](p15-c22-validation-record.md).
 
 ### Changed and amended expectations
 

@@ -2,7 +2,7 @@
 
 **P15-C22-S01-T01 (Sonnet, 2026-12-12).** The checks C22 must run, under [plan section 7.1](p15-c22-release-verification-plan.md#c22-s01). Written for: the S01 reviewer and whoever runs S02 to S05.
 
-**This is a list of checks, not a record of results.** No row has been run, tested, accepted or deferred. Results go to the validation record (`p15-c22-validation-record.md`, created in S01-T03) and the [ledger](acceptance-ledger.md).
+**This is a list of checks, not a record of results.** No row has been run, tested, accepted or deferred. Results go to the [validation record](p15-c22-validation-record.md) and the [ledger](acceptance-ledger.md).
 
 ## How to read a row
 
