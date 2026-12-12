@@ -9,7 +9,7 @@ import {
     useParams,
     useSearchParams,
 } from "react-router"
-import { retainedState } from "../navigation/breadcrumbModel"
+import { continuedListState, retainedState } from "../navigation/breadcrumbModel"
 import {
     CardGrid,
 } from "../components/CardGrid"
@@ -19,6 +19,7 @@ import {
 import {
     KnowledgeItemsBoundary,
 } from "../components/KnowledgeItemsBoundary"
+import type { KnowledgeBrowseAvailability } from "../components/KnowledgeItemsBoundary"
 import {
     UpdatingIndicator,
 } from "../components/UpdatingIndicator"
@@ -28,10 +29,12 @@ import {
 import {
     useSession,
 } from "../context/SessionContext"
+import { useKnowledgeBrowseState } from "../hooks/useKnowledgeBrowseState"
+import { takeOpenedClaim } from "../navigation/knowledgeReturnFocus"
 import type {
     KnowledgeLifecycle,
     KnowledgePage as KnowledgeResultsPage,
-    KnowledgeView,
+    KnowledgePublication,
 } from "../types/knowledge"
 import { partyMembershipUndetermined, resolveAuthorizedParties } from "../utils/authorizedParties"
 import PlaceholderPage from "./PlaceholderPage"
@@ -43,15 +46,48 @@ import { KnowledgePage } from "./KnowledgePage"
 // results visible (as "refreshing") while the new one is in flight.
 const SEARCH_DEBOUNCE_MS = 180
 
+const PUBLICATION_REFUSED_NOTICE =
+    "Filtering by publication is no longer available to you; showing all claims you can see."
+const CURSOR_RESET_NOTICE = "The list changed; showing the first page."
+const CLAIM_GONE_NOTICE = "The claim you opened is no longer on this page."
+
 interface KnowledgeItemListProps {
     campaignId: string
     characterId: string | null
     partyId: string | null
     page: KnowledgeResultsPage
     refreshing: boolean
+    /** These are the previous results (the read for this page failed): not to be paged from. */
+    stale: boolean
     lifecycle: KnowledgeLifecycle
-    onArchiveBrowseAvailable: (available: boolean) => void
+    publication: KnowledgePublication | null
+    pageNumber: number
+    /** The router state for a claim opened from here: the task with this list's own filters and page. */
+    linkState: object | undefined
     onNextPage: () => void
+    onPreviousPage: () => void
+    onClaimGone: () => void
+}
+
+function emptyText(lifecycle: KnowledgeLifecycle, publication: KnowledgePublication | null) {
+    if (publication === "unpublished") {
+        return (
+            <>
+                <p>No unpublished claims match.</p>
+                <p>
+                    Unpublished claims are listed under Known and Rumors without a party filter, because
+                    nobody can know a claim until it is published.
+                </p>
+            </>
+        )
+    }
+    return (
+        <p>
+            {lifecycle === "archived"
+                ? "No archived knowledge matches the current search."
+                : "No knowledge matches the current search."}
+        </p>
+    )
 }
 
 function KnowledgeItemList({
@@ -60,24 +96,56 @@ function KnowledgeItemList({
     partyId,
     page,
     refreshing,
+    stale,
     lifecycle,
-    onArchiveBrowseAvailable,
+    publication,
+    pageNumber,
+    linkState,
     onNextPage,
+    onPreviousPage,
+    onClaimGone,
 }: KnowledgeItemListProps) {
-    const archiveBrowseAvailable =
-        page.archive_browse_available === true
+    const location = useLocation()
+    const regionRef = useRef<HTMLDivElement>(null)
+    const headingRef = useRef<HTMLHeadingElement>(null)
+    const settled = !refreshing && !stale
+    const address = location.pathname + location.search
 
+    // Return focus: only the list the opened claim was left from, once its page has settled. A reload,
+    // another address, or a refresh of a list that was never left finds nothing remembered and moves nothing.
     useEffect(() => {
-        onArchiveBrowseAvailable(archiveBrowseAvailable)
-    }, [archiveBrowseAvailable, onArchiveBrowseAvailable])
+        if (!settled) return
+        const claimId = takeOpenedClaim(campaignId, address)
+        if (claimId === null) return
+        const link = Array.from(
+            regionRef.current?.querySelectorAll<HTMLAnchorElement>("a.entity-card__link") ?? [],
+        ).find((anchor) =>
+            anchor.pathname.startsWith(
+                `/app/${encodeURIComponent(campaignId)}/knowledge/${encodeURIComponent(claimId)}`,
+            ),
+        )
+        if (link !== undefined) {
+            link.focus()
+        } else {
+            headingRef.current?.focus()
+            onClaimGone()
+        }
+        // The claim list is settled once per address; the callbacks are not triggers.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [settled, address, campaignId])
 
     return (
         <div
+            ref={regionRef}
             role="region"
             aria-label="Knowledge results"
             aria-busy={refreshing}
         >
             {refreshing && <UpdatingIndicator />}
+
+            <h2 ref={headingRef} tabIndex={-1}>
+                Results{pageNumber > 1 ? ` — page ${pageNumber}` : ""}
+            </h2>
 
             {page.items.length > 0 ? (
                 <CardGrid
@@ -91,25 +159,35 @@ function KnowledgeItemList({
                             item={item}
                             characterId={characterId}
                             partyId={partyId}
+                            linkState={linkState}
                         />
                     ))}
                 </CardGrid>
             ) : (
-                <p>
-                    {lifecycle === "archived"
-                        ? "No archived knowledge matches the current search."
-                        : "No knowledge matches the current search."}
-                </p>
+                emptyText(lifecycle, publication)
             )}
 
-            {page.next_cursor !== null && (
-                <button
-                    type="button"
-                    disabled={refreshing}
-                    onClick={onNextPage}
-                >
-                    Next page
-                </button>
+            {(pageNumber > 1 || page.next_cursor !== null) && (
+                <div className="knowledge-page__pager">
+                    {pageNumber > 1 && (
+                        <button
+                            type="button"
+                            disabled={refreshing}
+                            onClick={onPreviousPage}
+                        >
+                            Previous page
+                        </button>
+                    )}
+                    {page.next_cursor !== null && (
+                        <button
+                            type="button"
+                            disabled={!settled}
+                            onClick={onNextPage}
+                        >
+                            Next page
+                        </button>
+                    )}
+                </div>
             )}
         </div>
     )
@@ -117,32 +195,6 @@ function KnowledgeItemList({
 
 interface CampaignKnowledgeContentProps {
     campaignId: string
-}
-
-const knowledgeViews: readonly KnowledgeView[] = [
-    "known",
-    "rumors",
-    "party_shared",
-    "character_private",
-    "recent",
-    "public",
-]
-
-const knowledgeLifecycles: readonly KnowledgeLifecycle[] = [
-    "active",
-    "archived",
-    "all",
-]
-
-// The address carries the list's own state (view, search, party, lifecycle) so Back and a
-// reload reproduce it. An unknown value is the default, never an error. The character
-// perspective stays in its own persisted selection.
-function viewFromAddress(value: string | null): KnowledgeView {
-    return knowledgeViews.find((view) => view === value) ?? "known"
-}
-
-function lifecycleFromAddress(value: string | null): KnowledgeLifecycle {
-    return knowledgeLifecycles.find((lifecycle) => lifecycle === value) ?? "active"
 }
 
 function setOrRemove(
@@ -179,11 +231,15 @@ function CampaignKnowledgeContent({
     // task is carried (retainedState), never the rest of the entry's state.
     const { pathname, state: locationState } = useLocation()
     const entryState = retainedState(pathname, locationState) ?? undefined
-    const view = viewFromAddress(searchParams.get("view"))
-    const lifecycle = lifecycleFromAddress(
-        searchParams.get("lifecycle"),
-    )
-    const debouncedQuery = searchParams.get("q") ?? ""
+    // View, search, lifecycle, publication, the public opt-out and the page trail all live in the
+    // address, so Back, a reload and a deep link reproduce the list. The party is the perspective.
+    const browse = useKnowledgeBrowseState(entryState)
+    // The latest state for callbacks that must stay stable (recovery, the search debounce).
+    const browseRef = useRef(browse)
+    useEffect(() => {
+        browseRef.current = browse
+    })
+    const { view, lifecycle, publication, includePublic, query: debouncedQuery } = browse
     const addressPartyId = searchParams.get("party_id")
 
     // A party that is not (or no longer) authorized for the selected character is no filter at
@@ -198,43 +254,22 @@ function CampaignKnowledgeContent({
 
     const [searchInputValue, setSearchInputValue] =
         useState(debouncedQuery)
-    // Public knowledge is part of every view by default, whatever the
-    // perspective; leaving it out is only ever the user's explicit choice.
-    const [includePublic, setIncludePublic] =
-        useState(true)
-    // Whether the server offers archive browsing, learned from the latest page it returned.
-    const [archiveBrowseAvailable, setArchiveBrowseAvailable] =
-        useState(false)
+    // What the server offers this caller, learned from the latest answer it gave.
+    const [availability, setAvailability] = useState<KnowledgeBrowseAvailability>({
+        archive: false,
+        publication: false,
+    })
+    // What the page did for the reader that they did not ask for, said once in the status region.
+    const [notice, setNotice] = useState<string | null>(null)
 
-    // A cursor belongs to exactly one filter combination: it is honoured only while the filters
-    // that produced it are unchanged, so any change (including Back, a perspective switch or a
-    // lifecycle change) starts again from the first page.
-    const filterSignature = JSON.stringify([
-        view,
-        characterId,
-        partyId,
-        debouncedQuery,
-        includePublic,
-        lifecycle,
-    ])
-    const [cursorState, setCursorState] = useState<{
-        signature: string
-        cursor: string | null
-    }>({ signature: filterSignature, cursor: null })
-    const cursor =
-        cursorState.signature === filterSignature
-            ? cursorState.cursor
-            : null
-
-    const updateAddress = useCallback(
-        (
-            change: (parameters: URLSearchParams) => void,
-            replace: boolean,
-        ) => {
+    const updatePartyAddress = useCallback(
+        (nextPartyId: string | null, replace: boolean) => {
             setSearchParams(
                 (previous) => {
                     const next = new URLSearchParams(previous)
-                    change(next)
+                    setOrRemove(next, "party_id", nextPartyId)
+                    // A cursor belongs to one request: a different party is a different request.
+                    next.delete("cursor")
                     return next
                 },
                 { replace, state: entryState },
@@ -245,12 +280,16 @@ function CampaignKnowledgeContent({
 
     useEffect(() => {
         if (addressPartyId !== null && partyId === null) {
-            updateAddress(
-                (parameters) => parameters.delete("party_id"),
-                true,
-            )
+            updatePartyAddress(null, true)
         }
-    }, [addressPartyId, partyId, updateAddress])
+    }, [addressPartyId, partyId, updatePartyAddress])
+
+    // An unknown or refused value in the address is replaced with what this page understands.
+    useEffect(() => {
+        if (browse.needsCleanup) {
+            browseRef.current.cleanAddress()
+        }
+    }, [browse.needsCleanup])
 
     // The last query this page wrote to the address; a different one arriving (Back/Forward)
     // is shown in the search box.
@@ -270,57 +309,45 @@ function CampaignKnowledgeContent({
 
         const timeoutId = window.setTimeout(() => {
             committedQuery.current = searchInputValue
-            updateAddress(
-                (parameters) =>
-                    setOrRemove(parameters, "q", searchInputValue),
-                true,
-            )
+            browseRef.current.setQuery(searchInputValue)
         }, SEARCH_DEBOUNCE_MS)
 
         return () => window.clearTimeout(timeoutId)
-    }, [searchInputValue, debouncedQuery, updateAddress])
-
-    function handleViewChange(nextView: KnowledgeView) {
-        updateAddress(
-            (parameters) =>
-                setOrRemove(
-                    parameters,
-                    "view",
-                    nextView === "known" ? null : nextView,
-                ),
-            false,
-        )
-    }
-
-    function handlePartyChange(nextPartyId: string | null) {
-        updateAddress(
-            (parameters) =>
-                setOrRemove(parameters, "party_id", nextPartyId),
-            false,
-        )
-    }
-
-    function handleLifecycleChange(nextLifecycle: KnowledgeLifecycle) {
-        updateAddress(
-            (parameters) =>
-                setOrRemove(
-                    parameters,
-                    "lifecycle",
-                    nextLifecycle === "active" ? null : nextLifecycle,
-                ),
-            false,
-        )
-    }
+    }, [searchInputValue, debouncedQuery])
 
     // The server refused archive browsing for this caller (a hand-edited address, or a role
     // withdrawn since): fall back to the active list.
     const handleLifecycleRejected = useCallback(() => {
-        setArchiveBrowseAvailable(false)
-        updateAddress(
-            (parameters) => parameters.delete("lifecycle"),
-            true,
-        )
-    }, [updateAddress, setArchiveBrowseAvailable])
+        setAvailability((previous) => ({ ...previous, archive: false }))
+        browseRef.current.setLifecycle("active")
+    }, [])
+
+    // The publication filter is refused (a hand-edited address, a role withdrawn since): the unfiltered
+    // list is loaded instead, and the reader is told. Focus stays where it is.
+    const handlePublicationRejected = useCallback(() => {
+        setAvailability((previous) => ({ ...previous, publication: false }))
+        setNotice(PUBLICATION_REFUSED_NOTICE)
+        browseRef.current.dropPublication()
+    }, [])
+
+    // The cursor no longer belongs to this request (an address from before a change, or edited): the
+    // first page of the same filters is loaded, once, and the reader is told.
+    const handleCursorRejected = useCallback(() => {
+        setNotice(CURSOR_RESET_NOTICE)
+        browseRef.current.restartPaging()
+    }, [])
+
+    const handleClaimGone = useCallback(() => setNotice(CLAIM_GONE_NOTICE), [])
+
+    // A claim opened from here records this list's own filters and page (never the party perspective,
+    // which the claim page's breadcrumb re-adds), so returning reopens the same page.
+    const linkState =
+        continuedListState(pathname, locationState, browse.listSearch) ?? undefined
+
+    function userChange(change: () => void) {
+        setNotice(null)
+        change()
+    }
 
     return (
         <KnowledgePage
@@ -331,13 +358,17 @@ function CampaignKnowledgeContent({
             parties={parties}
             partiesUndetermined={partiesUndetermined}
             includePublic={includePublic}
-            archiveBrowseAvailable={archiveBrowseAvailable}
+            archiveBrowseAvailable={availability.archive}
             lifecycle={lifecycle}
-            onViewChange={handleViewChange}
+            publicationBrowseAvailable={availability.publication}
+            publication={publication}
+            notice={notice}
+            onViewChange={(next) => userChange(() => browse.setView(next))}
             onQueryChange={setSearchInputValue}
-            onPartyChange={handlePartyChange}
-            onIncludePublicChange={setIncludePublic}
-            onLifecycleChange={handleLifecycleChange}
+            onPartyChange={(next) => userChange(() => updatePartyAddress(next, false))}
+            onIncludePublicChange={(next) => userChange(() => browse.setIncludePublic(next))}
+            onLifecycleChange={(next) => userChange(() => browse.setLifecycle(next))}
+            onPublicationChange={(next) => userChange(() => browse.setPublication(next))}
         >
             <KnowledgeItemsBoundary
                 campaignId={campaignId}
@@ -346,28 +377,34 @@ function CampaignKnowledgeContent({
                 partyId={partyId}
                 query={debouncedQuery}
                 knowledgeType={null}
-                cursor={cursor}
+                cursor={browse.cursor}
                 // The Public view *is* the public-only filter, so the
                 // opt-out never applies to it.
                 includePublic={includePublic || view === "public"}
                 lifecycle={lifecycle}
+                publication={publication}
                 onLifecycleRejected={handleLifecycleRejected}
+                onPublicationRejected={handlePublicationRejected}
+                onCursorRejected={handleCursorRejected}
+                onAvailability={setAvailability}
             >
-                {(page, refreshing) => (
+                {(page, refreshing, stale = false) => (
                     <KnowledgeItemList
                         campaignId={campaignId}
                         characterId={characterId}
                         partyId={partyId}
                         page={page}
                         refreshing={refreshing}
+                        stale={stale}
                         lifecycle={lifecycle}
-                        onArchiveBrowseAvailable={setArchiveBrowseAvailable}
-                        onNextPage={() =>
-                            setCursorState({
-                                signature: filterSignature,
-                                cursor: page.next_cursor,
-                            })
-                        }
+                        publication={publication}
+                        pageNumber={browse.pageNumber}
+                        linkState={linkState}
+                        onNextPage={() => {
+                            if (page.next_cursor !== null) browse.goToNextPage(page.next_cursor)
+                        }}
+                        onPreviousPage={browse.goToPreviousPage}
+                        onClaimGone={handleClaimGone}
                     />
                 )}
             </KnowledgeItemsBoundary>

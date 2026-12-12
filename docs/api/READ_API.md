@@ -381,7 +381,16 @@ generic entity DTO for detail.
   `cursor`.
 - **`/knowledge`** params: `view` (default `known`), `character_id`,
   `party_id`, `q` (over the viewer-safe statement), `type`
-  (`knowledge.knowledge_types.code`), `limit`, `cursor`.
+  (`knowledge.knowledge_types.code`), `include_public`, `lifecycle`
+  (`active`, `archived`, `all`), `publication` (`published`, `unpublished`),
+  `limit`, `cursor`. `lifecycle` other than `active` and every `publication`
+  value need the author-browse eligibility (baseline campaign `canon.edit`
+  and `world.canon.read_private`) and are otherwise refused (403
+  `archive_browse_forbidden` / `publication_browse_forbidden`); the response
+  carries `archive_browse_available` and `publication_browse_available`.
+  `publication=unpublished` with `lifecycle=archived|all` is a 422
+  `publication_lifecycle_conflict`. See ENTITY_LIFECYCLE "Archive browsing"
+  and "Publication filter".
 - **Ordering** — deterministic and stable: entity search
   `(lower(left(canonical_name, 200)), entity_id)`; relationships
   `(relationship_id)`; statement-ordered knowledge views
@@ -407,6 +416,16 @@ generic entity DTO for detail.
   `encode_cursor` raises rather than emit one that would not. A malformed
   / tampered / wrong-keyset / wrong-arity / over-long cursor → fixed
   **422 `invalid_cursor`**, non-disclosing (never echoes the value).
+  A **Knowledge** cursor additionally identifies its whole request scope
+  (P15-C21): its keyset name is `{base}:v2:{digest}` over the surface,
+  campaign, `view`, `character_id`, `party_id`, `q`, `type`,
+  `include_public`, `lifecycle` and `publication`
+  (`dnd_ai.api.knowledge.knowledge_cursor_keyset`; no user or role). A
+  well-formed cursor of either Knowledge family under another name,
+  including every name from before P15-C21, is a fixed **400
+  `cursor_filter_mismatch`** (`peek_cursor_keyset` reads the name without
+  trusting it); the client restarts from the first page. A cursor of another
+  endpoint family stays 422.
 - **No total count** on any browse response (UI_DESIGN.md §9). A page
   reports only whether `next_cursor` is non-null (over-fetch `limit + 1`,
   presence of the extra row is the "has next page" signal).

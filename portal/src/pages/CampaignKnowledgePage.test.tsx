@@ -251,6 +251,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
 
         expect(
@@ -312,6 +313,7 @@ describe("CampaignKnowledgePage", () => {
             "next-knowledge-page",
             true,
             "active",
+            null,
         )
 
         fireEvent.change(
@@ -337,6 +339,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
 
         typeInSearch("ossuary")
@@ -353,6 +356,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
 
         fireEvent.click(
@@ -384,6 +388,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
     })
 
@@ -550,6 +555,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
 
         act(() => {
@@ -568,6 +574,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
     })
 
@@ -641,6 +648,7 @@ describe("CampaignKnowledgePage", () => {
             "next-knowledge-page",
             true,
             "active",
+            null,
         )
 
         getSelectedCharacterId.mockReturnValue(
@@ -683,6 +691,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
 
         expect(
@@ -755,6 +764,7 @@ describe("CampaignKnowledgePage", () => {
             "next-knowledge-page",
             true,
             "active",
+            null,
         )
 
         fireEvent.click(
@@ -775,6 +785,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
 
         expect(
@@ -952,6 +963,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             false,
             "active",
+            null,
         )
 
         // Selecting a party adds that audience; it never re-enables or
@@ -979,6 +991,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             false,
             "active",
+            null,
         )
 
         // The public-only view ignores the opt-out.
@@ -1005,6 +1018,7 @@ describe("CampaignKnowledgePage", () => {
             null,
             true,
             "active",
+            null,
         )
     })
     describe("archived knowledge browsing", () => {
@@ -1049,6 +1063,7 @@ describe("CampaignKnowledgePage", () => {
                 "next-knowledge-page",
                 true,
                 "active",
+                null,
             )
 
             fireEvent.change(
@@ -1066,6 +1081,7 @@ describe("CampaignKnowledgePage", () => {
                 null,
                 true,
                 "archived",
+                null,
             )
             expect(screen.getByTestId("location")).toHaveTextContent(
                 "/app/campaign-a/knowledge?lifecycle=archived",
@@ -1096,6 +1112,7 @@ describe("CampaignKnowledgePage", () => {
                 null,
                 true,
                 "all",
+                null,
             )
             expect(
                 screen.getByRole("searchbox", { name: "Search" }),
@@ -1121,6 +1138,7 @@ describe("CampaignKnowledgePage", () => {
                 null,
                 true,
                 "active",
+                null,
             )
         })
 
@@ -1139,7 +1157,7 @@ describe("CampaignKnowledgePage", () => {
             typeInSearch("shard")
 
             expect(screen.getByTestId("location").textContent).toBe(
-                "/app/campaign-a/knowledge?view=rumors&lifecycle=archived&q=shard",
+                "/app/campaign-a/knowledge?view=rumors&q=shard&lifecycle=archived",
             )
 
             // Typing replaces; the lifecycle change was the last entry that was pushed.
@@ -1162,6 +1180,7 @@ describe("CampaignKnowledgePage", () => {
                 null,
                 true,
                 "active",
+                null,
             )
         })
 

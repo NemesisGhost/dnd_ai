@@ -105,6 +105,7 @@ describe("KnowledgeItemsBoundary", () => {
             "knowledge-cursor",
             true,
             "active",
+            null,
         )
     })
 

@@ -129,8 +129,22 @@ already be resolved decisions.
 
 import uuid
 from dataclasses import dataclass
+from typing import Final, Literal
 
 from sqlalchemy import Connection, text
+
+from dnd_ai.domain.authoring_responsibility import NEVER_PUBLISHED_STATUSES
+
+from .entity_lifecycle import REFERENCE_VISIBLE_CANON_STATUSES
+
+KnowledgePublication = Literal["published", "unpublished"]
+
+# The canon statuses each `publication` value selects, from the one definition of "never published"
+# and the one of "published history" -- never a second hand-written list (C21 plan section 5.1).
+_PUBLICATION_STATUSES: Final[dict[str, tuple[str, ...]]] = {
+    "published": tuple(REFERENCE_VISIBLE_CANON_STATUSES),
+    "unpublished": tuple(sorted(NEVER_PUBLISHED_STATUSES)),
+}
 
 KNOWN_KEYSET = "knowledge_by_statement"
 RECENT_KEYSET = "knowledge_recent"
@@ -262,6 +276,7 @@ def list_knowledge(
     after_record_id: uuid.UUID | None,
     include_public: bool = True,
     only_item_ids: frozenset[uuid.UUID] | None = None,
+    publication: KnowledgePublication | None = None,
 ) -> tuple[KnowledgeListItem, ...]:
     """Up to `limit + 1` visible knowledge records for `view`.
 
@@ -269,7 +284,10 @@ def list_knowledge(
     docstring): unless `include_public` is `False`, every view also returns
     the timeline's public items that fit it, whatever perspective the
     caller has or lacks. `only_item_ids` (archive browsing) restricts every source to exactly
-    those items, before precedence, search and the keyset cursor run. Only the audience-specific part of a view needs a
+    those items, before precedence, search and the keyset cursor run. `publication` narrows every
+    source to the claims whose canon status is published history (`published`) or never published
+    (`unpublished`), in the same statement and at the same point; it never widens what the caller
+    may see, which the other arguments decide first. Only the audience-specific part of a view needs a
     perspective; without one that part is simply empty — never an error,
     and never an existence hint. `view="public"` is the explicit
     public-only filter, so it returns an empty page when `include_public`
@@ -316,6 +334,9 @@ def list_knowledge(
         "gt_denied": list(ground_truth_denied_item_ids),
         "has_only": only_item_ids is not None,
         "only_ids": list(only_item_ids or ()),
+        "publication_statuses": (
+            None if publication is None else list(_PUBLICATION_STATUSES[publication])
+        ),
     }
 
     if view == "recent":
@@ -378,7 +399,7 @@ def _escape_like(term: str) -> str:
 def _item_filters(view: str) -> str:
     """The item-level `WHERE` predicates every candidate source applies
     before precedence is resolved: the caller's world, the view's own
-    rumor/settled split, the `type` filter, and the excluded (targeted
+    rumor/settled split, the `type` filter, the optional `publication` canon-status filter, and the excluded (targeted
     `campaign.view` deny + lifecycle-hidden) items. Each depends only on the
     item, never on which projection of it wins, so applying them per source
     cannot change which projection an item resolves to."""
@@ -392,6 +413,10 @@ def _item_filters(view: str) -> str:
           AND e.world_id = :world_id
           {view_clause}
           AND (CAST(:type_code AS text) IS NULL OR kt.code = CAST(:type_code AS text))
+          AND (CAST(:publication_statuses AS text[]) IS NULL OR EXISTS (
+                SELECT 1 FROM core.canon_statuses pcs
+                WHERE pcs.canon_status_id = e.canon_status_id
+                  AND pcs.code = ANY(CAST(:publication_statuses AS text[]))))
           AND NOT (ki.knowledge_item_id = ANY(CAST(:denied AS uuid[])))
           AND (NOT CAST(:has_only AS boolean)
                OR ki.knowledge_item_id = ANY(CAST(:only_ids AS uuid[])))

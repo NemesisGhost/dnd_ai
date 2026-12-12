@@ -12,6 +12,10 @@ export type KnowledgeView =
  * archived published history and are offered only when the server says `archive_browse_available`. */
 export type KnowledgeLifecycle = "active" | "archived" | "all"
 
+/** Narrows an author's list to published history or to never-published claims. Sent only when the
+ * server says `publication_browse_available`; `unpublished` is for the active lifecycle only. */
+export type KnowledgePublication = "published" | "unpublished"
+
 export type KnowledgeScope =
     | "canonical"
     | "party"
@@ -62,6 +66,9 @@ export interface KnowledgePage {
     next_cursor: string | null
     /** Server-computed: may this caller browse archived knowledge? Absent means no. */
     archive_browse_available?: boolean
+    /** Server-computed: may this caller send a `publication` filter? Absent (or anything but
+     * `true`) means no. The same standing as archive browsing, never inferred from a role label. */
+    publication_browse_available?: boolean
 }
 
 export interface KnowledgeSearchParameters {
@@ -78,6 +85,9 @@ export interface KnowledgeSearchParameters {
     /** Omitted (or `active`) sends nothing; the server rejects `archived`/`all` for an
      * ineligible caller. */
     lifecycle?: KnowledgeLifecycle
+    /** Omitted sends nothing. The server refuses it for an ineligible caller and refuses
+     * `unpublished` with a non-active lifecycle. */
+    publication?: KnowledgePublication | null
 }
 
 // Matches the backend's KnowledgeResponse (GET .../knowledge/{id}) —

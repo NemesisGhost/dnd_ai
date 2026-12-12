@@ -7,6 +7,7 @@ import { useNavigationDrawer } from "../hooks/useNavigationDrawer"
 import { WorkspaceHierarchyProvider } from "../context/WorkspaceHierarchyProvider"
 import { SelectedContextReconciler } from "../navigation/SelectedContextReconciler"
 import { SelectionArrivalProvider } from "../navigation/SelectionArrivalProvider"
+import { KnowledgeReturnJourneyObserver } from "../navigation/KnowledgeReturnJourneyObserver"
 import { AnnouncerProvider } from "../components/authoring/AnnouncerProvider"
 import type { AuthenticatedOutletContext } from "./useAuthenticatedSession"
 
@@ -28,6 +29,7 @@ export function AuthenticatedAppLayout() {
     <AnnouncerProvider>
     <WorkspaceHierarchyProvider>
     <SelectedContextReconciler />
+    <KnowledgeReturnJourneyObserver />
     <SelectionArrivalProvider>
     <div className="authenticated-shell">
       <PortalHeader drawer={drawer} drawerToggleRef={toggleRef} />

@@ -379,6 +379,26 @@ class ArchiveBrowseForbiddenError(ForbiddenError):
     safe_message = "You do not have permission to browse archived knowledge."
 
 
+class PublicationBrowseForbiddenError(ForbiddenError):
+    """An explicit Knowledge `publication` filter from a caller who may not browse unpublished claims
+    (the same standing as archive browsing: baseline campaign `canon.edit` and
+    `world.canon.read_private`). Rejected rather than ignored so a UI can never label results as
+    unpublished, and fixed so it is identical whether or not the world has any unpublished claim."""
+
+    error_code = "publication_browse_forbidden"
+    safe_message = "Filtering Knowledge by publication is not available to you."
+
+
+class PublicationLifecycleConflictError(ApiError):
+    """`publication=unpublished` combined with an archived or `all` lifecycle. Archive browsing is
+    published history only (DR-5), so the combination can never match; it is refused rather than
+    answered with a silently empty page. Only an eligible caller reaches this check."""
+
+    status_code = 422
+    error_code = "publication_lifecycle_conflict"
+    safe_message = "Unpublished claims cannot be combined with archived or all-lifecycle browsing."
+
+
 class RateLimitedError(UnauthorizedError):
     """Too many attempts for one IP/account combination within the current
     window (docs/PLAN.md §23.4/§23.5, Phase 11R workstream B —
@@ -416,6 +436,12 @@ _API_ERROR_CONTRACTS: dict[type[ApiError], _ErrorContract] = {
     ),
     ArchiveBrowseForbiddenError: _ErrorContract(
         403, "archive_browse_forbidden", ArchiveBrowseForbiddenError.safe_message
+    ),
+    PublicationBrowseForbiddenError: _ErrorContract(
+        403, "publication_browse_forbidden", PublicationBrowseForbiddenError.safe_message
+    ),
+    PublicationLifecycleConflictError: _ErrorContract(
+        422, "publication_lifecycle_conflict", PublicationLifecycleConflictError.safe_message
     ),
 }
 

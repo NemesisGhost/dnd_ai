@@ -3,8 +3,20 @@ import { breadcrumbModel } from "../../navigation/breadcrumbModel"
 import { useBreadcrumbLabelReader } from "../../navigation/BreadcrumbLabelContext"
 import "../authoring/authoring.css"
 
-// A recorded list search already on the link wins: the page's query is appended only to a bare path.
-const withQuery = (to: string, query: string): string => (to.includes("?") ? to : `${to}${query}`)
+// A recorded list search already on the link wins for every key it holds. The page's own query (the
+// perspective) is appended to a bare path, and to a recorded search only for the keys it lacks: the
+// list's filters and page come back as recorded, under the perspective the page is read under.
+function withQuery(to: string, query: string): string {
+    if (query === "") return to
+    const at = to.indexOf("?")
+    if (at < 0) return `${to}${query}`
+    const recorded = new URLSearchParams(to.slice(at + 1))
+    const additions = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query)
+    for (const [key, value] of additions) {
+        if (!recorded.has(key)) recorded.append(key, value)
+    }
+    return `${to.slice(0, at)}?${recorded.toString()}`
+}
 const sectionQuery = (section: string | undefined): string =>
     section === undefined ? "" : `?section=${encodeURIComponent(section)}`
 

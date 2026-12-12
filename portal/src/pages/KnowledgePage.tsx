@@ -5,7 +5,7 @@ import { MembershipClockUnsetNotice } from "../components/MembershipClockUnsetNo
 import { useCampaignCapability } from "../hooks/useCampaignCapability"
 import { useTaskLinkState } from "../navigation/useTaskLinkState"
 import type { AuthorizedParty } from "../types/bootstrap"
-import type { KnowledgeLifecycle, KnowledgeView } from "../types/knowledge"
+import type { KnowledgeLifecycle, KnowledgePublication, KnowledgeView } from "../types/knowledge"
 
 interface KnowledgePageProps {
     campaignId: string
@@ -24,6 +24,13 @@ interface KnowledgePageProps {
     archiveBrowseAvailable?: boolean
     lifecycle?: KnowledgeLifecycle
     onLifecycleChange?: (lifecycle: KnowledgeLifecycle) => void
+    /** The server's `publication_browse_available`. The Publication filter exists only when true. */
+    publicationBrowseAvailable?: boolean
+    /** The publication filter in effect (never set beside a non-active lifecycle). */
+    publication?: KnowledgePublication | null
+    onPublicationChange?: (publication: KnowledgePublication | null) => void
+    /** A one-time notice about what the page just did for the reader (a refused filter dropped). */
+    notice?: string | null
     children: ReactNode
 }
 
@@ -39,6 +46,12 @@ const viewOptions: ViewOption[] = [
     { value: "character_private", label: "Character private" },
     { value: "recent", label: "Recent" },
     { value: "public", label: "Public only" },
+]
+
+const publicationOptions: { value: KnowledgePublication | ""; label: string }[] = [
+    { value: "", label: "All" },
+    { value: "published", label: "Published" },
+    { value: "unpublished", label: "Unpublished" },
 ]
 
 const lifecycleOptions: { value: KnowledgeLifecycle; label: string }[] = [
@@ -62,6 +75,18 @@ function NewClaimLink({ campaignId }: { campaignId: string }) {
     )
 }
 
+// Archived drafts are not published history, so they are not listed here: they are in the review
+// queue's Archived filter. A step of the task the list is the page of. Its own component so the router
+// is only needed where the link is.
+function ArchivedDraftsLink({ campaignId }: { campaignId: string }) {
+    const taskState = useTaskLinkState()
+    return (
+        <Link to={`/app/${encodeURIComponent(campaignId)}/review?status=archived`} state={taskState}>
+            review queue&apos;s Archived filter
+        </Link>
+    )
+}
+
 export function KnowledgePage({
     campaignId,
     view,
@@ -77,6 +102,10 @@ export function KnowledgePage({
     archiveBrowseAvailable = false,
     lifecycle = "active",
     onLifecycleChange,
+    publicationBrowseAvailable = false,
+    publication = null,
+    onPublicationChange,
+    notice = null,
     children,
 }: KnowledgePageProps) {
     const canAuthor = useCampaignCapability(campaignId, "canon.edit")
@@ -85,6 +114,8 @@ export function KnowledgePage({
     const partySelectId = useId()
     const includePublicId = useId()
     const lifecycleSelectId = useId()
+    const publicationSelectId = useId()
+    const publicationNoteId = useId()
     const publicOnly = view === "public"
 
     const hasParties = parties.length > 0
@@ -157,6 +188,50 @@ export function KnowledgePage({
                                 </option>
                             ))}
                         </select>
+                    </div>
+                ) : null}
+
+                {publicationBrowseAvailable && onPublicationChange !== undefined ? (
+                    <div className="knowledge-page__field">
+                        <label htmlFor={publicationSelectId}>
+                            Publication
+                        </label>
+                        {lifecycle === "active" ? (
+                            <select
+                                id={publicationSelectId}
+                                value={publication ?? ""}
+                                onChange={(event) => {
+                                    const value = event.currentTarget.value
+                                    onPublicationChange(
+                                        value === "published" || value === "unpublished"
+                                            ? value
+                                            : null,
+                                    )
+                                }}
+                            >
+                                {publicationOptions.map((option) => (
+                                    <option key={option.value} value={option.value}>
+                                        {option.label}
+                                    </option>
+                                ))}
+                            </select>
+                        ) : (
+                            <>
+                                <select
+                                    id={publicationSelectId}
+                                    value=""
+                                    disabled
+                                    aria-describedby={publicationNoteId}
+                                >
+                                    <option value="">Published history only</option>
+                                </select>
+                                <p id={publicationNoteId}>
+                                    Archived knowledge is published history. Archived drafts are in the{" "}
+                                    <ArchivedDraftsLink campaignId={campaignId} />
+                                    .
+                                </p>
+                            </>
+                        )}
                     </div>
                 ) : null}
 
@@ -234,6 +309,10 @@ export function KnowledgePage({
                     </label>
                 </div>
             </div>
+
+            <p role="status" aria-live="polite" className="knowledge-page__notice">
+                {notice}
+            </p>
 
             {children}
         </section>

@@ -150,9 +150,94 @@ def test_the_responsibility_module_is_a_pure_rule() -> None:
             "queries/character_authoring.py",
             "queries/character_private_read.py",  # the private-read decision (correction F-3)
             "queries/entity_lifecycle.py",
+            "queries/knowledge_browse.py",  # NEVER_PUBLISHED_STATUSES only: the unpublished filter's status set (P15-C21-S01-T01)
             "queries/pc_visibility.py",  # the in-statement visibility gate (correction C-3)
         ]
     )
+
+
+# P15-C21 F-C21-CP-1: an importer path in the list above is not a dependency pin. These importers may use only the
+# listed symbols of the responsibility module (never a decision function), so a new dependency is a reviewed change.
+SYMBOL_ONLY_IMPORTERS = {
+    "queries/knowledge_browse.py": {"NEVER_PUBLISHED_STATUSES"},
+}
+_MODULE = "authoring_responsibility"
+
+
+def _responsibility_dependency_violations(source: str, allowed: set[str]) -> list[str]:
+    """Every way `source` reaches the responsibility module other than `from <it> import <allowed symbol>`.
+
+    An alias (`import X as Y`) still names the original symbol, so it is judged by that name. Whole-module forms
+    (`import a.authoring_responsibility`, `from a import authoring_responsibility`), star imports and a module name
+    inside a string (a dynamic import, or a docstring) are refused outright, because each would reach every decision
+    function without naming one.
+    """
+    violations: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom):
+            from_module = (node.module or "").split(".")[-1] == _MODULE
+            for alias in node.names:
+                if from_module and alias.name in allowed:
+                    continue
+                if from_module:
+                    violations.append(f"imports {alias.name}")
+                elif alias.name == _MODULE:
+                    violations.append("imports the whole module")
+        elif isinstance(node, ast.Import):
+            violations.extend(
+                "imports the whole module"
+                for alias in node.names
+                if alias.name.split(".")[-1] == _MODULE
+            )
+        elif (
+            isinstance(node, ast.Constant) and isinstance(node.value, str) and _MODULE in node.value
+        ):
+            violations.append("names the module in a string")
+    return violations
+
+
+@pytest.mark.parametrize("module", sorted(SYMBOL_ONLY_IMPORTERS))
+def test_symbol_only_importers_use_only_their_approved_symbols(module: str) -> None:
+    source = (_SRC / module).read_text(encoding="utf-8")
+    assert not _responsibility_dependency_violations(source, SYMBOL_ONLY_IMPORTERS[module]), (
+        f"{module} may import only {sorted(SYMBOL_ONLY_IMPORTERS[module])} from the authoring-responsibility module"
+    )
+
+
+_BASE = "dnd_ai.domain.authoring_responsibility"
+_DECIDE = ["imports decide_player_character_action"]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (f"from {_BASE} import NEVER_PUBLISHED_STATUSES\n", []),
+        (f"from {_BASE} import NEVER_PUBLISHED_STATUSES as statuses\n", []),
+        (
+            f"from {_BASE} import NEVER_PUBLISHED_STATUSES, decide_player_character_action\n",
+            _DECIDE,
+        ),
+        (f"from {_BASE} import decide_player_character_action\n", _DECIDE),
+        (f"from {_BASE} import decide_player_character_action as harmless\n", _DECIDE),
+        ("from ..domain.authoring_responsibility import decide_player_character_action\n", _DECIDE),
+        (f"from {_BASE} import *\n", ["imports *"]),
+        ("from . import authoring_responsibility\n", ["imports the whole module"]),
+        (
+            "from dnd_ai.domain import authoring_responsibility as ar\n",
+            ["imports the whole module"],
+        ),
+        (f"import {_BASE}\n", ["imports the whole module"]),
+        (f"import {_BASE} as ar\n", ["imports the whole module"]),
+        (
+            f"import importlib\nimportlib.import_module('{_BASE}')\n",
+            ["names the module in a string"],
+        ),
+    ],
+)
+def test_the_symbol_guard_refuses_every_import_form_but_the_approved_symbol(
+    source: str, expected: list[str]
+) -> None:
+    assert _responsibility_dependency_violations(source, {"NEVER_PUBLISHED_STATUSES"}) == expected
 
 
 def test_the_vocabulary_is_exactly_the_migrations_seeds() -> None:

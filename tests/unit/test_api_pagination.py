@@ -19,6 +19,7 @@ from dnd_ai.api.pagination import (
     decode_cursor,
     decode_typed_cursor,
     encode_cursor,
+    peek_cursor_keyset,
 )
 
 pytestmark = pytest.mark.unit
@@ -249,3 +250,32 @@ def test_build_page_rejects_a_bad_limit() -> None:
 
 def test_page_size_bounds_are_sane() -> None:
     assert 1 <= DEFAULT_PAGE_SIZE <= MAX_PAGE_SIZE
+
+
+def test_peek_returns_the_keyset_name_of_a_wellformed_envelope_without_validating_it() -> None:
+    # The name is the client's claim: any string is returned, whatever it means to the caller, and
+    # the values are not looked at (the caller still decodes against its own expected keyset).
+    assert peek_cursor_keyset(encode_cursor("some_family:v2:abcd", ["x", uuid.uuid4()])) == (
+        "some_family:v2:abcd"
+    )
+    assert peek_cursor_keyset(encode_cursor("k", [])) == "k"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        None,
+        "",
+        "!!!not-base64!!!",
+        base64.urlsafe_b64encode(b"not json").decode().rstrip("="),
+        base64.urlsafe_b64encode(b'{"a":1}').decode().rstrip("="),
+        base64.urlsafe_b64encode(b'[2,"k",[]]').decode().rstrip("="),  # wrong version
+        base64.urlsafe_b64encode(b"[1,5,[]]").decode().rstrip("="),  # keyset not a string
+        base64.urlsafe_b64encode(b'[1,"k","x"]').decode().rstrip("="),  # values not a list
+        base64.urlsafe_b64encode(b'[1,"k"]').decode().rstrip("="),  # wrong shape
+        base64.urlsafe_b64encode(b"\xff\xfe").decode().rstrip("="),  # not UTF-8
+        "A" * (_MAX_CURSOR_BYTES + 1),
+    ],
+)
+def test_peek_is_none_for_anything_that_is_not_a_cursor_envelope(bad: str | None) -> None:
+    assert peek_cursor_keyset(bad) is None

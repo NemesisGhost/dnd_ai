@@ -112,6 +112,35 @@ describe("TaskBreadcrumb links", () => {
     })
 })
 
+describe("TaskBreadcrumb recorded list searches", () => {
+    it("keeps a recorded search and adds only the perspective keys it lacks", async () => {
+        const state = {
+            task: {
+                v: 1,
+                root: "knowledge",
+                scope: { campaignId: C },
+                trail: [],
+                list: { route: "knowledge.list", search: "?publication=unpublished&cursor=c1&cursor=c2" },
+            },
+        }
+        const router = createMemoryRouter(
+            [
+                {
+                    path: "/app/:campaignId/knowledge/:knowledgeItemId",
+                    element: <TaskBreadcrumb current="Claim" queries={{ "knowledge.list": "?party_id=p1&publication=published" }} />,
+                },
+            ],
+            { initialEntries: [{ pathname: `/app/${C}/knowledge/k1`, state }] },
+        )
+        render(<RouterProvider router={router} />)
+
+        const link = screen.getByRole("link", { name: "Knowledge" })
+        expect(link.getAttribute("href")).toBe(
+            `/app/${C}/knowledge?publication=unpublished&cursor=c1&cursor=c2&party_id=p1`,
+        )
+    })
+})
+
 describe("TaskBreadcrumb history", () => {
     const fromList = continuedState(`${base}/parties`, undefined)!
     const fromDetail = continuedState(`${base}/parties/${P}`, fromList)!

@@ -27,6 +27,7 @@ from sqlalchemy import Connection, Engine, text
 from dnd_ai.api.app import create_app
 from dnd_ai.api.auth import get_authenticated_user_id
 from dnd_ai.api.deps import get_engine
+from dnd_ai.api.knowledge import knowledge_cursor_keyset
 from tests.factories import (
     lookup_id,
     make_campaign,
@@ -485,7 +486,12 @@ def test_no_perspective_yields_only_public_knowledge_not_an_error(
     assert [i["knowledge_item_id"] for i in body["items"]] == [str(f.public_id)]
     assert body["items"][0]["scope"] == "public"
     assert body["next_cursor"] is None
-    assert opted_out == {"items": [], "next_cursor": None, "archive_browse_available": False}
+    assert opted_out == {
+        "items": [],
+        "next_cursor": None,
+        "archive_browse_available": False,
+        "publication_browse_available": False,
+    }
 
 
 def test_a_mismatched_perspective_is_rejected(
@@ -960,9 +966,6 @@ def _forged_knowledge_cursor(keyset: str, values: list[object]) -> str:
             "knowledge_recent",
             [True, "11111111-1111-1111-1111-111111111111"],
         ),  # bool for int
-        # A cursor shaped for the *other* view/keyset:
-        ("recent", "knowledge_by_statement", ["a bridge", "11111111-1111-1111-1111-111111111111"]),
-        ("known", "knowledge_recent", [5, "11111111-1111-1111-1111-111111111111"]),
     ],
 )
 def test_a_wellformed_cursor_with_bad_values_is_422_not_500(
@@ -972,6 +975,55 @@ def test_a_wellformed_cursor_with_bad_values_is_422_not_500(
     keyset: str,
     values: list[object],
 ) -> None:
+    # Test grading (C21-S01-T01): the cursor's keyset name now identifies the whole request scope
+    # (plan section 5.3), so a forged cursor reaches the value checks only when it carries *this*
+    # request's name. The forgery therefore uses that name, which is what keeps the failure mode
+    # this test protects -- well-formed envelope, bad values, must be 422 and never 500 --
+    # reachable. Exposure 2 (a client or proxy altering a cursor), consequence 2 (a 500 on a
+    # public list route), evidence 3 (the only direct check of per-field validation on this route).
+    scoped_keyset = knowledge_cursor_keyset(
+        base=keyset,
+        surface=("list",),
+        campaign_id=f.campaign_id,
+        view=view,
+        character_id=f.character_id,
+        party_id=f.party_id,
+        q=None,
+        type=None,
+        include_public=True,
+        lifecycle="active",
+        publication=None,
+    )
+    with client_factory(f.player_user_id) as client:
+        response = client.get(
+            _url(f),
+            params={
+                "view": view,
+                **_perspective(f),
+                "cursor": _forged_knowledge_cursor(scoped_keyset, values),
+            },
+        )
+    assert response.status_code == 422, response.text
+    assert response.json()["error"]["code"] == "invalid_cursor"
+
+
+@pytest.mark.parametrize(
+    ("view", "keyset", "values"),
+    [
+        ("recent", "knowledge_by_statement", ["a bridge", "11111111-1111-1111-1111-111111111111"]),
+        ("known", "knowledge_recent", [5, "11111111-1111-1111-1111-111111111111"]),
+    ],
+)
+def test_a_cursor_of_the_other_knowledge_sort_family_is_a_filter_mismatch(
+    client_factory: Callable[[uuid.UUID], TestClient],
+    f: Fixture,
+    view: str,
+    keyset: str,
+    values: list[object],
+) -> None:
+    # Test grading (C21-S01-T01, C21-R3): these two cases were 422 `invalid_cursor` before; a
+    # well-formed cursor of either Knowledge family under another keyset name is now the 400
+    # restart signal (plan section 5.3). Exposure 2, consequence 1, evidence 2 (the family rule).
     with client_factory(f.player_user_id) as client:
         response = client.get(
             _url(f),
@@ -981,8 +1033,8 @@ def test_a_wellformed_cursor_with_bad_values_is_422_not_500(
                 "cursor": _forged_knowledge_cursor(keyset, values),
             },
         )
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "invalid_cursor"
+    assert response.status_code == 400, response.text
+    assert response.json()["error"]["code"] == "cursor_filter_mismatch"
 
 
 def test_a_valid_recent_cursor_still_paginates(
@@ -1526,6 +1578,7 @@ def test_include_public_false_explicitly_excludes_public_records(
         "items": [],
         "next_cursor": None,
         "archive_browse_available": False,
+        "publication_browse_available": False,
     }
     # `view=public` stays the public-only filter even with a perspective.
     assert _ids(public_only) == [str(f.public_id)]
@@ -1630,7 +1683,12 @@ def test_public_records_keep_targeted_denies_and_lifecycle_restrictions(
     with client_factory(f.player_user_id) as client:
         listed = client.get(_url(f), params={"limit": 100}).json()
         detail = client.get(f"/campaigns/{f.campaign_id}/knowledge/{f.public_id}")
-    assert listed == {"items": [], "next_cursor": None, "archive_browse_available": False}
+    assert listed == {
+        "items": [],
+        "next_cursor": None,
+        "archive_browse_available": False,
+        "publication_browse_available": False,
+    }
     assert detail.status_code == 404
 
 

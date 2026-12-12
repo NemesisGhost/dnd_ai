@@ -247,12 +247,25 @@ describe("KnowledgeCard", () => {
         for (const state of [
             {},
             { lifecycle_status: "active", canon_status: "canon" },
-            { lifecycle_status: "active", canon_status: "draft" },
         ]) {
             const { unmount } = renderCard({ ...baseItem, ...state })
 
-            expect(screen.queryByText(/Archived|Superseded|Deprecated|Draft/)).not.toBeInTheDocument()
+            expect(screen.queryByText(/Archived|Superseded|Deprecated|Draft|In review|Approved|Rejected/)).not.toBeInTheDocument()
             unmount()
         }
+    })
+
+    // The authoring state is sent to ground-truth callers only; where it is sent, a claim that was
+    // never published says so, in words, in the card's accessible name as well.
+    it.each([
+        ["draft", "Draft"],
+        ["proposed", "In review"],
+        ["approved", "Approved"],
+        ["rejected", "Rejected"],
+    ])("badges a never-published %s claim as %s", (canonStatus, label) => {
+        renderCard({ ...baseItem, lifecycle_status: "active", canon_status: canonStatus })
+
+        expect(screen.getByText(label)).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: new RegExp(`, ${label}$`) })).toBeInTheDocument()
     })
 })

@@ -36,6 +36,9 @@ describe("list state contracts", () => {
         ["itemDefinitions.list", "?category=weapon&homebrew=1"],
         ["parties.list", ""],
         ["quests.list", "?"],
+        ["knowledge.list", ""],
+        ["knowledge.list", "?view=rumors&q=shard&lifecycle=all&publication=unpublished&include_public=false"],
+        ["knowledge.list", "?publication=published&cursor=abc&cursor=def"],
     ])("accepts what %s produces: %s", (route, search) => {
         expect(isValidListSearch(route, search)).toBe(true)
     })
@@ -60,6 +63,13 @@ describe("list state contracts", () => {
         ["items.list", "?page=2"],
         ["quests.list", "?character_id=ch1&party_id=p1"],
         ["knowledge.list", "?party_id=p1"],
+        ["knowledge.list", "?character_id=ch1"],
+        ["knowledge.list", "?publication=draft"],
+        ["knowledge.list", "?publication=unpublished&publication=published"],
+        ["knowledge.list", "?view=nope"],
+        ["knowledge.list", "?lifecycle=deleted"],
+        ["knowledge.list", "?include_public=true"],
+        ["knowledge.list", "?cursor=has%20space"],
         ["characters.index", "?type=npc"],
         ["parties.detail", ""],
         ["nope", ""],

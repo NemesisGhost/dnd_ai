@@ -188,6 +188,32 @@ def decode_cursor(raw: str | None, *, keyset: str, arity: int) -> tuple[CursorVa
     return tuple(values)
 
 
+def peek_cursor_keyset(raw: str | None) -> str | None:
+    """The keyset name a well-formed cursor envelope carries, **without trusting it**, or `None`
+    when `raw` is absent or is not a cursor envelope this module could have produced (bad size,
+    base64, JSON, version or shape).
+
+    It exists for one caller decision only: telling "a cursor for another filter of this same list"
+    (the caller's 400) from "not a cursor of this list at all" (the 422 `decode_typed_cursor` raises).
+    The name is a claim made by the client; nothing is authorized or positioned from it, and the
+    caller still passes the cursor through `decode_typed_cursor` against its own expected keyset."""
+    if raw is None or raw == "" or len(raw) > _MAX_CURSOR_BYTES:
+        return None
+    try:
+        parsed = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+    except (binascii.Error, ValueError):
+        return None
+    if (
+        not isinstance(parsed, list)
+        or len(parsed) != 3
+        or parsed[0] != _CURSOR_VERSION
+        or not isinstance(parsed[1], str)
+        or not isinstance(parsed[2], list)
+    ):
+        return None
+    return parsed[1]
+
+
 # The per-position schema an endpoint declares for its own cursor. Once
 # `decode_cursor` has validated the opaque envelope and that every element
 # is a JSON scalar (`str` / `int` / `None`, never `bool`), `decode_typed_
