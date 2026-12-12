@@ -140,6 +140,22 @@ Guide tasks M1 to M3 have 21 steps, each with one checklist row and one `Unexecu
 - **Traceability/evidence:** the checklist has 187 unique IDs, with 29 FEAT rows. M1–M3 contain 21 guide steps, each mapping one-to-one to a checklist row and ledger row. All 101 rows in the C22 RC1 run section of the acceptance ledger remain `Unexecuted`, with J/D/S/H/A columns separate. The earlier draft count of 108 was incorrect; the ledger C22 run section contains 101 rows. Executable paths and tests are unchanged from RC1 `591a19ba4738a17fc29e2ee42d1420b2f99b190c`. Impact sets remain judgment-based; rerun affected checks where dependency is uncertain.
 - **Disposition:** F-C22-012 and F-C22-014 are resolved. F-C22-013 remains open at its original 6/10 Medium grade because the M1.f real-boundary setup is not valid as described, its impact sets omit an affected page, and the M2.d scripted evidence does not cover the second A4 ordering while V-FEAT-20 declares both J and S. Overall S01 remains **CHANGES REQUIRED**. No product validation, browser journey, suite, database, migration or CI run was done. S02 validation is ineligible until the bounded documentation correction is made and focused independent re-review confirms it; the accepted S02 checks do not need to wait for unrelated owner questions.
 
+### 3.9 Remaining F-C22-013 correction (Sonnet, 2026-12-12)
+
+Correction commit `1e0b99c01f6b8906638a01e613035aa65598fcac`. **F-C22-013 is corrected and ready for focused re-review. It is not closed, and S01 is not passed.** The CHANGES REQUIRED verdict and the 6/10 Medium grade in §3.8 are unchanged. F-C22-012 and F-C22-014 stay resolved and were not reopened.
+
+| Point | Correction | Evidence boundary |
+|---|---|---|
+| M1.f | Labelled simulated client recovery (fulfilled 404). The real party boundary is identified on V-ACC-04: PLAYER-A, current party membership, Knowledge detail 200 then 404. | The simulation shows client recovery only. The named database test asserts the guard on bootstrap and the Knowledge collection, not the detail route, so the detail request is still to be made. No step gives a real party-scoped 404 on the post-save path. |
+| M1.e | Remove campaign `canon.edit` (GM role) while the Player role keeps viewing. Expected: detail 404 for the unpublished claim, authoring and lifecycle 403. | Traced from `api/knowledge.py`, `api/knowledge_authoring.py`, `api/entity_lifecycle.py` and `queries/entity_lifecycle.py`; not run. Fulfilled 403/404 variants are recorded separately as simulated. |
+| Impact sets | V-FEAT-16 and V-FEAT-17 add `CampaignKnowledgeDetailPage`, with `CharacterPerspectiveContext`, `navigationHolds` and `useSessionBootstrap`. Noted in guide M1 and ledger L-M1g. | Judgments, not dependency analysis. |
+| M2.d | Order 2 scripts C03-S02 A4: the check read for X is captured and held, Y is saved and confirmed, then X is released. | Real server answers, scripted timing. The page cancels the check read, so the browser shows cancellation and no overwrite; ignoring a delivered late result stays the A4 unit test (J). |
+
+- **One difference from §3.8.** It states that removing only `world.canon.read_private` does not revoke the canonical detail read while `canon.edit` remains. By the source that holds for a published claim; for an unpublished one the detail is hidden too (`queries/entity_lifecycle.py`, `lifecycle_hidden_entity_ids`). M1.e does not use that variant either way.
+- **Also fixed.** M1.f named the address parameters `characterId` and `partyId`; the portal reads `character_id` and `party_id`.
+- No step has been run. Every product-validation row remains `Unexecuted`.
+
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |

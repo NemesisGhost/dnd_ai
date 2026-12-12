@@ -487,6 +487,16 @@ Use §10.1's gate, environment and stop rules, with the slice's §7 table and §
 
 **Status: S01 remains CHANGES REQUIRED.** **Next eligible action:** bounded documentation correction for F-C22-013, then focused independent re-review. S02 validation has not begun and remains ineligible.
 
+### 11.7 Remaining F-C22-013 correction (Sonnet, 2026-12-12)
+
+- **Range:** baseline `6b21a149d1700b196e3ef6f2241e7542223a341e`; correction `1e0b99c01f6b8906638a01e613035aa65598fcac`; this records commit follows it.
+- **Changed:** guide M1.e, M1.f and M2.d, rows V-FEAT-15, 16, 17, 20 and V-ACC-04, and the notes of four ledger rows. Details and evidence boundaries: [validation record §3.9](p15-c22-validation-record.md#39-remaining-f-c22-013-correction-sonnet-2026-12-12). Checklist stays 187 rows, 21 M steps.
+- **Checks on the correction content:** documentation checker, `uv lock --check`, `cr-at-eol` whitespace, unique checklist IDs and counts, one-to-one M step mapping, M ledger rows `Unexecuted`.
+- **Not done:** no product suite, browser, database, migration or CI run; no PR, merge or activation; S02 not begun.
+
+**Status: F-C22-013 corrected, ready for focused re-review. S01 remains CHANGES REQUIRED until then.** **Next eligible action:** focused independent re-review of F-C22-013 over `6b21a149..` this records commit.
+
+
 ## 12. Superseded planning decisions (revision 1)
 
 Superseded by the owner clarification of 2026-12-12. Kept as history; nothing in revision 1 was executed.
