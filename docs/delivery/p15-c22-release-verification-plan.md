@@ -467,6 +467,15 @@ Use §10.1's gate, environment and stop rules, with the slice's §7 table and §
 - **Preserved history:** the original C21 F-C21-CP-1 score (4/10 Medium), the PR-before-review ordering deviation, and both attempts of run `48933446871` remain unchanged in C21 records. No sequence is retroactively labeled compliant.
 - **Not done:** no checklist/guide implementation edits, product validation, suite, database, browser, migration, PR, merge, activation or C22 start. Owner acceptance remains separate.
 
+### 11.5 S01 corrections for F-C22-012/013/014 (Sonnet, 2026-12-12)
+
+- **Range:** baseline `ac83dc007bf24bcc1ff6c4cbeae19d56f52f23d7`; correction `32588e1644dddf28b14e23cd97ce89266ff62de0`; this records commit follows it.
+- **Changed:** checklist (169 to 187 rows; FEAT 11 to 29), guide section M (tasks M1–M3), 21 ledger rows, the S02-T04 row in §7, and the F-C22-003 wording. Details: [validation record §3.7](p15-c22-validation-record.md#37-corrections-to-f-c22-012-f-c22-013-and-f-c22-014-sonnet-2026-12-12).
+- **Checks on the correction content:** documentation checker, plain and `cr-at-eol` whitespace checks, changed-table column counts, unique checklist IDs and area counts, one-to-one guide, checklist and ledger step mapping, every C22 ledger row `Unexecuted`, every C03-S01 A/B, C03-S02 A and C06 F case cited. `uv lock --check` passed. `git diff --stat 591a19ba..32588e16` over the executable paths and tests is empty.
+- **Not done:** no product test, browser journey, database, migration or CI run; no PR, merge or activation; S02 not begun.
+
+**Status: corrections made; S01 is ready for independent re-review.** **Next eligible action:** a focused re-review of F-C22-012, F-C22-013 and F-C22-014 over `ac83dc00..` this records commit.
+
 ## 12. Superseded planning decisions (revision 1)
 
 Superseded by the owner clarification of 2026-12-12. Kept as history; nothing in revision 1 was executed.

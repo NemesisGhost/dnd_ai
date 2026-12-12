@@ -116,6 +116,18 @@ For each: found in S01-T01, C22-RC1, document review; no reproduction; severity 
 - Guide K1 and K2 and ledger rows 10.* and 31.* already carried the DR-1 amendment before S01; T02 added the source citation only.
 - DEF-001, DEF-005 and DEF-006 have implemented fixes whose closure the defect register does not record. They stay open Mediums here.
 
+### 3.7 Corrections to F-C22-012, F-C22-013 and F-C22-014 (Sonnet, 2026-12-12)
+
+Correction commit `32588e1644dddf28b14e23cd97ce89266ff62de0`. **All three are corrected and await independent re-review. None is closed, and S01 is not passed.** Original grades (6, 6 and 4) and the review text above are unchanged.
+
+| Finding | Correction |
+|---|---|
+| F-C22-012 | V-FEAT-07 narrowed to the core run; V-FEAT-23 to V-FEAT-29 cover deduplication, address and Back/Forward, focus and announcement, stale reads, states, the first-100 notice and picker eligibility, from C06 plan §3.2, F1–F14 and C06-1. Impact set now includes the picker paths. Runnable as guide task M3. |
+| F-C22-013 | V-FEAT-01 and 02 narrowed to their core runs; V-FEAT-12 to V-FEAT-22 cover C03-S01 A and B cases with R1 and R2, and C03-S02 A cases with S02-R1 and F-S02-1. Runnable as guide tasks M1 and M2. Hook-only cases (C03-S01 B10, B14, B15, A13, A14; C03-S02 A3) stay automated (J). |
+| F-C22-014 | V-DEF-04 and F-C22-003 state that redemption is bearer-token based (access control §3m); only issuer recovery, duplicate handling and revoke/reissue after a lost response are open. |
+
+Guide tasks M1 to M3 have 21 steps, each with one checklist row and one `Unexecuted` ledger row. No step has been run, so their feasibility is from document and plan reading: the party-recheck setup (M1.f) and the role changes used to obtain a real 403 or 404 (M1.e) are the likeliest to need adjustment when first executed.
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
