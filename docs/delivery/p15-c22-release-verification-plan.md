@@ -509,6 +509,16 @@ Use §10.1's gate, environment and stop rules, with the slice's §7 table and §
 **Status: S01 remains CHANGES REQUIRED.** **Next eligible action:** document the membership end time for the current-clock result, then obtain focused independent review. S02 product validation remains unstarted and ineligible.
 
 
+### 11.9 F-C22-013 membership-time setup (Sonnet, 2026-12-12)
+
+- **Range:** baseline `07afa55b150253d96576db2cc3c89446faa6ae16`; correction `3cfdf94cd97287518b9004b78dca52f4c46642d1`; this records commit follows it.
+- **Changed:** guide M1.f and M1 "Membership timing" (shared with V-ACC-04), the V-ACC-04 expected text and the L-M1f note. Details: [validation record §3.11](p15-c22-validation-record.md#311-f-c22-013-membership-time-setup-sonnet-2026-12-12). Checklist stays 187 rows, 21 M steps.
+- **Checks on the correction content:** documentation checker, plain and `cr-at-eol` whitespace checks, unique checklist IDs, one-to-one M step mapping, M ledger rows `Unexecuted`.
+- **Not done:** no product test, browser, database, migration or CI run; no PR, merge or activation; S02 not begun.
+
+**Status: F-C22-013 corrected, ready for focused re-review. S01 remains CHANGES REQUIRED until then.** **Next eligible action:** focused independent re-review of F-C22-013 over `07afa55b..` this records commit.
+
+
 ## 12. Superseded planning decisions (revision 1)
 
 Superseded by the owner clarification of 2026-12-12. Kept as history; nothing in revision 1 was executed.

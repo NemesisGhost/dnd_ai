@@ -168,6 +168,15 @@ Correction commit `1e0b99c01f6b8906638a01e613035aa65598fcac`. **F-C22-013 is cor
 - **Disposition:** F-C22-013 remains open at original 6/10 Medium because M1.f and V-ACC-04 do not specify the effective leave time needed to produce the promised session/detail change at the campaign clock. The remainder of the correction is acceptable for documentation readiness. Overall S01 remains **CHANGES REQUIRED**; S02 validation is not eligible until that bounded time setup is documented and independently re-reviewed. No product test, browser journey, database, migration or CI was run. Earlier findings, scores, and dispositions remain historical.
 
 
+### 3.11 F-C22-013 membership-time setup (Sonnet, 2026-12-12)
+
+Correction commit `3cfdf94cd97287518b9004b78dca52f4c46642d1`. **F-C22-013 is corrected and ready for focused re-review. It is not closed, and S01 is not passed.** The CHANGES REQUIRED verdict and the 6/10 Medium grade in §3.10 are unchanged. No other finding or accepted correction was reopened.
+
+- **Setup added (guide M1, "Membership timing"):** record the current effective world time T; require Mara's join J < T; read positively while the membership includes T; end it with `effective_to_world_time_id` = T; keep the clock at T and read the session again; then the session lists no Lantern-Bearers under Mara and the detail request naming her and that party answers 404.
+- **Command rule checked:** `end_party_membership` (`commands/party_members.py`) refuses an end at or before the join, so J < T is required. Restoring Mara at T makes J = T, so a later run first advances the clock.
+- **Evidence kept separate:** M1.f remains simulated client recovery (its 404 is fulfilled); V-ACC-04 remains the real authorization journey. Neither has been executed.
+
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
