@@ -1065,6 +1065,61 @@ Added for the C22 run (P15-C22-S01-T02). Expectations come from the sources each
 
 ---
 
+## M. Read recovery, startup preference and world filter (C03 and C06)
+
+Added under F-C22-012 and F-C22-013. Sources are cited on each [checklist](p15-c22-validation-checklist.md) row named in the step. Run on the disposable stack, after L, with the browser's Network log preserved.
+
+**Scripted browser (S).** Every step is written to be scripted: *hold* a request (delay it until released), *fail* it (abort or 500) or *refuse* it, by Playwright request routing or DevTools request blocking (which can only fail). Prefer a real access change to a fulfilled 403 or 404; a fulfilled status shows how the portal behaves, not that the server would refuse. Count writes in the Network log for every step, and record every message the announcer emits.
+
+**Not shown by these steps.** Hearing the announcements and seeing focus with assistive technology is V-AX-04 (TC-55); keyboard, 320 px and zoom are V-AX-01, V-AX-03 (C06 and C03 §7.3). Hook-level cases B10, B14, B15, A13, A14 (C03-S01) and A3 (C03-S02) are automated (J) only.
+
+### Task M1 — Knowledge read recovery
+- **Persona:** GM (canon edit). **Route:** Knowledge → a throwaway draft claim `M recovery` about The Archive → **Prepare → Claim**. Requests: `POST …/authoring/knowledge/<K>/update`; read-backs `GET …/authoring/knowledge/<K>` (authoring), `GET …/knowledge/<K>` (detail) and the lifecycle GET (copy the URLs from a reload).
+
+| Step (ledger) | Setup and actions | Expected, and what stays protected |
+|---|---|---|
+| **M1.a** (L-M1a) · V-FEAT-01 | Fail the detail GET. Change the statement and save. Release the fault and press **Load latest**. | One POST. A saved-but-behind notice, then "Knowledge claim saved" exactly once. |
+| **M1.b** (L-M1b) · V-FEAT-12 | Repeat save with, in turn: detail failing; authoring failing; both failing. In each, type a further change. With detail only failing, save again. With authoring only recovered (detail still failing) press **Load latest**. Then **submit for review** with the detail GET failing, and on a second claim with the authoring GET failing. | The notice names only what is behind. Detail-only: Save enabled and the second POST carries the newly read `expected_row_version`. Authoring outstanding: Save disabled, typed text kept as unsaved. Lifecycle steps are offered only from a fresh lifecycle read. |
+| **M1.c** (L-M1c) · V-FEAT-13 | For each of M1.b's failures: **Load latest** while still failing; press it twice quickly; release and press it again with focus on the button, then once more in a fresh run after moving focus to a field first. | Only outstanding reads are requested, once each; no POST. A repeated failure keeps notice and focus and is silent. Recovery announces the original done message once; focus goes to the page heading only if the button still held it. |
+| **M1.d** (L-M1d) · V-FEAT-14 | Hold the POST. Type a new statement; release. Repeat holding the read-back GETs instead. Repeat changing the field back to its pre-save value while held. Submit with a change note, once leaving it and once editing it while held. | Newer text stays as an unsaved draft against the new version, including the restored old value. Unchanged submitted input is not marked dirty. The submitted note clears; an edited note stays. |
+| **M1.e** (L-M1e) · V-FEAT-15 | Hold the detail GET after a save; in a second window end every role that lets GM read the claim; release. Repeat for the authoring GET, for a 404 and for a lifecycle step. ↺ RESTORE the roles. Where no role change yields a status, fulfil it in the script and record it as simulated. | Claim content and editor are gone; only a saved confirmation with no statement, name or id. Done once, no "could not be loaded", leaving is not guarded, one POST. 403 and 404 look the same. |
+| **M1.f** (L-M1f) · V-FEAT-16 | Give GM a character relationship that offers Mara as a perspective (↺ remove it afterwards). Open the claim with `?characterId=<Mara>&partyId=<Lantern-Bearers>`, save, hold the detail GET, end Mara's party membership in a second window, release (↺ restore membership). Also: a 404 while the party is still listed; a 404 with the session read failing. | Revoked party: one session read, party removed from the address with history replaced and no discard prompt, claim read without it, done once, no second POST. Party still listed: unavailable, address unchanged. Session read failed: content kept with **Load latest**. |
+| **M1.g** (L-M1g) · V-FEAT-17 | With a read-back held: (1) change the character perspective with a clean form; (2) leave for the Knowledge list; (3) switch campaign; (4) sign out and sign in as another account. Release each time. | The late answer changes nothing on the new page, nothing from the old save is shown or announced, and no write repeats. Nothing of the claim is visible to an account that cannot read it. |
+
+- **Evidence:** J, S. **Ledger:** L-M1a to L-M1g.
+
+### Task M2 — Startup preference recovery
+- **Persona:** PLAYER-A, a member of The Drowned Archive and Tide Watch (ADMIN adds them to Tide Watch as Player). **Route:** `/settings`. Requests: `PUT /api/auth/preferences/campaign-startup`; session read `GET /api/auth/session`.
+
+| Step (ledger) | Setup and actions | Expected, and what stays protected |
+|---|---|---|
+| **M2.a** (L-M2a) · V-FEAT-02 | Choose **Always open this campaign** = Tide Watch; fail the session read; Save. Release and press **Check my session**. Open `/home`. Repeat saving the no-fixed-campaign choice. | First a "saved, but could not be confirmed" notice; the matching read clears it. `/home` opens Tide Watch. One PUT per Save; a `null` preference confirms the same way. |
+| **M2.b** (L-M2b) · V-FEAT-18 | With the notice up, change radio and select. Press **Check my session** with the session read failing; press it twice quickly while the read is held. | Notice, button and draft stay; no "Portal unavailable"; one "still could not be confirmed"; focus on the button; one session GET per press pair; no PUT. |
+| **M2.c** (L-M2c) · V-FEAT-19 | With a different draft selected, release and press **Check my session**. Repeat with the draft equal to the saved value, and once moving focus elsewhere while the read is held. Repeat letting another screen's session read confirm it. | "Startup preference saved." once. Newer draft kept with Save enabled; equal draft dropped with Save disabled. Focus to the checked radio only if the button still had it. No PUT. |
+| **M2.d** (L-M2d) · V-FEAT-20 | Leave save A unconfirmed. Select B and Save while holding B's PUT; press **Check my session** so A confirms. Release B as success, as a refusal (end B's campaign access, ↺ restore) and as a failure. Separately, let B be rejected before any check of A. | "Your earlier startup preference change was confirmed." once, never worded as B's success; B's own result shows. Focus lands on the status region while controls are locked. A rejected B leaves A's notice until A is confirmed. Two PUTs only. |
+| **M2.e** (L-M2e) · V-FEAT-21 | With the notice up in PLAYER-A's window, sign out and sign in as PLAYER-B in a second tab of the same profile; return and press **Check my session**. | No notice, draft or status from PLAYER-A; PLAYER-B's own preference shows; no PUT. |
+| **M2.f** (L-M2f) · V-FEAT-22 | With the notice up, have ADMIN end the player's role in the submitted campaign, then check (↺ restore). In a second run end the session and check. | Lost campaign: notice stays, campaign not named or offered, Save disabled until another choice. Ended session: sign-in page, with no saved or refused claim. No PUT. |
+
+- **Evidence:** J, S. **Ledger:** L-M2a to L-M2f.
+
+### Task M3 — Worlds filter
+- **Setup:** ADMIN creates a world `Old Harbour`, gives OBSERVER the world Viewer role on it, then archives it. OBSERVER holds no world role on The Saltmarch and sees it only through the campaign. **Route:** `/worlds`; list request `GET /api/worlds?status=active|all&limit=100`.
+
+| Step (ledger) | Setup and actions | Expected, and what stays protected |
+|---|---|---|
+| **M3.a** (L-M3a) · V-FEAT-07 | OBSERVER opens `/worlds`, then ticks **Include archived worlds**. | Unchecked: The Saltmarch, "View only". Checked: also Old Harbour with an archived badge; The Saltmarch stays, unbadged and linking to the campaign. No other world or identifier. |
+| **M3.b** (L-M3b) · V-FEAT-23 | ADMIN (world role and campaign member of The Saltmarch), both positions. | The Saltmarch once, with its `/worlds/{id}` link. |
+| **M3.c** (L-M3c) · V-FEAT-24 | Tick and untick, watching the address and history length. Open `?archived=1`, `?status=archived`, `?status=active`, and one with an extra parameter. Leave and use Back and Forward. | `?archived=1` written and removed by replacement; both checked forms open checked; extra parameter kept; Back and Forward restore box and list. |
+| **M3.d** (L-M3d) · V-FEAT-25 | Arrive fresh; then tick with the keyboard; untick; tick and untick again before the first answer, with the responses held. | Heading focus once and no announcement on arrival; focus stays on the checkbox; one count per settled change, matching the list shown and taken from the fresh read. |
+| **M3.e** (L-M3e) · V-FEAT-26 | Tick, hold the answer, untick, then release the old answer last. Repeat with the newest read failing after an earlier list for that position had loaded. | The newest choice's list stays; the old answer is neither shown nor announced; a failed fresh read announces no count. |
+| **M3.f** (L-M3f) · V-FEAT-27 | A new account with no worlds, both positions. Then in each position: hold the list read; fail it; fulfil 403, 404 and 401 (record as simulated). | Loading text with a usable checkbox; the stated empty texts; denied, unavailable, error and expired states; no count announced for any failure. |
+| **M3.g** (L-M3g) · V-FEAT-28 | Fulfil the list with a `next_cursor` (simulated; creating 100 worlds is not required), both positions, with and without a campaign-only world. | The limit notice only when more exist, with the archived sentence when checked; one list request per position. |
+| **M3.h** (L-M3h) · V-FEAT-29 | Tick the box, then as ADMIN open `/campaigns/new` and the hierarchy panel's World selector. Check `/worlds` as OBSERVER for **Create a world**. | Setup asks only for active worlds and offers no archived one; the panel's choices do not change with the box; no create action without `world.create`. |
+
+- **Evidence:** J, S. **Ledger:** L-M3a to L-M3h.
+
+---
+
 ## End of main journey
 
 At this point the instance holds: one world with two timelines and a branch, two campaigns, a six-person cast, a completed first session and a prepared second. Continue with the [companion scenarios](companion-scenarios.md) (scoped-role matrix SR-M1–M16, recovery RC-01–10, navigation NV, privacy PV, TC-53, TC-55 accessibility pass, and **TC-56 on the separate clean installation**). Record the final owner decision only in the ledger header.

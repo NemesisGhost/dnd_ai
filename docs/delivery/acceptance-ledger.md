@@ -108,6 +108,27 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 | L-L10 | Revoke a controller mid-use | L10 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
 | L-L11 | Events across campaigns | L11 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
 | L-L12 | Rediscover unpublished Knowledge and return | L12 | see task | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M1a | Knowledge read recovery: V-FEAT-01 | M1.a | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M1b | Knowledge read recovery: V-FEAT-12 | M1.b | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M1c | Knowledge read recovery: V-FEAT-13 | M1.c | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M1d | Knowledge read recovery: V-FEAT-14 | M1.d | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M1e | Knowledge read recovery: V-FEAT-15 | M1.e | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M1f | Knowledge read recovery: V-FEAT-16 | M1.f | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M1g | Knowledge read recovery: V-FEAT-17 | M1.g | gm | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M2a | Startup preference recovery: V-FEAT-02 | M2.a | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M2b | Startup preference recovery: V-FEAT-18 | M2.b | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M2c | Startup preference recovery: V-FEAT-19 | M2.c | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M2d | Startup preference recovery: V-FEAT-20 | M2.d | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M2e | Startup preference recovery: V-FEAT-21 | M2.e | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M2f | Startup preference recovery: V-FEAT-22 | M2.f | player_a, player_b | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3a | Worlds filter: V-FEAT-07 | M3.a | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3b | Worlds filter: V-FEAT-23 | M3.b | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3c | Worlds filter: V-FEAT-24 | M3.c | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3d | Worlds filter: V-FEAT-25 | M3.d | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3e | Worlds filter: V-FEAT-26 | M3.e | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3f | Worlds filter: V-FEAT-27 | M3.f | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3g | Worlds filter: V-FEAT-28 | M3.g | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
+| L-M3h | Worlds filter: V-FEAT-29 | M3.h | observer, admin | Unexecuted | — | — | — | — | — | — | — | New in C22 |
 
 ## Run header (fill in at the start of the human run)
 
