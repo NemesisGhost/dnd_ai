@@ -6,7 +6,7 @@
 - **S01 (validation checklist and candidate) can start now.** No slice waits on an owner decision; individual checks that depend on an open question are marked blocked and the rest proceed (§6).
 - This plan grants no acceptance, approves no risk and approves no deferral.
 
-**Baseline:** `phase15/completion` at `0ecc2a86` (revision 1 of this plan, documentation only). Its executable tree equals the C21 merge `591a19ba`. Migration head: `166_self_manageable_conditions`. Preserved untracked items: `portal/probe-review-useKnowledgeItems.ts` and the `.tmp` scratch-cluster directories.
+**Baseline:** `phase15/completion` at `0ecc2a86` (revision 1 of this plan, documentation only). Its executable tree equals the C21 merge `591a19ba`. Migration head: `166_self_manageable_conditions`. Preserved ignored items: the `.tmp` scratch-cluster directories. The untracked `portal/probe-review-useKnowledgeItems.ts` that revision 1 preserved was already absent when revision 2 began (the worktree showed no untracked file); this revision did not remove it.
 
 **Register rows:** [P15-C22](work-register.md#p15-c22) and its slices (§7); every record inventoried in §3; [D/P15-C24](work-register.md#p15-c24) (no longer the automatic destination; §12).
 
@@ -396,7 +396,7 @@ No activation, drill or deployment is part of C22 (A-2). Shared material timelin
 
 > Implement **P15-C22-S01** (validation checklist and candidate) in `C:\Users\nemes\dnd_ai` on `phase15/completion`. Read `AGENTS.md`, `CLAUDE.md`, DEVELOPMENT §11.3 and this plan (all of it; §4, §5 and §7.1 govern this slice). Then read every register row §3 names, the First Campaign guide, the acceptance ledger, `defects.md`, `grading.md`, `coverage.md`, and the C11–C21 plans for the behaviors listed in G-1.
 >
-> **Gate.** HEAD equals the commit adding plan revision 2 and equals origin; the worktree is clean apart from the preserved untracked `portal/probe-review-useKnowledgeItems.ts` and `.tmp` directories; no other writer is active.
+> **Gate.** HEAD equals the commit adding plan revision 2 and equals origin; the worktree is clean (ignored `.tmp` directories are preserved; if any untracked file appears, preserve it and report it); no other writer is active.
 >
 > Do T01, T02, T03 in order, one documentation commit each, then the S01 records commit (a dated §11 subsection of the plan plus the register rows for S01). Push after each commit.
 >
@@ -426,7 +426,7 @@ Use §10.1's gate, environment and stop rules, with the slice's §7 table and §
 ### 11.2 Planning, revision 2 (Opus, 2026-12-12)
 
 - **Trigger.** The owner's scope clarification (§1.1).
-- **Baseline.** `phase15/completion` at `0ecc2a86`, equal to origin, clean apart from the preserved untracked items.
+- **Baseline.** `phase15/completion` at `0ecc2a86`, equal to origin, with no untracked file; the probe file revision 1 preserved was already absent (not removed by this revision).
 - **Changes.** C22 now includes focused corrections (§1.3, §5); the "no code" rule and automatic C24 routing are superseded (§12); execution is reorganized into S01–S05 (§7); expectations come from accepted requirements (§4); owner decisions are separated into made, proceeding, open, proposals and acceptance (§6); candidates and evidence carry are tracked (§2).
 - **Sources rechecked.** The register rows in §3; `defects.md` DEF-DOC-01; [ENTITY_LIFECYCLE](../ENTITY_LIFECYCLE.md) restore contracts (entity, session, party: reason required; relationship: silent); guide §5 tools and viewports; ADR 0021 A-1, A-2 and §4.11; `.github/workflows/ci.yml` triggers (push to `main`, pull requests to `main`).
 - **What was not done.** No validation, test, browser journey, migration or database access. Nothing was marked tested, accepted or deferred.
