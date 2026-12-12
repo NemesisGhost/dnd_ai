@@ -518,6 +518,15 @@ Use §10.1's gate, environment and stop rules, with the slice's §7 table and §
 
 **Status: F-C22-013 corrected, ready for focused re-review. S01 remains CHANGES REQUIRED until then.** **Next eligible action:** focused independent re-review of F-C22-013 over `07afa55b..` this records commit.
 
+### 11.10 Focused re-review of membership timing (Codex, 2026-12-12)
+
+- **Range and checkout:** baseline `07afa55b150253d96576db2cc3c89446faa6ae16`, correction `3cfdf94cd97287518b9004b78dca52f4c46642d1`, records head `58bb95f11017141852f31c3d5f4030133beb43d7`; ordered ancestors on `phase15/completion`. HEAD and upstream matched the records head and the worktree was clean at review start. Detailed evidence is in [validation record §3.12](p15-c22-validation-record.md#312-focused-re-review-of-membership-timing-codex-2026-12-12).
+- **F-C22-013: CLOSED** for the remaining membership-time setup. The effective-clock response, explicit J < T precondition, positive reads while membership includes T, leave at T, unchanged clock, refreshed session and detail refusal align with the half-open membership predicate and route contracts. Repeat instructions account for restoration joining at T by choosing a later T. M1.f refresh is simulated client recovery and preserves the completed save; V-ACC-04 remains separate real authorization evidence and may reload. The detail route remains Unexecuted.
+- **S01 disposition:** **PASS WITH VERIFICATION LIMITS.** F-C22-012 and F-C22-014 remain resolved. The original F-C22-013 finding, its 6/10 Medium grade, and historical CHANGES REQUIRED verdicts remain unchanged as history. No product-validation row was executed and executable paths/tests remain unchanged from RC1.
+- **S02:** eligible to start under the plan; this review did not start it. Owner acceptance, later slice reviews, final-candidate CI, checkpoint PR and owner gates remain separate. No product tests, browser journey, database, migration or CI ran in this review.
+
+**Status: S01 independently reviewed PASS WITH VERIFICATION LIMITS; S02 is eligible.** Next action: Sonnet may begin eligible S02-T01 work; all planned product evidence remains unexecuted until run and recorded.
+
 
 ## 12. Superseded planning decisions (revision 1)
 
