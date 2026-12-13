@@ -4,6 +4,7 @@
 - Revision 2 applies the owner's scope clarification of 2026-12-12 (§1.1). C22 validates the integrated P15 release **and** makes focused corrections for demonstrated validation failures. Revision 1's "no code in C22" rule and automatic D/P15-C24 routing are superseded and preserved in §12.
 - Every implementation checkpoint C01–C21 is merged (C21: PR #91, `591a19ba4738a17fc29e2ee42d1420b2f99b190c`, [C21 plan §12.14](p15-c21-knowledge-rediscovery-plan.md#1214-merge-verification-and-bookkeeping-opus-2026-12-12)). Merged is not accepted.
 - **S01 has passed with verification limits; S02 remains in progress.** No slice waits on an owner decision; individual checks that depend on an open question are marked blocked and the rest proceed (§6).
+- **Decision package (2026-12-13):** §6.6 separates what accepted sources settle from the owner decisions D-1 to D-12, with recommendations; nothing in it is decided.
 - This plan grants no acceptance, approves no risk and approves no deferral.
 
 **Baseline:** `phase15/completion` at `0ecc2a86` (revision 1 of this plan, documentation only). Its executable tree equals the C21 merge `591a19ba`. Migration head: `166_self_manageable_conditions`. Preserved ignored items: the `.tmp` scratch-cluster directories. The untracked `portal/probe-review-useKnowledgeItems.ts` that revision 1 preserved was already absent when revision 2 began (the worktree showed no untracked file); this revision did not remove it.
@@ -257,6 +258,44 @@ These are recorded so they are not mistaken for decisions:
 | DR-9 risk decision, per Medium not corrected | After S05-T01 |
 | p15-scope approval | After Q-1 to Q-4 and the actor decisions |
 | Final P15 acceptance (p15-owner), at the exact merge SHA | After the C22 PR merges (§9) |
+
+### 6.6 Decision package after S02 (2026-12-13)
+
+Prepared at `738b2cc9` (candidate C22-RC20). The analysis, sources and correction scopes are in [validation record §3.16](p15-c22-validation-record.md#316-owner-decision-package-and-reassessment-opus-2026-12-13). Nothing below is decided; every recommendation needs the owner's answer, and no deferral or limitation exists until the owner records it. §6.3's Q-3 to Q-5 are unchanged; Q-1 and Q-2 now carry recommendations.
+
+**Settled by accepted sources (no owner decision; proceeds under §5 unless the owner objects).**
+
+| Item | Settled by | Next |
+|---|---|---|
+| F-C22-037 branch campaigns miss inherited narrative events | Lifecycle §8.2, §9, §9.1; access control §3k, §3ae; ADR 0021 §3.3 | Bounded correction S02-T26 to T28. Campaign Home stays the campaign's own events (not a defect) |
+| F-C22-022 Run page drops typed input on leaving | Portal behavior, "Unsaved changes" | Correction S02-T25 (reclassified from ambiguity to defect) |
+| F2 archiving a place with live children is allowed | ADR 0015 items 5 and 6; lifecycle §12 | Guide correction, S02-T24 |
+| F-C22-028 detach has no confirmation | Portal behavior, "Confirmation" | Guide correction, S02-T24 |
+| F-C22-034 J5/K8 preview persona | Access control §3r | Guide correction, S02-T24; a GM-refusal check |
+| Missing confirmation dialog on relationship restore | Portal behavior, "Confirmation" | Built with the Q-2 answer, so the dialog changes once |
+| Edit-and-return forms confirm only after the destination loads | Portal behavior ("Every other caller"; "Focus and announcements") | Recorded limit of V-PIL-02; not a defect |
+
+**Owner decisions.**
+
+| ID | Question | Recommended answer | Consequence of accepting |
+|---|---|---|---|
+| D-1 (F-C22-025) | Does a guarded editor treat input the server confirmed as saved, as the settings form does? | Yes. Ask only for input newer than the confirmed save; ask with "may not have been saved" when the outcome is unresolved | One new correction task (T22 as reference); five editors' leave probes and M1.g rerun |
+| D-2 (Q-2) | Must a relationship restore take a reason? | Yes, required, in the confirmation dialog, audited | One bounded task; G6, V-DEF-10, V-BLD-10 unblock |
+| D-3 (Q-1) | What does "Now" show for an organization's status? | The latest recorded status with its effective time, and a "takes effect at …" note when that is after the clock | One bounded task; G7, TC-36, V-DEF-08 unblock; a true projection is later scope |
+| D-4 (F-C22-003) | How far does C22 go on invitation recovery? | Say "cannot tell whether issued" on a lost response and ask before leaving with an issue pending or a token shown; duplicates and revoke-and-reissue go to the invite-token design | One bounded portal task; DR-9 risk decision for the rest of DEF-010 |
+| D-5 (F-C22-004, DEF-016) | Should a per-character `canon.edit` deny also lower the view tier, inventory and identity authoring? | No, keep the accepted scope for P15 | No code; DEF-016 needs a DR-9 "by design" record; V-DEF-05 runs |
+| D-6 (F-C22-019) | Does a whole-character deny reach identity and portrayal authoring? | No; it governs the campaign's discovery, profiles, mechanics and play | No code; one sentence in access control §3v |
+| D-7 (F-C22-020) | Which aggregate operations must refuse a caller denied the character? | For P15, a recorded limitation; later rule: a write naming an undiscoverable character is an unknown id | No code in C22; separate scope proposed |
+| D-8 (F-C22-015) | Branch typed state at the branch point: in P15? | No; a P15 limitation with destination Phase 16 beside material history | V-REL-01 inheritance part closes as a limitation |
+| D-9 (F-C22-036) | Should world record readers link to the replacement? | Yes, when the reader can see it | One bounded portal task; J7, K1 unblock |
+| D-10 (F-C22-009) | Is encounter sync state readable by id under `campaign.view`? | Apply the existing encounter member-read rule | One bounded server task |
+| D-11 (F-C22-007, F-C22-008) | Dispositions for quest-party and the Run page handoff and focus | Accept both as observed (F-C22-008 subject to S04) | Both records close; no code |
+| D-12 (DR-8) | Fixture and persona equivalence | Accept the rows marked equivalent in record §3.16.2 Group E, after the targeted GM reruns | V-GATE-07 closes |
+| Q-3, Q-4, Q-5 | As §6.3 | As §6.3 | As §6.3 |
+
+F-C22-006 (hover-case) waits for the S04 human check. The §6.5 acceptance decisions are unchanged.
+
+**Execution order.** Now: S02-T24 (guide corrections), T25 (F-C22-022), T26 to T28 (F-C22-037), T29 evidence (targeted GM reruns, J5/K8 refusal, I9 setup, reruns owed), the S02 records commit and the completed-slice S02 review covering T18 onward. Then S03, S04-T01. Each owner answer that admits a bounded correction becomes a task in the slice open at the time (§5.3 item 5).
 
 ## 7. Slices and tasks
 
@@ -600,3 +639,10 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 - **Checks at RC20:** portal suite 6298 passed. Backend row selections 709 passed at RC15, later backend changes by their affected files. [Record §3.15](p15-c22-validation-record.md#315-s02-completion-pass-sonnet-2026-12-13).
 - **State: not complete.** V-GATE-03 is unexecuted (final head). [F-C22-037](p15-c22-validation-record.md#f-c22-037) is open with a proposal awaiting owner disposition. Owner decisions remain on F-C22-003, 004, 006, 007, 008, 009, 015, 019, 020, 022, 025, 028 and 036, restore reason (Q-2), organization status (Q-1), the F2 archive-parent guard and V-GATE-07 equivalence.
 - **Review:** T18 to T23 and these records have had no independent review. No PR, merge, activation or acceptance.
+
+### 11.14 Owner decision package (Opus, 2026-12-13)
+
+- **Baseline:** `738b2cc9ed8c7ba2c34f36b668687b570163b2fe`, equal to origin, clean; `origin/main` `591a19ba` is an ancestor. RC20's executable trees and `tests` equal RC18's (hashes in [record §3.16](p15-c22-validation-record.md#316-owner-decision-package-and-reassessment-opus-2026-12-13)).
+- **Done:** read the accepted sources for every open finding; assessed F-C22-037 as a bounded defect with its correction scope (record §3.16.1); reassessed F-C22-022 as a defect, F2, F-C22-028 and F-C22-034 as guide corrections, and the Home part of F-C22-037 as not a defect; consolidated the rest into decisions D-1 to D-12 (§6.6); fixture equivalence per obligation, with the GM reruns that are needed.
+- **Not done:** no product test, browser run, database, migration or implementation. No finding was closed, regraded, accepted or deferred; T22 stays reverted and is a reference only.
+- **Next eligible action:** S02-T24 (guide corrections), then T25 to T28 and the T29 evidence task (§6.6). The completed-slice S02 review follows the S02 records commit.
