@@ -572,3 +572,12 @@ Superseded by the owner clarification of 2026-12-12. Kept as history; nothing in
 | OD-6 DR-9 Mediums | §5.2 and §6.5 |
 | OD-7 DR-8 fixtures | §6.5 |
 | OD-8 p15-owner | §6.5 and §9 |
+
+### 11.11 S02 execution record (Sonnet, 2026-12-12)
+
+- **Baseline:** `fe24d5b0631f4c44eb23d0f20d73244aceff6b26`, branch `phase15/completion`.
+- **Tasks:** T01 `35e410a4`; T02 `f12644aa`; T03 `8c00c14c`; T04 partly, [journeys](p15-c22-s02-journeys.md).
+- **Corrections:** T05 `93595d5e` (C22-RC2); T06 `225c1fb9` (C22-RC3); T07 `62dc92a3` (test-only); T08 `d63fc73b` (C22-RC4); T09 `fbb01462` (C22-RC5). Each task's files, candidate and rerun set are in the [candidate log](p15-c22-validation-record.md#1-candidate-log) and [rerun log](p15-c22-validation-record.md#4-rerun-log).
+- **State:** **not complete.** Guide sections A to K did not run in the browser, so T04 and S02 stay open. L5, L6, L7, L9 and L11 are partial. No human, accessibility or assistive-technology check ran.
+- **Blocked on an owner decision:** F-C22-004 (DEF-016), 006, 007, 008, 015, 019, 020, 022 and 025 ([findings](p15-c22-validation-record.md#3-findings-log)).
+- **Review:** no independent review has run. No acceptance, PR or merge.

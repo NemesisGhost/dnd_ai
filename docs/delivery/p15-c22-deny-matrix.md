@@ -30,15 +30,15 @@ This classifies how access is refused or removed, by family of operation and by 
 | Actor | Deny | Revocation (next request) | Post-wait |
 |---|---|---|---|
 | Owner, GM | preserve for the character routes (E1, E2); GM canonical knowledge does not use a character | preserve (E3) | n/a |
-| Controller | detail, sheet: preserve (E4). **Knowledge perspective: mismatch, [F-C22-017](p15-c22-validation-record.md#f-c22-017)** | preserve (E4) | n/a |
+| Controller | detail, sheet: preserve (E4). **Knowledge perspective: mismatch at RC1, fixed in T05 ([F-C22-017](p15-c22-validation-record.md#f-c22-017))** | preserve (E4) | n/a |
 | Revealer | preserve (E2): delegation confers no character read beyond the revelation list | preserve (E5) | n/a |
-| Member | detail, sheet, public tier: preserve (E6). **Knowledge perspective: mismatch, F-C22-017** | preserve (E3, E6) | n/a |
+| Member | detail, sheet, public tier: preserve (E6). **Knowledge perspective: mismatch at RC1, fixed in T05 (F-C22-017)** | preserve (E3, E6) | n/a |
 
 ### 3.2 Mechanics (hit points, temporary hit points, conditions, resources, items, location, build state)
 
 | Actor | Deny | Revocation | Post-wait |
 |---|---|---|---|
-| Owner, GM | **mismatch: whole-character deny ignored on the GM routes, [F-C22-018](p15-c22-validation-record.md#f-c22-018)**. Operation deny: n/a (A-CANON) | preserve (E7) | preserve (E7) |
+| Owner, GM | **mismatch at RC1, fixed in T05: whole-character deny was ignored on the GM routes, [F-C22-018](p15-c22-validation-record.md#f-c22-018)**. Operation deny: n/a (A-CANON) | preserve (E7) | preserve (E7) |
 | Controller | preserve: whole deny 404, operation deny 403 (E8) | preserve (E9) | preserve (E9) |
 | Revealer | n/a: delegation confers no mechanics (GM role cells apply) | n/a | n/a |
 | Member | preserve: refused (E8) | n/a | n/a |
@@ -47,7 +47,7 @@ This classifies how access is refused or removed, by family of operation and by 
 
 | Actor | Deny | Revocation | Post-wait |
 |---|---|---|---|
-| Owner, GM: character builds | **mismatch, F-C22-018** (list, create, activate, initialize) | preserve (E3, the shared resolver) | **untested**: the build writes are finalized R01 routes, but no role-lapse test names them |
+| Owner, GM: character builds | **mismatch at RC1, fixed in T05 (F-C22-018)** (list, create, activate, initialize) | preserve (E3, the shared resolver) | **untested**: the build writes are finalized R01 routes, but no role-lapse test names them |
 | Owner, GM: identity and portrayal authoring of a denied character | **unresolved, [F-C22-019](p15-c22-validation-record.md#f-c22-019)** (A-DENY against A-SRC) | preserve (E10) | preserve (E10) |
 | Owner, GM: per-character `canon.edit` deny on identity authoring | **unresolved**: DEF-016, [F-C22-004](p15-c22-validation-record.md#31-ambiguities) | — | — |
 | Owner, GM: campaign records that name a denied character (encounter, interaction, travel, event, session, party, item) | **unresolved, [F-C22-020](p15-c22-validation-record.md#f-c22-020)** | preserve (E10) | preserve (E10) |
