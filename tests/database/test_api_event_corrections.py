@@ -569,6 +569,14 @@ def test_events_of_other_timelines_and_missing_events_are_indistinguishable(
         ):
             url = events_url(s, target, suffix, cid=cid)
             actor = s.gm
+            if cid == branch_cid and suffix == "":
+                # P15-C22-S02-T27 (F-C22-037): an event at the branch point is the branch's inherited history,
+                # readable and marked read-only; until then this asserted 404, which was the defect. Correcting it
+                # from the branch stays indistinguishable from a missing event (the preview and void below).
+                inherited = actor.get(url)
+                assert inherited.status_code == 200, inherited.text
+                assert inherited.json()["inherited"] is True
+                continue
             response = (
                 actor.get(url)
                 if method == "get"

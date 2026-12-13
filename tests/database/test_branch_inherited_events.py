@@ -434,3 +434,125 @@ def test_a_sibling_campaigns_own_timeline_reads_are_unchanged(t: Tree) -> None:
     assert (
         t.seen(t.a_gm, t.a, branch_own) == ABSENT
     )  # a branch's divergence never reaches its parent
+
+
+# --- explanations, references and the GM view (P15-C22-S02-T27) ---------------------------------
+
+
+def _gm_view(t: Tree, actor: Actor, campaign: str, event: str):  # type: ignore[no-untyped-def]
+    return actor.get(f"/campaigns/{campaign}/events/{event}")
+
+
+def _relations(t: Tree, actor: Actor, campaign: str, event: str) -> dict[str, dict]:
+    explanation = t.detail(actor, campaign, event).json()["explanation"]
+    assert explanation is not None
+    return {r["relation"]: r["event"] for r in explanation["relations"]}
+
+
+def test_an_inherited_event_is_explained_in_the_branch(t: Tree) -> None:
+    event = t.event("Explained", at="pre")
+    for actor in (t.b_gm, t.b_player):
+        body = t.detail(actor, t.b, event).json()
+        assert body["explanation"] is not None
+        assert body["explanation"]["event_id"] == event
+
+
+def test_an_inherited_correction_links_to_the_parents_correcting_event(t: Tree) -> None:
+    event = t.event("Wrongly told", at="pre")
+    _correct(t, event)
+    correcting, _replacement = _correction_ids(t, event)
+    corrected_by = _relations(t, t.b_gm, t.b, event)["corrected_by"]
+    assert (corrected_by["state"], corrected_by["entity_id"]) == ("named", correcting)
+
+
+def test_a_replacement_after_the_branch_point_is_left_out_of_the_branch(t: Tree) -> None:
+    event = t.event("Placed wrongly", at="pre")
+    response = t.a_gm.post_raw(
+        f"/campaigns/{t.a}/events/{event}/correct",
+        {
+            "reason": "It happened later",
+            "replacement": {
+                "event_type_code": "other",
+                "name": "It happened later",
+                "world_time_id": str(t.times["mid"]),
+            },
+        },
+        key=t.a_gm.fresh_key(),
+    )
+    assert response.status_code == 200, response.text
+    correcting, replacement = _correction_ids(t, event)
+    assert replacement is not None
+    assert "replaced_by" in _relations(t, t.a_gm, t.a, event)  # the parent links it
+    assert "replaced_by" not in _relations(t, t.b_gm, t.b, event)  # never `unavailable` here
+    assert t.seen(t.b_gm, t.b, replacement) == ABSENT
+    view = _gm_view(t, t.b_gm, t.b, event)
+    assert view.status_code == 200, view.text
+    assert view.json()["correction"]["correcting_event_id"] == correcting
+    assert view.json()["correction"]["replacement_event_id"] is None
+
+
+def test_the_gm_view_reads_an_inherited_event_as_inherited(t: Tree) -> None:
+    session = make_session(t.c, uuid.UUID(t.a), 1)
+    event = t.event("Seen from the branch", at="pre", session=session)
+    own = _gm_view(t, t.a_gm, t.a, event).json()
+    assert (own["inherited"], own["session_id"]) == (False, str(session))
+    branch = _gm_view(t, t.b_gm, t.b, event)
+    assert branch.status_code == 200, branch.text
+    assert (branch.json()["inherited"], branch.json()["session_id"]) == (True, None)
+    assert _gm_view(t, t.b_gm, t.b, t.event("Later", at="mid")).status_code == 404
+    branch_own = t.event("The branch's own", on="branch", campaign="b", at="mid")
+    assert _gm_view(t, t.b_gm, t.b, branch_own).json()["inherited"] is False
+
+
+def test_an_inherited_event_can_not_be_corrected_voided_or_previewed_from_the_branch(
+    t: Tree,
+) -> None:
+    event = t.event("Only the parent may correct this", at="pre")
+    base = f"/campaigns/{t.b}/events/{event}"
+    assert t.b_gm.get(f"{base}/correction-preview").status_code == 404
+    for path, body in (
+        ("void", {"reason": "Not ours"}),
+        (
+            "correct",
+            {"reason": "Not ours", "replacement": {"event_type_code": "other", "name": "No"}},
+        ),
+    ):
+        response = t.b_gm.post_raw(f"{base}/{path}", body, key=t.b_gm.fresh_key())
+        assert response.status_code == 404, (path, response.text)
+    status = t.c.execute(
+        text(
+            "SELECT es.code FROM narrative.events ev JOIN narrative.event_statuses es "
+            "ON es.event_status_id = ev.event_status_id WHERE ev.event_id = :e"
+        ),
+        {"e": event},
+    ).scalar()
+    assert status == "recorded"
+    assert (
+        t.c.execute(
+            text("SELECT count(*) FROM narrative.event_corrections WHERE corrected_event_id = :e"),
+            {"e": event},
+        ).scalar()
+        == 0
+    )
+
+
+def test_an_inherited_event_is_not_a_grant_target_in_the_branch(t: Tree) -> None:
+    from dnd_ai.commands.access_grants import (  # noqa: PLC0415
+        TargetNotInCampaignWorldError,
+        _validate_resource_grant_target,
+    )
+
+    event = t.event("The parent's own", at="pre")
+    with pytest.raises(TargetNotInCampaignWorldError):
+        _validate_resource_grant_target(
+            t.c,
+            campaign_id=uuid.UUID(t.b),
+            expected_world_id=t.s.world_id,
+            character_id=None,
+            entity_id=None,
+            knowledge_item_id=None,
+            quest_id=None,
+            session_id=None,
+            event_id=uuid.UUID(event),
+            effect="deny",
+        )

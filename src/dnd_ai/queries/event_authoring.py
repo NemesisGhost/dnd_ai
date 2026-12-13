@@ -16,6 +16,7 @@ from dnd_ai.domain.party_authoring import PARTY_MEMBERSHIP_COMPONENT
 
 from .campaign_clock import clock_display, world_time_point
 from .effect_disclosure import disclosure_params, effect_visible_sql, event_visible_sql
+from .timeline_history import inherited_sql, timeline_history_sql
 
 _LOCATION_COMPONENT = "current_location_id"
 _CLOCK_COMPONENT = "current_world_time_id"
@@ -214,6 +215,8 @@ class EventAuthoringView:
     correction: EventCorrectionView | None = None
     # When this event is itself a correction or a replacement: the event it concerns.
     corrects_event_id: uuid.UUID | None = None
+    # Recorded on an ancestor timeline before the branch point (P15-C22-S02-T27): readable, never correctable here.
+    inherited: bool = False
 
 
 def get_event_authoring_view(
@@ -222,20 +225,28 @@ def get_event_authoring_view(
     """The GM's view of one event of the campaign's timeline, under the origin-aware disclosure rule (P15-C16-S02-T02,
     plan §3.4): an event not visible to `campaign_id` (the route campaign) is `None`, the same 404 as a missing one;
     only the effects visible to that campaign are listed, each judged on its own; and a correction, correcting or
-    replacement link to an event the campaign cannot see is left out (RC9)."""
+    replacement link to an event the campaign cannot see is left out (RC9).
+
+    P15-C22-S02-T27 (F-C22-037): an event of the timeline's history is readable, including an ancestor's through the
+    branch point (`timeline_history_sql`); it is marked `inherited`, its session (another campaign's) is not returned,
+    and a link to an event outside that history is left out like an invisible one. The correction commands keep their
+    own-timeline rule, so an inherited event stays read-only here."""
     disclosure = disclosure_params(campaign_id)
     row = connection.execute(
         text(f"""
             SELECT e.event_id, ce.canonical_name, et.code AS type_code, es.code AS status_code,
-                   e.world_time_id, e.session_id, e.details, ce.world_id
+                   e.world_time_id, e.details, ce.world_id,
+                   {inherited_sql("e", "t")} AS inherited,
+                   (SELECT s.session_id FROM campaign.sessions s
+                    WHERE s.session_id = e.session_id AND s.campaign_id = :route_campaign) AS session_id
             FROM narrative.events e
             JOIN core.entities ce ON ce.entity_id = e.event_id
             JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
             JOIN narrative.event_statuses es ON es.event_status_id = e.event_status_id
-            WHERE e.event_id = :e AND e.timeline_id = :t
+            WHERE e.event_id = :e AND {timeline_history_sql("e", "es", "t")}
               AND {event_visible_sql("e")}
         """),
-        {"e": event_id, "t": timeline_id, **disclosure},
+        {"e": event_id, "t": timeline_id, "route_campaign": campaign_id, **disclosure},
     ).one_or_none()
     if row is None:
         return None
@@ -327,9 +338,11 @@ def get_event_authoring_view(
             connection.execute(
                 text(f"""
                     SELECT ev.event_id FROM narrative.events ev
+                    JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
                     WHERE ev.event_id = ANY(CAST(:ids AS uuid[])) AND {event_visible_sql("ev")}
+                      AND {timeline_history_sql("ev", "es", "t")}
                 """),
-                {"ids": sorted(linked), **disclosure},
+                {"ids": sorted(linked), "t": timeline_id, **disclosure},
             ).scalars()
         )
     if corrects not in visible_links:
@@ -364,4 +377,5 @@ def get_event_authoring_view(
             )
         ),
         corrects_event_id=corrects,
+        inherited=bool(row.inherited),
     )

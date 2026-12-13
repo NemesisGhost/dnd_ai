@@ -107,6 +107,8 @@ def get_event_endpoint(event_id: uuid.UUID, access: _Edit, connection: _Conn) ->
         "world_time_id": str(view.world_time_id),
         "world_time": view.world_time,
         "session_id": None if view.session_id is None else str(view.session_id),
+        # P15-C22-S02-T27: recorded on an ancestor timeline before the branch point; read-only here.
+        "inherited": view.inherited,
         # GM-only (D-3): this is the authoring read, for people who can edit canon.
         "details": view.details,
         "participants": [
