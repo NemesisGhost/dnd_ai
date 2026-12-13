@@ -210,13 +210,30 @@ A copy of the A to K instance: database `dnd_ai_t29`, created from `dnd_ai_ak` a
 
 **Latency** (record §3.16.1 asks for a measurement, no threshold). Thirty sequential requests each from the signed-in browser, milliseconds, median and 90th percentile. Event list (`category=event`, limit 100): own timeline 56.2 and 61.4 (96 events); two levels 35.2 and 66.9 (11); three levels 34.1 and 36.5 (10). Counts: 47.7 and 53.3; 33.6 and 63.7; 33.3 and 37.2. The data set is small and the timelines hold different numbers of events, so this indicates no regression at this size and says nothing about large worlds.
 
+### 3.9 S02-T38 reruns
+
+Database `dnd_ai_t38`, portal and API as in [record section 5](p15-c22-validation-record.md#5-environment-manifest). Scripts and outputs: `dnd_ai_evidence_20261212/c22-s02/t38/`. ADMIN is `ak.admin`, GM is `ak.gm`.
+
+| Task | Candidate | Persona | Result | Notes |
+|---|---|---|---|---|
+| Editor leave probes (claim, quest details, quest stage, session details, public profile) | RC30 | GM | Passed | After a confirmed save with reads failing: no question. Newer or unsaved input: asks. Unanswered write: "may not have been saved". Early attempts failed on probe selectors |
+| H2 and T25 | RC30 | GM | Passed | Sections, stages, Back and Forward free with no writes; leaving with typed log, notes, journey, award or time asks; reload prompts; unanswered log asks |
+| M1.g (list, campaign, account, perspective) | RC30 | GM, ADMIN | Passed | First perspective runs reselected the current perspective, so nothing changed; corrected by clearing it |
+| G7, TC-36 | RC30, reader at RC31 | GM, PLAYER-A | Passed | At RC30 the reader still said "Current status" (corrected, RC31). Status dated after the clock: "takes effect at"; at or before: "effective" |
+| G6 restore | RC31 | GM | Passed | Blank and spaces refused, no write; restored with the reason; audit row holds it |
+| J7, K1 replacement links | RC31 | GM, PLAYER-A | Passed | Old Pier and Lifecycle Test link their replacements and the links open them; draft 404 as a missing id; archived Sunken Reef readable from Reef Watch; player list omits draft, superseded and archived |
+| V-DEF-04 invitation | RC30 executable (unchanged by RC31) | ADMIN | Passed | Shown token: asks, Stay keeps it, dismiss releases. Response dropped after the server acted: "cannot tell" message, pending list shows it, leaving asks |
+| V-DEF-05 edit deny | RC31 | ADMIN, GM | Passed for D-5 | Grant and revoke by route |
+
+**Setup writes in the disposable database only:** a GM character relationship to Mara for M1.g (revoked before V-DEF-05), a world time and status changes for G7, a probe quest and stage, log entry, claim, profile, session and quest edits, two invitations, one deny grant (revoked), one relationship archive and restore.
+
 ## 4. Failures and observations
 
 | Item | Disposition |
 |---|---|
 | [F-C22-023](p15-c22-validation-record.md#f-c22-023): the startup selector showed another campaign as chosen | Fixed, T08 (`d63fc73b`) |
 | [F-C22-024](p15-c22-validation-record.md#f-c22-024): **Load latest** lost focus | Fixed, T09 (`fbb01462`) |
-| [F-C22-025](p15-c22-validation-record.md#f-c22-025): leaving while the read-backs are held asks to discard input the server already saved | Observation; not changed |
+| [F-C22-025](p15-c22-validation-record.md#f-c22-025): leaving while the read-backs are held asks to discard input the server already saved | Corrected by T30 (`e2c69191`) under D-1; awaiting the S02 review |
 | [F-C22-026](p15-c22-validation-record.md#f-c22-026): Link a player lost the character | Fixed, T10 |
 | [F-C22-028](p15-c22-validation-record.md#f-c22-028): detach asks no confirmation | Owner question |
 | [F-C22-029](p15-c22-validation-record.md#f-c22-029): event page printed ids | Fixed, T11 |
@@ -226,7 +243,7 @@ A copy of the A to K instance: database `dnd_ai_t29`, created from `dnd_ai_ak` a
 | [F-C22-033](p15-c22-validation-record.md#f-c22-033): session status code | Fixed, T15 |
 | [F-C22-034](p15-c22-validation-record.md#f-c22-034): guide account for preview | Guide defect |
 | [F-C22-035](p15-c22-validation-record.md#f-c22-035): comparison printed ids | Fixed, T16 |
-| [F-C22-036](p15-c22-validation-record.md#f-c22-036): no replacement link on world records | **Blocked**, owner question |
+| [F-C22-036](p15-c22-validation-record.md#f-c22-036): no replacement link on world records | Corrected by T34 (`d0cefa34`) under D-9; reruns passed ([3.9](#39-s02-t38-reruns)); awaiting the S02 review |
 | [F-C22-037](p15-c22-validation-record.md#f-c22-037): branch misses parent narrative events | Corrected by T26 to T28 (`b5cf9818`, `147d595a`, `24eea8ab`); reruns passed ([3.8](#38-s02-t29-reruns-at-c22-rc24)); awaiting the S02 review |
 | [F-C22-022](p15-c22-validation-record.md#f-c22-022): leaving the Run page drops typed input | Corrected by T25 (`e3a1d90a`); reruns passed ([3.8](#38-s02-t29-reruns-at-c22-rc24)); awaiting the S02 review |
 | [F-C22-038](p15-c22-validation-record.md#f-c22-038): Home status code | Fixed, T17 |
@@ -240,6 +257,7 @@ A copy of the A to K instance: database `dnd_ai_t29`, created from `dnd_ai_ak` a
 - **Blocked on a decision** (as recorded before 2026-12-13): F2 archive-parent, G6 restore reason (V-DEF-10, Q-2), J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)), V-DEF-05 (F-C22-004), V-DEF-08 (Q-1), the V-DEF-04 recovery question (F-C22-003), V-REL-05's open list (F-C22-006).
 - **Disposition open, behavior recorded** (as recorded before 2026-12-13): V-ENC-02 (F-C22-009), V-GATE-07 (equivalence).
 - **Since the owner decisions of 2026-12-13** ([plan §6.7](p15-c22-release-verification-plan.md#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13)): F2 runs to the guide corrected by T24; G6, V-DEF-10, J7, K1, V-DEF-08, V-DEF-04 and V-ENC-02 wait for their corrections (S02-T31 to T35) and run in T38; V-DEF-05 runs in T38 to the accepted scope; V-GATE-07's substitutions are accepted (D-12) and the reruns await the S02 review; V-REL-05's open list still waits for S04 (F-C22-006).
+- **After S02-T38** ([3.9](#39-s02-t38-reruns)): the rows blocked on the 2026-12-13 decisions have run; corrections F-C22-001, -002, -003, -009, -025 and -036 await the S02 review.
 - **Corrected, awaiting review:** [F-C22-037](p15-c22-validation-record.md#f-c22-037) and [F-C22-022](p15-c22-validation-record.md#f-c22-022) ([3.8](#38-s02-t29-reruns-at-c22-rc24)).
 - **Run with administrative setup, equivalence open:** I9's tracked-resource step ([3.8](#38-s02-t29-reruns-at-c22-rc24); D-12).
 - **Not executed:** V-GATE-03, which is defined at the final head.

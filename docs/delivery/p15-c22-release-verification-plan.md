@@ -1,6 +1,6 @@
 # P15-C22 checkpoint plan: integrated GM campaign release validation
 
-**Status: governing revision-2 plan; S01 reviewed, S02 validation in progress and independently assessed in part (§11.12); S02-T24 to T29 done (§11.15); owner decisions D-1 to D-12 recorded and S02-T30 to T38 planned (§6.7, §11.16). S02 is incomplete; no release acceptance or deferral is implied.**
+**Status: governing revision-2 plan; S01 reviewed, S02 validation in progress and independently assessed in part (§11.12); S02-T24 to T29 done (§11.15); owner decisions D-1 to D-12 recorded and S02-T30 to T38 planned (§6.7, §11.16). S02-T30 to T38 done and S02 ready for review at C22-RC31 (§11.17); S02 is incomplete until that review passes; no release acceptance or deferral is implied.**
 - Revision 2 applies the owner's scope clarification of 2026-12-12 (§1.1). C22 validates the integrated P15 release **and** makes focused corrections for demonstrated validation failures. Revision 1's "no code in C22" rule and automatic D/P15-C24 routing are superseded and preserved in §12.
 - Every implementation checkpoint C01–C21 is merged (C21: PR #91, `591a19ba4738a17fc29e2ee42d1420b2f99b190c`, [C21 plan §12.14](p15-c21-knowledge-rediscovery-plan.md#1214-merge-verification-and-bookkeeping-opus-2026-12-12)). Merged is not accepted.
 - **S01 has passed with verification limits; S02 remains in progress.** No slice waits on an owner decision; individual checks that depend on an open question are marked blocked and the rest proceed (§6).
@@ -715,3 +715,11 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 - **Planned:** S02-T30 to T38 (§6.7), then the S02 records commit and Luna's completed-slice review. No code, test, browser run, migration, review, PR, merge or activation in this commit.
 - **State: S02 not complete.** F-C22-022 and F-C22-037 are corrected and unreviewed; T18 to T21 and the T22/T23 history await the same review. Q-3 to Q-5 remain open.
 - **Next eligible action:** S02-T30 (D-1).
+
+### 11.17 S02 tasks T30 to T38 and records (Sonnet, 2026-12-13)
+
+- **Baseline:** `f7409da0`. Commits T30 to T37 and two T32 follow-ups, pushed; executable candidates RC25 to RC31 (`bff4a34c`). Detail: [record §3.19](p15-c22-validation-record.md#319-s02-t30-to-t38-sonnet-2026-12-13), [journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns).
+- **State:** S02 implementation and S02 evidence complete, **ready for the completed-slice review**; no finding closed. S02 is not complete until the review passes.
+- **Review range:** T18 to T21, the T22/T23 history, T24 to T38 and the records.
+- **Not S02's:** V-GATE-03 at the final head; S04 human and assistive-technology evidence; Q-3 to Q-5; DR-9 entries (S05-T01).
+- **Next eligible action:** the independent S02 review.

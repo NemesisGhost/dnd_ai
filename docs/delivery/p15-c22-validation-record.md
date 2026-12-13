@@ -32,6 +32,13 @@ This record holds C22 candidates, results, findings, reruns and environments. En
 | **C22-RC22** | `b5cf9818` | [F-C22-037](#f-c22-037) (T26) | `src/dnd_ai/queries/timeline_history.py` (new), `queries/world_explorer.py`, tests `test_branch_inherited_events.py` (new), `test_api_event_explanations.py` | unchanged | World Explorer, explanation, event-authoring, origin and timeline database tests |
 | **C22-RC23** | `147d595a` | [F-C22-037](#f-c22-037) (T27) | `queries/event_explanations.py`, `queries/event_authoring.py`, `api/event_corrections.py`, tests `test_branch_inherited_events.py`, `test_api_event_corrections.py` | unchanged | the same database tests |
 | **C22-RC24** | `24eea8ab` | [F-C22-037](#f-c22-037) (T28) | `portal/src/pages/EventPages.tsx`, `types/eventAuthoring.ts`, test `App.eventCorrections.test.tsx` | unchanged | portal suite, lint, build; K3, L11, J8 and J9 on the branch; full backend suite |
+| **C22-RC25** | `e2c69191` | [F-C22-025](#f-c22-025) (T30) | portal: `hooks/outcomeUnknown.ts` (new), `hooks/useAuthoringMutation.ts`, the guarded editors and pages of §3.19 | unchanged | portal suite, lint, build; editor leave probes, H2, M1.g |
+| **C22-RC26** | `b2fdf2f2` | F-C22-002 (T31) | relationship restore command and route, `RelationshipEditor.tsx` | unchanged | affected database and portal tests; G6 |
+| **C22-RC27** | `04e80416` | F-C22-001 (T32) | `queries/organization_members.py`, `api/organization_members.py`, `OrganizationMembers.tsx` | unchanged | affected tests; G7, TC-36 |
+| **C22-RC28** | `88b337a9` | F-C22-003 (T33) | `useCreateCampaignInvitation.ts`, `InvitationsSection.tsx`, `InvitationLeaveGuard.tsx` (new), `CampaignInvitationsPage.tsx` | unchanged | affected tests; V-DEF-04, E4 |
+| **C22-RC29** | `d0cefa34` | [F-C22-036](#f-c22-036) (T34) | `components/world/ReplacedBy.tsx` (new), the three world readers, `WorldPublication.tsx` | unchanged | world and quest portal tests; J7, K1 |
+| **C22-RC30** | `b4ee1d98` | F-C22-009 (T35) | `api/integration.py` | unchanged | integration, combat-sync and encounter tests |
+| **C22-RC31** | `bff4a34c` | F-C22-001 (T32 follow-up) | `api/world_explorer.py`, `queries/organization_members.py`, `WorldOrganizationDetailPage.tsx`, `types/world.ts` | unchanged | full portal and backend suites; G7; J7, K1 |
 
 
 **Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
@@ -267,6 +274,18 @@ Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona 
 | V-EVT-01 | C22-RC24 | `24eea8ab` | D (HTTP), S | GM (`ak.gm`), T29 instance ([journeys 3.8](p15-c22-s02-journeys.md#38-s02-t29-reruns-at-c22-rc24)) | **Passed** (L11 rerun): sibling isolation unchanged | `dnd_ai_evidence_20261212/c22-s02/t29`, 018l11 |
 | V-RUN-09 | C22-RC24 | `24eea8ab` | S | GM (`ak.gm`), PLAYER-A, T29 instance ([journeys 3.8](p15-c22-s02-journeys.md#38-s02-t29-reruns-at-c22-rc24)) | **Passed with administrative setup**: the resource was tracked by `track_character_resource` (no route; OD-C18-1 option (a)); spend, restore, bounds, untracked and player refusals. Equivalence to an owner-supplied fixture is D-12 | `dnd_ai_evidence_20261212/c22-s02/t29`, `setup/track_i9.py`, 006i9, 007i9pa |
 | V-GATE-07 | C22-RC24 | `24eea8ab` | S | `ak.gm`, `t29.gm`, `ak.admin`, T29 instance ([journeys 3.8](p15-c22-s02-journeys.md#38-s02-t29-reruns-at-c22-rc24)) | **Group E reruns run**: C3 and D1 compare, D2 step 4, E6 step 5 with guide-equivalent GMs; J5/K8 GM refused, Campaign Owner allowed. **Equivalence remains the owner's decision (D-12)** | `dnd_ai_evidence_20261212/c22-s02/t29`, 003gm, 004j5k8, 005j5page |
+| V-DEF-10 | C22-RC31 | `bff4a34c` | D, S | GM, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed** (G6): blank and space-only reasons refused with no write; the restore and its reason are in the audit row. F-C22-002 awaits review | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-BLD-10 | C22-RC31 | `bff4a34c` | S | GM, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed**, restore-reason step included (G6); the other G6 steps stand from C22-RC6 | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-DEF-08 | C22-RC31 | `bff4a34c` | D, S | GM, PLAYER-A, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed** (G7, TC-36): card and reader say "Latest recorded status" with "effective" or "takes effect at"; no projection. F-C22-001 awaits review | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-BLD-11 | C22-RC31 | `bff4a34c` | S | GM, PLAYER-A, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed** (G7); membership visibility stands from C22-RC6 | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-REV-07 | C22-RC31 | `bff4a34c` | S | GM, PLAYER-A, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed** (J7): both replacement links open the replacement; editor Publication section links it. Other J7 steps stand from C22-RC13; lifecycle code unchanged | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-MNT-01 | C22-RC31 | `bff4a34c` | S, D | GM, PLAYER-A, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed** (K1): draft equals the missing-id answer, archived place readable by reference, superseded and archived absent from the player list, replacement followed. Hidden and unavailable replacements are database and component tests | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-DEF-04 | C22-RC30 | `b4ee1d98` | S | ADMIN (`ak.admin`), T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed** for the safeguards: leaving with a shown token or after a lost response asks; dismissing releases it. The two residual D-4 cases are not covered | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-DEF-05 | C22-RC31 | `bff4a34c` | D, S | ADMIN, GM, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed for the accepted scope** (D-5): under a `canon.edit` deny on Mara the public-profile read and player-profile GM read answer 404; detail, sheet, inventory, identity and portrayal reads stay 200. Unchanged by the deny, as DEF-016 records | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-ENC-02 | C22-RC31 | `bff4a34c` | D | no persona (tests), T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed**: member encounter-read rule on `target_encounter_id`, Foundry contract kept (`test_api_integration.py`, sharded run). F-C22-009 awaits review | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-REL-03 | C22-RC31 | `bff4a34c` | D | no persona (tests), T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | Authoring rows **preserve** (`test_character_authoring_under_deny.py`, T36). Aggregate rows: **Phase 15 limitation** (D-7, `p16-deny-aggregate`), not a pass | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-REL-01 | C22-RC31 | `bff4a34c` | D | no persona (tests), T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | No leak past the branch point passes (sharded run). Typed-state inheritance: **Phase 15 limitation** (D-8, `p16-branch-state`), not a pass | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-REL-08 | C22-RC30 | `b4ee1d98` | S | GM, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed**: H2 and travel, award and clock leave checks; the Run page asks for unanswered writes. RC31 changes only the organization reader | `dnd_ai_evidence_20261212/c22-s02/t38` |
 
 ## 3. Findings log
 
@@ -1112,6 +1131,41 @@ The P15 "takes effect at …" note (D-3) is a display warning. It does not flag,
 - **Open questions:** Q-3 to Q-5.
 - **Later gates:** F-C22-006 after S04; V-GATE-03 at the final head; DR-9 entries in S05-T01.
 
+### 3.19 S02-T30 to T38 (Sonnet, 2026-12-13)
+
+**Baseline** `f7409da09715d77ec7e1a92226bfe70f8cba4a62`: equal to origin, clean, `24eea8ab` an ancestor, no later commit. One commit per task, each pushed; no review, PR, merge or activation.
+
+| Task | Commit | Candidate | Failing first | After |
+|---|---|---|---|---|
+| T30 | `e2c69191` | RC25 | 18 failed, 240 passed, plus one `WorldTimesPage` test (its first two attempts failed on test setup) | portal suite 475 files, 6335 passed; lint and build clean |
+| T31 | `b2fdf2f2` | RC26 | 4 database tests failed, 25 passed; portal test failed. An earlier run was invalid: exported variables made every request forbidden | 105 passed (one intermediate run: 1 failed and 2 type errors, fixed); panel 96 passed |
+| T32 | `04e80416` | RC27 | 6 database tests (one for bad branch setup, corrected) and 4 portal tests failed | 32 database and 26 portal tests passed. The focused run missed `WorldRecordWorkspace.runtime.test.tsx` |
+| T33 | `88b337a9` | RC28 | 6 failed, 4 passed | 151 passed (one intermediate run: 1 failed, a refused issue while held, fixed) |
+| T32 test follow-up | `b3d6849f` | none (test only) | 2 stale expectations failed during T34 | passed |
+| T34 | `d0cefa34` | RC29 | 4 failed, 149 passed | 1118 passed (first run carried the two stale T32 failures) |
+| T35 | `b4ee1d98` | RC30 | 2 failed, 4 passed | 128 passed; unit suite 2205 passed, 1 failed (`test_config.py`, the checkout `.env` sets an extra origin; environmental) |
+| T36 | `9670a026` | none (test only) | not applicable | 2 passed |
+| T37 | `e0bed1f4` | none (docs) | not applicable | documentation check and whitespace clean |
+| T32 follow-up | `bff4a34c` | RC31 | 2 database and 2 portal tests failed | 92 database tests; 246 world portal tests; portal suite 6358 passed |
+
+**T32 follow-up.** The T38 player check showed the organization reader still saying "Current status: Banned" for a status dated after the clock, which F-C22-001's observation names. T32 had corrected the members card only. The detail route now returns the same two fields from the same query.
+
+**T30 guard audit** (every `useUnsavedChangesGuard` and `UnsavedInputGuard` caller).
+- **Changed:** session details and Run page, public-profile draft, knowledge claim, quest details, stage, objective, outcome and other quest forms, GM notes, world times, settings, the create pages for worlds, timelines, calendars, campaigns, parties, sessions and content, content edit, event pages, character build, travel, and the picker's inline world time. The shared guards read the unknown-outcome state while their dialog is open.
+- **Unchanged, no defect found:** the item, quest and world-record workspaces only aggregate what their forms report; the quest detail page does the same; account creation, admin account roles and world sharing already word their own unknown outcomes.
+- T25's Run-page handling is kept; T22 served only as reference.
+
+**Finding states.** Corrected, awaiting the S02 review: F-C22-025 (T30), F-C22-002 (T31), F-C22-001 (T32 and follow-up), F-C22-003 (T33, within D-4), F-C22-036 (T34), F-C22-009 (T35). F-C22-019 has its regression test (T36). F-C22-004 is confirmed at the accepted scope. F-C22-008 stays open for S04. None is closed here.
+
+**Observations for the reviewer, not changed.**
+- With a log entry both typed and unanswered, the Run page dialog reads "You have entered a log entry whose result is not known and a log entry. It may not have been saved."
+- Item and character readers are not sent `superseded_by` and show no replacement link; D-9's correction covers places, organizations and religions.
+- T28's refused preview request and the I9 setup are unchanged.
+
+**F2 step 3, H4 step 8, H11.** Carried, not rerun. The C22-RC5 and RC6 observations match the guide as corrected by T24 (the archive is allowed; detach asks no confirmation), and the lifecycle commands, routes and queries and `EntitySourcesSection.tsx`, the only detach control, are unchanged since `fbb01462`.
+
+**State.** S02 implementation and its own evidence are complete and **ready for review**; S02 is not complete until that review passes. Separate and still owed: V-GATE-03 at the final head; the S04 human and assistive-technology session (including F-C22-008); F-C22-006 after S04; Q-3 to Q-5; DR-9 entries in S05-T01. Review range: T18 to T21, the T22/T23 history, T24 to T38 and these records.
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
@@ -1149,6 +1203,15 @@ The P15 "takes effect at …" note (D-3) is a display warning. It does not flag,
 | C22-RC24 | candidate | full backend suite, `run_sharded_tests.py` | **10608 passed, 6 skipped**, 10614 executed, 22m02s (8 shards) |
 | C22-RC24 | T25 to T28; Group E | scripted reruns: C3, D1, D2, E6, J5, K8, I9, H2, T03 run log, K3, L11, J8 and J9 on the branch, nested branch | passed ([journeys 3.8](p15-c22-s02-journeys.md#38-s02-t29-reruns-at-c22-rc24)); several scripts first failed on their own selectors or data state and were rerun, as the evidence index records |
 
+| C22-RC25 to RC30 | T30 to T35 | per-task tests, before and after ([§3.19](#319-s02-t30-to-t38-sonnet-2026-12-13)) | as tabled there |
+| C22-RC30 (`e0bed1f4`) | T38 | full portal suite; type check, lint, build | 475 files, 6356 passed; clean |
+| C22-RC30 (`e0bed1f4`) | T38 | full backend suite, `run_sharded_tests.py` | **10628 passed, 6 skipped**, 10634 executed, 24m23s. Superseded by the RC31 run |
+| C22-RC30 (`e0bed1f4`) | T38 | `ruff format --check`, `ruff check`, `mypy src`, `uv lock --check`, `alembic check` (disposable), `git diff --check` | clean. The first `alembic` command failed for a missing `-c` |
+| C22-RC31 | candidate | full portal suite; type check, lint, build | 475 files, 6358 passed; clean |
+| C22-RC31 | candidate | full backend suite, `run_sharded_tests.py` | **10630 passed, 6 skipped**, 10636 executed, 23m31s (8 shards) |
+| C22-RC31 | candidate | static checks as above | clean; no schema, dependency or Terraform change since the baseline |
+| C22-RC30, RC31 | T38 | scripted reruns ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | passed; scripts that failed on their own selectors, data state or navigation were rerun and are kept |
+
 Historical reruns of carried evidence are in section 1.2.
 
 ## 5. Environment manifest
@@ -1177,3 +1240,5 @@ For S02 onwards, record per run: PostgreSQL version and cluster (task-owned, loo
 S02 walkthrough (A to K and the rest of L): a fresh disposable instance, database `dnd_ai_ak` on the task cluster; API 8011 and production portal build 5183, rebuilt at each portal candidate; Chrome 159 headless driven by `playwright-core`; no assistive technology. See [journeys §1](p15-c22-s02-journeys.md#1-environment).
 
 S02-T29 (2026-12-13): database `dnd_ai_t29`, a template copy of `dnd_ai_ak` on the same task cluster (PostgreSQL 18.4, loopback 55432); API 8011 from a directory with no `.env`, every database URL explicit; production portal build at C22-RC24 on 5183; Chrome 159 headless with `playwright-core`; no assistive technology. The full backend suite used the shard runner's own throwaway clusters. All task services were stopped afterwards; `dnd_ai_t29` is kept, stopped, for re-inspection. Evidence: `dnd_ai_evidence_20261212/c22-s02/t29/`.
+
+S02-T38: the same task cluster; database `dnd_ai_t38` (a template copy of `dnd_ai_t29`); API 127.0.0.1:8011 with `--no-env-file`; portal preview 5183 built at `e0bed1f4`, rebuilt at `bff4a34c` with API and preview restarted; the same Chrome, headless; no assistive technology. Evidence: `dnd_ai_evidence_20261212/c22-s02/t38`. All task processes were stopped afterwards.
