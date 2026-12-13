@@ -567,6 +567,41 @@ describe("AccessPage — add role (Phase 13E-B checkpoint 2)", () => {
         expect(options).toEqual(["Rules Curator"])
     })
 
+    it("opens on the character a Link a player link named, not on the first one", () => {
+        const named = fullOverview.assignable_characters[1].character_id
+        render(
+            <SessionContext.Provider
+                value={{
+                    state: {
+                        status: "authenticated",
+                        bootstrap: sessionBootstrapFixture,
+                    },
+                    reload: vi.fn(), refresh: vi.fn(),
+                }}
+            >
+                <AccessPage
+                    campaignId={campaignId}
+                    overview={fullOverview}
+                    preselectCharacterId={named}
+                    onChanged={vi.fn()}
+                    onMutationStart={vi.fn()}
+                />
+            </SessionContext.Provider>,
+        )
+
+        fireEvent.click(
+            screen.getAllByRole("button", {
+                name: "Give access to a character",
+            })[0],
+        )
+
+        expect(
+            screen.getByLabelText(
+                `Give Aria the GM access to a character in ${campaignName}`,
+            ),
+        ).toHaveValue(named)
+    })
+
     it("requires an explicit Add action and never submits on selection alone", () => {
         const fetchMock = vi.fn()
         vi.stubGlobal("fetch", fetchMock)
