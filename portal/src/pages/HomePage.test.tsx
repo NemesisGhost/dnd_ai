@@ -47,7 +47,7 @@ describe("HomePage", () => {
         ).toBeInTheDocument()
 
         expect(
-            screen.getByText("Status: active"),
+            screen.getByText("Status: In progress"),
         ).toBeInTheDocument()
 
         expect(
@@ -55,6 +55,23 @@ describe("HomePage", () => {
                 "The party entered the dormant facility.",
             ),
         ).toBeInTheDocument()
+    })
+
+    it.each([
+        ["not yet started", "active", null, null, "Not started"],
+        ["ended", "active", "2026-09-04T18:00:00Z", "2026-09-04T22:00:00Z", "Completed"],
+        ["archived", "archived", null, null, "Not started (archived)"],
+    ])("says how far a %s session has got, never the lifecycle code", (_name, status_code, started_at, ended_at, label) => {
+        render(
+            <HomePage
+                summary={{
+                    ...populatedSummary,
+                    current_session: { ...populatedSummary.current_session, status_code, started_at, ended_at },
+                }}
+            />,
+        )
+
+        expect(screen.getByText(`Status: ${label}`)).toBeInTheDocument()
     })
 
     it("uses the fallback for an untitled session", () => {

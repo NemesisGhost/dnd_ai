@@ -1,5 +1,6 @@
 import { RecentEventsSection } from "../components/RecentEventsSection"
 import type { CampaignSummary } from "../types/campaignSummary"
+import { sessionProgressLabel } from "../utils/sessionStatus"
 
 interface HomePageProps {
     summary: CampaignSummary
@@ -20,7 +21,7 @@ export function HomePage({
                 ) : (
                     <>
                         <p>Session {summary.current_session.session_number}:{" "}{summary.current_session.title ?? "Untitled session"}</p>
-                        <p>Status: {summary.current_session.status_code}</p>
+                        <p>Status: {sessionProgressLabel(summary.current_session)}</p>
                     </>
                 )}
             </section>
