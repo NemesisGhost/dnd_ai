@@ -328,6 +328,33 @@ describe("session authoring pages", () => {
     expect(server.callsTo("POST", `${LIST}/s1/update`)).toHaveLength(1)
   })
 
+  // F-C22-043: a confirmed save is not unsaved input, whether or not its re-read has arrived.
+  it("lets the person leave after a confirmed save whose re-read failed, and still asks about text typed since", async () => {
+    let readFails = false
+    server.on("GET", `${LIST}/s1`, () => (readFails ? { status: 500, body: {} } : { body: detail() }))
+    server.on("GET", LIST, { body: [item("s1", 1)] })
+    server.on("POST", `${LIST}/s1/update`, () => {
+      readFails = true
+      return { body: { session_id: "s1", session_number: 1, row_version: 3, created: false, changed: true } }
+    })
+    const { router } = openApp("/app/mundivita/sessions/s1")
+    fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Renamed" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await screen.findByText(/Your changes were saved, but the latest version could not be loaded/)
+    const sessions = () =>
+      within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Sessions" })
+
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Typed since" } })
+    fireEvent.click(sessions())
+    const dialog = await screen.findByRole("dialog", { name: "Discard your changes?" })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }))
+
+    fireEvent.change(screen.getByLabelText("Summary"), { target: { value: "Recap" } })
+    fireEvent.click(sessions())
+    await waitFor(() => expect(router.state.location.pathname).toBe("/app/mundivita/sessions"))
+    expect(server.callsTo("POST", `${LIST}/s1/update`)).toHaveLength(1)
+  })
+
   it("reports a confirmed archive whose session re-read fails, holds the action, and recovers by reading only", async () => {
     let state = detail()
     let readFails = false

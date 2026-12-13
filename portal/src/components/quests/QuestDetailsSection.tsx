@@ -95,7 +95,11 @@ function DetailsForm({
         setDetails({ name: view.name, summary: view.summary ?? "" })
     }
     const dirty = details.name.trim() !== sync.name.trim() || details.summary.trim() !== sync.summary.trim()
-    useUnsavedReport(onUnsaved, "details", dirty ? ["quest details"] : [])
+    // What the server has confirmed and is still being read back is not unsent input.
+    const [confirmed, setConfirmed] = useState<DetailsValues | null>(null)
+    const known = confirmed ?? sync
+    const unsent = details.name.trim() !== known.name.trim() || details.summary.trim() !== known.summary.trim()
+    useUnsavedReport(onUnsaved, "details", unsent ? ["quest details"] : [])
 
     // What the submitted save carried, adopted as the synced state once it succeeded.
     const submitted = useRef<DetailsValues | null>(null)
@@ -103,10 +107,12 @@ function DetailsForm({
         scopeKey: `quest-details:${view.quest_id}`,
         request: (command, ctx) => runQuestCommand(campaignId, view.quest_id, command, ctx),
         onSuccess: async () => {
+            setConfirmed(submitted.current)
             const outcome = await refetch()
             const saved = submitted.current
             submitted.current = null
             if (saved !== null) setSync((current) => ({ ...saved, version: current.version }))
+            setConfirmed(null)
             if (outcome === "ok") announce("Quest details saved")
             return outcome
         },

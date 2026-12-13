@@ -530,7 +530,13 @@ function Loaded({
 
     const pending = saveBody(draft, values)
     const dirty = pending !== null
-    const guard = useUnsavedChangesGuard(dirty)
+    // What the server has confirmed and this form has not read back yet (a successful read replaces the form):
+    // it is not unsaved input, so leaving does not ask about it.
+    const sent = useRef<FormValues | null>(null)
+    const [confirmed, setConfirmed] = useState<FormValues | null>(null)
+    const guard = useUnsavedChangesGuard(
+        dirty && (confirmed === null || JSON.stringify(values) !== JSON.stringify(confirmed)),
+    )
 
     const saveMutation = useAuthoringMutation<SavePublicProfileDraftBody, SavePublicProfileDraftReceipt>({
         scopeKey: `public-profile-save:${campaignId}:${characterId}`,
@@ -567,6 +573,7 @@ function Loaded({
             }
         },
         onSuccess: async () => {
+            setConfirmed(sent.current)
             setSavedMessage("Draft saved.")
             const outcome = await refetch()
             if (outcome === "ok") announce("Draft saved.")
@@ -658,6 +665,7 @@ function Loaded({
             setAttempt((n) => n + 1)
             return
         }
+        sent.current = values
         saveMutation.submit(pending)
     }
 

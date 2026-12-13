@@ -234,13 +234,19 @@ export function SessionDetailPage({
     const [savedNotice, setSavedNotice] = useState(false)
     const [refreshFailed, setRefreshFailed] = useState(false)
     const [saved, setSaved] = useState<Partial<FormValues>>({})
+    // What the server has confirmed and this page has not read back yet: it is not unsaved input.
+    const [confirmed, setConfirmed] = useState<Partial<FormValues>>({})
 
     const valueOf = (field: FieldName): string => edits[field] ?? baseline[field]
     const dirtyFields = (Object.keys(edits) as FieldName[]).filter(
         (field) => edits[field] !== undefined && edits[field] !== baseline[field],
     )
     const dirty = dirtyFields.length > 0
-    const guard = useUnsavedChangesGuard(dirty)
+    const guard = useUnsavedChangesGuard(
+        (Object.keys(edits) as FieldName[]).some(
+            (field) => edits[field] !== undefined && edits[field] !== (confirmed[field] ?? baseline[field]),
+        ),
+    )
     const errorFor = (field: FieldName) =>
         errors.find((e) => e.fieldId === FIELD_IDS[field])?.message ?? null
 
@@ -270,10 +276,12 @@ export function SessionDetailPage({
                 ctx,
             ),
         onSuccess: async () => {
+            setConfirmed(saved)
             const fresh = await refresh()
             if (fresh) {
                 forgetSaved(saved)
                 setSaved({})
+                setConfirmed({})
                 setRefreshFailed(false)
             } else {
                 setRefreshFailed(true)
@@ -323,6 +331,7 @@ export function SessionDetailPage({
         setEdits({})
         setErrors([])
         setSaved({})
+        setConfirmed({})
         setSavedNotice(false)
         mutation.reset()
     }
@@ -337,6 +346,7 @@ export function SessionDetailPage({
         if (await refresh()) {
             forgetSaved(saved)
             setSaved({})
+            setConfirmed({})
             setRefreshFailed(false)
             announce("Session saved")
         }
