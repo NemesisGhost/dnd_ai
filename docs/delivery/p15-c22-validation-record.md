@@ -9,6 +9,10 @@ This record holds C22 candidates, results, findings, reruns and environments. En
 | Candidate | Executable commit | Corrects | Changed executable files | Migration head | Rerun set |
 |---|---|---|---|---|---|
 | **C22-RC1** | `591a19ba4738a17fc29e2ee42d1420b2f99b190c` (the C21 merge) | — (first candidate) | — | `166_self_manageable_conditions` (file `database/migrations/versions/166_self_manageable_conditions.py`; no revision follows it) | — |
+| **C22-RC2** | `93595d5e7741277f1edc58d8f4f5544db038bc63` | [F-C22-017](#f-c22-017), [F-C22-018](#f-c22-018) (T05) | `src/dnd_ai/domain/access.py`, `api/access.py`, `api/character_state.py`, `api/movement.py`, `api/character_builds.py`, `api/knowledge.py`, `api/ai_npc.py`, `commands/ai_perspective.py`, `queries/bootstrap.py` | unchanged (`166_self_manageable_conditions`) | V-REL-03, affected database tests; full sharded suite at RC3 |
+| **C22-RC3** | `225c1fb971c4873243faa37686b32d21c8f5fa38` | [F-C22-016](#f-c22-016) (T06) | `src/dnd_ai/commands/access_groups.py`, `commands/access_grants.py` | unchanged | V-REL-02, affected database tests; full sharded suite |
+| **C22-RC4** | `d63fc73bc6cd5db2e1791e84e1dc7db2040f6e94` | [F-C22-023](#f-c22-023) (T08) | `portal/src/components/CampaignStartupForm.tsx` | unchanged | portal suite, lint, build; M2.a to M2.f |
+| **C22-RC5** | `fbb0146221ca8ab512421f8b500efed6453c3922` | [F-C22-024](#f-c22-024) (T09) | `portal/src/components/authoring/feedback.tsx` | unchanged | portal suite, lint, build; M1.a to M1.g |
 
 ### 1.1 The RC1 pin
 
@@ -52,6 +56,17 @@ Run at `67ca32aa`, range `591a19ba..67ca32aa`, on 2026-12-12.
 
 `alembic check` needs a database and runs in S03-T01. The same four checks on the S01 records head are reported in plan section 11.
 
+### 1.4 Carried results across S02 candidates
+
+| Result | Run at | Carried to | Reason |
+|---|---|---|---|
+| Full backend suite | RC3 | RC4, RC5 | RC4 and RC5 change portal files only |
+| V-FEAT-07, 23 to 29 (M3) | RC3 | RC5 | `WorldsPage` and `CampaignSetupPage` render neither `CampaignStartupForm` nor `SavedRefreshFailedNotice`; `WorldsPage` imports only the unchanged `LifecycleBadge` from `feedback.tsx` |
+| V-FEAT-02, 18 to 22 (M2) | RC4 | RC5 | T09 changes no file the settings page renders |
+| T03 reproductions | RC3 | RC5 | None of the reproduced pages' behavior under test uses the two changed components. The Run page renders `SavedRefreshFailedNotice` only after a failed read-back, which those reproductions did not produce |
+
+`SavedRefreshFailedNotice` is also used by the Run page, campaign settings, archived campaigns and the participant form. Its T09 change has unit evidence there and no scripted journey.
+
 ## 2. Results by checklist row
 
 Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location. `35e410a4` is `35e410a4007e75425cb6666ef2735d1840adf654`; its executable paths equal RC1. A row with no entry is unexecuted.
@@ -67,6 +82,56 @@ Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona 
 | V-REL-05 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Blocked** (F-C22-006): closed selects show no hover change; the open list is unexecuted | `dnd_ai_evidence_20261212/c22-s02/t03` |
 | V-REL-06 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Blocked** (F-C22-007): observed, owner disposition needed | `dnd_ai_evidence_20261212/c22-s02/t03` |
 | V-REL-08 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Blocked** in part (F-C22-008, F-C22-022): input survives sections; lost on leaving the page | `dnd_ai_evidence_20261212/c22-s02/t03` |
+| V-REL-02 | C22-RC3 | `225c1fb9` | D | no persona (service and command level); task cluster | **Passed** after T06, both command paths; the RC1 failure stands | `tests/database/test_release_group_race.py` |
+| V-REL-03 | C22-RC3 | `225c1fb9` | D | no persona (service and command level); task cluster | **Partly passed**: the two mismatches are corrected (T05); unresolved cases stay blocked (F-C22-019, F-C22-020, DEF-016) | `tests/database/test_release_deny_matrix.py`; [deny matrix](p15-c22-deny-matrix.md) |
+| V-FEAT-01 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M1.a) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-12 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M1.b) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-13 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Failed** at RC4 ([F-C22-024](#f-c22-024)), **passed** at RC5 (M1.c) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-14 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M1.d) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-15 | C22-RC5 | `fbb01462` | S | GM with a removable editor role, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M1.e), real removal and simulated 403/404 | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-16 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** for simulated client recovery only (M1.f) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-17 | C22-RC5 | `fbb01462` | S | GM, second account, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M1.g); observation [F-C22-025](#f-c22-025) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-02 | C22-RC4 | `d63fc73b` | S | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M2.a) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-18 | C22-RC4 | `d63fc73b` | S | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M2.b) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-19 | C22-RC4 | `d63fc73b` | S | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M2.c), except the another-screen case, not reachable in a browser | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-20 | C22-RC4 | `d63fc73b` | S | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M2.d), both orders | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-21 | C22-RC4 | `d63fc73b` | S | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M2.e) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-22 | C22-RC4 | `d63fc73b` | S | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Failed** at RC3 ([F-C22-023](#f-c22-023)), **passed** at RC4 (M2.f) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-07 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-23 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-24 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-25 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-26 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-27 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-28 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-FEAT-29 | C22-RC3 | `225c1fb9` | S | OBSERVER, ADMIN, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M3); paging cursor, 403, 404 and 401 simulated | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-ACC-04 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** for the detail read: 200 before the leave time, 404 from it. Other reads in the row were not exercised here | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-CTL-01 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L1) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-CTL-02 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L1) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-CTL-03 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L1) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-CTL-04 | C22-RC5 | `fbb01462` | D (HTTP) | GM, assistant GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L2) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-CTL-05 | C22-RC5 | `fbb01462` | D (HTTP) | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L3) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-AUT-01 | C22-RC5 | `fbb01462` | D (HTTP) | GM, delegate, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L4) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-AUT-02 | C22-RC5 | `fbb01462` | D (HTTP) | GM, delegate, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L4) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-AUT-03 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L5) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-AUT-04 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L5) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-AUT-05 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L5) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-01 | C22-RC5 | `fbb01462` | D (HTTP), S | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L6) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-02 | C22-RC5 | `fbb01462` | D (HTTP), S | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L6) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-08 | C22-RC5 | `fbb01462` | D (HTTP), S | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L6) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-03 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L7) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-04 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L8) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-05 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L8) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-06 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L9) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-07 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L7, L9) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-ACC-01 | C22-RC5 | `fbb01462` | S | PLAYER-A, GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L10) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-ACC-02 | C22-RC5 | `fbb01462` | S | PLAYER-A, GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L10) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-EVT-01 | C22-RC5 | `fbb01462` | D (HTTP) | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L11) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-KNW-01 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-KNW-02 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-KNW-03 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-KNW-04 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-KNW-05 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 
 ## 3. Findings log
 
@@ -221,8 +286,8 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | group-race; DEF-017; V-REL-02 |
 | Severity | 1, Low: exposure 0 (no route calls these commands; callers are tests and one development seed script), impact 1, trigger 0, detection 0, blast 0 |
 | Class | product defect |
-| Disposition | C22 correction (S02 correction task) |
-| Reruns | recorded with the correction |
+| Disposition | **Fixed** in T06 (`225c1fb9`, C22-RC3): the group row is locked without the status join. 5 tests failed before, passed after |
+| Reruns | [rerun log](#4-rerun-log) |
 | Remaining uncertainty | — |
 
 #### <a id="f-c22-017"></a>F-C22-017: a whole-character deny does not remove the character's knowledge perspective
@@ -235,8 +300,8 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | deny-matrix; V-REL-03 |
 | Severity | 8, High: exposure 2 (an owner applies the deny through the portal; player routes), impact 3, trigger 2, detection 1, blast 0 |
 | Class | product defect |
-| Disposition | C22 correction (S02 correction task) |
-| Reruns | recorded with the correction |
+| Disposition | **Fixed** in T05 (`93595d5e`, C22-RC2): perspective reads and the bootstrap honor the whole-character deny |
+| Reruns | [rerun log](#4-rerun-log) |
 | Remaining uncertainty | The AI routes that take a perspective were not probed |
 
 #### <a id="f-c22-018"></a>F-C22-018: GM mechanics and build routes ignore a whole-character deny
@@ -249,8 +314,8 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | deny-matrix; V-REL-03 |
 | Severity | 6, Medium: exposure 1 (a deny placed on a GM is uncommon), impact 3, trigger 1, detection 1, blast 0. The owner may grade this differently |
 | Class | product defect |
-| Disposition | C22 correction (S02 correction task) |
-| Reruns | recorded with the correction |
+| Disposition | **Fixed** in T05 (`93595d5e`, C22-RC2): GM mechanics and build routes honor it. Confirmed in the browser at RC5 (L10) |
+| Reruns | [rerun log](#4-rerun-log) |
 | Remaining uncertainty | — |
 
 #### <a id="f-c22-019"></a>F-C22-019: identity and portrayal authoring under a whole-character deny
@@ -290,7 +355,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | V-REL-03 evidence run |
 | Severity | 1, Low (test defect: order-dependent failure, no product effect) |
 | Class | test defect |
-| Disposition | C22 correction (S02 correction task) |
+| Disposition | **Fixed** in T07 (`62dc92a3`): the update is scoped to the test's campaign. Test-only, no new candidate |
 | Reruns | [rerun log](#4-rerun-log) |
 | Remaining uncertainty | Which earlier file left the row was not determined |
 #### <a id="f-c22-022"></a>F-C22-022: unsaved Run Session log input is dropped when leaving the page
@@ -307,11 +372,62 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Reruns | none |
 | Remaining uncertainty | Reload and closing the tab were not tried |
 
+#### <a id="f-c22-023"></a>F-C22-023: the startup selector shows another campaign as the chosen one
+
+| Field | Content |
+|---|---|
+| Found | S02-T04, M2.f, C22-RC3, evidence S |
+| Reproduction | On `/settings`, choose a specific campaign that the session no longer lists when the page re-reads it |
+| Expected / actual | The selector shows no chosen campaign and Save stays unavailable until one is chosen (checklist V-FEAT-22, C03-S02 A8b). Observed: the first remaining campaign was displayed as chosen |
+| Affected records | V-FEAT-22 |
+| Severity | 1, Low: nothing wrong was saved |
+| Class | product defect |
+| Disposition | **Fixed** in T08 (`d63fc73b`, C22-RC4). The extended A8b test received `campaign-a` before and passes after |
+| Reruns | [rerun log](#4-rerun-log) |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-024"></a>F-C22-024: Load latest loses focus
+
+| Field | Content |
+|---|---|
+| Found | S02-T04, M1.c, C22-RC4, evidence S |
+| Reproduction | With a saved-but-behind notice, activate **Load latest** and let the read fail |
+| Expected / actual | Focus stays on the button (V-FEAT-13; [portal behavior §5.11](../reference/portal-behavior.md)). Observed: the button became `disabled`, and Chrome moved focus to the document body. jsdom does not do this |
+| Affected records | V-FEAT-13 |
+| Severity | Suggested Medium (keyboard and screen-reader focus position); the owner may grade it differently |
+| Class | product defect |
+| Disposition | **Fixed** in T09 (`fbb01462`, C22-RC5): `aria-disabled` and an ignored press while busy. The new unit test failed before and passes after. Two existing assertions in `App.knowledgeClaim.test.tsx` now check `aria-disabled` |
+| Reruns | [rerun log](#4-rerun-log) |
+| Remaining uncertainty | Other pages that use the notice were not driven in a browser |
+
+#### <a id="f-c22-025"></a>F-C22-025: leaving during the read-backs asks to discard saved input
+
+| Field | Content |
+|---|---|
+| Found | S02-T04, M1.g, C22-RC5, evidence S |
+| Reproduction | Save a claim, hold the read-backs, then leave the page |
+| Expected / actual | No accepted requirement was found either way. Observed: "Discard unsaved changes? … It has not been saved", although the server had accepted the write |
+| Affected records | V-FEAT-17 (the row's own expectations passed) |
+| Severity | ungraded |
+| Class | observation |
+| Disposition | owner question: should the prompt still appear once the write is confirmed? Not changed |
+| Reruns | none |
+| Remaining uncertainty | — |
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
 |---|---|---|---|
 | C22-RC1 | F-C22-021: 1 of 412 failed in the combined cited run | `tests/database/test_api_characters_inventory_only.py` alone | 26 passed; the initial failure stands |
+| C22-RC2 | T05 | deny-matrix tests before the fix | 12 failed, 3 passed |
+| C22-RC2 | T05 | affected database tests | first run 2728 passed, 2 failed (a config test reading the checkout `.env`; a control-assignment resolver test, after which the approach changed); rerun 382 passed |
+| C22-RC3 | T06 | group-race tests before and after | 5 failed before; 14 passed after |
+| C22-RC3 | T06 | affected database tests | 2734 passed, 4 skipped, 1 failed (the same config environment test) |
+| C22-RC3 | T06 | `test_gate_arrival_deadline`, one nested-session test | failed once, then 48 passed in isolation; the initial failure stands |
+| C22-RC3 | candidate | full backend suite, `run_sharded_tests.py --shards 4` | **10581 passed, 6 skipped**, 10587 executed, 49m33s |
+| C22-RC4 | T08 | portal suite, lint, build | 473 files, 6283 tests passed; lint and build passed |
+| C22-RC5 | T09 | portal suite, first run | 1 failed, 6283 passed (an assertion that expected `disabled`) |
+| C22-RC5 | T09 | portal suite after updating it, lint, type check | 473 files, 6284 passed; clean |
 
 Historical reruns of carried evidence are in section 1.2.
 
@@ -333,5 +449,7 @@ S02 database runs (T01, T02):
 | Variables | every database URL set explicitly to that cluster; no `.env` fallback |
 | Python | the checkout's virtual environment (3.12) |
 | API, portal, browser, assistive technology | none started for T01 or T02 (route probes used the in-process test client) |
+
+S02 browser runs (T03, T04): see [reproductions §1](p15-c22-s02-reproductions.md#1-environment) and [journeys §1](p15-c22-s02-journeys.md#1-environment). Ports 8011 (API) and 5183 (portal); Chrome 159.0.8154.58 headless; no assistive technology.
 
 For S02 onwards, record per run: PostgreSQL version and cluster (task-owned, loopback, disposable, every database variable set explicitly), API and portal ports (never 8000 or 5173), portal build, browser and AT versions, fixtures and substitutions (DR-8), and the artifact directory outside the repository ([plan section 7](p15-c22-release-verification-plan.md#7-slices-and-tasks)).
