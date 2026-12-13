@@ -423,3 +423,48 @@ describe("event pages: recording a time in the picker", () => {
         expect(server.callsTo("POST", "/campaigns/mundivita/events")).toHaveLength(0)
     })
 })
+
+// P15-C22-S02-T28 (F-C22-037): an event a branch campaign inherits from an ancestor timeline is readable here
+// and read-only. The page offers no Void or Correct, ignores the correction check it asked for on arrival (the
+// server refuses it) and never asks again, and says why without naming the campaign that recorded it.
+describe("an inherited event", () => {
+    const NOTE = "Recorded before this timeline branched. It can be corrected only where it was recorded."
+
+    it("I1 is shown read-only, without asking what correcting it would change", async () => {
+        server.on("GET", E, { body: view({ inherited: true, effects: [] }) })
+        server.on("GET", `${E}/correction-preview`, { status: 404, body: { error: { code: "not_found", message: "m", correlation_id: "c" } } })
+        openApp("/app/mundivita/events/e1")
+        expect(await screen.findByRole("heading", { level: 1, name: "Mira is hurt" })).toBeInTheDocument()
+        expect(await screen.findByText(NOTE)).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: "Void event" })).toBeNull()
+        expect(screen.queryByRole("button", { name: /Correct/ })).toBeNull()
+        expect(screen.queryByText(/correction options/)).toBeNull()
+        // Asked beside the event on arrival, as for any event, and never again once the event says it is inherited.
+        expect(server.callsTo("GET", `${E}/correction-preview`).length).toBeLessThanOrEqual(1)
+    })
+
+    it("I2 still shows a correction the recording campaign made, as links only", async () => {
+        server.on("GET", E, {
+            body: view({
+                inherited: true,
+                status: "corrected",
+                effects: [],
+                correction: { kind: "correct", reason: "Wrong detail", correcting_event_id: "e9", replacement_event_id: null },
+            }),
+        })
+        openApp("/app/mundivita/events/e1")
+        expect(await screen.findByRole("link", { name: "The correcting event" })).toBeInTheDocument()
+        expect(screen.getByText(NOTE)).toBeInTheDocument()
+        expect(screen.queryByRole("link", { name: "The replacement" })).toBeNull()
+        expect(screen.queryByText(/correction options/)).toBeNull()
+    })
+
+    it("I3 an event recorded here still reads its correction check and offers Void", async () => {
+        server.on("GET", E, { body: view({ inherited: false }) })
+        server.on("GET", `${E}/correction-preview`, { body: preview() })
+        openApp("/app/mundivita/events/e1")
+        expect(await screen.findByRole("button", { name: "Void event" })).toBeEnabled()
+        expect(screen.queryByText(NOTE)).toBeNull()
+        expect(server.callsTo("GET", `${E}/correction-preview`)).toHaveLength(1)
+    })
+})

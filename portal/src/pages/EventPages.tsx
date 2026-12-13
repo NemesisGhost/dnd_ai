@@ -264,8 +264,15 @@ export function EventDetailPage() {
     const { campaignId = "", eventId = "" } = useParams()
     const canEdit = useCampaignCapability(campaignId, "canon.edit")
     const eventUrl = eventPath(campaignId, eventId)
-    const previewUrl = correctionPreviewPath(campaignId, eventId)
     const event = useAuthoringResource<EventAuthoringView>(eventUrl)
+    // The last event that loaded is kept through a failed re-read (after a void or a correction), so
+    // the page that reports the save is not replaced by "does not exist".
+    const data = useKept(event.state, eventUrl)
+    // The check behind Void and Correct is read beside the event (both back the page). Once the event says it
+    // was inherited from an ancestor timeline it is read-only here (P15-C22-S02-T28, F-C22-037): the check's
+    // answer (the server refuses it) is ignored and it is not asked again.
+    const inherited = data?.inherited === true
+    const previewUrl = inherited ? null : correctionPreviewPath(campaignId, eventId)
     const preview = useAuthoringResource<CorrectionPreview>(previewUrl)
     const headingRef = usePageArrival(event.state.kind !== "loading")
     // An event opened from a task (a session's log or review, an event it relates to) shows that task's
@@ -281,10 +288,8 @@ export function EventDetailPage() {
         denied: event.state.kind === "denied" || event.state.kind === "unavailable",
         authority: event.authority,
     })
-    // Both reads keep their last good answer through a failed re-read (after a void or a
-    // correction), so the page that reports the save is not replaced by "does not exist".
-    const data = useKept(event.state, eventUrl)
-    const plan = useKept(preview.state, previewUrl)
+    // The correction check keeps its last good answer the same way.
+    const plan = useKept(preview.state, previewUrl ?? "inherited")
     const stale =
         (event.state.kind === "error" && data !== null) || (preview.state.kind === "error" && plan !== null)
     const eventRead = event.refetch
@@ -292,16 +297,18 @@ export function EventDetailPage() {
     // What a correction changes is read in two places (the event and what correcting it would do),
     // so the write is read back only when both were.
     const refetchBoth = useCallback(
-        async () => combineRefetchOutcomes(await Promise.all([eventRead(), previewRead()])),
-        [eventRead, previewRead],
+        async () =>
+            inherited
+                ? eventRead()
+                : combineRefetchOutcomes(await Promise.all([eventRead(), previewRead()])),
+        [eventRead, previewRead, inherited],
     )
     // A voided or corrected event no longer offers the form that saved it, so the page announces a
     // change it could not read back once both reads have answered.
     const announceWhenRead = useAnnounceWhenRead(
         event.state.kind === "ready" &&
             !event.state.refreshing &&
-            preview.state.kind === "ready" &&
-            !preview.state.refreshing,
+            (inherited || (preview.state.kind === "ready" && !preview.state.refreshing)),
         [event.state, preview.state],
     )
 
@@ -338,7 +345,7 @@ export function EventDetailPage() {
                         event={data}
                         plan={plan}
                         planProblem={
-                            plan !== null ? null : preview.state.kind === "loading" ? (
+                            plan !== null || inherited ? null : preview.state.kind === "loading" ? (
                                 <p role="status">Loading what correcting it would change…</p>
                             ) : (
                                 // The event is readable without the check that backs its correction
@@ -460,7 +467,12 @@ function EventBody({
                         ) : null}
                     </p>
                 </section>
-            ) : plan !== null && plan.is_correction ? (
+            ) : null}
+            {event.inherited === true ? (
+                <p className="authoring-note">
+                    Recorded before this timeline branched. It can be corrected only where it was recorded.
+                </p>
+            ) : event.correction !== null ? null : plan !== null && plan.is_correction ? (
                 <p className="authoring-note">This event is a correction and cannot itself be corrected.</p>
             ) : event.status === "recorded" ? (
                 plan === null ? (

@@ -41,6 +41,9 @@ export interface EventAuthoringView {
     effects: EventEffectView[]
     correction: EventCorrectionInfo | null
     corrects_event_id: string | null
+    // Recorded on an ancestor timeline before this campaign's branch point (P15-C22-S02-T27): readable here, and
+    // correctable only where it was recorded. Absent from older answers, which means false.
+    inherited?: boolean
     // The same explanation the readers get, with correction reasons and every own-timeline link.
     explanation?: EventExplanation | null
 }
