@@ -196,7 +196,7 @@ All scripted browser (S). Personas are the accounts used.
 ## 5. Not run
 
 - Blocked steps: F2 archive-parent, G6 restore reason, I9 tracked resource, J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)).
-- V-ENC-01 and V-DEF-09 member journeys; automated coverage only.
+- **Checklist rows with no S02 result:** V-PUB-01 to 06, V-FEAT-03 to 06 and 08 to 11, V-EVT-04, V-ENC-01 to 03, V-PIL-01 to 03, V-DEF-01 to 04, 07 to 09, V-GATE-03 and V-GATE-07. Some are blocked on a decision, and some are touched by the walkthrough or the full suite; none was assessed against its own expectation. This includes unblocked work.
 - Zoom, narrow widths, keyboard-only operation, human sessions and assistive technology (S04).
 
-S02 is not reviewed or accepted.
+S02 is not complete, reviewed or accepted.

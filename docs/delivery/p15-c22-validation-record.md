@@ -80,7 +80,7 @@ A to K and L results keep the candidate they ran on. They are carried to RC14 be
 
 ## 2. Results by checklist row
 
-Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location. `35e410a4` is `35e410a4007e75425cb6666ef2735d1840adf654`; its executable paths equal RC1. A row with no entry is unexecuted. V-ENC-01 and V-DEF-09 (encounter audience) have no member journey here; their automated coverage is `tests/database/test_api_encounters_query.py`, run in the full suite.
+Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location. `35e410a4` is `35e410a4007e75425cb6666ef2735d1840adf654`; its executable paths equal RC1. A row with no entry is unexecuted. Rows still without an S02 result are listed in [journeys §5](p15-c22-s02-journeys.md#5-not-run).
 
 | Row | Candidate | SHA | Evidence kind | Persona, environment | Result | Artifacts |
 |---|---|---|---|---|---|---|
