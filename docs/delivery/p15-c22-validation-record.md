@@ -54,11 +54,14 @@ Run at `67ca32aa`, range `591a19ba..67ca32aa`, on 2026-12-12.
 
 ## 2. Results by checklist row
 
-No rows yet. Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location.
+Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location. `35e410a4` is `35e410a4007e75425cb6666ef2735d1840adf654`; its executable paths equal RC1. A row with no entry is unexecuted.
 
 | Row | Candidate | SHA | Evidence kind | Persona, environment | Result | Artifacts |
 |---|---|---|---|---|---|---|
-| — | | | | | | |
+| V-REL-01 | C22-RC1 | `35e410a4` | D | no persona (service and command level); task cluster, [section 5](#5-environment-manifest) | **Passed** for no leak past the branch point; **blocked** for state inherited at the branch point ([F-C22-015](#f-c22-015)) | `tests/database/test_release_branch_state.py` (2 passed); probe P-BRANCH |
+| V-REL-02 | C22-RC1 | `35e410a4` | D | no persona (service and command level); task cluster, [section 5](#5-environment-manifest) | **Failed** on five direct commands ([F-C22-016](#f-c22-016)); the route command paths **passed** in both orders | `tests/database/test_release_group_race.py` (9 passed); probe P-DEF017 |
+| V-REL-03 | C22-RC1 | `35e410a4` | D | no persona (service and command level); task cluster, [section 5](#5-environment-manifest) | **Failed**: classified, with two mismatches ([F-C22-017](#f-c22-017), [F-C22-018](#f-c22-018)) and unresolved cases | [deny matrix](p15-c22-deny-matrix.md); cited tests: 411 passed, 1 failed in the combined run ([F-C22-021](#f-c22-021); the file passed alone, [rerun log](#4-rerun-log)) |
+| V-REL-04 | C22-RC1 | `35e410a4` | D | no persona (service and command level); task cluster, [section 5](#5-environment-manifest) | **Passed** | `test_character_core_campaign_isolation.py` (`test_s3_a_branch_campaign_starts_uninitialized_and_never_sees_a_later_change`), in the cited run |
 
 ## 3. Findings log
 
@@ -185,11 +188,112 @@ Correction commit `3cfdf94cd97287518b9004b78dca52f4c46642d1`. **F-C22-013 is cor
 - **Limits:** No product tests, browser journey, database, migration, or CI ran. The real detail route and the M1.f simulated client flow remain to be executed in their planned evidence rows; the latter cannot prove server authorization. Impact sets remain conservative judgments rather than proven dependency analysis. The original F-C22-013 finding and 6/10 Medium grade, earlier CHANGES REQUIRED verdicts, and correction/review history are preserved.
 
 
+### 3.13 S02 findings: branch state, group deactivation and the deny matrix (Sonnet, 2026-12-12)
+
+All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([section 5](#5-environment-manifest)). Probes are temporary tests, run and then removed.
+
+#### <a id="f-c22-015"></a>F-C22-015: a branch does not see typed state the parent held at the branch point
+
+| Field | Content |
+|---|---|
+| Found | S02-T01 |
+| Reproduction | Set a dungeon feature state and a quest status in a parent, fork a branch after them, read both from the branch (probe P-BRANCH) |
+| Expected / actual | [Domain model §18.2](../DOMAIN_MODEL.md) resolves current timeline state, then inherited parent state up to the branch point; [entity lifecycle §9](../ENTITY_LIFECYCLE.md) records typed-state inheritance as unresolved, and [ADR 0021 §4.11](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) places shared material history in P16. Observed: the parent reads feature searched, alarm 7 and quest `active`; the branch reads searched false, alarm 0 and no quest status |
+| Affected records | branch-state; V-REL-01 |
+| Severity | not graded: the requirement is not settled |
+| Class | ambiguity |
+| Disposition | owner question: is inheritance at the branch point required in Phase 15, a recorded limitation, or P16 scope? V-REL-01's inheritance part is blocked. The committed tests assert only that nothing after the branch point leaks |
+| Reruns | none |
+| Remaining uncertainty | Only dungeon and quest readers were probed |
+
+#### <a id="f-c22-016"></a>F-C22-016: direct access-group commands report a deactivated group as not in the campaign (DEF-017)
+
+| Field | Content |
+|---|---|
+| Found | S02-T01 |
+| Reproduction | Hold a deactivation uncommitted, call add members, update, deactivate, reactivate or `create_resource_grant` for the group, then commit (probe P-DEF017) |
+| Expected / actual | A late writer is refused as group not active ([R03](work-register.md), DEF-017 note); a repeated deactivation is a no-op and a reactivation succeeds. Observed: all five raise `AccessGroupNotInCampaignError`, because the lock statement joins the status row |
+| Affected records | group-race; DEF-017; V-REL-02 |
+| Severity | 1, Low: exposure 0 (no route calls these commands; callers are tests and one development seed script), impact 1, trigger 0, detection 0, blast 0 |
+| Class | product defect |
+| Disposition | C22 correction (S02 correction task) |
+| Reruns | recorded with the correction |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-017"></a>F-C22-017: a whole-character deny does not remove the character's knowledge perspective
+
+| Field | Content |
+|---|---|
+| Found | S02-T02, probe P-PERSP (a player who owns the character, then a `campaign.view` deny on it) |
+| Reproduction | As that player: `GET …/knowledge?character_id=…&party_id=…`, the same with `character_id` only, and the session bootstrap |
+| Expected / actual | A whole-character deny suppresses discovery and play from every source ([ADR 0021 §2.9](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)). Observed: the sheet and parties answer 404, but both knowledge reads answer 200 with the party's and the character's private knowledge, and the bootstrap still offers the perspective |
+| Affected records | deny-matrix; V-REL-03 |
+| Severity | 8, High: exposure 2 (an owner applies the deny through the portal; player routes), impact 3, trigger 2, detection 1, blast 0 |
+| Class | product defect |
+| Disposition | C22 correction (S02 correction task) |
+| Reruns | recorded with the correction |
+| Remaining uncertainty | The AI routes that take a perspective were not probed |
+
+#### <a id="f-c22-018"></a>F-C22-018: GM mechanics and build routes ignore a whole-character deny
+
+| Field | Content |
+|---|---|
+| Found | S02-T02, probes P-DENY and P-ROUTES (a GM with a `campaign.view` deny on the character) |
+| Reproduction | As that GM, call the routes keyed by the character id |
+| Expected / actual | A whole-character deny suppresses mechanics from every source ([ADR 0021 §2.9](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)). Observed: reads answer 404, but hit points, temporary hit points, condition apply and remove, resources, location and build list and create succeed. Activation and state initialization share the same dependency and have no deny check in source; they were not driven to success |
+| Affected records | deny-matrix; V-REL-03 |
+| Severity | 6, Medium: exposure 1 (a deny placed on a GM is uncommon), impact 3, trigger 1, detection 1, blast 0. The owner may grade this differently |
+| Class | product defect |
+| Disposition | C22 correction (S02 correction task) |
+| Reruns | recorded with the correction |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-019"></a>F-C22-019: identity and portrayal authoring under a whole-character deny
+
+| Field | Content |
+|---|---|
+| Found | S02-T02, probe P-ROUTES |
+| Reproduction | As a GM with the deny, `GET …/authoring/player-characters/{id}` and `…/authoring/characters/{id}/portrayal` |
+| Expected / actual | [ADR 0021 §2.9](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md) suppresses discovery and profiles from every source; [access control §3v](../api/ACCESS_CONTROL.md) says per-character denies do not enter the authoring reads. Observed: both answer 200 |
+| Affected records | deny-matrix; V-REL-03; related to DEF-016 |
+| Severity | not graded: the sources disagree |
+| Class | ambiguity |
+| Disposition | owner question: does the whole-character deny reach identity and portrayal authoring (reads and updates)? Not changed |
+| Reruns | none |
+| Remaining uncertainty | The update routes were not driven with a valid body |
+
+#### <a id="f-c22-020"></a>F-C22-020: campaign records that name a denied character
+
+| Field | Content |
+|---|---|
+| Found | S02-T02, probe P-DENY |
+| Reproduction | As a GM with the deny, create an encounter and an interaction actor that name the character |
+| Expected / actual | The contracts do not say which aggregate operations are the denied character's "play" (encounters, interactions, travel, events, sessions, party membership, item transfer, combat sync). Observed: encounter and interaction actor creation answer 201. Travel and event probes were inconclusive |
+| Affected records | deny-matrix; V-REL-03 |
+| Severity | not graded |
+| Class | ambiguity |
+| Disposition | owner question: which of these must refuse a caller denied the character, and what should a party operation do with a denied member? Not changed; a rule would be new behavior ([plan §5.4](p15-c22-release-verification-plan.md#54-when-a-correction-is-not-bounded)) |
+| Reruns | none |
+| Remaining uncertainty | Most of the listed operations were not probed |
+#### <a id="f-c22-021"></a>F-C22-021: one inventory test revokes every grant in the database
+
+| Field | Content |
+|---|---|
+| Found | S02-T02, the cited run (20 files in one process), C22-RC1, commit `35e410a4`, evidence D |
+| Reproduction | Run the files listed in the [deny matrix](p15-c22-deny-matrix.md#4-evidence) in one process |
+| Expected / actual | A test changes only its own rows. `test_a_revoked_grant_closes_the_inventory_again` runs `UPDATE security.resource_grants SET revoked_at = now()` with no predicate; a row committed by an earlier file made the scope trigger raise |
+| Affected records | V-REL-03 evidence run |
+| Severity | 1, Low (test defect: order-dependent failure, no product effect) |
+| Class | test defect |
+| Disposition | C22 correction (S02 correction task) |
+| Reruns | [rerun log](#4-rerun-log) |
+| Remaining uncertainty | Which earlier file left the row was not determined |
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
 |---|---|---|---|
-| — | | | |
+| C22-RC1 | F-C22-021: 1 of 412 failed in the combined cited run | `tests/database/test_api_characters_inventory_only.py` alone | 26 passed; the initial failure stands |
 
 Historical reruns of carried evidence are in section 1.2.
 
@@ -202,5 +306,14 @@ S01 used no application stack, database or browser.
 | Host | Windows 11; the repository checkout |
 | Tools | Python 3.12.13; uv 0.11.32; git 2.53.0.windows.1 |
 | Database, API, portal, browser, assistive technology | none started or contacted |
+
+S02 database runs (T01, T02):
+
+| Item | Value |
+|---|---|
+| PostgreSQL | 18.4, UTF8, task-owned cluster in the session scratch directory, loopback port 55432, disposable |
+| Variables | every database URL set explicitly to that cluster; no `.env` fallback |
+| Python | the checkout's virtual environment (3.12) |
+| API, portal, browser, assistive technology | none started for T01 or T02 (route probes used the in-process test client) |
 
 For S02 onwards, record per run: PostgreSQL version and cluster (task-owned, loopback, disposable, every database variable set explicitly), API and portal ports (never 8000 or 5173), portal build, browser and AT versions, fixtures and substitutions (DR-8), and the artifact directory outside the repository ([plan section 7](p15-c22-release-verification-plan.md#7-slices-and-tasks)).
