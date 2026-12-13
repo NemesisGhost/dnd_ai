@@ -29,6 +29,7 @@ from tests.database.test_api_knowledge_runtime import (
     set_clock,
 )
 from tests.database.test_api_routes_travel import clock_at, pc, place
+from tests.factories import make_condition
 
 pytestmark = pytest.mark.database
 
@@ -467,6 +468,50 @@ def test_the_event_view_describes_object_effects_without_ids(s: ContentSetup) ->
     moved = placed["inventory_entries.location"]
     assert moved["previous_name"] == "Carried by Aldric"
     assert moved["new_name"] == "Lying at The Long Hall"
+
+
+def test_the_event_view_names_the_condition_an_effect_applied_or_removed(
+    s: ContentSetup,
+) -> None:
+    """A condition effect stores the id of a rules row; the GM view names it (portal reference
+    section 5.11: records are named by their human-readable name)."""
+
+    def only_effect(response) -> dict:  # type: ignore[no-untyped-def]
+        assert response.status_code in (200, 201), response.text
+        found = s.gm.get(events_url(s, response.json()["event_id"])).json()["effects"]
+        (effect,) = found
+        return effect
+
+    t1 = set_clock(s)
+    version = s.connection.execute(
+        text(
+            "SELECT rv.ruleset_version_id FROM campaign.campaigns c "
+            "JOIN campaign.timelines t ON t.timeline_id = c.timeline_id "
+            "JOIN rules.world_rulesets wr ON wr.world_id = t.world_id "
+            "JOIN rules.ruleset_versions rv ON rv.ruleset_id = wr.ruleset_id "
+            "AND rv.ruleset_version_id = c.ruleset_version_id "
+            "WHERE c.campaign_id = :c"
+        ),
+        {"c": s.cid},
+    ).scalar_one()
+    condition = make_condition(s.connection, version, "dazed_for_the_test")
+    hero = character_with_hp(s)
+    applied = only_effect(
+        s.gm.post_raw(
+            f"/campaigns/{s.cid}/characters/{hero}/conditions",
+            {"world_time_id": t1, "condition_id": str(condition)},
+            key=s.gm.fresh_key(),
+        )
+    )
+    assert (applied["previous_name"], applied["new_name"]) == (None, "dazed_for_the_test")
+    removed = only_effect(
+        s.gm.post_raw(
+            f"/campaigns/{s.cid}/characters/{hero}/conditions/{condition}/remove",
+            {"world_time_id": t1},
+            key=s.gm.fresh_key(),
+        )
+    )
+    assert (removed["previous_name"], removed["new_name"]) == ("dazed_for_the_test", None)
 
 
 def test_the_event_view_words_who_learned_a_claim_and_where_it_is_public(s: ContentSetup) -> None:

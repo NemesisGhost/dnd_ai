@@ -65,6 +65,12 @@ _NAME_SQL: dict[str, str] = {
         "JOIN core.entities ce ON ce.entity_id = b.character_id "
         "WHERE b.character_build_id = ANY(CAST(:ids AS uuid[])) AND ce.world_id = :w"
     ),
+    "condition_id": (
+        "SELECT c.condition_id AS id, c.display_name AS name FROM rules.conditions c "
+        "JOIN rules.ruleset_versions rv ON rv.ruleset_version_id = c.ruleset_version_id "
+        "JOIN rules.world_rulesets wr ON wr.ruleset_id = rv.ruleset_id "
+        "WHERE c.condition_id = ANY(CAST(:ids AS uuid[])) AND wr.world_id = :w"
+    ),
 }
 
 

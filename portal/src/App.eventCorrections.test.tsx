@@ -158,7 +158,7 @@ describe("event pages", () => {
     expect(screen.getByRole("link", { name: "its session" })).toHaveAttribute("href", "/app/mundivita/sessions/s1")
   })
 
-  it("names the time, party and build an effect points at, never printing an id", async () => {
+  it("names the time, party, build and condition an effect points at, never printing an id", async () => {
     const effect = (component: string, previous: string | null, next: string | null, previousName: string | null, newName: string | null) => ({
       component,
       target_entity_id: "c1",
@@ -176,6 +176,7 @@ describe("event pages", () => {
           effect("party_membership", "7a000000-0000-4000-8000-000000000002", null, "The Lanterns", null),
           effect("character_build_id", "7a000000-0000-4000-8000-000000000003", "7a000000-0000-4000-8000-000000000004", "Fighter 1", null),
           effect("organization_status_id", null, "dormant", null, null),
+          effect("condition_id", null, "7a000000-0000-4000-8000-000000000005", null, "Poisoned"),
         ],
       }),
     })
@@ -185,6 +186,7 @@ describe("event pages", () => {
     expect(screen.getByText(/Party membership: The Lanterns to none/)).toBeInTheDocument()
     expect(screen.getByText(/Active build: Fighter 1 to an unavailable record/)).toBeInTheDocument()
     expect(screen.getByText(/Operational status: none to dormant/)).toBeInTheDocument()
+    expect(screen.getByText(/Condition: none to Poisoned/)).toBeInTheDocument()
     expect(screen.queryByText(/7a000000/)).toBeNull()
   })
 

@@ -70,6 +70,7 @@ const COMPONENT_LABEL: Readonly<Record<string, string>> = {
     belief_willing_to_share: "Belief: willing to share",
     current_world_time_id: "Campaign time",
     organization_status_id: "Operational status",
+    condition_id: "Condition",
     item_state: "Item",
     "inventory_entries.location": "Where it is",
     item_ownership: "Owner",
