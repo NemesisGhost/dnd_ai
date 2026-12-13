@@ -1,6 +1,6 @@
 # P15-C22 checkpoint plan: integrated GM campaign release validation
 
-**Status: governing revision-2 plan; S01 reviewed, S02 validation in progress and independently assessed in part (§11.12). S02 is incomplete; no release acceptance or deferral is implied.**
+**Status: governing revision-2 plan; S01 reviewed, S02 validation in progress and independently assessed in part (§11.12); S02-T24 to T29 done (§11.15), awaiting the completed-slice S02 review. S02 is incomplete; no release acceptance or deferral is implied.**
 - Revision 2 applies the owner's scope clarification of 2026-12-12 (§1.1). C22 validates the integrated P15 release **and** makes focused corrections for demonstrated validation failures. Revision 1's "no code in C22" rule and automatic D/P15-C24 routing are superseded and preserved in §12.
 - Every implementation checkpoint C01–C21 is merged (C21: PR #91, `591a19ba4738a17fc29e2ee42d1420b2f99b190c`, [C21 plan §12.14](p15-c21-knowledge-rediscovery-plan.md#1214-merge-verification-and-bookkeeping-opus-2026-12-12)). Merged is not accepted.
 - **S01 has passed with verification limits; S02 remains in progress.** No slice waits on an owner decision; individual checks that depend on an open question are marked blocked and the rest proceed (§6).
@@ -646,3 +646,12 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 - **Done:** read the accepted sources for every open finding; assessed F-C22-037 as a bounded defect with its correction scope (record §3.16.1); reassessed F-C22-022 as a defect, F2, F-C22-028 and F-C22-034 as guide corrections, and the Home part of F-C22-037 as not a defect; consolidated the rest into decisions D-1 to D-12 (§6.6); fixture equivalence per obligation, with the GM reruns that are needed.
 - **Not done:** no product test, browser run, database, migration or implementation. No finding was closed, regraded, accepted or deferred; T22 stays reverted and is a reference only.
 - **Next eligible action:** S02-T24 (guide corrections), then T25 to T28 and the T29 evidence task (§6.6). The completed-slice S02 review follows the S02 records commit.
+
+### 11.15 S02 tasks T24 to T29 and records (Opus, 2026-12-13)
+
+- **Baseline:** `93534454`, branch `phase15/completion`, equal to origin and clean.
+- **Done:** T24 `da5d7d28` (guide corrections, documentation); T25 `e3a1d90a` (C22-RC21, F-C22-022); T26 `b5cf9818` (C22-RC22), T27 `147d595a` (C22-RC23) and T28 `24eea8ab` (C22-RC24) for F-C22-037; T29 evidence outside the repository ([journeys 3.8](p15-c22-s02-journeys.md#38-s02-t29-reruns-at-c22-rc24)). Each correction has failing-first tests; details, checks and deviations are in [record §3.17](p15-c22-validation-record.md#317-s02-tasks-t24-to-t29-opus-2026-12-13).
+- **Checks at C22-RC24:** full backend suite 10608 passed, 6 skipped (8 shards); full portal suite 6312 passed after one intermittent failure (`WorldsPage.filter.test.tsx` F11; an earlier run at RC21 had one in `CharacterPublicProfilePage.test.tsx` R5), both recorded unexplained; scripted reruns passed.
+- **Recorded, not decided:** the A to K GM steps used the guide's GM (`ak.gm`), correcting record §3.16.2 Group E; the I9 resource was tracked by the internal administrative command; the GM event page sends one refused preview request for an inherited event (a deviation from §3.16.1, kept to preserve accepted read recovery). Equivalence (D-12) and every other owner decision remain open.
+- **State: S02 not complete.** F-C22-022 and F-C22-037 are corrected but unreviewed. D-1 to D-12 and Q-3 to Q-5 remain open, with the rows that depend on them (record §3.17); F-C22-006 waits for S04; V-GATE-03 is defined at the final head.
+- **Next eligible action:** the completed-slice independent S02 review (T18 onward, the T22/T23 history, T24 to T29 and these records). No PR, merge, activation, S03 or S04 work was begun.

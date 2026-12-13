@@ -188,6 +188,28 @@ A third fresh instance: database `dnd_ai_rr` on the same task cluster, seeded by
 - **Failures found and corrected:** [F-C22-039](p15-c22-validation-record.md#f-c22-039) to [F-C22-042](p15-c22-validation-record.md#f-c22-042).
 - **Kept apart:** lost and failed responses were simulated in the browser; refusals, denies, revocations and time changes were real requests to the running API; database tests are listed separately.
 
+### 3.8 S02-T29 reruns at C22-RC24
+
+A copy of the A to K instance: database `dnd_ai_t29`, created from `dnd_ai_ak` as a template on the same task cluster, same ports and browser, portal built at C22-RC24 (`24eea8ab`). Scripts and outputs are under `dnd_ai_evidence_20261212/c22-s02/t29/` (index in its `README.md`, which also lists two scripts the driver ran twice and one whose output predates a small edit).
+
+**Accounts in the A to K scripts.** ADMIN was `ak.admin` (system administrator and GM; Campaign Owner and GM of The Drowned Archive, Tide Watch and Branch Campaign). Every GM sub-step, including the C3 and D1 compare steps, D2 step 4 and E6 step 5, was `ak.gm`: system Player only, Campaign GM of The Drowned Archive and Tide Watch, no world role before D2 and World Editor and Reviewer after. That is the guide's GM. [Record §3.16.2](p15-c22-validation-record.md#3162-the-other-open-questions) Group E assumed these steps used `s02.gm`; that applies to sections L and M only. The steps were rerun anyway, with `ak.gm` and with a new account `t29.gm` (system Player, created and activated through the admin route, then given World Editor and Reviewer on the Sharing page for D2).
+
+| Task | Candidate | Persona | Result | Notes |
+|---|---|---|---|---|
+| C3 compare | RC24 `24eea8ab` | `t29.gm` before any world role | Passed | Worlds: "You do not have access to any worlds yet"; new calendar refused |
+| D1 compare | RC24 `24eea8ab` | `t29.gm` before any world role | Passed | Sharing list unavailable; `GET /worlds/{W}/access` 404 |
+| D2 steps 4 and 5 | RC24 `24eea8ab` | `t29.gm` and `ak.gm`, Editor and Reviewer | Passed | Listed "View only · Editor · Reviewer"; no Edit, Sharing or Transfer; edit and sharing pages refused; new timeline form offered; world creation refused |
+| E6 step 5 | RC24 `24eea8ab` | `t29.gm` and `ak.gm` | Passed | "Your role on this world does not include being able to create a calendar for it." No form |
+| J5, K8 preview refusal | RC24 `24eea8ab` | `ak.gm`, then `ak.admin` | Passed | GM: preview list and perspectives 403; page "You do not have permission to preview what a member sees." Campaign Owner: 200, member chooser |
+| I9 tracked resource | RC24 `24eea8ab` | GM (`ak.gm`), PLAYER-A | Passed with administrative setup | Ki Point 3 of 3 tracked for Archivist Sella by `track_character_resource`, the internal command of OD-C18-1 option (a); no route can begin tracking. Spend 3 to 2 and restore to 3, each with a `resource_adjusted` event; -4 and +1 at maximum refused, unchanged; an untracked resource refused with the F-C22-032 wording; PLAYER-A 403 and no controls. The panel labels the resource from its code ("ki point"). Whether this setup stands in for the owner-supplied fixture the guide names is part of D-12 |
+| H2 and T03 run log (T25) | RC24 `24eea8ab` | GM (`ak.gm`) | Passed | Session 2 started through the page (Session 1 is completed). Sections, stages, Back and Forward: no prompt, draft kept, no writes. Leaving by the sidebar with a log entry and GM notes, a journey, an item award or a campaign time: "Discard unsaved input?" naming it; Keep editing stays with the draft; Discard leaves; reload raised the browser prompt; nothing typed leaves without asking |
+| K3 (T26 to T28) | RC24 `24eea8ab` | ADMIN (`ak.admin`) in Branch Campaign | Passed | Parent events at or before the branch point (session narrative at Meeting, clock events) listed, searchable and readable; GM view `inherited` true, no session; correction preview and void 404; the page shows "Recorded before this timeline branched…" with no correction controls, after one refused preview request. Post-branch events, "Parent after branch" and a parent mechanical event: absent and 404. Home lists none of the parent's events |
+| L11 (T26 to T28) | RC24 `24eea8ab` | GM (`ak.gm`) in Tide Watch | Passed | The Drowned Archive's mechanical events absent from list and counts, 404 on detail, GM view and preview; its narrative events readable, `inherited` false, no session; Home none. The narrative event's correction preview answers 200 from Tide Watch (same timeline; unchanged by these tasks; L11 asks about the hidden event) |
+| J8, J9 on the branch (T26 to T28) | RC24 `24eea8ab` | PLAYER-A | Passed | Before membership: Branch Campaign 404 everywhere. Added to Branch Campaign as a player (membership route, as ADMIN): 11 events, counts equal rows, every detail 200, GM notes withheld, post-branch and mechanical events 404, GM view and preview 403. In The Drowned Archive: 96 events, all 200. No marker in any response |
+| Nested branch (T26 to T28) | RC24 `24eea8ab` | ADMIN | Passed | Nested Timeline branched from Branch Timeline at Discovery, with Nested Campaign. It shows the root's events through Meeting and Branch Campaign's through Discovery, not Branch Campaign's later clock advance; GM view `inherited` true, preview 404 |
+
+**Latency** (record §3.16.1 asks for a measurement, no threshold). Thirty sequential requests each from the signed-in browser, milliseconds, median and 90th percentile. Event list (`category=event`, limit 100): own timeline 56.2 and 61.4 (96 events); two levels 35.2 and 66.9 (11); three levels 34.1 and 36.5 (10). Counts: 47.7 and 53.3; 33.6 and 63.7; 33.3 and 37.2. The data set is small and the timelines hold different numbers of events, so this indicates no regression at this size and says nothing about large worlds.
+
 ## 4. Failures and observations
 
 | Item | Disposition |
@@ -205,7 +227,8 @@ A third fresh instance: database `dnd_ai_rr` on the same task cluster, seeded by
 | [F-C22-034](p15-c22-validation-record.md#f-c22-034): guide account for preview | Guide defect |
 | [F-C22-035](p15-c22-validation-record.md#f-c22-035): comparison printed ids | Fixed, T16 |
 | [F-C22-036](p15-c22-validation-record.md#f-c22-036): no replacement link on world records | **Blocked**, owner question |
-| [F-C22-037](p15-c22-validation-record.md#f-c22-037): branch misses parent narrative events | **Open**, proposal needed |
+| [F-C22-037](p15-c22-validation-record.md#f-c22-037): branch misses parent narrative events | Corrected by T26 to T28 (`b5cf9818`, `147d595a`, `24eea8ab`); reruns passed ([3.8](#38-s02-t29-reruns-at-c22-rc24)); awaiting the S02 review |
+| [F-C22-022](p15-c22-validation-record.md#f-c22-022): leaving the Run page drops typed input | Corrected by T25 (`e3a1d90a`); reruns passed ([3.8](#38-s02-t29-reruns-at-c22-rc24)); awaiting the S02 review |
 | [F-C22-038](p15-c22-validation-record.md#f-c22-038): Home status code | Fixed, T17 |
 | [F-C22-039](p15-c22-validation-record.md#f-c22-039): condition effect not named | Fixed, T18 |
 | [F-C22-040](p15-c22-validation-record.md#f-c22-040): Administrator grant capability not reported | Fixed, T19 |
@@ -214,9 +237,10 @@ A third fresh instance: database `dnd_ai_rr` on the same task cluster, seeded by
 
 ## 5. Not run
 
-- **Blocked on a decision:** F2 archive-parent, G6 restore reason (V-DEF-10, Q-2), I9 tracked resource, J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)), V-DEF-05 (F-C22-004), V-DEF-08 (Q-1), the V-DEF-04 recovery question (F-C22-003), V-REL-05's open list (F-C22-006).
+- **Blocked on a decision:** F2 archive-parent, G6 restore reason (V-DEF-10, Q-2), J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)), V-DEF-05 (F-C22-004), V-DEF-08 (Q-1), the V-DEF-04 recovery question (F-C22-003), V-REL-05's open list (F-C22-006).
 - **Disposition open, behavior recorded:** V-ENC-02 (F-C22-009), V-GATE-07 (equivalence).
-- **Open defect:** [F-C22-037](p15-c22-validation-record.md#f-c22-037), with a [proposal](p15-c22-validation-record.md#f-c22-037-proposal).
+- **Corrected, awaiting review:** [F-C22-037](p15-c22-validation-record.md#f-c22-037) and [F-C22-022](p15-c22-validation-record.md#f-c22-022) ([3.8](#38-s02-t29-reruns-at-c22-rc24)).
+- **Run with administrative setup, equivalence open:** I9's tracked-resource step ([3.8](#38-s02-t29-reruns-at-c22-rc24); D-12).
 - **Not executed:** V-GATE-03, which is defined at the final head.
 - Zoom, narrow widths, keyboard-only operation, human sessions and assistive technology (S04).
 
