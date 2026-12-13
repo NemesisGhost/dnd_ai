@@ -673,7 +673,15 @@ def session_bootstrap_endpoint(
         session_absolute_expires_at=lifetime[1].isoformat() if lifetime else None,
         system_roles=system_roles,
         global_capabilities=(
-            sorted(resolve_system_capabilities(connection, user_id=principal.user_id))
+            sorted(
+                resolve_system_capabilities(
+                    connection,
+                    user_id=principal.user_id,
+                    # Without it `system_roles.grant_admin` is never reported, and
+                    # the portal cannot offer a grant this deployment allows.
+                    allow_in_app_admin_grant=settings.allow_in_app_admin_grant,
+                )
+            )
             if principal.auth_method in HUMAN_AUTH_METHODS
             else []
         ),

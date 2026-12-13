@@ -509,6 +509,24 @@ def test_the_admin_assign_route_needs_the_setting_and_then_audits(
     assert _audit_count(db_connection, "system_roles.assign") >= 1
 
 
+def test_the_session_reports_the_admin_grant_capability_only_while_the_setting_is_on(
+    harness: AuthoringHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The portal offers the Administrator checkbox from this capability alone, so a
+    # deployment that enables the grant must see it reported.
+    admin = harness.new_actor("Capability Admin", system_roles=("admin",))
+    gm = harness.new_actor("Capability GM", world_creator=True)
+
+    def capabilities(actor) -> list[str]:  # type: ignore[no-untyped-def]
+        return actor.get("/auth/session").json()["global_capabilities"]
+
+    assert "system_roles.grant_admin" not in capabilities(admin)
+
+    monkeypatch.setattr(settings, "allow_in_app_admin_grant", True)
+    assert "system_roles.grant_admin" in capabilities(admin)
+    assert "system_roles.grant_admin" not in capabilities(gm)
+
+
 def test_revoking_gm_takes_effect_on_the_next_request_and_keeps_campaign_roles(
     harness: AuthoringHarness, db_connection: Connection
 ) -> None:
