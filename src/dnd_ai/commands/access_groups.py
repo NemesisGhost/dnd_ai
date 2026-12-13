@@ -69,6 +69,7 @@ than inverting that relative order."""
 
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from sqlalchemy import Connection, text
 
@@ -206,6 +207,34 @@ class CreateAccessGroupResult:
     description: str | None
 
 
+def _lock_group(connection: Connection, access_group_id: uuid.UUID) -> dict[str, Any] | None:
+    """Locks the group row `FOR UPDATE` and returns it with its lifecycle status code, or `None`.
+
+    The status is read by a second statement: joining it in the locking statement drops the row after
+    a wait, when the holder changed `lifecycle_status_id`, and a deactivated group then looks missing
+    (DEF-017, the same shape as `access_group_plans.lock_group`)."""
+    group = (
+        connection.execute(
+            text("""
+                SELECT campaign_id, name, description, lifecycle_status_id
+                FROM security.access_groups
+                WHERE access_group_id = :group
+                FOR UPDATE
+            """),
+            {"group": access_group_id},
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if group is None:
+        return None
+    status_code = connection.execute(
+        text("SELECT code FROM core.lifecycle_statuses WHERE lifecycle_status_id = :status"),
+        {"status": group["lifecycle_status_id"]},
+    ).scalar_one()
+    return {**group, "lifecycle_status_code": status_code}
+
+
 def create_access_group(
     connection: Connection, *, campaign_id: uuid.UUID, name: str, description: str | None
 ) -> CreateAccessGroupResult:
@@ -335,20 +364,7 @@ def update_access_group(
     A rename that collides with another group's name in the same campaign
     is left to `ux_access_groups_campaign_name`'s own 409 `IntegrityError`,
     not pre-checked, exactly like `create_access_group()`."""
-    row = (
-        connection.execute(
-            text("""
-                SELECT ag.campaign_id, ag.name, ag.description, ls.code AS lifecycle_status_code
-                FROM security.access_groups ag
-                JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = ag.lifecycle_status_id
-                WHERE ag.access_group_id = :group
-                FOR UPDATE OF ag
-            """),
-            {"group": access_group_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
+    row = _lock_group(connection, access_group_id)
     if row is None or row["campaign_id"] != campaign_id:
         raise AccessGroupNotInCampaignError(
             f"access group {access_group_id} does not belong to campaign {campaign_id} "
@@ -430,20 +446,7 @@ def deactivate_access_group(
     resource_grant()`/`revoke_character_relationship()`/`end_campaign_
     membership()`, closing access must remain possible for cleanup even
     against an inactive campaign."""
-    row = (
-        connection.execute(
-            text("""
-                SELECT ag.campaign_id, ls.code AS lifecycle_status_code
-                FROM security.access_groups ag
-                JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = ag.lifecycle_status_id
-                WHERE ag.access_group_id = :group
-                FOR UPDATE OF ag
-            """),
-            {"group": access_group_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
+    row = _lock_group(connection, access_group_id)
     if row is None or row["campaign_id"] != campaign_id:
         raise AccessGroupNotInCampaignError(
             f"access group {access_group_id} does not belong to campaign {campaign_id} "
@@ -537,20 +540,7 @@ def reactivate_access_group(
 
     Returns `reactivated=False` (a harmless no-op) for a group that is
     already active."""
-    row = (
-        connection.execute(
-            text("""
-                SELECT ag.campaign_id, ls.code AS lifecycle_status_code
-                FROM security.access_groups ag
-                JOIN core.lifecycle_statuses ls ON ls.lifecycle_status_id = ag.lifecycle_status_id
-                WHERE ag.access_group_id = :group
-                FOR UPDATE OF ag
-            """),
-            {"group": access_group_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
+    row = _lock_group(connection, access_group_id)
     if row is None or row["campaign_id"] != campaign_id:
         raise AccessGroupNotInCampaignError(
             f"access group {access_group_id} does not belong to campaign {campaign_id} "
@@ -664,21 +654,7 @@ def add_access_group_members(
 
     normalized_ids = tuple(sorted(set(requested_ids), key=lambda membership_id: membership_id.int))
 
-    group_row = (
-        connection.execute(
-            text("""
-                SELECT ag.campaign_id, ls.code AS lifecycle_status_code
-                FROM security.access_groups ag
-                JOIN core.lifecycle_statuses ls
-                    ON ls.lifecycle_status_id = ag.lifecycle_status_id
-                WHERE ag.access_group_id = :group
-                FOR UPDATE OF ag
-            """),
-            {"group": access_group_id},
-        )
-        .mappings()
-        .one_or_none()
-    )
+    group_row = _lock_group(connection, access_group_id)
 
     if group_row is None or group_row["campaign_id"] != campaign_id:
         raise AccessGroupNotInCampaignError(

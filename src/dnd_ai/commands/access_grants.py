@@ -216,7 +216,7 @@ grant naming an already-deactivated group could otherwise still be created
 (or, worse, silently regain effect on the read side after a later
 reactivation — the identical "target deactivated after grant" class of gap
 checkpoint 5 already closed for the six target kinds). Fixed by locking
-the group row (`FOR UPDATE OF ag`) and requiring `lifecycle_status_code =
+the group row (`FOR UPDATE`) and requiring `lifecycle_status_code =
 'active'`, identically to every other "currently true" grantee/target/
 capability check this function already makes, raising the new
 `AccessGroupNotActiveError` (409) — see that error's own docstring."""
@@ -1375,7 +1375,7 @@ def create_resource_grant(
     deliberately not duplicated" policy.
 
     Locks the grantee (the membership row `FOR UPDATE OF cm`, or, since
-    checkpoint 6, the group row `FOR UPDATE OF ag` for an access-group
+    checkpoint 6, the group row `FOR UPDATE` for an access-group
     grantee — both now carry a mutable lifecycle to protect), then
     `campaign.campaigns` (`FOR UPDATE OF c`), then, separately, the
     membership grantee's owning user row (`FOR KEY SHARE OF u` since R01 S5-A, skipped for
@@ -1434,15 +1434,15 @@ def create_resource_grant(
             )
         membership_owner_user_id = membership_row["user_id"]
     elif grantee_access_group_id is not None:
+        # The status is read by a second statement: joining it in the locking statement drops the
+        # row after a wait, when the holder changed it (DEF-017).
         group_row = (
             connection.execute(
                 text("""
-                    SELECT ag.campaign_id, ls.code AS lifecycle_status_code
-                    FROM security.access_groups ag
-                    JOIN core.lifecycle_statuses ls
-                        ON ls.lifecycle_status_id = ag.lifecycle_status_id
-                    WHERE ag.access_group_id = :group
-                    FOR UPDATE OF ag
+                    SELECT campaign_id, lifecycle_status_id
+                    FROM security.access_groups
+                    WHERE access_group_id = :group
+                    FOR UPDATE
                 """),
                 {"group": grantee_access_group_id},
             )
@@ -1455,7 +1455,11 @@ def create_resource_grant(
                 f"{campaign_id} "
                 f"(actual campaign: {group_row['campaign_id'] if group_row is not None else None})"
             )
-        if group_row["lifecycle_status_code"] != "active":
+        status_code = connection.execute(
+            text("SELECT code FROM core.lifecycle_statuses WHERE lifecycle_status_id = :status"),
+            {"status": group_row["lifecycle_status_id"]},
+        ).scalar_one()
+        if status_code != "active":
             raise AccessGroupNotActiveError(
                 f"access group {grantee_access_group_id} is not currently active"
             )

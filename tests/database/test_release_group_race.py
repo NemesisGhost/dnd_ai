@@ -8,6 +8,9 @@ that wins the group commits with its audit and receipt, and the deactivation the
 The serialization and the cascade itself are already held by `test_r01_s5e5_group_interactions.py` and
 `test_r01_s5e4_access_races.py`; this module asserts the refusal class, audit and receipt for the two orders, over real HTTP and
 real connections. The harness parks one request at its final authority statement and observes the other waiting on it.
+
+The last test holds the same expectation for the direct commands (finding F-C22-016, DEF-017): a command that waits behind an
+uncommitted deactivation answers from the group's committed status.
 """
 
 import uuid
@@ -15,7 +18,20 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from sqlalchemy import Connection, Engine
 
+from dnd_ai.commands.access_grants import create_resource_grant
+from dnd_ai.commands.access_groups import (
+    AccessGroupNotActiveError,
+    add_access_group_members,
+    deactivate_access_group,
+    reactivate_access_group,
+    update_access_group,
+)
+from tests.database.test_access_group_concurrency import (
+    _AccessGroupFixture,
+    _cleanup_access_group_fixture,
+)
 from tests.database.test_r01_s2_profile_routes import pooled, pooled_factory  # noqa: F401
 from tests.database.test_r01_s3_authoring_routes import (  # noqa: F401 - fixture by name
     World,
@@ -47,7 +63,7 @@ from tests.database.test_r01_s5e5_group_routes import (  # noqa: F401 - fixtures
     e,
 )
 from tests.factories import make_character
-from tests.http_race_support import new_key
+from tests.http_race_support import new_key, run_in_thread, wait_until_pid_blocks
 
 pytestmark = pytest.mark.database
 
@@ -198,3 +214,74 @@ def test_a_writer_of_an_already_deactivated_group_is_refused_the_same_way_and_ke
     assert (code(first), code(second)) == (409, 409), f"{first.text} {second.text}"
     assert error_of(first) == error_of(second) == "conflict"
     assert _receipts(s, key) == 0
+
+
+DIRECT_COMMANDS = ("add", "update", "grant", "deactivate", "reactivate")
+
+
+def _direct(name: str, fx: _AccessGroupFixture, connection: Connection) -> Any:
+    group, campaign = fx.group_id, fx.campaign_id
+    if name == "add":
+        return add_access_group_members(
+            connection,
+            campaign_id=campaign,
+            access_group_id=group,
+            campaign_membership_ids=[fx.target_membership_id],
+            added_by_membership_id=fx.manager_membership_id,
+        )
+    if name == "update":
+        return update_access_group(
+            connection,
+            access_group_id=group,
+            campaign_id=campaign,
+            name="Renamed",
+            description=None,
+        )
+    if name == "grant":
+        return create_resource_grant(
+            connection,
+            campaign_id=campaign,
+            capability_code="character.view_summary",
+            granted_by_membership_id=fx.manager_membership_id,
+            grantee_access_group_id=group,
+            grantee_campaign_membership_id=None,
+            effect="allow",
+            expected_world_id=fx.world_id,
+            character_id=fx.character_id,
+        )
+    if name == "deactivate":
+        return deactivate_access_group(connection, access_group_id=group, campaign_id=campaign)
+    return reactivate_access_group(connection, access_group_id=group, campaign_id=campaign)
+
+
+@pytest.mark.parametrize("name", DIRECT_COMMANDS)
+def test_a_direct_command_behind_a_deactivation_sees_the_group_as_archived_not_missing(
+    name: str, postgres_engine: Engine
+) -> None:
+    with postgres_engine.begin() as connection:
+        fx = _AccessGroupFixture(connection, f"release-{name}")
+
+    def late() -> Any:
+        try:
+            with postgres_engine.begin() as connection:
+                return _direct(name, fx, connection)
+        except Exception as error:  # noqa: BLE001 - the refusal class is what is asserted
+            return error
+
+    try:
+        with postgres_engine.connect() as holder:
+            transaction = holder.begin()
+            deactivate_access_group(holder, access_group_id=fx.group_id, campaign_id=fx.campaign_id)
+            pid = holder.connection.driver_connection.info.backend_pid  # type: ignore[union-attr]
+            thread = run_in_thread(f"release-{name}", late)
+            wait_until_pid_blocks(postgres_engine, pid)
+            transaction.commit()
+        outcome = thread.wait("the waiting command finishes")
+        if name == "deactivate":
+            assert outcome.deactivated is False, repr(outcome)
+        elif name == "reactivate":
+            assert outcome.reactivated is True, repr(outcome)
+        else:
+            assert isinstance(outcome, AccessGroupNotActiveError), repr(outcome)
+    finally:
+        _cleanup_access_group_fixture(postgres_engine, fx.timeline_id, fx.world_id)
