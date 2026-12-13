@@ -36,6 +36,7 @@ import {
     validateDescription,
 } from "../utils/authoringValidation"
 import { SESSION_ERROR_MESSAGE, fromLocalInput, toLocalInput } from "../utils/sessionForm"
+import { sessionStatusLabel } from "../utils/sessionStatus"
 import { applyDirection } from "../utils/sorting"
 import type { SortDirection } from "../utils/sorting"
 import "../components/authoring/authoring.css"
@@ -357,7 +358,7 @@ export function SessionDetailPage({
 
                     <div>
                         <dt>Status</dt>
-                        <dd>{session.status_code}</dd>
+                        <dd>{sessionStatusLabel(session)}</dd>
                     </div>
 
                     <div>
