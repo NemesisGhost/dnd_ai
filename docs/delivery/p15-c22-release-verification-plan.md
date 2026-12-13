@@ -1,6 +1,6 @@
 # P15-C22 checkpoint plan: integrated GM campaign release validation
 
-**Status: governing revision-2 plan; S01 reviewed, S02 validation in progress and independently assessed in part (§11.12); S02-T24 to T29 done (§11.15), awaiting the completed-slice S02 review. S02 is incomplete; no release acceptance or deferral is implied.**
+**Status: governing revision-2 plan; S01 reviewed, S02 validation in progress and independently assessed in part (§11.12); S02-T24 to T29 done (§11.15); owner decisions D-1 to D-12 recorded and S02-T30 to T38 planned (§6.7, §11.16). S02 is incomplete; no release acceptance or deferral is implied.**
 - Revision 2 applies the owner's scope clarification of 2026-12-12 (§1.1). C22 validates the integrated P15 release **and** makes focused corrections for demonstrated validation failures. Revision 1's "no code in C22" rule and automatic D/P15-C24 routing are superseded and preserved in §12.
 - Every implementation checkpoint C01–C21 is merged (C21: PR #91, `591a19ba4738a17fc29e2ee42d1420b2f99b190c`, [C21 plan §12.14](p15-c21-knowledge-rediscovery-plan.md#1214-merge-verification-and-bookkeeping-opus-2026-12-12)). Merged is not accepted.
 - **S01 has passed with verification limits; S02 remains in progress.** No slice waits on an owner decision; individual checks that depend on an open question are marked blocked and the rest proceed (§6).
@@ -237,6 +237,8 @@ Everything in §7 except the checks named under §6.3. In particular: branch-sta
 | Q-4 | **travel-delivery, duration-work, invite-role:** each needs an unresolved policy ([travel-policy](work-register.md#travel-policy), [duration-policy](work-register.md#duration-policy), invite-role) and then substantial implementation that is outside C22 (§5.4). For each: decide the policy and admit separate scope before P15 exit, or defer it beyond P15 with a recorded limitation? | p15-scope needs a recorded disposition for each; revision 1 recommended deferral, which is not an owner decision | p15-scope approval only |
 | Q-5 | **Human and AT checks:** who performs S04-T02, and when? | b9, b16, b20 and ax need a person; the guide (§5) fixes the tools (current Chrome; NVDA or Narrator, versions recorded) | S04-T02 only. Without a performer those rows stay unexecuted and ax cannot be verified; no waiver is assumed |
 
+**Decided 2026-12-13:** Q-1 as D-3 and Q-2 as D-2 (§6.7). Q-3, Q-4 and Q-5 remain open.
+
 ### 6.4 Proposals that are not approved
 
 These are recorded so they are not mistaken for decisions:
@@ -297,6 +299,54 @@ F-C22-006 (hover-case) waits for the S04 human check. The §6.5 acceptance decis
 
 **Execution order.** Now: S02-T24 (guide corrections), T25 (F-C22-022), T26 to T28 (F-C22-037), T29 evidence (targeted GM reruns, J5/K8 refusal, I9 setup, reruns owed), the S02 records commit and the completed-slice S02 review covering T18 onward. Then S03, S04-T01. Each owner answer that admits a bounded correction becomes a task in the slice open at the time (§5.3 item 5).
 
+*T24 to T29 are done (§11.15). The owner's answers and the remaining order are §6.7; this paragraph is kept as history.*
+
+### 6.7 Owner decisions recorded and the remaining S02 plan (2026-12-13)
+
+**Recorded at** `2a6ef130` (records of S02-T24 to T29; executable candidate C22-RC24, `24eea8ab`). The owner's answers to §6.6 are below. They settle policy only: no finding closes because its policy was decided, and every implementation, rerun and review obligation stays open until its own evidence exists. Earlier proposals, grades, failures, corrections and verdicts stay as recorded. Assessments behind this section are in [record §3.18](p15-c22-validation-record.md#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13).
+
+**Decisions.**
+
+| ID | Owner decision | Already satisfied | Remaining | Task |
+|---|---|---|---|---|
+| D-1 (F-C22-025) | Input the server confirmed is saved even when the follow-up read fails. Warn about newer unsaved input, or about a write whose outcome is unknown | Settings form; item definition edit and entity sources (no prompt observed); T25's Run page asks for newer input and unresolved attempts | Every leave guard compares with the values the server is known to hold; claim, quest details, quest stage, session details and the public profile draft stop asking for confirmed input; the unknown-outcome prompt says the input "may not have been saved", including the Run page's unresolved log and journey (today "It has not been sent."); portal behavior generalizes the settings rule. T22 (`044346ef`) is a reference only: not restored | T30 |
+| D-2 (F-C22-002, Q-2, DEF-DOC-01) | Restoring a relationship requires a reason | Portal behavior already requires a confirmation dialog for restore (missing today) | Command and route accept a required reason and record it in the restore audit; the confirmation dialog collects it; docs | T31 |
+| D-3 (F-C22-001, Q-1, DEF-008) | Show "Latest recorded status" with its effective date; when that date is after the campaign clock, add "takes effect at …". Not an effective-time "Now" projection | One current row per timeline and organization with its causal event (migration 076) | Reader returns the status's effective world time and whether it is after the route campaign's clock; the card's label and note; docs | T32 |
+| D-4 (F-C22-003, DEF-010) | The bounded invitation safeguards; the remaining recovery risk is recorded | Redemption (access control §3m); Issue again on the same page replays without a duplicate | A lost issue response says it cannot tell whether the invitation was issued and points to the pending list; leaving asks while an issue is unresolved or a token is shown. Not changed, recorded as accepted residual risk: a second invitation after a reload, and revoke-and-reissue (invite-token design) | T33 |
+| D-5 (F-C22-004, DEF-016) | Keep the accepted P15 scope of per-character `canon.edit` denies | Behavior matches access control §3v and the deny matrix (A-CANON) | V-DEF-05 runs to the accepted expectation; DEF-016's DR-9 entry says "by design for P15" (S05-T01) | T38; S05-T01 |
+| D-6 (F-C22-019) | A whole-character deny does not reach separately authorized identity or portrayal authoring | Reads answer 200 under the deny (S02-T02 probe); access control §3v now states the rule (this commit) | A database test pins reads **and updates** (never driven with a valid body); V-REL-03's authoring rows become preserve | T36; T38 |
+| D-7 (F-C22-020) | Moved to Phase 16: aggregate operations that name a denied character | — | P15 limitation recorded (access control §3v, this commit); P16 obligation [p16-deny-aggregate](work-register.md#p16-deny-aggregate). The "404 as an unknown id" rule proposed in §6.6 is a design input, not approved | V-REL-03 aggregate rows in T38 |
+| D-8 (F-C22-015) | Moved to Phase 16: the remaining branch-point typed-state inheritance | No leak past the branch point (V-REL-01, committed tests); narrative events inherited since T26 to T28 | P15 limitation recorded (lifecycle §9, this commit); P16 obligation [p16-branch-state](work-register.md#p16-branch-state). The §6.6 suggestion to place it "beside material history" with shared reconstruction is a design input, not approved | V-REL-01 in T38 |
+| D-9 (F-C22-036) | World record readers link to a visible replacement, subject to the reader's authorization | The claim page links; the server sends `superseded_by` | Reader link when the reader may open the replacement, nothing otherwise; docs | T34 |
+| D-10 (F-C22-009, DEF-009) | Encounter sync-status reads follow the existing encounter-read rule | Hidden encounter ids are not disclosed in character detail (V-ENC-02 at RC16) | The sync-state read applies the member encounter-read rule to `target_encounter_id` for callers without `canon.edit`; docs | T35 |
+| D-11a (F-C22-007) | Accept the documented GM quest-party arrangement | Observed and recorded at S02-T03 | None (quest-party disposition recorded) | — |
+| D-11b (F-C22-008) | Accept the intended Run-page interaction | H2 passed; leaving corrected by T25 | The S04 human session keeps keyboard, focus, 200% and 400% zoom for the Run page (§7.4) | S04-T01, T02 |
+| D-12 (DR-8, V-GATE-07) | Accept the documented equivalent substitutions, subject to the required persona reruns | The rows marked equivalent in record §3.16.2 Group E; the reruns of the rows marked "No" and the J5/K8 refusal ran at RC24 (T29, passed, not yet reviewed) | The S02 review checks the rerun evidence. I9's tracked resource is not a Group E substitution: record §3.18 assesses it separately | S02 review |
+
+**P16 direction recorded with D-7 and D-8.** Flagged canon conflicts need manual GM resolution. A material update whose in-game time is out of order relative to its real-world recording order is flagged for resolution, including D-3's situation (a status recorded after another but effective before it). Routine campaign resource expenditure stays outside material-history conflicts. Ordering inputs are the existing contracts: occurrence by `core.world_times.sort_key` within the world, recording order by the immutable event and revision record. No existing contract orders two events recorded at the same instant, or events of different entities, beyond `created_at`; P16-C04-S01 must define that (roadmap [16F](roadmap.md#16f-material-timeline-history-and-canonization)). The P15 "takes effect at …" note (D-3) is a display warning only, not that workflow.
+
+**Not decided:** Q-3, Q-4 and Q-5 (§6.3) block only their own obligations. Who adjudicates a conflict spanning campaigns is P16 planning (roadmap 16F).
+
+**Two items for the S02 review, not owner decisions** (record §3.18):
+- **T28's refused preview request.** No accepted requirement forbids it; "requests no correction preview" was a detail of the §6.6 proposal (record §3.16.1). The request is unnecessary, discloses nothing and leaves no error on the page. No correction task is planned; the reviewer assesses it.
+- **I9's tracked resource.** It was set up by the command OD-C18-1 option (a) names, from a one-off administrative script rather than the development-data script or a test. T37 corrects the guide's premise, which predates OD-C18-1. The reviewer decides whether that invocation counts as the supported path; if not, the positive variant stays Blocked as the guide expects. This does not reopen D-12.
+
+**Remaining S02 tasks, in implementation order** (one commit each, §5.3; no review between tasks). Each executable commit is a new candidate from C22-RC25 (§2.2). A task that needs a migration, a new route or capability, or a change to an accepted contract beyond its decision stops and reports (§5.4); S03 would then use the new head.
+
+| Task | Kind | Content | Regression and reruns |
+|---|---|---|---|
+| <a id="c22-s02-t30"></a>T30 | portal; docs | **D-1**, as in the table | Failing-first tests for each changed editor and for the unknown-outcome wording; the five editors' leave probes, M1.g (V-FEAT-17), V-DEF-01 to 03 samples, H2 and the T25 leave checks; portal suite, lint, build |
+| <a id="c22-s02-t31"></a>T31 | server, portal; docs | **D-2** | Database tests (missing reason refused, reason audited, a retry under the route's existing idempotency rule); portal dialog test; G6, V-DEF-10, V-BLD-10 |
+| <a id="c22-s02-t32"></a>T32 | server, portal; docs | **D-3** | Tests for before, at and after the clock, an unset clock and a branch fallback clock; G7, TC-36, V-DEF-08, V-BLD-11 |
+| <a id="c22-s02-t33"></a>T33 | portal; docs | **D-4** | Failing-first tests for the lost response and both leave holds; V-DEF-04 |
+| <a id="c22-s02-t34"></a>T34 | portal; docs | **D-9** | Tests for a readable and an unreadable replacement; J7, K1 |
+| <a id="c22-s02-t35"></a>T35 | server; docs | **D-10** | Database tests: member before and after the encounter starts, `canon.edit` holder, Foundry principal unchanged; V-ENC-02 |
+| <a id="c22-s02-t36"></a>T36 | test-only | **D-6**: identity and portrayal authoring reads and updates succeed under a whole-character deny for an otherwise authorized author, while the campaign-side removal still applies | Test revision, not a candidate; V-REL-03 authoring rows |
+| <a id="c22-s02-t37"></a>T37 | docs | **Guide, ledger and coverage**: G6 (reason), G7 and TC-36 (D-3), J7 and K1 (D-9), V-DEF-04 expectation (D-4), I9 and TC-38's positive variant (OD-C18-1 option (a)), quest-party (D-11a), run-log (D-11b) | Documentation checks |
+| <a id="c22-s02-t38"></a>T38 | docs (evidence) | **Reruns at the last candidate**: every rerun above; V-DEF-05 (D-5); V-REL-03 authoring (preserve) and aggregate (P15 limitation) rows; V-REL-01's inheritance part (P15 limitation); I9 per T37; F2 step 3, H4 step 8 and H11 to the guide corrected by T24 (the existing observations may be carried if nothing they exercise changed since, §2.3, with the justification recorded); full portal suite; sharded backend suite | Failed runs and reruns recorded separately |
+
+Then **one S02 records commit**, then **Luna's completed-slice S02 review**: T18 to T21, the T22/T23 history, T24 to T38, F-C22-022 and F-C22-037 (corrected, unreviewed), the two items above, and the records. S02 is not complete until that review passes; deciding D-1 to D-12 does not complete it. V-GATE-03 stays at the final-head gate (§2.4, §9). Human, accessibility and assistive-technology evidence stays in S04.
+
 ## 7. Slices and tasks
 
 Order: **S01 → S02 → S03 → S04 → S05 → C22 PR → owner acceptance.** A slice may start while the previous slice is under review when it does not depend on that review's outcome (S03 and S04-T01 do not depend on S02's). Corrections from a review are attributed to the reviewed slice and get a focused re-review.
@@ -326,6 +376,8 @@ Order: **S01 → S02 → S03 → S04 → S05 → C22 PR → owner acceptance.** 
 | <a id="c22-s02-t03"></a>T03 | docs (evidence) | **Targeted reproductions** on the isolated stack: event-overview (for event-case), run-log, hover-case and quest-party, each from its register record's steps. Record route, persona, fixture, OS, browser, theme, focus and disabled state, and the observed result |
 | <a id="c22-s02-t04"></a>T04 | docs (evidence) | **Scripted real-browser persona journey** (§8.2) on the production build: every checklist row whose evidence kind includes scripted browser, including guide tasks M1–M3 step by step (one ledger row each). Record fixture substitutions (DR-8). Results go to the ledger's scripted-browser column and the validation record |
 | T05… | one commit each | **Corrections** for S02 findings under §5.3, each followed by its reruns |
+| T24–T29 | one commit each | Decision-package tasks (§6.6), done (§11.15) |
+| T30–T38 | one commit each | Owner-decision tasks and reruns ([§6.7](#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13)), then the S02 records commit and the completed-slice review |
 
 **Records and review.** The S02 review checks that the tests assert accepted expectations (§4), the deny classification is complete and cited, reproductions are classified correctly, every correction has regression evidence and its reruns, and carried results have justifications. It re-runs a sample of each evidence kind on its own disposable resources.
 
@@ -343,7 +395,7 @@ Order: **S01 → S02 → S03 → S04 → S05 → C22 PR → owner acceptance.** 
 
 | Task | Commit | Content |
 |---|---|---|
-| <a id="c22-s04-t01"></a>T01 | docs (evidence) | **Preparation and scripted accessibility evidence.** The human checklist (§8.3) with routes, accounts and exact steps for the performer. Scripted measurements at the current candidate: keyboard reachability and activation events, viewport sizes and reflow at a set window width. Recorded as scripted evidence only |
+| <a id="c22-s04-t01"></a>T01 | docs (evidence) | **Preparation and scripted accessibility evidence.** The human checklist (§8.3) with routes, accounts and exact steps for the performer. Scripted measurements at the current candidate: keyboard reachability and activation events, viewport sizes and reflow at a set window width. Recorded as scripted evidence only. The checklist includes the Run page's handoff, focus, scroll and narrow layout at 200% and 400% zoom (D-11b, F-C22-008) and the open-list hover of the timeline placeholder (F-C22-006) |
 | <a id="c22-s04-t02"></a>T02 | docs (ledger) | **Human and AT session**, recorded by the person who performed it (Q-5): B20, B9 (Escape and backdrop separately), B16 actual zoom, the screen-reader checks, human workflow observations. A check that could not be performed stays `Blocked` or `Unexecuted` with its reason |
 | T03… | one commit each | **Corrections** for S04 findings under §5.3; the performer reruns the affected human or AT rows |
 
@@ -655,3 +707,11 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 - **Recorded, not decided:** the A to K GM steps used the guide's GM (`ak.gm`), correcting record §3.16.2 Group E; the I9 resource was tracked by the internal administrative command; the GM event page sends one refused preview request for an inherited event (a deviation from §3.16.1, kept to preserve accepted read recovery). Equivalence (D-12) and every other owner decision remain open.
 - **State: S02 not complete.** F-C22-022 and F-C22-037 are corrected but unreviewed. D-1 to D-12 and Q-3 to Q-5 remain open, with the rows that depend on them (record §3.17); F-C22-006 waits for S04; V-GATE-03 is defined at the final head.
 - **Next eligible action:** the completed-slice independent S02 review (T18 onward, the T22/T23 history, T24 to T29 and these records). No PR, merge, activation, S03 or S04 work was begun.
+
+### 11.16 Owner decisions and remaining S02 plan (Opus, 2026-12-13)
+
+- **Baseline:** `2a6ef130`, branch `phase15/completion`, equal to origin and clean; `origin/main` is an ancestor. Executable candidate C22-RC24 (`24eea8ab`).
+- **Recorded:** the owner's decisions D-1 to D-6 and D-9 to D-12, D-3 as proposed, and D-7 and D-8 moved to Phase 16 with P15 limitations and P16 obligations; the P16 canon-conflict direction (§6.7). Governing text changed for the decisions that need no code: access control §3v (D-5, D-6, D-7), entity lifecycle §9 (D-8), roadmap 16F and 16G and ADR 0021 §4.11 (P16).
+- **Planned:** S02-T30 to T38 (§6.7), then the S02 records commit and Luna's completed-slice review. No code, test, browser run, migration, review, PR, merge or activation in this commit.
+- **State: S02 not complete.** F-C22-022 and F-C22-037 are corrected and unreviewed; T18 to T21 and the T22/T23 history await the same review. Q-3 to Q-5 remain open.
+- **Next eligible action:** S02-T30 (D-1).

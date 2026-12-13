@@ -964,15 +964,22 @@ that already existed.
   grant (`target_type` stays `entity`). The overview lists, as `deniable_character_capabilities` (`capability_id`, `code`, `display_name`, in code order, active capabilities only; P15-C02-S04), exactly the codes this exception admits: `CHARACTER_DENY_CAPABILITY_CODES`, the `entity_id` row of the catalog, which is the only test the command applies to the capability once a character target is admitted. It is campaign-independent, identical for every `access.manage` holder, and leaves `grantable_resource_capabilities` unchanged; a test drives the route with every listed code, so list and command cannot drift. The portal offers the deny from this list (a **Character (deny only)** target kind on the member and group forms) and holds no target policy of its own. The
   `canon.edit` deny's contract in this slice is the public-profile draft's edit and read path
   only: character view tiers, inventory and other character authoring do not consult it
-  (DEF-016, unfixed).
+  (DEF-016). By owner decision D-5 (C22, 2026-12-13) this is the accepted Phase 15 scope, not a
+  defect to correct in Phase 15 ([C22 record §3.18](../delivery/p15-c22-validation-record.md#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)).
 
   **What the whole-character deny removes** ([ADR 0021 §2.9](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)):
   it removes the character's knowledge perspective and its bootstrap offer whatever the source, and
   the GM routes that play the character (hit points, temporary hit points,
   conditions, resources, location, builds and state initialization) answer the non-disclosing 404, judged
-  again by the request's final check. A `canon.edit` deny does none of this. Not yet settled: identity and
-  portrayal authoring, and campaign records that only name the character (C22 findings F-C22-019 and
-  F-C22-020).
+  again by the request's final check. A `canon.edit` deny does none of this. It does not reach identity or
+  portrayal authoring (owner decision D-6, C22, 2026-12-13; F-C22-019): those are world definition work,
+  authorized separately (world authority, or the character's origin and delegation rights), so a campaign's
+  deny governs that campaign's discovery, profiles, mechanics and play only.
+  **Phase 15 limitation (owner decision D-7, F-C22-020):** campaign records that only name the character
+  (encounters, interactions, travel, events, sessions, party membership, item transfer, combat sync) are not
+  refused for a caller denied it; existing records and other members' operations are unaffected. Which of
+  these operations refuse, and how, is Phase 16 scope ([roadmap 16G](../delivery/roadmap.md#16g-carried-from-phase-15-c22-decisions);
+  [C22 record §3.18](../delivery/p15-c22-validation-record.md#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)).
 - **Portal: every target kind, both grantee kinds.** `ResourceTargetSelector`
   (new shared component) switches over target kind and reuses four existing
   read hooks, each fired only for the currently selected kind (never all

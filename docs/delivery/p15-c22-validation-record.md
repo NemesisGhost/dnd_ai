@@ -278,15 +278,15 @@ For each: found in S01-T01, C22-RC1, document review; no reproduction; severity 
 
 | ID | Expected (what is missing) | Sources read | Affected records and rows | Disposition | Remaining uncertainty |
 |---|---|---|---|---|---|
-| F-C22-001 | Organization status at Now for a future-dated status | DEF-008; register org-clock | org-clock; V-DEF-08, V-BLD-11 | owner question Q-1 | Current behavior not exercised |
-| F-C22-002 | Restore reason for a relationship | DEF-DOC-01; entity lifecycle restore contracts (silent for relationships) | restore-reason; V-DEF-10, V-BLD-10 | owner question Q-2 | — |
-| F-C22-003 | Issuer recovery, duplicate handling and revoke/reissue after a lost invitation response or panel. (Wording narrowed 2026-12-12 under F-C22-014; it first also named the authorization boundary, which access control §3m already settles.) | DEF-010 (5, Medium, proposed) | invite-token, risk; V-DEF-04 | owner question (not among Q-1 to Q-5) | Recovery design needs the decisions DEF-010 names |
-| F-C22-004 | Whether a per-character `canon.edit` deny narrows view tier and inventory | DEF-016 (4, Medium, proposed); access control §3v; ADR 0021 §2.9 | risk, deny-matrix; V-DEF-05, V-REL-03 | owner question (not among Q-1 to Q-5) | S02-T02 may narrow it |
+| F-C22-001 | Organization status at Now for a future-dated status | DEF-008; register org-clock | org-clock; V-DEF-08, V-BLD-11 | owner question Q-1. **Decided D-3 (2026-12-13)**; correction S02-T32 planned ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) | Current behavior not exercised |
+| F-C22-002 | Restore reason for a relationship | DEF-DOC-01; entity lifecycle restore contracts (silent for relationships) | restore-reason; V-DEF-10, V-BLD-10 | owner question Q-2. **Decided D-2 (2026-12-13)**; correction S02-T31 planned ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) | — |
+| F-C22-003 | Issuer recovery, duplicate handling and revoke/reissue after a lost invitation response or panel. (Wording narrowed 2026-12-12 under F-C22-014; it first also named the authorization boundary, which access control §3m already settles.) | DEF-010 (5, Medium, proposed) | invite-token, risk; V-DEF-04 | owner question (not among Q-1 to Q-5). **Decided D-4 (2026-12-13)**: correction S02-T33 planned; residual risk recorded ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) | Recovery design needs the decisions DEF-010 names |
+| F-C22-004 | Whether a per-character `canon.edit` deny narrows view tier and inventory | DEF-016 (4, Medium, proposed); access control §3v; ADR 0021 §2.9 | risk, deny-matrix; V-DEF-05, V-REL-03 | owner question (not among Q-1 to Q-5). **Decided D-5 (2026-12-13)**: accepted P15 scope kept; V-DEF-05 in S02-T38 ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) | S02-T02 may narrow it |
 | F-C22-005 | Party travel membership instant and preview mismatch behavior | register travel-policy; DEF-007 follow-up U1 | travel-policy, travel-delivery; V-REL-07, V-RUN-04 | owner question Q-4 | Party travel is known to use the open-end rule; not rerun |
 | F-C22-006 | Intended timeline placeholder hover | register hover-case | hover-case; V-REL-05 | owner disposition after S02-T03 | Never reproduced |
-| F-C22-007 | Intended GM quest-party availability | register quest-party | quest-party; V-REL-06 | owner disposition after S02-T03 | Never reproduced |
-| F-C22-008 | Run Session log handoff, focus, scroll, narrow layout | register run-log; guide H2 settles draft retention only | run-log; V-REL-08 | owner disposition after S02-T03 | Never reproduced |
-| F-C22-009 | Whether encounter sync status is readable under `campaign.view` | DEF-009 follow-up; register encounter-refs | encounter-refs; V-ENC-02 | owner disposition | Behavior not exercised |
+| F-C22-007 | Intended GM quest-party availability | register quest-party | quest-party; V-REL-06 | owner disposition after S02-T03. **Closed by owner disposition D-11a (2026-12-13)**: accepted as intended ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) | Never reproduced |
+| F-C22-008 | Run Session log handoff, focus, scroll, narrow layout | register run-log; guide H2 settles draft retention only | run-log; V-REL-08 | owner disposition after S02-T03. **Decided D-11b (2026-12-13)**: accepted as intended; open until the S04 human session ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) | Never reproduced |
+| F-C22-009 | Whether encounter sync status is readable under `campaign.view` | DEF-009 follow-up; register encounter-refs | encounter-refs; V-ENC-02 | owner disposition. **Decided D-10 (2026-12-13)**; correction S02-T35 planned ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) | Behavior not exercised |
 
 ### 3.2 Documentation defects
 
@@ -407,7 +407,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | branch-state; V-REL-01 |
 | Severity | not graded: the requirement is not settled |
 | Class | ambiguity |
-| Disposition | owner question: is inheritance at the branch point required in Phase 15, a recorded limitation, or P16 scope? V-REL-01's inheritance part is blocked. The committed tests assert only that nothing after the branch point leaks |
+| Disposition | owner question: is inheritance at the branch point required in Phase 15, a recorded limitation, or P16 scope? V-REL-01's inheritance part is blocked. The committed tests assert only that nothing after the branch point leaks. **Decided D-8 (2026-12-13): moved to Phase 16** with a P15 limitation (lifecycle §9) and the P16 obligation `p16-branch-state` ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)). V-REL-01's inheritance part is recorded as that limitation in S02-T38 |
 | Reruns | none |
 | Remaining uncertainty | Only dungeon and quest readers were probed |
 
@@ -463,7 +463,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | deny-matrix; V-REL-03; related to DEF-016 |
 | Severity | not graded: the sources disagree |
 | Class | ambiguity |
-| Disposition | owner question: does the whole-character deny reach identity and portrayal authoring (reads and updates)? Not changed |
+| Disposition | owner question: does the whole-character deny reach identity and portrayal authoring (reads and updates)? Not changed. **Decided D-6 (2026-12-13): it does not**; access control §3v states it; the update routes are pinned by S02-T36 ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) |
 | Reruns | none |
 | Remaining uncertainty | The update routes were not driven with a valid body |
 
@@ -477,7 +477,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | deny-matrix; V-REL-03 |
 | Severity | not graded |
 | Class | ambiguity |
-| Disposition | owner question: which of these must refuse a caller denied the character, and what should a party operation do with a denied member? Not changed; a rule would be new behavior ([plan §5.4](p15-c22-release-verification-plan.md#54-when-a-correction-is-not-bounded)) |
+| Disposition | owner question: which of these must refuse a caller denied the character, and what should a party operation do with a denied member? Not changed; a rule would be new behavior ([plan §5.4](p15-c22-release-verification-plan.md#54-when-a-correction-is-not-bounded)). **Decided D-7 (2026-12-13): moved to Phase 16** with a P15 limitation (access control §3v) and the P16 obligation `p16-deny-aggregate` ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) |
 | Reruns | none |
 | Remaining uncertainty | Most of the listed operations were not probed |
 #### <a id="f-c22-021"></a>F-C22-021: one inventory test revokes every grant in the database
@@ -545,7 +545,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | V-FEAT-17 (the row's own expectations passed) |
 | Severity | ungraded |
 | Class | observation |
-| Disposition | owner question: should the prompt still appear once the write is confirmed? Not changed |
+| Disposition | owner question: should the prompt still appear once the write is confirmed? Not changed. **Decided D-1 (2026-12-13)**: confirmed input is saved; warn about newer input or an unknown outcome. Correction S02-T30 planned against the current code, T22 as reference only ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) |
 | Reruns | none |
 | Remaining uncertainty | — |
 
@@ -675,7 +675,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Expected / actual | Guide J7 and K1 expect a link to the replacement. The server sends `superseded_by`; the reader shows nothing, and the World publication page shows "Replaced by" as plain text. The portal contract requires the link only on the claim page |
 | Severity | ungraded |
 | Class | owner question |
-| Disposition | **Blocked**: should world record readers link to the replacement? Not changed |
+| Disposition | **Blocked**: should world record readers link to the replacement? Not changed. **Decided D-9 (2026-12-13)**: link when the reader may open the replacement; correction S02-T34 planned ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) |
 | Reruns | none |
 | Remaining uncertainty | — |
 
@@ -1051,6 +1051,66 @@ The two intermittent portal failures join §3.16.3's list. Neither run explains 
 - Rows still blocked on them: F2 archive-parent guard; G6 restore reason (V-DEF-10, Q-2); J7 and K1 replacement link (F-C22-036, D-9); V-DEF-05 (F-C22-004, D-5); V-DEF-08 (Q-1, D-3); V-DEF-04's recovery question (F-C22-003, D-4); V-REL-01's inheritance part (F-C22-015, D-8); V-REL-03's identity and aggregate rows (D-6, D-7); V-ENC-02 (F-C22-009, D-10); F-C22-007 and F-C22-008 (D-11); F-C22-025 (D-1); V-GATE-07 and the I9 setup (D-12).
 - F-C22-006 after the S04 human check. V-GATE-03 at the final head.
 - The completed-slice independent S02 review (T18 onward, the T22/T23 history, T24 to T29).
+
+### 3.18 Owner decisions and the remaining S02 plan (Opus, 2026-12-13)
+
+**Scope.** Recorded at `2a6ef130`; executable candidate C22-RC24 (`24eea8ab`). Documentation only: no code, test, browser run or review. The owner answered the §3.16 package; the answers and the tasks they create are in [plan §6.7](p15-c22-release-verification-plan.md#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13). The earlier proposals, grades and verdicts above stay as written.
+
+**What each decision settles, by finding.** A decided policy closes no finding by itself.
+
+| Finding | Decision | State after this record |
+|---|---|---|
+| F-C22-025 | D-1: confirmed input is saved despite a failed follow-up read; warn about newer input or an unknown outcome | Open: correction S02-T30 planned |
+| F-C22-002 (DEF-DOC-01) | D-2: a relationship restore requires a reason | Open: correction S02-T31 planned |
+| F-C22-001 (DEF-008) | D-3: "Latest recorded status" with its effective date, and "takes effect at …" when after the campaign clock; no "Now" projection | Open: correction S02-T32 planned |
+| F-C22-003 (DEF-010) | D-4: bounded safeguards; the rest is accepted residual risk | Open: correction S02-T33 planned; the residual risk is recorded below |
+| F-C22-004 (DEF-016) | D-5: keep the accepted P15 scope | Behavior matches the accepted scope; V-DEF-05 runs in T38; DEF-016's DR-9 entry ("by design for P15") is written in S05-T01 |
+| F-C22-019 | D-6: the whole-character deny does not reach separately authorized identity or portrayal authoring | Rule stated in access control §3v; the update routes are still unexercised: test S02-T36 |
+| F-C22-020 | D-7: moved to Phase 16 | P15 limitation (access control §3v); P16 obligation `p16-deny-aggregate` |
+| F-C22-015 | D-8: moved to Phase 16 | P15 limitation (lifecycle §9); P16 obligation `p16-branch-state` |
+| F-C22-036 | D-9: link to a visible replacement | Open: correction S02-T34 planned |
+| F-C22-009 (DEF-009) | D-10: the existing encounter-read rule | Open: correction S02-T35 planned |
+| F-C22-007 | D-11a: accept the GM quest-party arrangement | Closed by owner disposition; no code |
+| F-C22-008 | D-11b: accept the intended Run-page interaction | Open until the S04 human session (keyboard, focus, 200% and 400% zoom) |
+| V-GATE-07 (DR-8) | D-12: accept the documented equivalent substitutions, subject to the persona reruns | Rows marked equivalent in §3.16.2 Group E are accepted; the reruns ran at RC24 (§3.17) and await the S02 review |
+
+**Residual invitation risk (D-4), recorded.** After the safeguards, two DEF-010 cases remain: a reload after a lost issue response lets the issuer create a second invitation without warning, and there is no revoke-and-reissue path. Both stay with the invite-token design. The owner accepted carrying them; DEF-010's DR-9 entry in S05-T01 cites this.
+
+**Phase 15 limitations and Phase 16 obligations (D-7, D-8).**
+- **D-7.** In P15 a caller denied a character can still name it in campaign aggregate records (encounters, interactions, travel, events, sessions, party membership, item transfer, combat sync); observed for encounters and interaction actors (F-C22-020). Existing records and other members' operations are unaffected. P16 decides which of these operations refuse and how. The §3.16.2 rule ("a write naming a character the caller cannot discover is an unknown id, 404") is a design input there, not an approved design.
+- **D-8.** In P15 a branch campaign does not see typed state (dungeon, quest, organization status) its parent held at the branch point; nothing after the branch point leaks (V-REL-01). P16 delivers the remaining inheritance. Three things stay distinct: **narrative events**, inherited through the branch point since T26 to T28; **routine campaign mechanics**, campaign-local with no lineage seeding (ADR 0021 §3.4, §4.11); and **material history**, P16-C04. Whether typed-state inheritance uses P16-C04's reconstruction is for P16 planning; §3.16.2's suggestion is not approved.
+
+**P16 canon-conflict direction (owner, 2026-12-13).** Flagged canon conflicts need manual GM resolution. A material update whose in-game time is out of order relative to its real-world recording order is flagged for resolution. D-3's situation is included: a status recorded after another but effective before it. This replaces roadmap 16F's earlier "backdated events … can still auto-canonize" for material updates. Routine campaign resource expenditure stays outside material-history conflicts (ADR 0021 §4.11). **Ordering inputs, from existing contracts:**
+- **Occurrence:** `core.world_times.sort_key` of the effect's world time, within its world.
+- **Recording order:** `narrative.events.created_at`, and per entity `core.entity_revisions` `(entity_id, row_version)`.
+- **Gap:** no existing contract orders two events recorded at the same instant, or events of different entities beyond `created_at`. P16-C04-S01 must define it. This record adds no ordering policy.
+
+The P15 "takes effect at …" note (D-3) is a display warning. It does not flag, hold or resolve anything.
+
+**D-1: why T22 is not restored.** T22 (`044346ef`) predates T25. It changed five editors and added no unknown-outcome wording, and its tests assert the RC18 code. T30 corrects the current code:
+- every leave-guard caller is audited, not only the five;
+- the Run page's T25 handling stays: newer input asks, and an unresolved log entry or journey asks with "may not have been saved" instead of "It has not been sent.";
+- T22 serves only as a reference.
+
+**T28: the refused correction preview, by source.**
+- **Accepted sources.** Access control §3ae ("Inherited events") requires the preview, void and correct routes to answer 404 for an inherited event, and they do. Portal behavior's event-page row (amended by T28) records the request and that its refusal is ignored.
+- **What is not an accepted source.** No accepted text forbids the request. "Requests no correction preview" appears in §3.16.1's *proposed correction scope*. That was a design detail of a bounded correction, assessed as needing no owner decision, not an accepted requirement.
+- **Effects.** The request discloses nothing (the 404 matches a missing event) and leaves no error, retry or control on the page. It is one unnecessary read per arrival.
+- **Read recovery.** The three read-recovery tests that failed when the request was deferred (`App.readRecovery`) protect the page's concurrent first load. Their failure does not settle the contract. It shows that deferring the request changes documented read-recovery behavior, which a bounded correction should not do.
+- **Assessment.** An unnecessary read, not a violation. No correction task is planned. The S02 reviewer assesses it. Removing it means sending the preview only after the event read answers. That changes the concurrent first load the read-recovery behavior documents, so it would need an amended portal-behavior contract, not a bounded correction. If the reviewer requires it, it is planned then.
+
+**I9: the tracked-resource setup, against the accepted expectation.**
+- **What the guide expects.** I9 and TC-38: the positive variant is "Blocked (no supported pre-tracked NPC fixture) unless the owner supplies one".
+- **OD-C18-1 option (a).** The owner decided on 2026-12-07 ([C18 plan §10.3](p15-c18-conditions-resources-cutover-plan.md#103-owner-decision-od-c18-1-recorded-option-a-2026-12-07)) that a resource begins tracking only through the internal administrative command `track_character_resource`. C18's live verification tracked a resource that way. The guide's premise that there is no supported fixture therefore predates the decision.
+- **Setup validity.** T29 called that command, with its own world, version and duplicate checks, against the disposable database, and recorded it. It wrote no SQL directly. The command's docstring names its callers as the development-data script and tests; T29's one-off administrative script is neither. That is the one open point.
+- **Equivalence.** This is not a fixture substitution, so D-12 neither covers it nor needs to, and no approved substitution is reopened.
+- **Plan.** T37 corrects the guide's premise to cite OD-C18-1 option (a). The S02 reviewer decides whether a one-off administrative call is the supported path. If not, the positive variant stays Blocked as the guide expects, and the passed refusal steps stand.
+
+**Remaining obligations, kept separate from the decisions.**
+- **Unreviewed work:** F-C22-022 and F-C22-037 corrections (T25 to T28), T18 to T21, the T22/T23 history, and the T29 evidence.
+- **Planned:** tasks T30 to T38.
+- **Open questions:** Q-3 to Q-5.
+- **Later gates:** F-C22-006 after S04; V-GATE-03 at the final head; DR-9 entries in S05-T01.
 
 ## 4. Rerun log
 

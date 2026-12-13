@@ -944,6 +944,8 @@ Campaigns on the same timeline share entity identities and material history. Dif
 
 Phase 15 stores and validates routine mechanics against campaign rows. Its existing item paths can also store campaign-local effects that describe material changes. Shared legal ownership and location paths already exist, but they do not make all material writes mutually consistent at effective world time. Phase 15 evidence remains valid for the behavior it exercised. Scope Phase 15 acceptance to its implemented contracts and record the interim material-state limitation. Phase 15 exit does not depend on Phase 16 delivery. This clarification introduces no runtime restriction or acceptance verdict. It supersedes the earlier investigation's broader interpretation of independent mechanics as a conflict.
 
+**Owner direction, 2026-12-13 (C22).** Flagged canon conflicts need manual GM resolution. A material update whose in-game time is out of order relative to its real-world recording order is flagged for resolution. Routine resource expenditure stays outside these conflicts. The ordering inputs and the open recording-order gap are in roadmap 16F ([C22 record §3.18](../delivery/p15-c22-validation-record.md#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)).
+
 [P16 material-history requirements](../delivery/roadmap.md#16f-material-timeline-history-and-canonization) define the delivery boundary. [P16 execution](../delivery/work-register.md#p16-c04) owns implementation and evidence.
 
 ### 5. Builds: definition scope versus activation

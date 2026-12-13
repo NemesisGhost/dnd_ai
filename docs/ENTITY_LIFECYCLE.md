@@ -312,7 +312,7 @@ Audit records must preserve both the erroneous and corrected records.
 
 ## 9. Branching timelines
 
-**Implemented.** Branch creation records lineage and a branch point. Events and clocks have ancestry-aware reads; since P15-C22-S02-T26 (F-C22-037) that includes the World Explorer's event search, counts, detail and discoverability for a branch campaign ([access control §3ae](api/ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02), "Inherited events"). Character core (hit points and the active build) does not: since P15-C17-S01-T02 it is the route campaign's own state, so a campaign on a branch timeline starts uninitialized until its GM initializes it there, and never inherits a parent timeline's or another campaign's build (ADR 0021 §3.4, T24; lineage seeding stays disabled). Dungeon and quest readers join typed state on the requested timeline. Creating a child after a change on its parent can therefore yield a default dungeon state or missing quest progress. Branch creation does not copy those rows. Membership has its own non-inheritance rule. [Dungeon reader](../src/dnd_ai/queries/dungeon.py) · [Quest reader](../src/dnd_ai/queries/quest.py)
+**Implemented.** Branch creation records lineage and a branch point. Events and clocks have ancestry-aware reads; since P15-C22-S02-T26 (F-C22-037) that includes the World Explorer's event search, counts, detail and discoverability for a branch campaign ([access control §3ae](api/ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02), "Inherited events"). Character core (hit points and the active build) does not: since P15-C17-S01-T02 it is the route campaign's own state, so a campaign on a branch timeline starts uninitialized until its GM initializes it there, and never inherits a parent timeline's or another campaign's build (ADR 0021 §3.4, T24; lineage seeding stays disabled). Dungeon and quest readers join typed state on the requested timeline. Creating a child after a change on its parent can therefore yield a default dungeon state or missing quest progress. Branch creation does not copy those rows. Membership has its own non-inheritance rule. **Phase 15 limitation (owner decision D-8, C22, 2026-12-13; F-C22-015):** a branch does not show typed state its parent held at the branch point; nothing after the branch point leaks. The remaining inheritance is Phase 16 scope ([roadmap 16G](delivery/roadmap.md#16g-carried-from-phase-15-c22-decisions)). Narrative-event inheritance (above), campaign-local routine mechanics and material history ([roadmap 16F](delivery/roadmap.md#16f-material-timeline-history-and-canonization)) are separate concerns. [Dungeon reader](../src/dnd_ai/queries/dungeon.py) · [Quest reader](../src/dnd_ai/queries/quest.py)
 
 **Accepted branching contract.** The following includes the unresolved typed-state requirement (Fable C1).
 
@@ -321,7 +321,7 @@ Audit records must preserve both the erroneous and corrected records.
 3. Entity definitions remain shared through the world.
 4. Parent events through the branch point are inherited.
 5. Parent events after the branch point are excluded.
-6. The branch creates new typed state only when it diverges or when materialized for performance.
+6. The branch creates new typed state only when it diverges or when materialized for performance. *(Not delivered in Phase 15; see the limitation below.)*
 7. New events belong only to the branch.
 
 ```mermaid

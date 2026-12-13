@@ -237,8 +237,9 @@ A copy of the A to K instance: database `dnd_ai_t29`, created from `dnd_ai_ak` a
 
 ## 5. Not run
 
-- **Blocked on a decision:** F2 archive-parent, G6 restore reason (V-DEF-10, Q-2), J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)), V-DEF-05 (F-C22-004), V-DEF-08 (Q-1), the V-DEF-04 recovery question (F-C22-003), V-REL-05's open list (F-C22-006).
-- **Disposition open, behavior recorded:** V-ENC-02 (F-C22-009), V-GATE-07 (equivalence).
+- **Blocked on a decision** (as recorded before 2026-12-13): F2 archive-parent, G6 restore reason (V-DEF-10, Q-2), J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)), V-DEF-05 (F-C22-004), V-DEF-08 (Q-1), the V-DEF-04 recovery question (F-C22-003), V-REL-05's open list (F-C22-006).
+- **Disposition open, behavior recorded** (as recorded before 2026-12-13): V-ENC-02 (F-C22-009), V-GATE-07 (equivalence).
+- **Since the owner decisions of 2026-12-13** ([plan §6.7](p15-c22-release-verification-plan.md#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13)): F2 runs to the guide corrected by T24; G6, V-DEF-10, J7, K1, V-DEF-08, V-DEF-04 and V-ENC-02 wait for their corrections (S02-T31 to T35) and run in T38; V-DEF-05 runs in T38 to the accepted scope; V-GATE-07's substitutions are accepted (D-12) and the reruns await the S02 review; V-REL-05's open list still waits for S04 (F-C22-006).
 - **Corrected, awaiting review:** [F-C22-037](p15-c22-validation-record.md#f-c22-037) and [F-C22-022](p15-c22-validation-record.md#f-c22-022) ([3.8](#38-s02-t29-reruns-at-c22-rc24)).
 - **Run with administrative setup, equivalence open:** I9's tracked-resource step ([3.8](#38-s02-t29-reruns-at-c22-rc24); D-12).
 - **Not executed:** V-GATE-03, which is defined at the final head.
