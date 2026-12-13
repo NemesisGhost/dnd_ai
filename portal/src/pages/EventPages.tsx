@@ -33,6 +33,7 @@ import { useKept } from "../hooks/useKeptResource"
 import { useCampaignCapability } from "../hooks/useCampaignCapability"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import { useBreadcrumbLabel } from "../navigation/BreadcrumbLabelContext"
 import { useHasTaskOrigin, useTaskLinkState } from "../navigation/useTaskLinkState"
 import type {
@@ -142,6 +143,7 @@ export function RecordEventPage() {
     const [attempt, setAttempt] = useState(0)
     const dirty = name !== "" || details !== "" || timeId !== ""
     const guard = useUnsavedChangesGuard(dirty)
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const mutation = useAuthoringMutation<
         { type: string; name: string; details: string | null; timeId: string },
         EventReceipt
@@ -247,7 +249,8 @@ export function RecordEventPage() {
                     <ConfirmDialog
                         open={guard.blocked}
                         title="Discard this event?"
-                        description="You have entered details that have not been saved."
+                        description={
+unknownOutcome ? "You have entered details that may not have been saved." : "You have entered details that have not been saved."}
                         confirmLabel="Discard"
                         cancelLabel="Keep editing"
                         onConfirm={guard.discard}

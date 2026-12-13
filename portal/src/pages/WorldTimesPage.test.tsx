@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { TEST_CSRF, bootstrapWith, installMockServer, renderAuthoringRoutes } from "../test/authoringHarness"
 import { sessionBootstrapFixture } from "../fixtures/sessionBootstrap"
@@ -192,6 +192,34 @@ describe("WorldTimesPage", () => {
         await waitFor(() => expect(screen.getByTestId("authoring-announcer")).toHaveTextContent("World time recorded"))
         expect(screen.queryByText(/could not be loaded/)).toBeNull()
         expect(server.callsTo("POST", TIMES_PATH)).toHaveLength(1)
+    })
+
+    // F-C22-043: the server has confirmed the time, so leaving while the list is read back asks nothing.
+    it("lets the person leave while a confirmed time is read back", async () => {
+        const server = installMockServer()
+        server.on("GET", TIMES_PATH, { body: { items: [], next_cursor: null } })
+        server.on("GET", CALENDARS_PATH, { body: { calendars: [CALENDAR] } })
+        server.on("POST", TIMES_PATH, () => {
+            server.on("GET", TIMES_PATH, () => new Promise<never>(() => {}))
+            return { status: 201, body: { world_time_id: "t9", created: true, changed: true } }
+        })
+        const { router } = renderAuthoringRoutes({
+            initialEntry: `/app/${CAMPAIGN}/world-times`,
+            bootstrap: bootstrap(true),
+            routes: [
+                { path: "/app/:campaignId/world-times", element: <WorldTimesPage /> },
+                { path: "/app/:campaignId/home", element: <p>Campaign home page</p> },
+            ],
+        })
+        await openDialog()
+        fireEvent.change(screen.getByRole("textbox", { name: /Year/ }), { target: { value: "3" } })
+        fireEvent.click(screen.getByRole("button", { name: "Record time" }))
+        await waitFor(() => expect(server.callsTo("POST", TIMES_PATH)).toHaveLength(1))
+        await act(async () => {})
+        await act(async () => {
+            void router.navigate(`/app/${CAMPAIGN}/home`)
+        })
+        expect(await screen.findByText("Campaign home page")).toBeInTheDocument()
     })
 
     it("validates before sending and keeps the input", async () => {

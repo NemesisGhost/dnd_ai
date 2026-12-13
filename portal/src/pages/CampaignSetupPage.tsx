@@ -16,6 +16,7 @@ import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import { queryKeysChanged } from "../navigation/queryKeys"
 import type { CreateCampaignRequest, CreateCampaignResponse } from "../types/campaignSettings"
 import type { WorldDetail, WorldListResponse } from "../types/worldAuthoring"
@@ -289,6 +290,7 @@ function DetailsForm({
         createdId === null ? name !== "" || description !== "" : !listed,
         { disposingQuery: queryKeysChanged("worldId", "timelineId") },
     )
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const { release: releaseGuard } = guard
 
     const mutation = useAuthoringMutation<CreateCampaignRequest, CreateCampaignResponse>({
@@ -338,7 +340,9 @@ function DetailsForm({
             title={createdId === null ? "Discard unsaved changes?" : "Leave before the campaign is confirmed?"}
             description={
                 createdId === null
-                    ? "You have entered campaign details that have not been saved."
+                    ? unknownOutcome
+                      ? "You have entered campaign details that may not have been saved."
+                      : "You have entered campaign details that have not been saved."
                     : "The campaign was created, but this page has not yet confirmed it with the server. You can open it later from your campaigns."
             }
             confirmLabel={createdId === null ? "Discard changes" : "Leave"}

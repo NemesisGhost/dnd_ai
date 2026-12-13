@@ -22,6 +22,10 @@ export interface SyncedDraft<T extends Fields> {
     keepMine: () => void
     // Call when submitting: the saved fields that arrive equal to these are this form's own save.
     submitting: (values: T) => void
+    // Call when the server confirms that save: what was submitted is no longer unsent, read back or not.
+    accept: () => void
+    // The draft differs from what the server is known to hold (the last agreement, or a confirmed save).
+    unsent: boolean
 }
 
 // One retained form (an outcome's edit form, the planning notes). `server` is the form's own saved
@@ -32,12 +36,14 @@ export function useSyncedDraft<T extends Fields>(server: T, version: number): Sy
     const [base, setBase] = useState({ values: server, version })
     const [values, setValues] = useState(server)
     const [sent, setSent] = useState<T | null>(null)
+    const [accepted, setAccepted] = useState(false)
     const serverChanged = !same(server, base.values)
     const dirty = !same(values, base.values)
 
     if (sent !== null && serverChanged && same(server, sent)) {
         // Its own save came back: that is the new agreement.
         setSent(null)
+        setAccepted(false)
         setBase({ values: server, version })
     } else if (!serverChanged && base.version !== version) {
         setBase({ values: base.values, version })
@@ -52,10 +58,19 @@ export function useSyncedDraft<T extends Fields>(server: T, version: number): Sy
         conflict: serverChanged && dirty && !(sent !== null && same(server, sent)),
         version: base.version,
         loadLatest: () => {
+            setAccepted(false)
             setBase({ values: server, version })
             setValues(server)
         },
-        keepMine: () => setBase({ values: server, version }),
-        submitting: setSent,
+        keepMine: () => {
+            setAccepted(false)
+            setBase({ values: server, version })
+        },
+        submitting: (next) => {
+            setAccepted(false)
+            setSent(next)
+        },
+        accept: () => setAccepted(true),
+        unsent: !same(values, accepted && sent !== null ? sent : base.values),
     }
 }

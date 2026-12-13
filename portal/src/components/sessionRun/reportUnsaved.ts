@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react"
-import type { AuthoringMutationStatus } from "../../hooks/useAuthoringMutation"
 
 // What one part of a page has typed and not sent, reported by name to the page's one guard.
 export type ReportUnsaved = (source: string, labels: string[]) => void
@@ -27,12 +26,4 @@ export function useReportUnsaved(onUnsaved: ReportUnsaved | undefined, source: s
         onUnsaved?.(source, key === "" ? [] : key.split("|"))
     }, [onUnsaved, source, key])
     useEffect(() => () => onUnsaved?.(source, []), [onUnsaved, source])
-}
-
-// A write whose answer is still awaited, or was lost (it may have been applied): leaving would strand it.
-export function isUnresolved(status: AuthoringMutationStatus): boolean {
-    return (
-        status.kind === "pending" ||
-        (status.kind === "error" && (status.error.kind === "network" || status.error.kind === "server"))
-    )
 }

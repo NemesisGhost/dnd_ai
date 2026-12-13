@@ -32,6 +32,7 @@ import { TaskBreadcrumb } from "../components/navigation/TaskBreadcrumb"
 import { useBreadcrumbLabel } from "../navigation/BreadcrumbLabelContext"
 import { useTaskLinkState } from "../navigation/useTaskLinkState"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import type { PartyFieldsBody, PartyItem, PartyList, PartyReceipt } from "../types/parties"
 import {
     DESCRIPTION_MAX,
@@ -344,6 +345,7 @@ function PartyForm({
     const [attempt, setAttempt] = useState(0)
     const dirty = values.name !== initial.name || values.description !== initial.description
     const guard = useUnsavedChangesGuard(dirty)
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const mutation = useAuthoringMutation<PartyFieldsBody, PartyReceipt>({
         scopeKey: `party-form:${campaignId}:${partyId ?? "new"}:${version ?? 0}`,
         request: (body, ctx) =>
@@ -411,7 +413,8 @@ function PartyForm({
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard your changes?"
-                description="You have entered details that have not been saved."
+                description={
+unknownOutcome ? "You have entered details that may not have been saved." : "You have entered details that have not been saved."}
                 confirmLabel="Discard"
                 cancelLabel="Keep editing"
                 onConfirm={guard.discard}

@@ -177,7 +177,11 @@ describe("leaving the Run page with typed input", () => {
         await waitFor(() => expect(server.callsTo("POST", `${S}/log`)).toHaveLength(1))
         fireEvent.click(await screen.findByRole("button", { name: "Clear" }))
         await leave(router)
-        expect(await screen.findByRole("dialog", GUARD)).toHaveTextContent("a log entry whose result is not known")
+        const dialog = await screen.findByRole("dialog", GUARD)
+        expect(dialog).toHaveTextContent("a log entry whose result is not known")
+        // F-C22-043: the portal cannot tell whether it was recorded, so it does not say it was not sent.
+        expect(dialog).toHaveTextContent("It may not have been saved.")
+        expect(dialog).not.toHaveTextContent("It has not been sent.")
         expect(router.state.location.pathname).toBe("/app/mundivita/sessions/s1/run")
     })
 
@@ -235,5 +239,103 @@ describe("leaving the Run page with typed input", () => {
         fireEvent.change(await screen.findByRole("combobox", { name: /Advance to/ }), { target: { value: "t2" } })
         await leave(router)
         expect(await screen.findByRole("dialog", GUARD)).toHaveTextContent("a campaign time")
+    })
+})
+
+// F-C22-043 (P15-C22-S02-T30): what the server has confirmed is not unsent input while the page reads it back.
+describe("leaving the Run page while a confirmed write is read back", () => {
+    // Confirms the write at once and holds every later read of the session.
+    function confirmAndHold(path: string, body: object) {
+        let release: () => void = () => {}
+        const gate = new Promise<void>((resolve) => (release = resolve))
+        server.on("POST", path, () => {
+            server.on("GET", S, async () => {
+                await gate
+                return { status: 500, body: {} }
+            })
+            return { body }
+        })
+        return () => release()
+    }
+    const sent = async (path: string) => {
+        await waitFor(() => expect(server.callsTo("POST", path)).toHaveLength(1))
+        await act(async () => {})
+    }
+    const passes = async (router: Router) => {
+        await leave(router)
+        await waitFor(() => expect(router.state.location.pathname).toBe(AWAY))
+        expect(screen.queryByRole("dialog", GUARD)).toBeNull()
+    }
+    const RECEIPT = { session_id: "s1", row_version: 4, changed: true, event_id: "ev1" }
+    const TIMES = {
+        body: {
+            items: [{ world_time_id: "t2", calendar_id: null, year: null, month_number: null, day: null, hour: null, minute: null, label: "Year 2", precision: "narrative", sort_key: 2, display: "Year 2" }],
+            next_cursor: null,
+        },
+    }
+
+    it("W1 asks nothing after a log entry, including its chosen time", async () => {
+        server.on("GET", /\/campaigns\/mundivita\/world-times/, TIMES)
+        const release = confirmAndHold(`${S}/log`, RECEIPT)
+        const { router } = openApp(`${RUN}?section=log`)
+        fireEvent.change(await screen.findByLabelText(/What happened/), { target: { value: "Dawn breaks." } })
+        fireEvent.change(await screen.findByRole("combobox", { name: /^When/ }), { target: { value: "t2" } })
+        fireEvent.click(screen.getByRole("button", { name: "Record entry" }))
+        await sent(`${S}/log`)
+        expect(unloadPrevented()).toBe(false)
+        await passes(router)
+        release()
+    })
+
+    it("W2 still asks about an entry typed while the last one is read back, as not sent", async () => {
+        const release = confirmAndHold(`${S}/log`, RECEIPT)
+        const { router } = openApp(`${RUN}?section=log`)
+        fireEvent.change(await screen.findByLabelText(/What happened/), { target: { value: "Dawn breaks." } })
+        fireEvent.click(screen.getByRole("button", { name: "Record entry" }))
+        await sent(`${S}/log`)
+        fireEvent.change(screen.getByLabelText(/What happened/), { target: { value: "Noon." } })
+        await leave(router)
+        const dialog = await screen.findByRole("dialog", GUARD)
+        expect(dialog).toHaveTextContent("You have entered a log entry. It has not been sent.")
+        release()
+    })
+
+    it("W3 asks nothing after a journey", async () => {
+        const release = confirmAndHold(`${S}/travel`, {
+            destination_location_id: "l1", session_id: "s1", changed: true, moved: ["c9"], already_there: [], event_id: "ev9",
+        })
+        const { router } = openApp(`${RUN}?section=travel`)
+        const form = await screen.findByRole("form", { name: "Record travel" })
+        fireEvent.focus(within(form).getByRole("combobox", { name: "Destination" }))
+        fireEvent.click(await within(form).findByRole("option", { name: /Hollowmere/ }))
+        fireEvent.click(within(form).getByRole("checkbox", { name: "Mira" }))
+        fireEvent.click(within(form).getByRole("button", { name: "Record travel" }))
+        await sent(`${S}/travel`)
+        await passes(router)
+        release()
+    })
+
+    it("W4 asks nothing after the session is ended with a recap", async () => {
+        const release = confirmAndHold(`${S}/end`, RECEIPT)
+        const { router } = openApp(`${RUN}?section=end`)
+        fireEvent.click(await screen.findByRole("button", { name: "End session" }))
+        const end = await screen.findByRole("dialog", { name: "End this session?" })
+        fireEvent.change(within(end).getByLabelText(/Recap/), { target: { value: "They reached the hollow." } })
+        fireEvent.click(within(end).getByRole("button", { name: /^End session/ }))
+        await sent(`${S}/end`)
+        await passes(router)
+        release()
+    })
+
+    it("W5 asks nothing after the session is started at a chosen time", async () => {
+        server.on("GET", S, { body: playing({ started_at: null, play_status: "scheduled", available_actions: ["update", "start"] }) })
+        server.on("GET", /\/campaigns\/mundivita\/world-times/, TIMES)
+        const release = confirmAndHold(`${S}/start`, RECEIPT)
+        const { router } = openApp(`${RUN}?section=log`)
+        fireEvent.change(await screen.findByRole("combobox", { name: /Starts at/ }), { target: { value: "t2" } })
+        fireEvent.click(screen.getByRole("button", { name: "Start session" }))
+        await sent(`${S}/start`)
+        await passes(router)
+        release()
     })
 })

@@ -19,7 +19,7 @@ import { ReferenceCombobox } from "./authoring/ReferenceCombobox"
 import type { ReferenceOption } from "./authoring/ReferenceCombobox"
 import { WorldTimePicker } from "./authoring/WorldTimePicker"
 import { TravelHistory } from "./sessionRun/SessionActivity"
-import { isUnresolved, useReportUnsaved } from "./sessionRun/reportUnsaved"
+import { useReportUnsaved } from "./sessionRun/reportUnsaved"
 import type { ReportUnsaved } from "./sessionRun/reportUnsaved"
 import "./authoring/authoring.css"
 
@@ -202,7 +202,7 @@ function TravelForm({
         timeId !== "" ||
         ((destination !== null || party !== "") && !keptFromRecorded)
     useReportUnsaved(onUnsaved, "travel", [
-        ...(isUnresolved(mutation.status) ? ["a journey whose result is not known"] : []),
+        ...(mutation.outcomeUnknown ? ["a journey whose result is not known"] : []),
         ...(typed ? ["a journey"] : []),
     ])
     const error = mutation.status.kind === "error" ? mutation.status.error : null

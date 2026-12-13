@@ -1,3 +1,4 @@
+import { useOutcomeUnknown } from "../../hooks/outcomeUnknown"
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard"
 import { ConfirmDialog } from "../authoring/ConfirmDialog"
 
@@ -6,11 +7,12 @@ import { ConfirmDialog } from "../authoring/ConfirmDialog"
 // (docs/reference/portal-behavior.md §5.11). `unsaved` names what would be lost.
 export function UnsavedInputGuard({ unsaved }: { unsaved: string[] }) {
     const guard = useUnsavedChangesGuard(unsaved.length > 0)
+    const unknown = useOutcomeUnknown(guard.blocked)
     return (
         <ConfirmDialog
             open={guard.blocked}
             title="Discard unsaved input?"
-            description={`You have entered ${unsaved.join(" and ")}. It has not been sent.`}
+            description={`You have entered ${unsaved.join(" and ")}. ${unknown ? "It may not have been saved." : "It has not been sent."}`}
             confirmLabel="Discard"
             cancelLabel="Keep editing"
             onConfirm={guard.discard}

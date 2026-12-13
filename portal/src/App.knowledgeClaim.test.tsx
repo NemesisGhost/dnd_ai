@@ -647,6 +647,68 @@ describe("unified knowledge claim page", () => {
       expect(server.callsTo("POST", UPDATE)).toHaveLength(1)
     })
 
+    // F-C22-043: the server has confirmed the text, so leaving while it is read back asks nothing.
+    it("lets the person leave while a confirmed save is still being read back", async () => {
+      const { router } = setup()
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      server.on("POST", UPDATE, () => {
+        server.on("GET", VIEW_PATH, async () => {
+          await gate
+          return { body: current.view }
+        })
+        return { body: RECEIPT }
+      })
+      fireEvent.change(await claimBox(), { target: { value: "Confirmed text" } })
+      const reads = server.callsTo("GET", VIEW_PATH).length
+      fireEvent.click(screen.getByRole("button", { name: "Save claim" }))
+      await waitFor(() => expect(server.callsTo("GET", VIEW_PATH).length).toBeGreaterThan(reads))
+      // Let the page render the confirmation before going on.
+      await act(async () => {})
+      fireEvent.click(breadcrumbKnowledge())
+      await waitFor(() => expect(router.state.location.pathname).toBe("/app/mundivita/knowledge"))
+      expect(screen.queryByRole("dialog", { name: "Discard unsaved changes?" })).toBeNull()
+      expect(server.callsTo("POST", UPDATE)).toHaveLength(1)
+      release()
+    })
+
+    it("says a claim save whose answer was lost may not have been saved", async () => {
+      const { router } = setup()
+      server.on("POST", UPDATE, { status: 503, body: {} })
+      fireEvent.change(await claimBox(), { target: { value: "Sent text" } })
+      fireEvent.click(screen.getByRole("button", { name: "Save claim" }))
+      await screen.findByRole("button", { name: "Retry" })
+      fireEvent.click(breadcrumbKnowledge())
+      expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toHaveTextContent(
+        "It may not have been saved.",
+      )
+      expect(router.state.location.pathname).toBe(CLAIM)
+    })
+
+    it("still asks about text typed while a confirmed save is being read back", async () => {
+      const { router } = setup()
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      server.on("POST", UPDATE, () => {
+        server.on("GET", VIEW_PATH, async () => {
+          await gate
+          return { body: current.view }
+        })
+        return { body: RECEIPT }
+      })
+      fireEvent.change(await claimBox(), { target: { value: "Confirmed text" } })
+      const reads = server.callsTo("GET", VIEW_PATH).length
+      fireEvent.click(screen.getByRole("button", { name: "Save claim" }))
+      await waitFor(() => expect(server.callsTo("GET", VIEW_PATH).length).toBeGreaterThan(reads))
+      // Let the page render the confirmation before going on.
+      await act(async () => {})
+      fireEvent.change(await claimBox(), { target: { value: "Typed since" } })
+      fireEvent.click(breadcrumbKnowledge())
+      expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toHaveTextContent("the claim")
+      expect(router.state.location.pathname).toBe(CLAIM)
+      release()
+    })
+
     describe("a confirmed save whose authoring read-back fails (DEF-006)", () => {
       const FAIL = { status: 500, body: { error: { code: "internal_error", message: "m", correlation_id: "c" } } }
       const DENIED = { status: 403, body: { error: { code: "forbidden", message: "m", correlation_id: "c" } } }

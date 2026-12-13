@@ -15,6 +15,7 @@ import { useSession } from "../context/SessionContext"
 import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import type {
     UpdateWorldRequest,
     WorldDetail,
@@ -94,6 +95,7 @@ function EditWorldForm({
 
     const dirty = name !== world.name || description !== (world.description ?? "")
     const guard = useUnsavedChangesGuard(dirty)
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
 
     const mutation = useAuthoringMutation<UpdateWorldRequest, WorldMutationResponse>({
         scopeKey: `edit-world:${world.world_id}:${world.row_version}`,
@@ -216,7 +218,8 @@ function EditWorldForm({
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard unsaved changes?"
-                description="You have edits to this world that have not been saved."
+                description={
+unknownOutcome ? "You have edits to this world that may not have been saved." : "You have edits to this world that have not been saved."}
                 confirmLabel="Discard changes"
                 onConfirm={guard.discard}
                 onCancel={guard.stay}

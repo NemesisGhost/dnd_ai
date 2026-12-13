@@ -7,6 +7,7 @@ import { useAuthoringResource } from "../../hooks/useAuthoringResource"
 import { usePageArrival } from "../../hooks/usePageArrival"
 import { useWorldCapability, WORLD_CANON_EDIT } from "../../hooks/useWorldCapability"
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../../hooks/outcomeUnknown"
 import type { MutationContext } from "../../api/worlds"
 import { resolveTask } from "../../navigation/resolveTask"
 import { useHasTaskOrigin } from "../../navigation/useTaskLinkState"
@@ -142,6 +143,7 @@ function CreateForm<TOptions, TValues, TBody, TResult>({
     const [errors, setErrors] = useState<FieldError[]>([])
     const [attempt, setAttempt] = useState(0)
     const guard = useUnsavedChangesGuard(config.isDirty(values, initial))
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
 
     const mutation = useAuthoringMutation<TBody, TResult>({
         scopeKey: `create-${config.noun}:${campaignId}`,
@@ -211,7 +213,8 @@ function CreateForm<TOptions, TValues, TBody, TResult>({
             <ConfirmDialog
                 open={guard.blocked}
                 title={`Discard this new ${config.noun}?`}
-                description="You have entered details that have not been saved."
+                description={
+unknownOutcome ? "You have entered details that may not have been saved." : "You have entered details that have not been saved."}
                 confirmLabel="Discard"
                 cancelLabel="Keep editing"
                 onConfirm={guard.discard}

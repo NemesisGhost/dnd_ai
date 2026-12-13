@@ -30,6 +30,7 @@ import { useAnnounceWhenRead, useConfirmedRefresh } from "../hooks/useConfirmedR
 import { useKept } from "../hooks/useKeptResource"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import type {
     BuildOptions,
     BuildReceipt,
@@ -445,6 +446,7 @@ function BuildForm({
     const [errors, setErrors] = useState<FieldError[]>([])
     const [attempt, setAttempt] = useState(0)
     const guard = useUnsavedChangesGuard(isBuildDirty(values))
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const mutation = useAuthoringMutation<CreateBuildBody, BuildReceipt>({
         scopeKey: `create-build:${campaignId}:${characterId}`,
         request: (body, ctx) => createBuild(campaignId, characterId, body, ctx),
@@ -772,7 +774,8 @@ function BuildForm({
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard this new build?"
-                description="You have entered details that have not been saved."
+                description={
+unknownOutcome ? "You have entered details that may not have been saved." : "You have entered details that have not been saved."}
                 confirmLabel="Discard"
                 cancelLabel="Keep editing"
                 onConfirm={guard.discard}

@@ -42,7 +42,7 @@ import type { SectionKey } from "../components/sessionRun/runStages"
 import { useRunNavigation } from "../components/sessionRun/useRunNavigation"
 import { useFocusOnSectionChange } from "../components/staged/useFocusOnSectionChange"
 import { UnsavedInputGuard } from "../components/staged/UnsavedInputGuard"
-import { isUnresolved, useReportUnsaved, useUnsavedRegistry } from "../components/sessionRun/reportUnsaved"
+import { useReportUnsaved, useUnsavedRegistry } from "../components/sessionRun/reportUnsaved"
 import type { ReportUnsaved } from "../components/sessionRun/reportUnsaved"
 import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
@@ -461,6 +461,7 @@ function StartControl({
                 ctx,
             ),
         onSuccess: async () => {
+            setTimeId("")
             const outcome = await refetch()
             if (outcome !== "ok") {
                 // Started, but the session on screen still says it has not: no completion, and no
@@ -656,6 +657,8 @@ function LogSection({
     const [entry, setEntry] = useState("")
     const [details, setDetails] = useState("")
     const [timeId, setTimeId] = useState("")
+    // The time the last confirmed entry carried: it stays in the form, but it has been sent.
+    const [sentTimeId, setSentTimeId] = useState("")
     const [errors, setErrors] = useState<FieldError[]>([])
     const [attempt, setAttempt] = useState(0)
     const mutation = useAuthoringMutation<
@@ -678,6 +681,7 @@ function LogSection({
                 setEntry("")
                 setDetails("")
             }
+            setSentTimeId(recorded.timeId ?? "")
             setErrors([])
             const outcome = await refetch()
             if (outcome !== "ok") return outcome
@@ -697,10 +701,12 @@ function LogSection({
     // A recorded entry clears the form; until then the text (and an attempt whose answer is awaited or
     // was lost, even after Clear) is unsaved.
     useReportUnsaved(onUnsaved, "log", [
-        ...(isUnresolved(mutation.status) ? ["a log entry whose result is not known"] : []),
+        ...(mutation.outcomeUnknown ? ["a log entry whose result is not known"] : []),
         ...(entry.trim() !== "" ? ["a log entry"] : []),
         ...(details.trim() !== "" ? ["GM notes"] : []),
-        ...(timeId !== "" && entry.trim() === "" && details.trim() === "" ? ["a log entry time"] : []),
+        ...(timeId !== "" && timeId !== sentTimeId && entry.trim() === "" && details.trim() === ""
+            ? ["a log entry time"]
+            : []),
     ])
     // The text in the form differs from an entry that may already have been recorded.
     const [earlierFirst, setEarlierFirst] = useState(false)
@@ -850,6 +856,8 @@ function EndControl({
             ),
         onSuccess: async () => {
             setOpen(false)
+            setRecap("")
+            setTimeId("")
             const outcome = await refetch()
             if (outcome !== "ok") {
                 // Ended, but the session on screen still says it is running: no completion, and no

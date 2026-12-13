@@ -21,6 +21,7 @@ import type { RefetchOutcome } from "../hooks/useAuthoringResource"
 import { useKept } from "../hooks/useKeptResource"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import { TaskBreadcrumb } from "../components/navigation/TaskBreadcrumb"
 import type { CampaignMutationResponse, CampaignSettings, UpdateCampaignRequest } from "../types/campaignSettings"
 import type { TransitionRequest } from "../types/worldAuthoring"
@@ -168,6 +169,7 @@ function SettingsForm({ settings, refreshing, readStale, kept, onKeep, refetch, 
     const [reason, setReason] = useState("")
     const [reasonError, setReasonError] = useState<string | null>(null)
     const guard = useUnsavedChangesGuard(name !== baseline.name || description !== baseline.description)
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const canUpdate = settings.available_actions.includes("update")
     const canArchive = settings.available_actions.includes("archive")
 
@@ -415,7 +417,8 @@ function SettingsForm({ settings, refreshing, readStale, kept, onKeep, refetch, 
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard unsaved changes?"
-                description="You have edits to these settings that have not been saved."
+                description={
+unknownOutcome ? "You have edits to these settings that may not have been saved." : "You have edits to these settings that have not been saved."}
                 confirmLabel="Discard changes"
                 onConfirm={guard.discard}
                 onCancel={guard.stay}

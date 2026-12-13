@@ -103,10 +103,12 @@ function DetailsForm({
         scopeKey: `quest-details:${view.quest_id}`,
         request: (command, ctx) => runQuestCommand(campaignId, view.quest_id, command, ctx),
         onSuccess: async () => {
-            const outcome = await refetch()
+            // The server holds what was submitted: agree with it before the read-back, so leaving
+            // meanwhile does not ask about it.
             const saved = submitted.current
             submitted.current = null
             if (saved !== null) setSync((current) => ({ ...saved, version: current.version }))
+            const outcome = await refetch()
             if (outcome === "ok") announce("Quest details saved")
             return outcome
         },
@@ -242,7 +244,7 @@ function NotesForm({
     const notes = draft.values.notes
     const max = options.limits.gm_notes_max_length
     const tooLong = notes.trim().length > max
-    useUnsavedReport(onUnsaved, "notes", editable && draft.dirty ? ["GM notes"] : [])
+    useUnsavedReport(onUnsaved, "notes", editable && draft.unsent ? ["GM notes"] : [])
 
     if (!editable) {
         return view.gm_notes === null ? null : (
@@ -277,6 +279,7 @@ function NotesForm({
                             },
                         },
                         "GM notes saved",
+                        draft.accept,
                     )
                 }}
             >

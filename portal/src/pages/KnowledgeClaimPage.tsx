@@ -51,6 +51,7 @@ import { reportOutcome } from "../hooks/useKnowledgeSaveReads"
 import type { KnowledgeSaveReads, ReadOutcome, SaveReadKey } from "../hooks/useKnowledgeSaveReads"
 import type { KnowledgeRefreshOutcome } from "../hooks/useKnowledgeDetail"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import type { KnowledgeDetail } from "../types/knowledge"
 import type { EntityLifecycleView } from "../types/entityLifecycle"
 import type { KnowledgeAuthoringView, KnowledgeOptions } from "../types/knowledgeAuthoring"
@@ -196,6 +197,8 @@ export function KnowledgeClaimPage({
     // being replaced by a read-only presentation.
     const [changes, setChanges] = useState<Partial<KnowledgeFormValues>>({})
     const [changeNote, setChangeNote] = useState("")
+    // A claim save the server has confirmed and whose reads have not answered: it is not unsaved input.
+    const [confirmedClaim, setConfirmedClaim] = useState<string | null>(null)
     // Access to the claim's editor ended: what was typed on top of what the server sent is dropped with it.
     const accessEnded = view.state.kind === "denied" || view.state.kind === "unavailable"
     if (accessEnded && (Object.keys(changes).length > 0 || changeNote !== "")) {
@@ -210,9 +213,13 @@ export function KnowledgeClaimPage({
     // Against the last authoring read that worked, so edits on a retained (stale) editor still count as unsaved.
     const base = keptView.data !== null ? fromView(keptView.data) : null
     const claimDirty = base !== null && (!same({ ...base, ...changes }, base) || changeNote.trim() !== "")
+    const claimSent =
+        confirmedClaim !== null &&
+        base !== null &&
+        JSON.stringify([toBody({ ...base, ...changes }), changeNote.trim()]) === confirmedClaim
     // What is typed and not yet saved, named for the guard below.
     const unsaved = [
-        claimDirty ? "the claim" : null,
+        claimDirty && !claimSent ? "the claim" : null,
         sourcesDirty ? "a source" : null,
         rosterDirty ? "a knowledge entry" : null,
     ].filter((part) => part !== null)
@@ -381,6 +388,7 @@ export function KnowledgeClaimPage({
                 setChanges={setChanges}
                 changeNote={changeNote}
                 setChangeNote={setChangeNote}
+                setConfirmedClaim={setConfirmedClaim}
                 recorded={recordedFor === knowledgeItemId}
                 claimDirty={claimDirty}
                 publicationHref={nav.sectionHref("publication")}
@@ -550,11 +558,12 @@ function UnsavedInputGuard({ unsaved }: { unsaved: string[] }) {
     // perspective with the editor mounted: it asks like a departure. The page's own cleanup of a party
     // that is no longer authorized does not (CampaignKnowledgeDetailPage runs it as permission loss).
     const guard = useUnsavedChangesGuard(unsaved.length > 0, { disposingQuery: PERSPECTIVE_QUERY_CHANGED })
+    const unknown = useOutcomeUnknown(guard.blocked)
     return (
         <ConfirmDialog
             open={guard.blocked}
             title="Discard unsaved changes?"
-            description={`You have unsaved input in ${unsaved.join(" and ")}. It has not been saved.`}
+            description={`You have unsaved input in ${unsaved.join(" and ")}. ${unknown ? "It may not have been saved." : "It has not been saved."}`}
             confirmLabel="Discard changes"
             cancelLabel="Keep editing"
             onConfirm={guard.discard}
@@ -568,6 +577,7 @@ interface DraftBindings {
     setChanges: (changes: Partial<KnowledgeFormValues>) => void
     changeNote: string
     setChangeNote: (note: string) => void
+    setConfirmedClaim: (body: string | null) => void
 }
 
 // Why the claim cannot be edited right now, in one line, and the step that unlocks it.
@@ -1046,6 +1056,7 @@ function ClaimForm({
     setChangeNote,
     saves,
     reread,
+    setConfirmedClaim,
 }: KnowledgeClaimPageProps &
     DraftBindings & {
         saves: KnowledgeSaveReads
@@ -1103,6 +1114,13 @@ function ClaimForm({
         ownsRefreshNotice: true,
         onSuccess: async (_result, body) => {
             setConfirming(false)
+            // What was sent, without the version it was sent against: what the server now holds.
+            const fields: ReturnType<typeof toBody> & { expected_row_version?: number; change_note?: string | null } = {
+                ...body,
+            }
+            delete fields.expected_row_version
+            delete fields.change_note
+            setConfirmedClaim(JSON.stringify([fields, body.change_note ?? ""]))
             const startedIn = saves.scope
             // Each read is tracked on its own: the save is shown as fully refreshed only when both were applied.
             const outcome = saves.open(
@@ -1112,6 +1130,7 @@ function ClaimForm({
                 startedIn,
             )
             keepNewerDraft(body)
+            setConfirmedClaim(null)
             setErrors([])
             setSaved(true)
             return outcome

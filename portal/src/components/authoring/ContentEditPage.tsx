@@ -8,6 +8,7 @@ import { useKept } from "../../hooks/useKeptResource"
 import { usePageArrival } from "../../hooks/usePageArrival"
 import { useWorldCapability, WORLD_CANON_EDIT } from "../../hooks/useWorldCapability"
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../../hooks/outcomeUnknown"
 import { useBreadcrumbLabel } from "../../navigation/BreadcrumbLabelContext"
 import type { MutationContext } from "../../api/worlds"
 import type { EntityBlockedAction } from "../../types/entityLifecycle"
@@ -312,6 +313,7 @@ function EditForm<TView extends EditableView, TOptions, TValues, TBody>({
     const [confirmingCanon, setConfirmingCanon] = useState(false)
     const isCanon = view.canon_status === "canon"
     const guard = useUnsavedChangesGuard(!config.same(values, initial) || changeNote.trim() !== "")
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
 
     const mutation = useAuthoringMutation<
         TBody & { expected_row_version: number; change_note: string | null },
@@ -470,7 +472,7 @@ function EditForm<TView extends EditableView, TOptions, TValues, TBody>({
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard unsaved changes?"
-                description={`You have edits to this ${config.noun} that have not been saved.`}
+                description={`You have edits to this ${config.noun} that ${unknownOutcome ? "may not have been" : "have not been"} saved.`}
                 confirmLabel="Discard changes"
                 cancelLabel="Keep editing"
                 onConfirm={guard.discard}

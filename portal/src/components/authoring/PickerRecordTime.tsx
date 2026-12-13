@@ -109,6 +109,7 @@ export function PickerRecordTime({ campaignId, calendars, items, held, onConfirm
     if (open && !everOpened) setEverOpened(true)
     const [formKey, setFormKey] = useState(0)
     const [dirty, setDirty] = useState(false)
+    const [unknownAnswer, setUnknownAnswer] = useState(false)
     const [status, setStatus] = useState<AuthoringMutationStatus>({ kind: "idle" })
     const [confirming, setConfirming] = useState<"discard" | "unresolved" | null>(null)
     // The time a retained draft is entered beside: recorded, and not what the form holds now.
@@ -145,7 +146,9 @@ export function PickerRecordTime({ campaignId, calendars, items, held, onConfirm
 
     const pending = status.kind === "pending"
     const unresolved = status.kind === "error" && (status.error.kind === "network" || status.error.kind === "server")
-    const hold = dirty || pending || unresolved
+    // A confirmed write whose follow-up read is pending holds nothing back.
+    const unanswered = pending && unknownAnswer
+    const hold = dirty || unanswered || unresolved
     useNavigationHold(hold)
     useEffect(() => {
         if (!hold) return
@@ -162,7 +165,7 @@ export function PickerRecordTime({ campaignId, calendars, items, held, onConfirm
     const blocked = !hostGuarded && guard.blocked
     // A leave question replaces any other question, so none waits unseen behind it.
     if (blocked && confirming !== null) setConfirming(null)
-    const leaveMessage = pending
+    const leaveMessage = unanswered
         ? "A time is being recorded. If you leave now you will not see whether it was saved; check the list afterwards."
         : unresolved
           ? "A time you were recording may already have been recorded. If you leave you cannot retry it from here; check the list afterwards."
@@ -299,6 +302,7 @@ export function PickerRecordTime({ campaignId, calendars, items, held, onConfirm
                         holdUnresolved
                         onDirtyChange={handleDirty}
                         onStatusChange={handleStatus}
+                        onUnansweredChange={setUnknownAnswer}
                         onCreated={created}
                         onCancel={requestDismiss}
                     />

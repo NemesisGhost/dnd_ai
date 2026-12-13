@@ -192,7 +192,9 @@ export function QuestProgressPanel({
 
     // Leaving the page asks first while a quest request is pending or its result is not known; a typed note
     // is reported as before. A lost answer stops counting once progress has been read again.
-    const unresolved = busy || (unknown !== null ? unknown.phase !== "read" : lostAnswer)
+    // A confirmed action whose reads are still pending is not one whose result is unknown.
+    const unresolved =
+        (busy && mutation.outcomeUnknown) || (unknown !== null ? unknown.phase !== "read" : lostAnswer)
     useUnsavedReport(onUnsaved, "progress", [
         ...(confirm !== null && note.trim() !== "" ? ["a note for the quest action"] : []),
         ...(unresolved ? [UNKNOWN_LABEL] : []),

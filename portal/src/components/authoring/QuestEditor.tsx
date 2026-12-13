@@ -248,7 +248,10 @@ export function QuestStructureEditor({ campaignId, view, options, refreshing, re
         onSuccess: async () => {
             const done = pending.current
             pending.current = null
+            setConfirmedPanel(sentPanel.current)
+            sentPanel.current = null
             const outcome = await refetch()
+            setConfirmedPanel(null)
             done?.after()
             if (outcome === "ok" && done?.message) announce(done.message)
             if (done?.focusId) focusLater([done.focusId], done.origin)
@@ -264,10 +267,22 @@ export function QuestStructureEditor({ campaignId, view, options, refreshing, re
             : panel.kind === "stage"
               ? !sameStage(panel.values, panel.initial)
               : !sameObjective(panel.values, panel.initial)
+    // For the leave guard, the server holds what a confirmed save carried while it is read back.
+    const sentPanel = useRef<Panel | null>(null)
+    const [confirmedPanel, setConfirmedPanel] = useState<Panel | null>(null)
+    const panelUnsent =
+        panel === null
+            ? false
+            : panel.kind === "stage"
+              ? !sameStage(panel.values, confirmedPanel?.kind === "stage" ? confirmedPanel.values : panel.initial)
+              : !sameObjective(
+                    panel.values,
+                    confirmedPanel?.kind === "objective" ? confirmedPanel.values : panel.initial,
+                )
     useUnsavedReport(
         onUnsaved,
         "structure",
-        panel === null || !panelDirty ? [] : [panel.kind === "stage" ? "a stage" : "an objective"],
+        panel === null || !panelUnsent ? [] : [panel.kind === "stage" ? "a stage" : "an objective"],
     )
 
     // Moves focus to the first of `ids` that can take it, after the current render. It never takes focus
@@ -303,6 +318,8 @@ export function QuestStructureEditor({ campaignId, view, options, refreshing, re
         after: () => void = () => {},
         focusId: string | null = null,
     ) {
+        // Only a command that saves the open form closes it; any other leaves the form's input unsent.
+        sentPanel.current = after === closePanel ? panel : null
         pending.current = { message, after, focusId, origin: document.activeElement }
         setRemovalNote(false)
         mutation.submit(command)
