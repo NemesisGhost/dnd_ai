@@ -102,6 +102,7 @@ from dnd_ai.domain.errors import DomainAuthorizationError
 from .campaign_clock import world_time_point
 from .effect_disclosure import CAMPAIGN_PARAM, event_visible_sql
 from .pc_visibility import PcGate, pc_gate_params, pc_gate_sql
+from .timeline_history import inherited_sql, timeline_history_sql
 
 # ---------------------------------------------------------------------------
 # Category vocabulary
@@ -305,7 +306,7 @@ WHERE e.world_id = :world_id
         OR e.entity_id = ANY(CAST(:char_visible AS uuid[]))
       WHEN et.code = 'event' THEN
         ev.event_id IS NOT NULL
-        AND ev.timeline_id = :timeline_id
+        AND {timeline_history_sql("ev", "es", "timeline_id")}
         AND {event_visible_sql("ev")}
         AND es.code <> 'voided'
         AND (
@@ -530,7 +531,8 @@ class WorldEntityVisibility:
 # `{ev}` / `narrative.event_statuses` `{es}` rows) is discoverable by the
 # caller under `search_world_entities`'s own rules: a browsable type in the
 # caller's world, not `campaign.view`-denied, characters gated by the
-# discover tiers, events timeline-scoped with the draft/voided split. Kept
+# discover tiers, events in the timeline's history (its own, and its ancestors'
+# through the branch point: `timeline_history_sql`) with the draft/voided split. Kept
 # byte-for-byte aligned with `search_world_entities`'s WHERE clause.
 def _entity_discoverable_expr(*, e: str, et: str, ev: str, es: str) -> str:
     return f"""(
@@ -546,7 +548,7 @@ def _entity_discoverable_expr(*, e: str, et: str, ev: str, es: str) -> str:
               OR {e}.entity_id = ANY(CAST(:disc_char_visible AS uuid[]))
             WHEN {et}.code = 'event' THEN
               {ev}.event_id IS NOT NULL
-              AND {ev}.timeline_id = :disc_timeline_id
+              AND {timeline_history_sql(ev, es, "disc_timeline_id")}
               AND {event_visible_sql(ev)}
               AND {es}.code <> 'voided'
               AND (
@@ -1445,7 +1447,8 @@ def get_event_view(
     character_visibility: CharacterVisibility,
     pc_gate: PcGate | None = None,
 ) -> EventDetailView:
-    """One `narrative.events` row visible to the caller: same timeline, not
+    """One `narrative.events` row visible to the caller: in the timeline's history
+    (its own, or an ancestor's through the branch point, `timeline_history_sql`), not
     `voided`, and — for a `draft` — only with `include_draft`/`draft_allowed`
     and not `draft_denied`. Participants and event locations are each
     independently filtered (a `campaign.view`-denied entity, or an
@@ -1458,26 +1461,28 @@ def get_event_view(
             text(f"""
                 SELECT ev.event_id, e.world_id, e.canonical_name, e.summary,
                        et.code AS event_type_code, es.code AS event_status_code,
-                       ev.timeline_id, ev.world_time_id, ev.details, ev.session_id
+                       ev.world_time_id, ev.details, ev.session_id,
+                       {inherited_sql("ev", "timeline")} AS inherited
                 FROM narrative.events ev
                 JOIN core.entities e ON e.entity_id = ev.event_id
                 JOIN narrative.event_types et ON et.event_type_id = ev.event_type_id
                 JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
                 WHERE ev.event_id = :event
+                  AND {timeline_history_sql("ev", "es", "timeline")}
                   AND {event_visible_sql("ev")}
             """),
             # P15-C16-S02-T02: an event not visible to the route campaign is the same 404 as a missing one.
-            {"event": event_id, CAMPAIGN_PARAM: character_visibility.campaign_id},
+            # P15-C22-S02-T26: so is one outside this timeline's history (after the branch point, or never inherited).
+            {
+                "event": event_id,
+                "timeline": timeline_id,
+                CAMPAIGN_PARAM: character_visibility.campaign_id,
+            },
         )
         .mappings()
         .one_or_none()
     )
-    if (
-        row is None
-        or row["world_id"] != expected_world_id
-        or row["timeline_id"] != timeline_id
-        or row["event_status_code"] == "voided"
-    ):
+    if row is None or row["world_id"] != expected_world_id or row["event_status_code"] == "voided":
         raise WorldResourceNotFoundError(f"event {event_id} not visible in this campaign")
     if row["event_status_code"] == "draft" and not (
         draft_allowed or (include_draft and not draft_denied)
@@ -1538,7 +1543,8 @@ def get_event_view(
         event_status_code=row["event_status_code"],
         world_time_id=row["world_time_id"],
         details=row["details"],
-        session_id=row["session_id"],
+        # An inherited event's session belongs to the campaign that recorded it, never to this one.
+        session_id=None if row["inherited"] else row["session_id"],
         participants=participants,
         locations=locations,
     )
