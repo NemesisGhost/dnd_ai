@@ -1273,6 +1273,24 @@ describe("unified knowledge claim page", () => {
       expect(screen.queryByRole("form", { name: "Tell a party" })).toBeNull()
     })
 
+    it("freezes the claim as soon as a telling is recorded here, keeping the unsaved draft", async () => {
+      setupPublished(at("claim"))
+      const box = await claimBox()
+      expect(box).toBeEnabled()
+      fireEvent.change(screen.getByRole("textbox", { name: /Change note/ }), { target: { value: "Still typing" } })
+      const reads = server.callsTo("GET", VIEW_PATH).length
+      fireEvent.click(screen.getByRole("link", { name: "3. Use in play" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Tell a party" }))
+      const form = screen.getByRole("form", { name: "Tell a party" })
+      fireEvent.change(within(form).getByRole("combobox", { name: /Party/ }), { target: { value: "p2" } })
+      fireEvent.click(within(form).getByRole("button", { name: "Tell party" }))
+      await waitFor(() => expect(screen.queryByRole("form", { name: "Tell a party" })).toBeNull())
+      await waitFor(() => expect(box).toBeDisabled())
+      expect(screen.getByLabelText(/Change note/)).toHaveValue("Still typing")
+      // The claim is not re-read, so the draft keeps the row version it was typed on.
+      expect(server.callsTo("GET", VIEW_PATH)).toHaveLength(reads)
+    })
+
     it("tells only parties that do not know it, then closes the form after the server confirms", async () => {
       setupPublished(at("who-knows"))
       fireEvent.click(await screen.findByRole("button", { name: "Tell a party" }))

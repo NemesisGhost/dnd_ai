@@ -87,12 +87,15 @@ export function KnowledgeRoster({
     knowledgeItemId,
     restriction,
     onDirtyChange,
+    onRecorded,
 }: {
     campaignId: string
     knowledgeItemId: string
     restriction: Restriction | null
     // Whether a form here holds typed input that has not been saved.
     onDirtyChange?: (dirty: boolean) => void
+    // The server confirmed a record: someone knows the claim now.
+    onRecorded?: () => void
 }) {
     const canManage = useCampaignCapability(campaignId, "canon.edit")
     if (!canManage) return null
@@ -102,6 +105,7 @@ export function KnowledgeRoster({
             knowledgeItemId={knowledgeItemId}
             restriction={restriction}
             onDirtyChange={onDirtyChange}
+            onRecorded={onRecorded}
         />
     )
 }
@@ -127,11 +131,13 @@ function RosterBody({
     knowledgeItemId,
     restriction,
     onDirtyChange,
+    onRecorded,
 }: {
     campaignId: string
     knowledgeItemId: string
     restriction: Restriction | null
     onDirtyChange?: (dirty: boolean) => void
+    onRecorded?: () => void
 }) {
     const blocked = restriction !== null
     const { reload } = useSession()
@@ -165,6 +171,7 @@ function RosterBody({
         onSuccess: async (receipt) => {
             const finished = inflight
             setInflight(null)
+            onRecorded?.()
             if (finished?.kind === "belief") setOpenKnower(null)
             else setOpen(null)
             const outcome = await refetch()

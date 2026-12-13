@@ -204,6 +204,9 @@ export function KnowledgeClaimPage({
     }
     const [sourcesDirty, setSourcesDirty] = useState(false)
     const [rosterDirty, setRosterDirty] = useState(false)
+    // The claim someone was just recorded as knowing on this page. It freezes the editor at once, without
+    // reading the claim again (which would move a draft onto a newer row version).
+    const [recordedFor, setRecordedFor] = useState<string | null>(null)
     // Against the last authoring read that worked, so edits on a retained (stale) editor still count as unsaved.
     const base = keptView.data !== null ? fromView(keptView.data) : null
     const claimDirty = base !== null && (!same({ ...base, ...changes }, base) || changeNote.trim() !== "")
@@ -378,6 +381,7 @@ export function KnowledgeClaimPage({
                 setChanges={setChanges}
                 changeNote={changeNote}
                 setChangeNote={setChangeNote}
+                recorded={recordedFor === knowledgeItemId}
                 claimDirty={claimDirty}
                 publicationHref={nav.sectionHref("publication")}
                 replacement={replacement === null ? null : { name: replacement.canonical_name, href: replacementHref }}
@@ -444,6 +448,7 @@ export function KnowledgeClaimPage({
                 knowledgeItemId={knowledgeItemId}
                 restriction={restriction}
                 onDirtyChange={setRosterDirty}
+                onRecorded={() => setRecordedFor(knowledgeItemId)}
             />
         ),
         character: <CharacterKnowledge item={item} characterId={characterId} heading={false} />,
@@ -612,6 +617,7 @@ function EditableClaim({
     claimDirty,
     publicationHref,
     replacement,
+    recorded,
     ...props
 }: KnowledgeClaimPageProps &
     DraftBindings & {
@@ -622,6 +628,7 @@ function EditableClaim({
         claimDirty: boolean
         publicationHref: string
         replacement: { name: string; href: string | null } | null
+        recorded: boolean
         saves: KnowledgeSaveReads
         reread: (keys: SaveReadKey[]) => Promise<void>
     }) {
@@ -643,6 +650,7 @@ function EditableClaim({
                     changeNote={changeNote}
                     setChangeNote={setChangeNote}
                     view={viewData}
+                    recorded={recorded}
                     options={options.state.data}
                     refreshing={view.state.kind === "ready" && view.state.refreshing}
                     stale={kept.stale}
@@ -1027,6 +1035,7 @@ function ClaimForm({
     partyId,
     refreshDetail,
     view,
+    recorded,
     options,
     refreshing,
     stale,
@@ -1042,6 +1051,7 @@ function ClaimForm({
         saves: KnowledgeSaveReads
         reread: (keys: SaveReadKey[]) => Promise<void>
         view: KnowledgeAuthoringView
+        recorded: boolean
         options: KnowledgeOptions
         refreshing: boolean
         // `view` is the last read that worked because the latest one failed: it may be older than the saved claim.
@@ -1290,7 +1300,7 @@ function ClaimForm({
                     values,
                     setValues,
                     options,
-                    locked: view.in_use,
+                    locked: view.in_use || recorded,
                     errorFor,
                     canon: isCanon,
                     changeNote,
