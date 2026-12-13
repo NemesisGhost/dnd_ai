@@ -414,4 +414,21 @@ describe("NpcRuntimePanel", () => {
             world_time_id: "t1",
         })
     })
+
+    it("says an untracked resource is not tracked and keeps what was typed", async () => {
+        const server = setup()
+        server.on("POST", `${BASE}/resources`, {
+            status: 404,
+            body: { error: { code: "not_found", message: "The requested resource does not exist." } },
+        })
+        await chooseTime()
+        const form = await screen.findByRole("form", { name: "Adjust a resource" })
+        fireEvent.change(within(form).getByRole("combobox", { name: "Resource" }), { target: { value: "r-ki" } })
+        fireEvent.change(within(form).getByRole("textbox", { name: /Change/ }), { target: { value: "-1" } })
+        fireEvent.click(within(form).getByRole("button", { name: "Adjust resource" }))
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+            "This NPC does not track that resource, or it is no longer available. Nothing changed.",
+        )
+        expect(within(form).getByRole("textbox", { name: /Change/ })).toHaveValue("-1")
+    })
 })
