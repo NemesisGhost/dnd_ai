@@ -677,6 +677,7 @@ F-C22-027 was not used.
 | C22-RC13 | candidate | portal suite | 6290 passed, 1 failed (`ItemDefinitionPages.save.test.tsx`, saved status); that file alone 17 of 17. Intermittent, not fixed |
 | C22-RC14 | T17 | Home, landing, layout and navigation tests; type check; lint | 85 files, 1893 passed; clean |
 | C22-RC14 | candidate | full backend suite, `run_sharded_tests.py` | **10584 passed, 6 skipped**, 10590 executed, 22m33s (8 shards) |
+| C22-RC14 | candidate | full portal suite, lint | 473 files, 6294 passed; lint clean |
 
 Historical reruns of carried evidence are in section 1.2.
 
