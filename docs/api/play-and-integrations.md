@@ -189,7 +189,7 @@ The event view lists only the effects visible to the route campaign, and answers
 | `POST /campaigns/{campaign_id}/integration/external-systems` | RegisterExternalSystemRequest → 201 RegisterExternalSystemResponse | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/foundry-identities` | LinkFoundryIdentityRequest → 200 LinkFoundryIdentityResponse | access.manage |
 | `POST /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/identifiers` | MapExternalIdentifierRequest → 200 MapExternalIdentifierResponse | canon.edit |
-| `GET /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/sync-state` | — → 200 SyncStateResponse | campaign.view |
+| `GET /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/sync-state` | — → 200 SyncStateResponse | campaign.view. An encounter target follows the member encounter-read rule for a person without `canon.edit` (404 before the encounter starts, the same answer as an unknown id); a paired adapter is limited by its `sync_status_read` scope instead (F-C22-009) |
 | `POST /campaigns/{campaign_id}/integration/foundry/combat-sync` | ApplyFoundryCombatSyncRequest → 201 ApplyFoundryCombatSyncResponse | canon.edit |
 
 ## Interactions

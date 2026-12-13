@@ -1284,3 +1284,122 @@ def test_a_foundryaccess_credential_missing_sync_status_read_scope_cannot_read_s
             headers={"Authorization": f"FoundryAccess {consumed.raw_access_token}"},
         )
     assert response.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# F-C22-009 (decision D-10): the sync state of an encounter follows the member
+# encounter-read rule for a caller without canon.edit.
+# ---------------------------------------------------------------------------
+
+
+def _add_viewer(postgres_engine: Engine, f: Fixture) -> uuid.UUID:
+    with postgres_engine.begin() as connection:
+        user_id = make_user(connection, "Integration API Viewer")
+        membership_id = make_campaign_membership(connection, f.campaign_id, user_id)
+        role_id = make_role(
+            connection, campaign_id=f.campaign_id, code=f"viewer_{uuid.uuid4().hex[:8]}"
+        )
+        make_role_capability(
+            connection,
+            role_id,
+            lookup_id(connection, "security", "capabilities", "capability_id", "campaign.view"),
+        )
+        make_membership_role(connection, membership_id, role_id)
+    return user_id
+
+
+def _synced_encounter(
+    client_factory: Callable[[uuid.UUID], TestClient], f: Fixture, postgres_engine: Engine
+) -> tuple[uuid.UUID, uuid.UUID]:
+    external_system_id = _register_system_as_gm(client_factory, f, f.campaign_id)
+    with client_factory(f.gm_user_id) as client:
+        encounter_id = _start_encounter(client, f)
+        response = client.post(
+            _combat_sync_url(f.campaign_id),
+            json=_combat_sync_body(
+                f,
+                encounter_id,
+                external_system_id=external_system_id,
+                external_operation_id=f"op-{uuid.uuid4().hex[:8]}",
+            ),
+        )
+    assert response.status_code == 201, response.text
+    return external_system_id, encounter_id
+
+
+def _set_encounter_status(
+    postgres_engine: Engine, encounter_id: uuid.UUID, status: str, *, with_event: bool = False
+) -> None:
+    """The status the read rule looks at, and whether the encounter recorded an event."""
+    with postgres_engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE narrative.encounters SET status = :status, resulting_event_id = "
+                "CASE WHEN :with_event THEN (SELECT event_id FROM narrative.events "
+                "ORDER BY event_id LIMIT 1) ELSE NULL END WHERE encounter_id = :encounter"
+            ),
+            {"status": status, "with_event": with_event, "encounter": encounter_id},
+        )
+
+
+@pytest.mark.parametrize(
+    ("status", "with_event", "member_may_read"),
+    [
+        ("pending", False, False),
+        ("active", False, True),
+        ("completed", True, True),
+        ("aborted", False, False),
+        ("aborted", True, True),
+    ],
+)
+def test_sync_state_follows_the_member_encounter_read_rule(
+    client_factory: Callable[[uuid.UUID], TestClient],
+    f: Fixture,
+    postgres_engine: Engine,
+    status: str,
+    with_event: bool,
+    member_may_read: bool,
+) -> None:
+    external_system_id, encounter_id = _synced_encounter(client_factory, f, postgres_engine)
+    viewer_id = _add_viewer(postgres_engine, f)
+    _set_encounter_status(postgres_engine, encounter_id, status, with_event=with_event)
+    url = _sync_state_url(f.campaign_id, external_system_id, target_encounter_id=encounter_id)
+
+    with client_factory(viewer_id) as client:
+        member = client.get(url)
+        missing = client.get(
+            _sync_state_url(f.campaign_id, external_system_id, target_encounter_id=uuid.uuid4())
+        )
+    with client_factory(f.gm_user_id) as client:
+        editor = client.get(url)
+
+    assert editor.status_code == 200, editor.text
+    if member_may_read:
+        assert member.status_code == 200, member.text
+    else:
+        # The refusal is the one an unknown encounter id gets.
+        assert member.status_code == 404
+        assert missing.status_code == 404
+        assert member.json()["error"]["code"] == missing.json()["error"]["code"]
+        assert member.json()["error"]["message"] == missing.json()["error"]["message"]
+
+
+def test_a_foundryaccess_credential_reads_sync_state_before_the_encounter_starts(
+    client_factory: Callable[[uuid.UUID], TestClient], f: Fixture, postgres_engine: Engine
+) -> None:
+    # The adapter's contract is unchanged, whatever capability its paired user holds.
+    external_system_id, encounter_id = _synced_encounter(client_factory, f, postgres_engine)
+    viewer_id = _add_viewer(postgres_engine, f)
+    raw_access_token = _pair_foundry_device(
+        postgres_engine,
+        campaign_id=f.campaign_id,
+        external_system_id=external_system_id,
+        user_id=viewer_id,
+    )
+    _set_encounter_status(postgres_engine, encounter_id, "pending")
+    with _foundry_client(postgres_engine) as client:
+        response = client.get(
+            _sync_state_url(f.campaign_id, external_system_id, target_encounter_id=encounter_id),
+            headers={"Authorization": f"FoundryAccess {raw_access_token}"},
+        )
+    assert response.status_code == 200, response.text
