@@ -1018,6 +1018,29 @@ describe("RelationshipsPanel: the Add form is revealed on request", () => {
         expect(server.callsTo("POST", BASE)).toHaveLength(1)
     })
 
+    it("drops the could-not-be-refreshed note once the list is read again, without adding again", async () => {
+        const server = setup()
+        let added = false
+        let failing = true
+        server.on("GET", LIST_PATH, () =>
+            added && failing ? { status: 500, body: {} } : { body: { as_of: "Year 3", items: [SUMMARY] } },
+        )
+        server.on("POST", BASE, () => {
+            added = true
+            return { status: 201, body: { ...VIEW, changed: true } }
+        })
+        const form = await addForm()
+        await pickWorship(form)
+        fireEvent.click(within(form).getByRole("button", { name: "Add relationship" }))
+        await screen.findAllByText(/was added, but the list could not be refreshed/)
+
+        failing = false
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull())
+        expect(screen.queryByText(/try again to\s+load it/)).toBeNull()
+        expect(server.callsTo("POST", BASE)).toHaveLength(1)
+    })
+
     it("keeps the form and its values when the server refuses", async () => {
         const server = setup()
         server.on("POST", BASE, {

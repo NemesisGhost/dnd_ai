@@ -125,6 +125,8 @@ function LoadedPanel({ campaignId, entityId, embedded, kind: recordKind, members
     const updating = listState.kind === "loading" && shown !== null
     const listStale = listState.kind === "error" && shown !== null
     const items = shown?.items ?? []
+    // A later read that answered shows the added row, so the note about the failed one is over.
+    if (addedUnrefreshed && listState.kind === "ready" && !listState.refreshing) setAddedUnrefreshed(false)
 
     // The open editor's row left the list (archived while archived rows are hidden): close it. This
     // adjusts state while rendering, which React allows, instead of in an effect.
