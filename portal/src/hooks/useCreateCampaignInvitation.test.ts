@@ -116,7 +116,7 @@ describe("useCreateCampaignInvitation", () => {
             result.current.submit("player@example.com")
         })
         await waitFor(() => {
-            expect(result.current.status).toEqual({ kind: "error" })
+            expect(result.current.status).toEqual({ kind: "uncertain" })
         })
 
         act(() => {

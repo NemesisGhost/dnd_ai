@@ -4,12 +4,13 @@ import {
     render,
     screen,
     waitFor,
+    within,
 } from "@testing-library/react"
 import {
     Link,
-    MemoryRouter,
-    Route,
-    Routes,
+    Outlet,
+    RouterProvider,
+    createMemoryRouter,
 } from "react-router"
 import {
     afterEach,
@@ -36,10 +37,29 @@ function requestUrl(input: RequestInfo | URL): string {
     return typeof input === "string" ? input : input.toString()
 }
 
-function renderAtCampaign(fetchMock: ReturnType<typeof vi.fn>) {
+// A data router, as the portal has: the page's departure guard needs one.
+function renderPage(fetchMock: ReturnType<typeof vi.fn>, withSwitch: boolean) {
     vi.stubGlobal("fetch", fetchMock)
-
-    return render(
+    const router = createMemoryRouter(
+        [
+            {
+                element: (
+                    <>
+                        {withSwitch ? (
+                            <Link to={`/app/${OTHER_CAMPAIGN_ID}/access/invitations`}>Switch campaign</Link>
+                        ) : null}
+                        <Outlet />
+                    </>
+                ),
+                children: [
+                    { path: "/app/:campaignId/access/invitations", element: <CampaignInvitationsPage /> },
+                    { path: "/elsewhere", element: <p>Elsewhere page</p> },
+                ],
+            },
+        ],
+        { initialEntries: [`/app/${CAMPAIGN_ID}/access/invitations`] },
+    )
+    const rendered = render(
         <SessionContext.Provider
             value={{
                 state: {
@@ -49,43 +69,14 @@ function renderAtCampaign(fetchMock: ReturnType<typeof vi.fn>) {
                 reload: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined),
             }}
         >
-            <MemoryRouter initialEntries={[`/app/${CAMPAIGN_ID}/access/invitations`]}>
-                <Routes>
-                    <Route
-                        path="/app/:campaignId/access/invitations"
-                        element={<CampaignInvitationsPage />}
-                    />
-                </Routes>
-            </MemoryRouter>
+            <RouterProvider router={router} />
         </SessionContext.Provider>,
     )
+    return { ...rendered, router }
 }
 
-function renderAcrossCampaigns(fetchMock: ReturnType<typeof vi.fn>) {
-    vi.stubGlobal("fetch", fetchMock)
-
-    return render(
-        <SessionContext.Provider
-            value={{
-                state: {
-                    status: "authenticated",
-                    bootstrap: sessionBootstrapFixture,
-                },
-                reload: vi.fn(), refresh: vi.fn().mockResolvedValue(undefined),
-            }}
-        >
-            <MemoryRouter initialEntries={[`/app/${CAMPAIGN_ID}/access/invitations`]}>
-                <Link to={`/app/${OTHER_CAMPAIGN_ID}/access/invitations`}>Switch campaign</Link>
-                <Routes>
-                    <Route
-                        path="/app/:campaignId/access/invitations"
-                        element={<CampaignInvitationsPage />}
-                    />
-                </Routes>
-            </MemoryRouter>
-        </SessionContext.Provider>,
-    )
-}
+const renderAtCampaign = (fetchMock: ReturnType<typeof vi.fn>) => renderPage(fetchMock, false)
+const renderAcrossCampaigns = (fetchMock: ReturnType<typeof vi.fn>) => renderPage(fetchMock, true)
 
 afterEach(() => {
     vi.unstubAllGlobals()
@@ -222,6 +213,11 @@ describe("CampaignInvitationsPage invitations integration", () => {
 
         await act(async () => {
             fireEvent.click(screen.getByRole("link", { name: "Switch campaign" }))
+        })
+        // The token is on screen, so the switch asks first (F-C22-003).
+        const held = await screen.findByRole("dialog", { name: "Leave without the invitation token?" })
+        await act(async () => {
+            fireEvent.click(within(held).getByRole("button", { name: "Leave" }))
         })
 
         expect(await screen.findByText("other@example.com")).toBeInTheDocument()
@@ -360,5 +356,127 @@ describe("CampaignInvitationsPage invitations integration", () => {
         expect(
             screen.getByText(/revoke the pending invitation and issue a new one if the token was not received/i),
         ).toBeInTheDocument()
+    })
+
+    // F-C22-003, decision D-4: the bounded safeguards around a lost issue response and a shown token.
+    function issuing(post: () => Promise<Response>) {
+        let reads = 0
+        const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+            const url = requestUrl(input)
+            if ((init?.method ?? "GET") === "POST") return post()
+            if (url.includes("/invitations")) {
+                reads += 1
+                return Promise.resolve(jsonResponse({ invitations: [] }))
+            }
+            return Promise.reject(new Error(`unexpected fetch: ${url}`))
+        })
+        return { fetchMock, reads: () => reads }
+    }
+
+    async function issueAndLeave(router: ReturnType<typeof renderPage>["router"]) {
+        fireEvent.click(await screen.findByRole("button", { name: "Issue invitation" }))
+        await act(async () => {
+            void router.navigate("/elsewhere")
+        })
+    }
+
+    function unloadPrevented(): boolean {
+        const event = new Event("beforeunload", { cancelable: true })
+        act(() => {
+            window.dispatchEvent(event)
+        })
+        return event.defaultPrevented
+    }
+
+    it.each([
+        ["a lost connection", () => Promise.reject(new TypeError("Failed to fetch"))],
+        ["a server failure", () => Promise.resolve(jsonResponse({}, 503))],
+    ])("says after %s that it cannot tell whether the invitation was issued, and re-reads the list", async (_name, post) => {
+        const server = issuing(post)
+        renderAtCampaign(server.fetchMock)
+        await screen.findByText("No outstanding invitations.")
+        fireEvent.click(screen.getByRole("button", { name: "Issue invitation" }))
+        expect(
+            await screen.findByText(
+                "The portal cannot tell whether this invitation was issued. Check the outstanding invitations below before issuing another.",
+            ),
+        ).toBeInTheDocument()
+        expect(screen.queryByText(/could not be issued/)).toBeNull()
+        await waitFor(() => expect(server.reads()).toBe(2))
+    })
+
+    it("asks before leaving an unconfirmed issue, also after the label is edited", async () => {
+        const server = issuing(() => Promise.reject(new TypeError("Failed to fetch")))
+        const { router } = renderAtCampaign(server.fetchMock)
+        fireEvent.click(await screen.findByRole("button", { name: "Issue invitation" }))
+        await screen.findByText(/cannot tell whether/)
+        fireEvent.change(screen.getByLabelText("Optional email label"), { target: { value: "x@example.com" } })
+        expect(unloadPrevented()).toBe(true)
+        await act(async () => {
+            void router.navigate("/elsewhere")
+        })
+        const dialog = await screen.findByRole("dialog", { name: "Leave without knowing whether the invitation was issued?" })
+        fireEvent.click(within(dialog).getByRole("button", { name: "Stay" }))
+        expect(router.state.location.pathname).toBe(`/app/${CAMPAIGN_ID}/access/invitations`)
+    })
+
+    it("asks before leaving while the invitation is being issued", async () => {
+        const { router } = renderAtCampaign(issuing(() => new Promise<Response>(() => {})).fetchMock)
+        await issueAndLeave(router)
+        expect(
+            await screen.findByRole("dialog", { name: "Leave while the invitation is being issued?" }),
+        ).toHaveTextContent("It may still be issued, and its token will not be shown.")
+        expect(unloadPrevented()).toBe(true)
+    })
+
+    it("asks before leaving a shown token, and not after it is dismissed", async () => {
+        const server = issuing(() =>
+            Promise.resolve(jsonResponse({ campaign_invitation_id: "i1", token: "shown-token" }, 201)),
+        )
+        const { router } = renderAtCampaign(server.fetchMock)
+        fireEvent.click(await screen.findByRole("button", { name: "Issue invitation" }))
+        await screen.findByDisplayValue("shown-token")
+        await act(async () => {
+            void router.navigate("/elsewhere")
+        })
+        const dialog = await screen.findByRole("dialog", { name: "Leave without the invitation token?" })
+        expect(dialog).not.toHaveTextContent("shown-token")
+        fireEvent.click(within(dialog).getByRole("button", { name: "Stay" }))
+        fireEvent.click(screen.getByRole("button", { name: "Dismiss token" }))
+        expect(unloadPrevented()).toBe(false)
+        await act(async () => {
+            void router.navigate("/elsewhere")
+        })
+        expect(await screen.findByText("Elsewhere page")).toBeInTheDocument()
+    })
+
+    it("asks nothing after a refused issue", async () => {
+        const server = issuing(() => Promise.resolve(jsonResponse({}, 422)))
+        const { router } = renderAtCampaign(server.fetchMock)
+        fireEvent.click(await screen.findByRole("button", { name: "Issue invitation" }))
+        await screen.findByText("The invitation could not be issued. Try again.")
+        await act(async () => {
+            void router.navigate("/elsewhere")
+        })
+        expect(await screen.findByText("Elsewhere page")).toBeInTheDocument()
+    })
+
+    it("closes its question when a held issue is then refused", async () => {
+        let answer: (response: Response) => void = () => {}
+        const server = issuing(
+            () =>
+                new Promise<Response>((resolve) => {
+                    answer = resolve
+                }),
+        )
+        const { router } = renderAtCampaign(server.fetchMock)
+        await issueAndLeave(router)
+        await screen.findByRole("dialog", { name: "Leave while the invitation is being issued?" })
+        await act(async () => {
+            answer(jsonResponse({}, 422))
+        })
+        expect(await screen.findByText("The invitation could not be issued. Try again.")).toBeInTheDocument()
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(screen.queryByText("Elsewhere page")).not.toBeInTheDocument()
     })
 })

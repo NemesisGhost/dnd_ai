@@ -13,7 +13,10 @@ export type CreateCampaignInvitationStatus =
     | { kind: "replayed" }
     | { kind: "denied" }
     | { kind: "conflict" }
+    // The server refused: nothing was issued.
     | { kind: "error" }
+    // The answer was lost (no response, or a server failure): an invitation may have been issued.
+    | { kind: "uncertain" }
 
 export interface UseCreateCampaignInvitationResult {
     status: CreateCampaignInvitationStatus
@@ -36,6 +39,8 @@ const idleStatus: CreateCampaignInvitationStatus = { kind: "idle" }
 export function useCreateCampaignInvitation(
     campaignId: string,
     onSuccess: (result: CreateCampaignInvitationResponse) => void,
+    // Runs when the outcome is unknown, so the caller can re-read the outstanding invitations.
+    onUncertain?: () => void,
 ): UseCreateCampaignInvitationResult {
     const { state: sessionState, reload } = useSession()
     const controllerRef = useRef<AbortController | null>(null)
@@ -137,13 +142,15 @@ export function useCreateCampaignInvitation(
                         }
                     }
 
+                    const refused = cause instanceof CampaignInvitationsRequestError && cause.status < 500
                     setSnapshot({
                         campaignId: requestCampaignId,
-                        status: { kind: "error" },
+                        status: { kind: refused ? "error" : "uncertain" },
                     })
+                    if (!refused) onUncertain?.()
                 })
         },
-        [campaignId, onSuccess, reload, resolveIdempotencyKey, sessionState, status.kind],
+        [campaignId, onSuccess, onUncertain, reload, resolveIdempotencyKey, sessionState, status.kind],
     )
 
     const reset = useCallback(() => {

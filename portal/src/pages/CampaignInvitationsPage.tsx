@@ -3,6 +3,7 @@ import { useParams } from "react-router"
 import { AccessTabNav } from "../components/AccessTabNav"
 import { TaskBreadcrumb } from "../components/navigation/TaskBreadcrumb"
 import { InvitationsSection } from "../components/InvitationsSection"
+import { InvitationLeaveGuard } from "../components/InvitationLeaveGuard"
 import PlaceholderPage from "./PlaceholderPage"
 
 interface InvitationAnnouncement {
@@ -29,6 +30,7 @@ export function CampaignInvitationsPage() {
         useState<InvitationAnnouncement | null>(null)
     const [issuedInvitationToken, setIssuedInvitationToken] =
         useState<IssuedInvitationToken | null>(null)
+    const [unresolvedIssue, setUnresolvedIssue] = useState<"pending" | "uncertain" | null>(null)
 
     if (campaignId === undefined) {
         return (
@@ -94,6 +96,12 @@ export function CampaignInvitationsPage() {
                 onMutationStart={handleMutationStart}
                 issuedToken={activeIssuedInvitationToken}
                 onIssuedTokenChange={handleIssuedTokenChange}
+                onUnresolvedChange={setUnresolvedIssue}
+            />
+
+            <InvitationLeaveGuard
+                unresolved={unresolvedIssue}
+                tokenShown={activeIssuedInvitationToken !== null}
             />
         </>
     )
