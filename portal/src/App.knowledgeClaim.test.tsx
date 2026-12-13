@@ -2419,7 +2419,8 @@ describe("selection ownership on the real claim page", () => {
       const button = screen.getByRole("button", { name: "Load latest" })
       fireEvent.click(button)
       fireEvent.click(button)
-      expect(button).toBeDisabled()
+      // Busy without `disabled`: a browser drops focus from a button that becomes disabled.
+      expect(button).toHaveAttribute("aria-disabled", "true")
       expect(button).toHaveAttribute("aria-busy", "true")
       release()
       await noticeGone()
@@ -2438,7 +2439,7 @@ describe("selection ownership on the real claim page", () => {
       const details = reads(DETAIL)
       fireEvent.click(button)
       await waitFor(() => expect(reads(DETAIL)).toBe(details + 1))
-      await waitFor(() => expect(screen.getByRole("button", { name: "Load latest" })).toBeEnabled())
+      await waitFor(() => expect(screen.getByRole("button", { name: "Load latest" })).not.toHaveAttribute("aria-disabled"))
       expect(screen.getByText(NOTICE)).toBeInTheDocument()
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Load latest" }))
       expect(heard.all.length).toBe(before)

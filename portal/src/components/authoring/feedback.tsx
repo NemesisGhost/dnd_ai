@@ -273,11 +273,13 @@ export function SavedRefreshFailedNotice({
                         className="authoring-button"
                         ref={retryFocus === undefined ? undefined : focus.ref}
                         onClick={() => {
+                            if (retrying) return
                             if (retryFocus !== undefined) focus.used()
                             onRetry()
                         }}
                         onBlur={retryFocus === undefined ? undefined : focus.left}
-                        disabled={retrying}
+                        // aria-disabled, not disabled: a disabled button that has focus drops it to the page.
+                        aria-disabled={retrying ? true : undefined}
                         aria-busy={retrying}
                     >
                         {retrying ? "Loading…" : "Load latest"}

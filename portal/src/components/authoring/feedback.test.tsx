@@ -7,6 +7,7 @@ import {
     FormActions,
     LifecycleBadge,
     MutationStatusMessage,
+    SavedRefreshFailedNotice,
     StaleWriteNotice,
 } from "./feedback"
 
@@ -180,5 +181,19 @@ describe("LifecycleBadge", () => {
     it("falls back to the raw code for an unknown status", () => {
         render(<LifecycleBadge status="mystery" />)
         expect(screen.getByText("mystery")).toBeInTheDocument()
+    })
+})
+
+describe("SavedRefreshFailedNotice while it reads", () => {
+    // A browser drops focus to the page when the focused button is disabled, which jsdom does not do, so
+    // the property is asserted here: busy is announced without disabling, and a second press does nothing.
+    it("keeps the button focusable and ignores a press while busy", () => {
+        const onRetry = vi.fn()
+        render(<SavedRefreshFailedNotice what="claim" retrying onRetry={onRetry} />)
+        const button = screen.getByRole("button", { name: "Loading…" })
+        expect(button).not.toBeDisabled()
+        expect(button).toHaveAttribute("aria-disabled", "true")
+        fireEvent.click(button)
+        expect(onRetry).not.toHaveBeenCalled()
     })
 })
