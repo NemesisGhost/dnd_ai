@@ -191,5 +191,5 @@ export type RelationshipCommand =
           }
       }
     | { op: "archive"; body: { expected_row_version: number } }
-    | { op: "restore"; body: { expected_row_version: number } }
+    | { op: "restore"; body: { expected_row_version: number; reason: string } }
     | { op: "perspective"; body: PerspectiveBody & { expected_row_version: number } }

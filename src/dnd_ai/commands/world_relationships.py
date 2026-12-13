@@ -798,8 +798,11 @@ def restore_relationship(
     actor_user_id: uuid.UUID,
     relationship_id: uuid.UUID,
     expected_row_version: int,
+    reason: str,
     plan: AuthorizationPlan,
 ) -> RelationshipResult:
+    """Bring an archived relationship back. The caller says why; the audit row keeps it."""
+    normalize_reason(reason, required=True)
     locked = _lock_relationship(
         connection,
         campaign_id=campaign_id,

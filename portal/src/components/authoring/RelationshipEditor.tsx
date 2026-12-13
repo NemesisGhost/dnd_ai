@@ -16,6 +16,7 @@ import type {
 } from "../../types/relationshipAuthoring"
 import { combineRefetchOutcomes } from "../../utils/refreshOutcome"
 import { RELATIONSHIP_CODE_MESSAGE, counterparts, periodSummary } from "../../utils/relationshipForm"
+import { validateReason } from "../../utils/authoringValidation"
 import { DraftConflict } from "../quests/DraftConflict"
 import { useUnsavedReport } from "../quests/useUnsavedReport"
 import type { ReportUnsaved } from "../quests/useUnsavedReport"
@@ -178,6 +179,9 @@ export function RelationshipEditor({
     const [pending, setPending] = useState<Record<string, boolean>>({})
     const [mode, setMode] = useState<Mode>("details")
     const [confirmArchive, setConfirmArchive] = useState(false)
+    const [confirmRestore, setConfirmRestore] = useState(false)
+    const [restoreReason, setRestoreReason] = useState("")
+    const [restoreProblem, setRestoreProblem] = useState<string | null>(null)
     const headingId = `relationship-editor-heading-${relationshipId}`
 
     const markDirty = useCallback((key: string, label: string | null) => {
@@ -386,12 +390,11 @@ export function RelationshipEditor({
                             type="button"
                             className="authoring-button"
                             disabled={lifecycle.disabled}
-                            onClick={() =>
-                                lifecycle.run(
-                                    { op: "restore", body: { expected_row_version: view.row_version } },
-                                    { accept: () => undefined, message: "Relationship restored" },
-                                )
-                            }
+                            onClick={() => {
+                                setRestoreReason("")
+                                setRestoreProblem(null)
+                                setConfirmRestore(true)
+                            }}
                         >
                             Restore relationship
                         </button>
@@ -399,6 +402,33 @@ export function RelationshipEditor({
                 </div>
                 <SavedNote note={lifecycle.note} dirty={false} />
             </div>
+            <ConfirmDialog
+                open={confirmRestore}
+                title="Restore this relationship?"
+                description="It goes back into use, and readers who may see it see it again."
+                confirmLabel="Restore relationship"
+                reason={{
+                    label: "Reason",
+                    required: true,
+                    value: restoreReason,
+                    onChange: setRestoreReason,
+                    error: restoreProblem,
+                }}
+                onConfirm={() => {
+                    const problem = validateReason(restoreReason, true)
+                    setRestoreProblem(problem)
+                    if (problem !== null) return
+                    setConfirmRestore(false)
+                    lifecycle.run(
+                        {
+                            op: "restore",
+                            body: { expected_row_version: view.row_version, reason: restoreReason.trim() },
+                        },
+                        { accept: () => undefined, message: "Relationship restored" },
+                    )
+                }}
+                onCancel={() => setConfirmRestore(false)}
+            />
             <ConfirmDialog
                 open={confirmArchive}
                 title="Archive and discard unsaved input?"

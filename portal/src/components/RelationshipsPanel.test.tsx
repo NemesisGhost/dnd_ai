@@ -452,7 +452,23 @@ describe("RelationshipsPanel: a membership", () => {
         })
         await openRow(/^Open Membership with The Gilded Scale$/, "End or archive")
         fireEvent.click(await screen.findByRole("button", { name: "Restore relationship" }))
+        // Restoring is confirmed, and needs a reason (decision D-2).
+        const dialog = await screen.findByRole("dialog", { name: "Restore this relationship?" })
+        const confirm = within(dialog).getByRole("button", { name: "Restore relationship" })
+        fireEvent.click(confirm)
+        expect(within(dialog).getByText("A reason is required.")).toBeInTheDocument()
+        fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "   " } })
+        fireEvent.click(confirm)
+        expect(server.callsTo("POST", `${BASE}/r1/restore`)).toHaveLength(0)
+        fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), {
+            target: { value: " Archived by mistake " },
+        })
+        fireEvent.click(confirm)
         await vi.waitFor(() => expect(server.callsTo("POST", `${BASE}/r1/restore`)).toHaveLength(1))
+        expect(server.callsTo("POST", `${BASE}/r1/restore`)[0]!.body).toEqual({
+            expected_row_version: 2,
+            reason: "Archived by mistake",
+        })
     })
 
     it("still edits other kinds in place, with the correct and End forms", async () => {
