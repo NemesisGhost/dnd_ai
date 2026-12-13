@@ -62,6 +62,11 @@ Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona 
 | V-REL-02 | C22-RC1 | `35e410a4` | D | no persona (service and command level); task cluster, [section 5](#5-environment-manifest) | **Failed** on five direct commands ([F-C22-016](#f-c22-016)); the route command paths **passed** in both orders | `tests/database/test_release_group_race.py` (9 passed); probe P-DEF017 |
 | V-REL-03 | C22-RC1 | `35e410a4` | D | no persona (service and command level); task cluster, [section 5](#5-environment-manifest) | **Failed**: classified, with two mismatches ([F-C22-017](#f-c22-017), [F-C22-018](#f-c22-018)) and unresolved cases | [deny matrix](p15-c22-deny-matrix.md); cited tests: 411 passed, 1 failed in the combined run ([F-C22-021](#f-c22-021); the file passed alone, [rerun log](#4-rerun-log)) |
 | V-REL-04 | C22-RC1 | `35e410a4` | D | no persona (service and command level); task cluster, [section 5](#5-environment-manifest) | **Passed** | `test_character_core_campaign_isolation.py` (`test_s3_a_branch_campaign_starts_uninitialized_and_never_sees_a_later_change`), in the cited run |
+| V-EVT-02 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Passed**: the blank overview was not reproduced ([§2](p15-c22-s02-reproductions.md#2-event-overview-v-evt-02-event-overview)) | `dnd_ai_evidence_20261212/c22-s02/t03` |
+| V-EVT-03 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Partly run**: audience-safe on the seeded events; correction history and real-command explanations unexecuted | `dnd_ai_evidence_20261212/c22-s02/t03` |
+| V-REL-05 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Blocked** (F-C22-006): closed selects show no hover change; the open list is unexecuted | `dnd_ai_evidence_20261212/c22-s02/t03` |
+| V-REL-06 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Blocked** (F-C22-007): observed, owner disposition needed | `dnd_ai_evidence_20261212/c22-s02/t03` |
+| V-REL-08 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Blocked** in part (F-C22-008, F-C22-022): input survives sections; lost on leaving the page | `dnd_ai_evidence_20261212/c22-s02/t03` |
 
 ## 3. Findings log
 
@@ -288,6 +293,19 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Disposition | C22 correction (S02 correction task) |
 | Reruns | [rerun log](#4-rerun-log) |
 | Remaining uncertainty | Which earlier file left the row was not determined |
+#### <a id="f-c22-022"></a>F-C22-022: unsaved Run Session log input is dropped when leaving the page
+
+| Field | Content |
+|---|---|
+| Found | S02-T03, C22-RC3, evidence kind S, GM, isolated stack |
+| Reproduction | On a session in progress, type a log entry, choose **Quests** in the sidebar, press Back |
+| Expected / actual | No accepted source states what leaving the page does; V-REL-08 covers section changes only. Other pages ask before discarding input ([portal behavior](../reference/portal-behavior.md), account creation). Observed: no prompt, and both fields are empty on return |
+| Affected records | run-log; V-REL-08 |
+| Severity | not graded: no settled requirement |
+| Class | ambiguity |
+| Disposition | owner question, with F-C22-008: should the Run page ask before discarding typed input? Not changed |
+| Reruns | none |
+| Remaining uncertainty | Reload and closing the tab were not tried |
 
 ## 4. Rerun log
 
