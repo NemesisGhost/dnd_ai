@@ -456,6 +456,8 @@ Detail pages display only sections the user may access. They use bounded panels 
 
 **Draft versus published (Phase 14).** Players see only published, active definitions in lists and search; archived and superseded definitions stay reachable from history (detail pages, relationship and event links) but are not offered in browse. A game master with `canon.edit` additionally sees, on lifecycle-managed definitions (places, organizations, religions), a lifecycle badge (Draft, In review, Approved, Canon, Superseded, Rejected, Archived — text plus icon, never color alone), a "Show drafts and archived" toggle that is backed by the URL and hidden for players, and a lifecycle panel that renders only the actions the server reports as available, with the server's reason for each blocked action (inline when actionable, otherwise in the collapsed disclosure; nothing is dropped). Restore and delete-draft require a reason; supersede offers only replacement candidates the server returns. After any transition the detail refetches rather than trusting its previous content.
 
+**Replacement links (F-C22-036, C22-S02-T34).** The location, organization and religion readers say "Replaced by" with a link to the replacement, and the editors' Publication section links the same way. The server names a replacement only when the reader may open it, so a hidden or absent one shows nothing. The item and character readers are not sent the field and show no link.
+
 ### 5.5 Character workspace
 
 The character selector shows every character related to the user for the active campaign and timeline. A user can have several characters; a character can have several users.

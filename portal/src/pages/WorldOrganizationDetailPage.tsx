@@ -1,4 +1,5 @@
 import { useWorldReturnState } from "../hooks/useWorldBackPath"
+import { ReplacedBy } from "../components/world/ReplacedBy"
 import { WorldRecordBack } from "../components/world/WorldRecordBack"
 import { Link } from "react-router"
 import { organizationAuthoringPath } from "../api/organizationAuthoring"
@@ -137,6 +138,8 @@ export function WorldOrganizationDetailPage({
             {organization.summary !== null && (
                 <p className="world-detail__summary">{organization.summary}</p>
             )}
+
+            <ReplacedBy campaignId={campaignId} category="organization" replacement={organization.superseded_by} />
 
             <OrganizationPanels campaignId={campaignId} organization={organization} />
 

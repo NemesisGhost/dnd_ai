@@ -524,6 +524,19 @@ describe("World record workspace: Review and Publication", () => {
         expect(writes(server)).toHaveLength(0)
     })
 
+    it("links a superseded record to its replacement in Publication", async () => {
+        setup({
+            entry: `/app/${C}/world/location/l1?section=publication`,
+            lifecycle: lifecycle({
+                canon_status: "superseded",
+                available_actions: [],
+                superseded_by: { entity_id: "l2", canonical_name: "New Mill" },
+            }),
+        })
+        const link = await screen.findByRole("link", { name: "New Mill" })
+        expect(link).toHaveAttribute("href", `/app/${C}/world/location/l2`)
+    })
+
     it("still shows the record when its lifecycle cannot be read, and offers no step", async () => {
         setup({
             entry: "/app/c1/world/location/l1?section=publication",

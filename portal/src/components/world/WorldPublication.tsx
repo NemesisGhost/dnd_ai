@@ -43,12 +43,14 @@ interface Props {
     linkState?: object
     onRetry: () => void
     publishedText?: string
+    // Where the replacement is read; without it the replacement is only named.
+    replacementHref?: (entityId: string) => string
 }
 
 // Where the record is in its life and every step the server offers (the one lifecycle rule: the
 // next step as the primary button, the rest under More, actionable reasons inline). Rendered
 // inside a LifecycleActionsProvider.
-export function WorldPublicationSection({ lifecycleView, historyHref, linkState, onRetry, publishedText }: Props) {
+export function WorldPublicationSection({ lifecycleView, historyHref, linkState, onRetry, publishedText, replacementHref }: Props) {
     return (
         <>
             {lifecycleView === null ? (
@@ -62,7 +64,17 @@ export function WorldPublicationSection({ lifecycleView, historyHref, linkState,
                 <>
                     <PublicationExplanation view={lifecycleView} publishedText={publishedText} />
                     {lifecycleView.superseded_by !== null ? (
-                        <p>Replaced by {lifecycleView.superseded_by.canonical_name}.</p>
+                        <p>
+                            Replaced by{" "}
+                            {replacementHref === undefined ? (
+                                lifecycleView.superseded_by.canonical_name
+                            ) : (
+                                <Link to={replacementHref(lifecycleView.superseded_by.entity_id)} state={linkState}>
+                                    {lifecycleView.superseded_by.canonical_name}
+                                </Link>
+                            )}
+                            .
+                        </p>
                     ) : null}
                     <LifecycleActionList />
                     <LifecycleBlockedReasons />
