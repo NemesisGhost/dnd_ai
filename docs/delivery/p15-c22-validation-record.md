@@ -13,6 +13,15 @@ This record holds C22 candidates, results, findings, reruns and environments. En
 | **C22-RC3** | `225c1fb971c4873243faa37686b32d21c8f5fa38` | [F-C22-016](#f-c22-016) (T06) | `src/dnd_ai/commands/access_groups.py`, `commands/access_grants.py` | unchanged | V-REL-02, affected database tests; full sharded suite |
 | **C22-RC4** | `d63fc73bc6cd5db2e1791e84e1dc7db2040f6e94` | [F-C22-023](#f-c22-023) (T08) | `portal/src/components/CampaignStartupForm.tsx` | unchanged | portal suite, lint, build; M2.a to M2.f |
 | **C22-RC5** | `fbb0146221ca8ab512421f8b500efed6453c3922` | [F-C22-024](#f-c22-024) (T09) | `portal/src/components/authoring/feedback.tsx` | unchanged | portal suite, lint, build; M1.a to M1.g |
+| **C22-RC6** | `dc6ab38e` | F-C22-026 (T10) | `portal/src/components/AddCharacterRelationship.tsx` and its test | unchanged | portal suite; G2 |
+| **C22-RC7** | `779c9233` | F-C22-029 (T11) | `queries/event_authoring.py`, `portal/src/pages/EventPages.tsx`, `types/eventAuthoring.ts`, tests | unchanged | affected tests; I2 |
+| **C22-RC8** | `28c1a8c4` | F-C22-030 (T12) | `KnowledgeRoster.tsx`, `KnowledgeClaimPage.tsx`, test | unchanged | affected tests; I6 |
+| **C22-RC9** | `b97ae6eb` | F-C22-031 (T13) | `queries/event_authoring.py`, `EventPages.tsx`, tests | unchanged | affected tests; I8 wording |
+| **C22-RC10** | `efef0bbb` | — (T13 test) | `tests/database/test_api_event_corrections.py` | unchanged | that file |
+| **C22-RC11** | `b29dafd9` | F-C22-032 (T14) | `NpcRuntimePanel.tsx` and its test | unchanged | affected tests; I9 |
+| **C22-RC12** | `7a681faa` | F-C22-033 (T15) | session pages, `utils/sessionStatus.ts`, test | unchanged | affected tests; I11 status |
+| **C22-RC13** | `82a86dae` | F-C22-035 (T16) | `ReviewPages.tsx` and its test | unchanged | portal suite; J6 |
+| **C22-RC14** | `738511bd` | F-C22-038 (T17) | `HomePage.tsx`, `utils/sessionStatus.ts`, test | unchanged | affected portal tests; Home as GM and PLAYER-A; full backend suite |
 
 ### 1.1 The RC1 pin
 
@@ -65,11 +74,13 @@ Run at `67ca32aa`, range `591a19ba..67ca32aa`, on 2026-12-12.
 | V-FEAT-02, 18 to 22 (M2) | RC4 | RC5 | T09 changes no file the settings page renders |
 | T03 reproductions | RC3 | RC5 | None of the reproduced pages' behavior under test uses the two changed components. The Run page renders `SavedRefreshFailedNotice` only after a failed read-back, which those reproductions did not produce |
 
+A to K and L results keep the candidate they ran on. They are carried to RC14 because each later correction touches only the page or view it names, and the checks that use it were rerun at that candidate (the rerun set in the candidate log). T17 changes one line of Campaign Home, which was read again as GM and PLAYER-A; T11 and T13 change how event effects are worded, and no earlier result depends on that wording.
+
 `SavedRefreshFailedNotice` is also used by the Run page, campaign settings, archived campaigns and the participant form. Its T09 change has unit evidence there and no scripted journey.
 
 ## 2. Results by checklist row
 
-Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location. `35e410a4` is `35e410a4007e75425cb6666ef2735d1840adf654`; its executable paths equal RC1. A row with no entry is unexecuted.
+Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location. `35e410a4` is `35e410a4007e75425cb6666ef2735d1840adf654`; its executable paths equal RC1. A row with no entry is unexecuted. V-ENC-01 and V-DEF-09 (encounter audience) have no member journey here; their automated coverage is `tests/database/test_api_encounters_query.py`, run in the full suite.
 
 | Row | Candidate | SHA | Evidence kind | Persona, environment | Result | Artifacts |
 |---|---|---|---|---|---|---|
@@ -113,25 +124,98 @@ Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona 
 | V-CTL-05 | C22-RC5 | `fbb01462` | D (HTTP) | PLAYER-A, PLAYER-B, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L3) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-AUT-01 | C22-RC5 | `fbb01462` | D (HTTP) | GM, delegate, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L4) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-AUT-02 | C22-RC5 | `fbb01462` | D (HTTP) | GM, delegate, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L4) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-AUT-03 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L5) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-AUT-04 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L5) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-AUT-05 | C22-RC5 | `fbb01462` | D (HTTP) | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L5) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-MEC-01 | C22-RC5 | `fbb01462` | D (HTTP), S | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L6) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-MEC-02 | C22-RC5 | `fbb01462` | D (HTTP), S | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L6) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-MEC-08 | C22-RC5 | `fbb01462` | D (HTTP), S | GM, PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L6) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-MEC-03 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L7) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-AUT-03 | C22-RC13 | `82a86dae` | D (HTTP), S | ADMIN, GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L5). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-AUT-04 | C22-RC13 | `82a86dae` | D (HTTP), S | ADMIN, GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L5). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-AUT-05 | C22-RC13 | `82a86dae` | D (HTTP) | ADMIN, GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L5). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MEC-01 | C22-RC13 | `82a86dae` | D (HTTP), S | ADMIN, GM, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L6). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MEC-02 | C22-RC13 | `82a86dae` | D (HTTP), S | ADMIN, GM, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L6). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MEC-08 | C22-RC13 | `82a86dae` | D (HTTP) | ADMIN, GM, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed for what exists: no seeding or copy operation is exposed; no dedicated test asserts it** (L6). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MEC-03 | C22-RC13 | `82a86dae` | S | PLAYER-A, GM, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L7). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-MEC-04 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L8) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-MEC-05 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L8) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-MEC-06 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L9) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-MEC-07 | C22-RC5 | `fbb01462` | S | PLAYER-A, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L7, L9) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-MEC-06 | C22-RC14 | `738511bd` | S | PLAYER-A, GM, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L9). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MEC-07 | C22-RC14 | `738511bd` | S | PLAYER-A, GM, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L7 and L9). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-ACC-01 | C22-RC5 | `fbb01462` | S | PLAYER-A, GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L10) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-ACC-02 | C22-RC5 | `fbb01462` | S | PLAYER-A, GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L10) | `dnd_ai_evidence_20261212/c22-s02/t04` |
-| V-EVT-01 | C22-RC5 | `fbb01462` | D (HTTP) | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Partly run** (L11) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-EVT-01 | C22-RC13 | `82a86dae` | D (HTTP), S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#36-section-l-completion)) | **Passed** (L11). Partly run at RC5 | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-KNW-01 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-KNW-02 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-KNW-03 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-KNW-04 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-KNW-05 | C22-RC5 | `fbb01462` | S | GM, player, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (L12) | `dnd_ai_evidence_20261212/c22-s02/t04` |
+| V-SET-01 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (A1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-02 | C22-RC5 | `fbb01462` | S | signed out, ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (A2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-03 | C22-RC5 | `fbb01462` | S | disabled account, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (A3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-04 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (B1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-05 | C22-RC5 | `fbb01462` | S | GM, PLAYER-A, PLAYER-B, OBSERVER, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (B2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-06 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (C1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-07 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (C2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-08 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (C3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-09 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (C4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-10 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (D1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-11 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (D2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-12 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (E1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-13 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (E2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-14 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (E3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-15 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (E4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-16 | C22-RC5 | `fbb01462` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (E5) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-17 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (E6) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-SET-18 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (E7) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-01 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (F1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-02 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed except archive-parent step (Blocked)** (F2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-03 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (F3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-04 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (F4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-05 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-06 | C22-RC6 | `dc6ab38e` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Failed at RC5, passed at RC6** (G2); [F-C22-026](#f-c22-026) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-07 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-08 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-09 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, OBSERVER, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G5) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-10 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed except restore-reason step (Blocked, Q-2)** (G6) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-11 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G7) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-12 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-13 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-14 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-15 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H4); [F-C22-028](#f-c22-028) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-16 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H5) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-17 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H6) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-18 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H7) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-19 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H8) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-20 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H9) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-21 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H10) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-22 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (H11); [F-C22-028](#f-c22-028) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-01 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (I1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-02 | C22-RC7 | `779c9233` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Failed at RC6, passed at RC7** (I2); [F-C22-029](#f-c22-029) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-03 | C22-RC7 | `779c9233` | S | GM, PLAYER-A, OBSERVER, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (I3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-04 | C22-RC7 | `779c9233` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (I4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-05 | C22-RC7 | `779c9233` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (I5) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-06 | C22-RC8 | `28c1a8c4` | S | GM, PLAYER-A, PLAYER-B, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed (steps 1–3 at RC7, 4–6 at RC8)** (I6); [F-C22-030](#f-c22-030) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-07 | C22-RC8 | `28c1a8c4` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (I7) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-08 | C22-RC9 | `b97ae6eb` | S | GM, PLAYER-A, PLAYER-B, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed (steps at RC8, event wording at RC9)** (I8); [F-C22-031](#f-c22-031) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-09 | C22-RC11 | `b29dafd9` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed; tracked-resource step Blocked** (I9); [F-C22-032](#f-c22-032) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-10 | C22-RC11 | `b29dafd9` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (I10) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-RUN-11 | C22-RC12 | `7a681faa` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed (walk at RC11, status at RC12)** (I11); [F-C22-033](#f-c22-033) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-01 | C22-RC12 | `7a681faa` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (J1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-02 | C22-RC12 | `7a681faa` | S | PLAYER-A, PLAYER-B, OBSERVER, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (J2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-03 | C22-RC12 | `7a681faa` | S | PLAYER-A, PLAYER-B, OBSERVER, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (J3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-04 | C22-RC12 | `7a681faa` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (J4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-05 | C22-RC12 | `7a681faa` | S | ADMIN (guide says GM), PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed with a substitution** (J5); [F-C22-034](#f-c22-034) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-06 | C22-RC13 | `82a86dae` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Failed at RC12, passed at RC13** (J6); [F-C22-035](#f-c22-035) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-07 | C22-RC13 | `82a86dae` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed except replacement link (Blocked)** (J7); [F-C22-036](#f-c22-036) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-08 | C22-RC13 | `82a86dae` | S | PLAYER-A, PLAYER-B, OBSERVER, ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (J8) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REV-09 | C22-RC13 | `82a86dae` | S | PLAYER-A, OBSERVER, signed out, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (J9) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-01 | C22-RC13 | `82a86dae` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed except replacement link (Blocked)** (K1); [F-C22-036](#f-c22-036) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-02 | C22-RC13 | `82a86dae` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-03 | C22-RC13 | `82a86dae` | S | ADMIN, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Failed for inherited events; other checks passed** (K3); [F-C22-037](#f-c22-037) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-04 | C22-RC13 | `82a86dae` | S | ADMIN, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-05 | C22-RC13 | `82a86dae` | S | GM, ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K5) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-06 | C22-RC13 | `82a86dae` | S | GM, ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K6) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-07 | C22-RC13 | `82a86dae` | S | GM, ADMIN, PLAYER-A, PLAYER-B, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K7) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-MNT-08 | C22-RC13 | `82a86dae` | S | ADMIN (guide says GM), OBSERVER, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed with a substitution** (K8); [F-C22-034](#f-c22-034) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-ACC-03 | C22-RC13 | `82a86dae` | S | GM, ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K6) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REL-04 | C22-RC13 | `82a86dae` | S | ADMIN, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed for mechanical state** (K3); [F-C22-037](#f-c22-037) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-REL-08 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Partly passed: unsaved input survives section changes; handoff, focus and layout Blocked (F-C22-008)** (H2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-DEF-06 | C22-RC13 | `82a86dae` | S | GM, ADMIN, PLAYER-A, PLAYER-B, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K7) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-DEF-10 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Blocked (Q-2)** (G6) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 
 ## 3. Findings log
 
@@ -414,6 +498,166 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Reruns | none |
 | Remaining uncertainty | — |
 
+#### <a id="f-c22-026"></a>F-C22-026: Link a player loses the named character
+
+| Field | Content |
+|---|---|
+| Found | S02, G2, C22-RC5, evidence S |
+| Reproduction | Use **Link a player** on a character, then choose Give access to a character |
+| Expected / actual | The form opens on the linked character. It opened on the first one, so access could be granted on the wrong character |
+| Severity | Medium |
+| Class | defect |
+| Disposition | Fixed, T10 (`dc6ab38e`); test fails before, passes after |
+| Reruns | G2 at RC6 |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-028"></a>F-C22-028: source detach asks no confirmation
+
+| Field | Content |
+|---|---|
+| Found | S02, H4 and H11, C22-RC6, evidence S |
+| Reproduction | Detach a source from a record |
+| Expected / actual | Guide H4 step 8 expects a confirmation. Detach is immediate; it is reversible and history is kept. No accepted requirement for a confirmation was found |
+| Severity | ungraded |
+| Class | guide mismatch |
+| Disposition | Owner question: should detach confirm, or should the guide change? |
+| Reruns | none |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-029"></a>F-C22-029: the GM event page prints record ids
+
+| Field | Content |
+|---|---|
+| Found | S02, I2, C22-RC6, evidence S |
+| Reproduction | Open a clock, party membership or build event as GM |
+| Expected / actual | [Portal behavior 5.11](../reference/portal-behavior.md): raw UUIDs are never rendered. Effects printed identifiers |
+| Severity | Medium |
+| Class | defect |
+| Disposition | Fixed, T11 (`779c9233`) |
+| Reruns | I2 at RC7 |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-030"></a>F-C22-030: a claim stays editable after someone is recorded knowing it
+
+| Field | Content |
+|---|---|
+| Found | S02, I6, C22-RC7, evidence S |
+| Reproduction | Record who knows a claim, then edit its wording on the same page |
+| Expected / actual | Wording, kind and subject freeze. They stayed editable until a reload; the server refused the change |
+| Severity | Low |
+| Class | defect |
+| Disposition | Fixed, T12 (`28c1a8c4`) |
+| Reruns | I6 at RC8 |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-031"></a>F-C22-031: item and knowledge effects print record ids
+
+| Field | Content |
+|---|---|
+| Found | S02, I8, C22-RC8, evidence S |
+| Reproduction | Open an item or knowledge event as GM |
+| Expected / actual | Effects are worded. Stored objects were printed as JSON with ids |
+| Severity | Medium |
+| Class | defect |
+| Disposition | Fixed, T13 (`b97ae6eb`, test `efef0bbb`) |
+| Reruns | I8 at RC9 |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-032"></a>F-C22-032: an untracked NPC resource is reported as a missing record
+
+| Field | Content |
+|---|---|
+| Found | S02, I9, C22-RC9, evidence S |
+| Reproduction | Adjust a resource the NPC does not track |
+| Expected / actual | The panel says the resource is not tracked. It said the record no longer exists |
+| Severity | Low |
+| Class | defect |
+| Disposition | Fixed, T14 (`b29dafd9`) |
+| Reruns | I9 at RC11 |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-033"></a>F-C22-033: a session page shows the lifecycle code as its status
+
+| Field | Content |
+|---|---|
+| Found | S02, I11, C22-RC11, evidence S |
+| Reproduction | End a session and open its page |
+| Expected / actual | Play status, as in the list. It read "Status: active" |
+| Severity | Low |
+| Class | defect |
+| Disposition | Fixed, T15 (`7a681faa`) |
+| Reruns | I11 at RC12 |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-034"></a>F-C22-034: guide J5 and K8 name an account that cannot preview
+
+| Field | Content |
+|---|---|
+| Found | S02, J5, C22-RC12, evidence S |
+| Reproduction | Follow J5 as GM |
+| Expected / actual | The guide says GM. The preview needs `access.manage`, which only the campaign owner role holds; the server refuses the GM as designed |
+| Severity | ungraded |
+| Class | guide defect |
+| Disposition | Run as ADMIN (substitution). Guide correction not made here |
+| Reruns | none |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-035"></a>F-C22-035: a revision comparison prints record ids
+
+| Field | Content |
+|---|---|
+| Found | S02, J6, C22-RC12, evidence S |
+| Reproduction | Move a location, then compare two revisions |
+| Expected / actual | No raw UUIDs. Both parent ids were printed |
+| Severity | Medium |
+| Class | defect |
+| Disposition | Fixed, T16 (`82a86dae`); test fails before, passes after |
+| Reruns | J6 at RC13 |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-036"></a>F-C22-036: a world record reader shows no replacement link
+
+| Field | Content |
+|---|---|
+| Found | S02, J7 and K1, C22-RC13, evidence S |
+| Reproduction | Supersede a published world record; open the old one as PLAYER-A |
+| Expected / actual | Guide J7 and K1 expect a link to the replacement. The server sends `superseded_by`; the reader shows nothing, and the World publication page shows "Replaced by" as plain text. The portal contract requires the link only on the claim page |
+| Severity | ungraded |
+| Class | owner question |
+| Disposition | **Blocked**: should world record readers link to the replacement? Not changed |
+| Reruns | none |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-037"></a>F-C22-037: a branch campaign does not see the parent's earlier narrative events
+
+| Field | Content |
+|---|---|
+| Found | S02, K3, C22-RC13, evidence S |
+| Reproduction | Branch at an event; search the branch campaign for an earlier parent event with no effects |
+| Expected / actual | [Entity lifecycle §9](../ENTITY_LIFECYCLE.md) and [worlds and play](../explanation/worlds-and-play.md): parent events through the branch point are inherited. The World Explorer and summary reads match the campaign's own timeline exactly, so they are absent from list, detail, search and Home. Post-branch events are correctly absent |
+| Severity | Medium |
+| Class | defect against an accepted contract; fix is not bounded |
+| Disposition | **Open. Proposal needed**: apply ancestry to the World Explorer, summary and event reads. Not implemented |
+| Reruns | none |
+| Remaining uncertainty | Which other event readers need ancestry; `effective_events` is the only ancestry-aware path tested |
+
+#### <a id="f-c22-038"></a>F-C22-038: Campaign Home shows the lifecycle code as the latest session's status
+
+| Field | Content |
+|---|---|
+| Found | S02, I3 and L7, C22-RC13, evidence S |
+| Reproduction | Open Home with an unstarted latest session |
+| Expected / actual | The session's progress. It read "Status: active" |
+| Severity | Low |
+| Class | defect |
+| Disposition | Fixed, T17 (`738511bd`): Not started, In progress or Completed; test fails before, passes after |
+| Reruns | Home as GM and PLAYER-A at RC14 |
+| Remaining uncertainty | The summary carries no planned date, so Home cannot say Scheduled; the API contract was not changed |
+
+F-C22-027 was not used.
+
+**Observations from the walkthrough, not graded and not changed.** Event wording shows `fully_identified` and lower-case component names, and an attunement event words an unchanged item line. Revision comparison shows field names and codes such as `canon_status`. The stale already-knows alert stays after Cancel. A scrolled comparison table has no keyboard focus stop (S04). Players see an area's searched and alarm levels. Origin notes are visible to anyone who can see the item. An archived item stays in the GM list. Organization Current status shows a change dated after the clock (F-C22-001). The portal shows no current location for a player character.
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
@@ -428,6 +672,11 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | C22-RC4 | T08 | portal suite, lint, build | 473 files, 6283 tests passed; lint and build passed |
 | C22-RC5 | T09 | portal suite, first run | 1 failed, 6283 passed (an assertion that expected `disabled`) |
 | C22-RC5 | T09 | portal suite after updating it, lint, type check | 473 files, 6284 passed; clean |
+| C22-RC6 to RC12 | T10 to T15 | affected portal and database tests | passed after each fix; each new test failed before its fix |
+| C22-RC13 | T16 | `ReviewPages.test.tsx`, type check, lint | 1 failed before; 31 passed after |
+| C22-RC13 | candidate | portal suite | 6290 passed, 1 failed (`ItemDefinitionPages.save.test.tsx`, saved status); that file alone 17 of 17. Intermittent, not fixed |
+| C22-RC14 | T17 | Home, landing, layout and navigation tests; type check; lint | 85 files, 1893 passed; clean |
+| C22-RC14 | candidate | full backend suite, `run_sharded_tests.py` | **10584 passed, 6 skipped**, 10590 executed, 22m33s (8 shards) |
 
 Historical reruns of carried evidence are in section 1.2.
 
@@ -453,3 +702,5 @@ S02 database runs (T01, T02):
 S02 browser runs (T03, T04): see [reproductions §1](p15-c22-s02-reproductions.md#1-environment) and [journeys §1](p15-c22-s02-journeys.md#1-environment). Ports 8011 (API) and 5183 (portal); Chrome 159.0.8154.58 headless; no assistive technology.
 
 For S02 onwards, record per run: PostgreSQL version and cluster (task-owned, loopback, disposable, every database variable set explicitly), API and portal ports (never 8000 or 5173), portal build, browser and AT versions, fixtures and substitutions (DR-8), and the artifact directory outside the repository ([plan section 7](p15-c22-release-verification-plan.md#7-slices-and-tasks)).
+
+S02 walkthrough (A to K and the rest of L): a fresh disposable instance, database `dnd_ai_ak` on the task cluster; API 8011 and production portal build 5183, rebuilt at each portal candidate; Chrome 159 headless driven by `playwright-core`; no assistive technology. See [journeys §1](p15-c22-s02-journeys.md#1-environment).

@@ -1,6 +1,6 @@
 # P15-C22-S02-T04: scripted real-browser journeys
 
-Evidence for [plan task T04](p15-c22-release-verification-plan.md#c22-s02-t04). **T04 is partly done.** Guide sections [L](first-campaign-acceptance.md#l-control-authoring-campaign-state-and-rediscovery-c11-to-c21) and M ran. Sections A to K, the walkthrough from an empty instance, did not run ([section 5](#5-not-run)).
+Evidence for [plan task T04](p15-c22-release-verification-plan.md#c22-s02-t04). Guide sections A to M have now run in a scripted browser. Sections [L](first-campaign-acceptance.md#l-control-authoring-campaign-state-and-rediscovery-c11-to-c21) and M ran first; sections A to K then ran from an empty instance, followed by the rest of L5 to L7, L9 and L11. Some steps are Blocked on owner decisions ([section 4](#4-failures-and-observations)).
 
 Results here are scripted evidence. They are not human, accessibility or assistive-technology evidence.
 
@@ -16,6 +16,8 @@ Results here are scripted evidence. They are not human, accessibility or assisti
 | Artifacts | Scripts, logs and screenshots in `dnd_ai_evidence_20261212/c22-s02/t04/`, outside the repository. No session-state file is kept there. Logs named `-run1` or `-before-fix` are earlier attempts |
 
 Evidence kinds: **S** is a portal journey in the browser. **D (HTTP)** is a request made from a signed-in browser session against the running API, used for the guide's API-only steps.
+
+The walkthrough of A to K and the completion of L used a second, fresh instance: database `dnd_ai_ak` on the same task cluster, started empty, with the same ports, portal build and browser. The portal was rebuilt at each portal candidate, C22-RC5 to RC14. The world is the guide's own (The Saltmarch, The Drowned Archive, Tide Watch). Scripts and logs are in `dnd_ai_evidence_20261212/c22-s02/ak/`. Setup steps with no screen were API requests from the signed-in browser.
 
 ## 2. Substitutions (DR-8)
 
@@ -73,16 +75,103 @@ All at RC5.
 | L2 | V-CTL-04 | D (HTTP) | **Passed** |
 | L3 | V-CTL-05 | D (HTTP) | **Passed.** Both controllers edit, each version attributed; nothing else carries the text; after revocation read and save are 404 |
 | L4 | V-AUT-01, 02 | D (HTTP) | **Passed.** Draft visible to its origin campaign only; origin rights end at publication; delegation and revocation behave; a hidden and an unknown id get the same edit refusal |
-| L5 | V-AUT-03 to 05 | D (HTTP) | **Partly run.** Campaign build listed only in its origin campaign and answered like an unknown one elsewhere; player refused portrayal. Not run: activating the campaign build in its origin campaign; the guide's `/npcs` and `/player-characters` legacy reads (the authoring reads and the session detail were read instead) |
-| L6 | V-MEC-01, 02, 08 | D (HTTP), S | **Partly run.** Tide Watch starts without mechanical state; hit points, temporary hit points, condition and active build stay isolated. Not run: equipped item (no possession in Tide Watch), correction, copy and seeding refusal (no route to call) |
-| L7 | V-MEC-03, 07 | S | **Partly run.** Bounds, stale second window (409, no value in the refusal), no build, encounter or GM command. Not run: reading the session log |
+| L5 | V-AUT-03 to 05 | D (HTTP) | **Partly run at RC5; completed**, see [3.6](#36-section-l-completion) |
+| L6 | V-MEC-01, 02, 08 | D (HTTP), S | **Partly run at RC5; completed**, see [3.6](#36-section-l-completion) |
+| L7 | V-MEC-03, 07 | S | **Partly run at RC5; completed**, see [3.6](#36-section-l-completion) |
 | L8 | V-MEC-04, 05 | S | **Passed.** No control before designation; only the designated condition; out-of-bounds resource change refused, not clamped |
-| L9 | V-MEC-06, 07 | S | **Partly run.** Equip and unequip; transfer refused; ownership unchanged. Not run: attune and end attunement (no item requiring attunement), an item not possessed, event inspection |
+| L9 | V-MEC-06, 07 | S | **Partly run at RC5; completed**, see [3.6](#36-section-l-completion) |
 | L10 | V-ACC-01, 02 | S | **Passed.** Pending change and keyed replay refused after revocation; operation deny blocks only operations; whole-character deny gives 404 to the player and, on the GM routes, to the GM |
-| L11 | V-EVT-01 | D (HTTP) | **Partly run.** Each campaign's mechanical event is 404 from the other, correction preview included; the narrative event is visible. Not run: lists, search and counts |
+| L11 | V-EVT-01 | D (HTTP) | **Partly run at RC5; completed**, see [3.6](#36-section-l-completion) |
 | L12 | V-KNW-01 to 05 | S | **Passed.** Paging, return by breadcrumb and Back with focus, publish, filter disabled under Archived and All, lost eligibility announced and restarted at page one, no filter for a player |
 
 L10's last two checks are the real-browser confirmation of the T05 correction ([F-C22-018](p15-c22-validation-record.md#f-c22-018)).
+
+### 3.5 Sections A to K
+
+All scripted browser (S). Personas are the accounts used.
+
+| Task | Candidate | Persona | Result | What was seen | Finding |
+|---|---|---|---|---|---|
+| A1 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| A2 | RC5 `fbb01462` | signed out, ADMIN | Passed | — | — |
+| A3 | RC5 `fbb01462` | disabled account | Passed | — | — |
+| B1 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| B2 | RC5 `fbb01462` | GM, PLAYER-A, PLAYER-B, OBSERVER | Passed | — | — |
+| C1 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| C2 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| C3 | RC5 `fbb01462` | ADMIN | Passed | Guide mismatch: the calendar is not on the world overview | — |
+| C4 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| D1 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| D2 | RC5 `fbb01462` | ADMIN | Passed | Guide mismatch: a label | — |
+| E1 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| E2 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| E3 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| E4 | RC5 `fbb01462` | ADMIN | Passed | Guide mismatch: a member with no role is not listed. Observation: Add member's Initial role defaults to Campaign Owner | — |
+| E5 | RC5 `fbb01462` | ADMIN | Passed | — | — |
+| E6 | RC5 `fbb01462` | GM | Passed | — | — |
+| E7 | RC5 `fbb01462` | GM | Passed | Guide mismatches | — |
+| F1 | RC5 `fbb01462` | GM | Passed | — | — |
+| F2 | RC5 `fbb01462` | GM | Passed except archive-parent step (Blocked) | The server accepted archiving a place with a live child; restored. ADR 0015 §5 states no guard | — |
+| F3 | RC5 `fbb01462` | GM | Passed | — | — |
+| F4 | RC5 `fbb01462` | GM | Passed | Guide step 3 is stale | — |
+| G1 | RC5 `fbb01462` | GM | Passed | — | — |
+| G2 | RC6 `dc6ab38e` | ADMIN | Failed at RC5, passed at RC6 | — | [F-C22-026](p15-c22-validation-record.md#f-c22-026) |
+| G3 | RC6 `dc6ab38e` | GM | Passed | — | — |
+| G4 | RC6 `dc6ab38e` | GM | Passed | — | — |
+| G5 | RC6 `dc6ab38e` | GM, PLAYER-A, OBSERVER | Passed | Guide note is stale | — |
+| G6 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed except restore-reason step (Blocked, Q-2) | A relationship restore collects no reason | — |
+| G7 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed | Guide mismatch: a public member is absent from the player roster without discovery | — |
+| H1 | RC6 `dc6ab38e` | GM | Passed | Guide expectation is stale (OD-C14-2 accepts a PC as an NPC participant) | — |
+| H2 | RC6 `dc6ab38e` | GM | Passed | Guide note: the unsaved-draft checks need a started session and ran after I1 | — |
+| H3 | RC6 `dc6ab38e` | GM | Passed | The player check ran in I5 | — |
+| H4 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed | Source detach has no confirmation | [F-C22-028](p15-c22-validation-record.md#f-c22-028) |
+| H5 | RC6 `dc6ab38e` | GM | Passed | — | — |
+| H6 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed | Players have no route view in the portal | — |
+| H7 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed | — | — |
+| H8 | RC6 `dc6ab38e` | GM | Passed | — | — |
+| H9 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed | — | — |
+| H10 | RC6 `dc6ab38e` | GM | Passed | — | — |
+| H11 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed | Detach has no confirmation | [F-C22-028](p15-c22-validation-record.md#f-c22-028) |
+| I1 | RC6 `dc6ab38e` | GM, PLAYER-A | Passed | — | — |
+| I2 | RC7 `779c9233` | GM, PLAYER-A | Failed at RC6, passed at RC7 | — | [F-C22-029](p15-c22-validation-record.md#f-c22-029) |
+| I3 | RC7 `779c9233` | GM, PLAYER-A, OBSERVER | Passed | The server's late-cause message cannot be reached in the browser: the list is filtered. Database/API coverage: `tests/database/test_api_campaign_clock.py` | — |
+| I4 | RC7 `779c9233` | GM | Passed | — | — |
+| I5 | RC7 `779c9233` | GM, PLAYER-A | Passed | — | — |
+| I6 | RC8 `28c1a8c4` | GM, PLAYER-A, PLAYER-B | Passed (steps 1–3 at RC7, 4–6 at RC8) | — | [F-C22-030](p15-c22-validation-record.md#f-c22-030) |
+| I7 | RC8 `28c1a8c4` | GM, PLAYER-A | Passed | — | — |
+| I8 | RC9 `b97ae6eb` | GM, PLAYER-A, PLAYER-B | Passed (steps at RC8, event wording at RC9) | Guide mismatch: the Run page award has no quantity | [F-C22-031](p15-c22-validation-record.md#f-c22-031) |
+| I9 | RC11 `b29dafd9` | GM, PLAYER-A | Passed; tracked-resource step Blocked | No tracked NPC resource can be established (RC9 to RC11) | [F-C22-032](p15-c22-validation-record.md#f-c22-032) |
+| I10 | RC11 `b29dafd9` | GM | Passed | Guide mismatch: the encounter page has no resulting-event links | — |
+| I11 | RC12 `7a681faa` | GM | Passed (walk at RC11, status at RC12) | Guide mismatch: no in-world session end label | [F-C22-033](p15-c22-validation-record.md#f-c22-033) |
+| J1 | RC12 `7a681faa` | GM, PLAYER-A | Passed | Guide mismatch: no Show archived toggle | — |
+| J2 | RC12 `7a681faa` | PLAYER-A, PLAYER-B, OBSERVER | Passed | — | — |
+| J3 | RC12 `7a681faa` | PLAYER-A, PLAYER-B, OBSERVER | Passed | — | — |
+| J4 | RC12 `7a681faa` | GM, PLAYER-A | Passed | Observation: the event reader's return link reads World | — |
+| J5 | RC12 `7a681faa` | ADMIN (guide says GM), PLAYER-A | Passed with a substitution | The preview needs `access.manage`; GM is refused | [F-C22-034](p15-c22-validation-record.md#f-c22-034) |
+| J6 | RC13 `82a86dae` | GM, PLAYER-A | Failed at RC12, passed at RC13 | — | [F-C22-035](p15-c22-validation-record.md#f-c22-035) |
+| J7 | RC13 `82a86dae` | GM, PLAYER-A | Passed except replacement link (Blocked) | Guide mismatches: no review-queue search; Load more not reachable with 12 items | [F-C22-036](p15-c22-validation-record.md#f-c22-036) |
+| J8 | RC13 `82a86dae` | PLAYER-A, PLAYER-B, OBSERVER, ADMIN | Passed | Scripted crawl and database checks; 0 marker hits | — |
+| J9 | RC13 `82a86dae` | PLAYER-A, OBSERVER, signed out | Passed | — | — |
+| K1 | RC13 `82a86dae` | GM, PLAYER-A | Passed except replacement link (Blocked) | — | [F-C22-036](p15-c22-validation-record.md#f-c22-036) |
+| K2 | RC13 `82a86dae` | GM, PLAYER-A | Passed | Cosmetic: a doubled full stop after Replaced by | — |
+| K3 | RC13 `82a86dae` | ADMIN, PLAYER-A | Failed for inherited events; other checks passed | Pre-branch parent events with no effects are absent in the branch | [F-C22-037](p15-c22-validation-record.md#f-c22-037) |
+| K4 | RC13 `82a86dae` | ADMIN, PLAYER-A | Passed | Guide mismatch: the primary timeline cannot be archived; a side timeline was used | — |
+| K5 | RC13 `82a86dae` | GM, ADMIN | Passed | — | — |
+| K6 | RC13 `82a86dae` | GM, ADMIN | Passed | — | — |
+| K7 | RC13 `82a86dae` | GM, ADMIN, PLAYER-A, PLAYER-B | Passed | Guide gap: it does not set up discovery; Viewer was granted first | — |
+| K8 | RC13 `82a86dae` | ADMIN (guide says GM), OBSERVER, PLAYER-A | Passed with a substitution | Same `access.manage` requirement as J5 | [F-C22-034](p15-c22-validation-record.md#f-c22-034) |
+
+### 3.6 Section L completion
+
+| Task | Candidate | Persona | Result | What was seen |
+|---|---|---|---|---|
+| L5 | RC13 `82a86dae` | ADMIN, GM, PLAYER-A | **Passed** | Campaign build listed and activated only in its origin campaign; from Tide Watch activation answered as for an unknown id; portrayal refused to the player (403) and its text absent from the other reads. Mara Voss substitutes for Ness Harbor. The guide's `/npcs` and `/player-characters` are the authoring reads; no other routes of those names exist |
+| L6 | RC13 `82a86dae` | ADMIN, GM | **Passed** | Tide Watch started with no state; hit points, temporary hit points, condition, build and equipped item stayed isolated; one correction changed Tide Watch only; legal ownership unchanged. Seeding and cross-campaign copy have no operation to call (see below) |
+| L7 | RC13 `82a86dae` | PLAYER-A, GM | **Passed** | Bounds, stale second window (409, no value in the refusal), 403 for build and encounter commands, attribution to the campaign. The controller form names no session, so the session record lists no events |
+| L9 | RC14 `738511bd` | PLAYER-A, GM | **Passed** | Equip, attune, end attunement, unequip; attunement offered only once fully identified; items not held are 404; transfer, award and ownership are 403; ownership unchanged; events inspected |
+| L11 | RC13 `82a86dae` | GM | **Passed** | All 33 of The Drowned Archive's own events: 404 from Tide Watch (read, reader, correction preview), absent from search, counts and Home; its narrative events stay readable. Tide Watch has no session, so there is no session activity to search |
+
+**What a browser cannot produce here.** Lineage seeding and cross-campaign copy have no command, route or screen (checked against the running API's operation list), so there is nothing to refuse, and no automated test asserts their absence. Tide Watch had no session, so L11 had no session activity to search. The I3 late-cause refusal cannot be reached because the list is filtered; the API test covers it.
 
 ## 4. Failures and observations
 
@@ -91,11 +180,23 @@ L10's last two checks are the real-browser confirmation of the T05 correction ([
 | [F-C22-023](p15-c22-validation-record.md#f-c22-023): the startup selector showed another campaign as chosen | Fixed, T08 (`d63fc73b`) |
 | [F-C22-024](p15-c22-validation-record.md#f-c22-024): **Load latest** lost focus | Fixed, T09 (`fbb01462`) |
 | [F-C22-025](p15-c22-validation-record.md#f-c22-025): leaving while the read-backs are held asks to discard input the server already saved | Observation; not changed |
+| [F-C22-026](p15-c22-validation-record.md#f-c22-026): Link a player lost the character | Fixed, T10 |
+| [F-C22-028](p15-c22-validation-record.md#f-c22-028): detach asks no confirmation | Owner question |
+| [F-C22-029](p15-c22-validation-record.md#f-c22-029): event page printed ids | Fixed, T11 |
+| [F-C22-030](p15-c22-validation-record.md#f-c22-030): claim stayed editable | Fixed, T12 |
+| [F-C22-031](p15-c22-validation-record.md#f-c22-031): item effects printed ids | Fixed, T13 |
+| [F-C22-032](p15-c22-validation-record.md#f-c22-032): untracked resource wording | Fixed, T14 |
+| [F-C22-033](p15-c22-validation-record.md#f-c22-033): session status code | Fixed, T15 |
+| [F-C22-034](p15-c22-validation-record.md#f-c22-034): guide account for preview | Guide defect |
+| [F-C22-035](p15-c22-validation-record.md#f-c22-035): comparison printed ids | Fixed, T16 |
+| [F-C22-036](p15-c22-validation-record.md#f-c22-036): no replacement link on world records | **Blocked**, owner question |
+| [F-C22-037](p15-c22-validation-record.md#f-c22-037): branch misses parent narrative events | **Open**, proposal needed |
+| [F-C22-038](p15-c22-validation-record.md#f-c22-038): Home status code | Fixed, T17 |
 
 ## 5. Not run
 
-- **Guide sections A to K** and every checklist row whose only S step is in them. Their ledger rows stay **Unexecuted**.
-- The parts marked "Not run" in section 3.
-- Zoom, narrow widths, keyboard-only operation and assistive technology (S04).
+- Blocked steps: F2 archive-parent, G6 restore reason, I9 tracked resource, J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)).
+- V-ENC-01 and V-DEF-09 member journeys; automated coverage only.
+- Zoom, narrow widths, keyboard-only operation, human sessions and assistive technology (S04).
 
-T04 and therefore S02 are not complete.
+S02 is not reviewed or accepted.
