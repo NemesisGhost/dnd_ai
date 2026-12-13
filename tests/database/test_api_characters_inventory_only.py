@@ -376,7 +376,10 @@ def test_a_revoked_grant_closes_the_inventory_again(
     w.grant(player, _INVENTORY, "allow")
     client = client_for(player)
     assert client.get(w.url("/inventory")).status_code == 200
-    db_connection.execute(text("UPDATE security.resource_grants SET revoked_at = now()"))
+    db_connection.execute(
+        text("UPDATE security.resource_grants SET revoked_at = now() WHERE campaign_id = :c"),
+        {"c": w.campaign_id},
+    )
     assert client.get(w.url("/inventory")).status_code == 404
     assert client.get(w.url()).status_code == 404
 
