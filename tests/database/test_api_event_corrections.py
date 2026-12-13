@@ -20,6 +20,14 @@ from tests.database.test_api_item_runtime import (
     transfer,
 )
 from tests.database.test_api_item_runtime import view as item_view
+from tests.database.test_api_knowledge_runtime import (
+    learn,
+    post,
+    published_claim,
+    published_npc,
+    published_place,
+    set_clock,
+)
 from tests.database.test_api_routes_travel import clock_at, pc, place
 
 pytestmark = pytest.mark.database
@@ -459,6 +467,27 @@ def test_the_event_view_describes_object_effects_without_ids(s: ContentSetup) ->
     moved = placed["inventory_entries.location"]
     assert moved["previous_name"] == "Carried by Aldric"
     assert moved["new_name"] == "Lying at The Long Hall"
+
+
+def test_the_event_view_words_who_learned_a_claim_and_where_it_is_public(s: ContentSetup) -> None:
+    set_clock(s)
+    claim = published_claim(s)
+    mira = published_npc(s)
+    hall = published_place(s)
+
+    def only_effect(response) -> dict:  # type: ignore[no-untyped-def]
+        assert response.status_code == 201, response.text
+        found = s.gm.get(events_url(s, response.json()["event_id"])).json()["effects"]
+        (effect,) = [e for e in found if e["component"].startswith("knowledge_")]
+        return effect
+
+    learned = only_effect(learn(s, claim, mira))
+    assert learned["new_name"] == "Aware: The duke is a vampire."
+
+    public = only_effect(
+        post(s, claim, "make-public", {"location_id": hall, "awareness_level": "rumored"})
+    )
+    assert public["new_name"] == "Rumored at Stonebridge"
 
 
 def test_an_effect_without_a_safe_reversal_refuses_the_correction(s: ContentSetup) -> None:
