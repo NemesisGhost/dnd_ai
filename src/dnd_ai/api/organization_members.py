@@ -77,6 +77,8 @@ def list_members_endpoint(
     return {
         "organization_id": str(result.organization_id),
         "status": result.status,
+        "status_effective": result.status_effective,
+        "status_takes_effect_later": result.status_takes_effect_later,
         # Member and office changes are relationship definitions (shared world canon): the
         # campaign editor must also hold the world Editor capability.
         "can_edit": editor and authoring.can_edit,

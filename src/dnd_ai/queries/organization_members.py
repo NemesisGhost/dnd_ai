@@ -13,14 +13,16 @@ against its period (`period_status`, the same derivation the character reader us
 category of its member, from which the route decides whether the name may link.
 """
 
+import json
 import uuid
 from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, text
 
+from dnd_ai.domain.event_corrections import CORRECTING_EVENT_TYPE
 from dnd_ai.domain.relationship_authoring import relationship_period_status
 
-from .campaign_clock import resolve_effective_clock, world_time_point
+from .campaign_clock import clock_display, resolve_effective_clock, world_time_point
 from .world_explorer import (
     WorldEntityVisibility,
     discoverable_entity_names,
@@ -50,6 +52,10 @@ class MemberRow:
 class OrganizationMembers:
     organization_id: uuid.UUID
     status: str | None
+    # The world time the latest recorded status takes effect at, and whether that is still after the
+    # route campaign's clock. The status itself is not projected to the clock.
+    status_effective: str | None
+    status_takes_effect_later: bool
     members: list[MemberRow] = field(default_factory=list)
     status_choices: list[tuple[str, str]] = field(default_factory=list)
     as_of: str | None = None
@@ -144,13 +150,48 @@ def list_organization_members(
         )
     status = connection.execute(
         text("""
-            SELECT st.code FROM campaign.organization_state os
+            SELECT st.code, e.world_time_id, et.code AS event_type
+            FROM campaign.organization_state os
             JOIN campaign.organization_statuses st
               ON st.organization_status_id = os.organization_status_id
+            LEFT JOIN narrative.events e ON e.event_id = os.last_event_id
+            LEFT JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
             WHERE os.timeline_id = :t AND os.organization_id = :o
         """),
         {"t": timeline_id, "o": organization_id},
-    ).scalar()
+    ).one_or_none()
+    effective_id = None if status is None else status.world_time_id
+    if status is not None and status.event_type == CORRECTING_EVENT_TYPE:
+        # The restored status takes effect when the record that set it says, not at the time of the
+        # event that was corrected.
+        effective_id = connection.execute(
+            text("""
+                SELECT e.world_time_id
+                FROM narrative.event_effects f
+                JOIN narrative.events e ON e.event_id = f.event_id
+                JOIN narrative.event_statuses es ON es.event_status_id = e.event_status_id
+                JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
+                WHERE e.timeline_id = :t AND f.target_entity_id = :o
+                  AND f.target_component = 'organization_status_id'
+                  AND f.new_value = CAST(:status AS jsonb)
+                  AND es.code = 'recorded' AND et.code <> :correction
+                ORDER BY e.created_at DESC, e.event_id
+                LIMIT 1
+            """),
+            {
+                "t": timeline_id,
+                "o": organization_id,
+                "status": json.dumps(str(status.code)),
+                "correction": CORRECTING_EVENT_TYPE,
+            },
+        ).scalar()
+    effective: str | None = None
+    takes_effect_later = False
+    if effective_id is not None:
+        effective = clock_display(connection, effective_id)
+        takes_effect_later = (
+            clock_key is not None and world_time_point(connection, effective_id)[0] > clock_key
+        )
     choices: list[tuple[str, str]] = []
     if include_private:
         choices = [
@@ -164,7 +205,9 @@ def list_organization_members(
         ]
     return OrganizationMembers(
         organization_id=organization_id,
-        status=None if status is None else str(status),
+        status=None if status is None else str(status.code),
+        status_effective=effective,
+        status_takes_effect_later=takes_effect_later,
         members=members,
         status_choices=choices,
         as_of=None if clock is None else clock.display,

@@ -9,7 +9,7 @@ from sqlalchemy import Connection, text
 from dnd_ai.domain.data_classification import replay_body
 from tests.authoring_support import AuthoringHarness, harness_fixture_factory
 from tests.content_support import ContentSetup
-from tests.database.test_api_campaign_clock import Times, _advance
+from tests.database.test_api_campaign_clock import Times, _advance, _branch_campaign
 
 pytestmark = pytest.mark.database
 
@@ -468,3 +468,77 @@ def test_a_correction_keeps_one_row_and_an_end_keeps_the_history_visible(s: Cont
     assert row["current"] is False and row["ended"] is not None and row["role"] == "Initiate"
     # A reader still sees the ended public stint.
     assert [m["member_name"] for m in members(s, guild, s.player)["members"]] == ["The Bank"]
+
+
+# F-C22-001, decision D-3: the status shown is the latest recorded one, with the world time it takes
+# effect at and whether that is still after the campaign's clock. It is not projected to the clock.
+
+
+def shown(s: ContentSetup, org: str, cid: str | None = None) -> tuple[object, object, object]:
+    response = s.gm.get(f"/campaigns/{cid or s.cid}/organizations/{org}/members")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    return body["status"], body["status_effective"], body["status_takes_effect_later"]
+
+
+@pytest.mark.parametrize(
+    ("clock_year", "status_year", "later"),
+    [(5, 3, False), (5, 5, False), (5, 9, True), (None, 9, False)],
+    ids=["before-the-clock", "at-the-clock", "after-the-clock", "no-clock"],
+)
+def test_the_latest_status_says_when_it_takes_effect(
+    s: ContentSetup, clock_year: int | None, status_year: int, later: bool
+) -> None:
+    guild = organization(s, "The Guild")
+    times = Times(s)
+    at = times.at(status_year)
+    if clock_year is not None:
+        assert _advance(s, times.at(clock_year), 0).status_code == 200
+    assert shown(s, guild) == (None, None, False)
+    assert status(s, guild, "dormant", None, at).status_code == 200
+    code_, effective, takes_effect_later = shown(s, guild)
+    assert (code_, takes_effect_later) == ("dormant", later)
+    assert str(status_year) in str(effective)
+
+
+def test_a_status_after_a_branch_clock_takes_effect_later(s: ContentSetup) -> None:
+    """A branch with no clock of its own reads its parent's, bounded by the branch point."""
+    guild = organization(s, "The Guild")
+    times = Times(s)
+    year2, year3, year4 = times.at(2), times.at(3), times.at(4)
+    assert _advance(s, year2, 0).status_code == 200
+    assert _advance(s, year4, 1).status_code == 200
+    branch = _branch_campaign(s, year2)
+
+    def set_in_branch(new: str, expected: str | None, time_id: str) -> None:
+        response = s.gm.post_raw(
+            f"/campaigns/{branch}/organizations/{guild}/status",
+            {"world_time_id": time_id, "new_status_code": new, "expected_status": expected},
+            key=s.gm.fresh_key(),
+        )
+        assert response.status_code == 200, response.text
+
+    set_in_branch("dormant", None, year3)
+    code_, effective, later = shown(s, guild, branch)
+    assert (code_, later) == ("dormant", True) and "3" in str(effective)
+    set_in_branch("banned", "dormant", year2)
+    assert shown(s, guild, branch)[::2] == ("banned", False)
+
+
+def test_a_voided_status_shows_the_earlier_status_and_its_own_time(s: ContentSetup) -> None:
+    guild = organization(s, "The Guild")
+    times = Times(s)
+    year1, year9 = times.at(1), times.at(9)
+    assert _advance(s, times.at(5), 0).status_code == 200
+    assert status(s, guild, "dormant", None, year1).status_code == 200
+    second = status(s, guild, "banned", "dormant", year9).json()
+    before = shown(s, guild)
+    assert (before[0], before[2]) == ("banned", True)
+    undone = s.gm.post_raw(
+        f"/campaigns/{s.cid}/events/{second['event_id']}/void",
+        {"reason": "Not banned"},
+        key=s.gm.fresh_key(),
+    )
+    assert undone.status_code == 200, undone.text
+    code_, effective, later = shown(s, guild)
+    assert (code_, later) == ("dormant", False) and "1" in str(effective)
