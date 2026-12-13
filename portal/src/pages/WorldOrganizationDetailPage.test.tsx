@@ -118,6 +118,17 @@ describe("WorldOrganizationDetailPage", () => {
         expect(screen.getByText("No public description recorded.")).toBeInTheDocument()
     })
 
+    it.each([
+        [false, "Active (effective Year 1490)"],
+        [true, "Active (takes effect at Year 1490)"],
+    ])("labels the latest recorded status with its time (later: %s)", async (later, shown) => {
+        renderPage({ ...organization, status_effective: "Year 1490", status_takes_effect_later: later })
+        await settled()
+        expect(screen.getByText("Latest recorded status")).toBeInTheDocument()
+        expect(screen.getByText(shown)).toBeInTheDocument()
+        expect(screen.queryByText("Current status")).toBeNull()
+    })
+
     it("shows the founding, dissolution and form of government the server returned", async () => {
         renderPage({
             ...organization,

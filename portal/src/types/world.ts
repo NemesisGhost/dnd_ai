@@ -141,6 +141,9 @@ export interface OrganizationDetail {
     headquarters: OrganizationLink | null
     religion: OrganizationLink | null
     status_code: string | null
+    // When the latest recorded status takes effect. Absent from an older server.
+    status_effective?: string | null
+    status_takes_effect_later?: boolean
     // Display text only, never a world-time id. Absent from an older server.
     founded?: string | null
     dissolved?: string | null

@@ -646,7 +646,7 @@ Use a throwaway database and your own ports. GM fixture: a published government 
 
 | Check | Result | Notes |
 |---|---|---|
-| The player opens R Council from World: Overview shows Type, Form of government, Current status and Founded; no GM notes and no identifiers | | |
+| The player opens R Council from World: Overview shows Type, Form of government, Latest recorded status and Founded; no GM notes and no identifiers | | |
 | **Members and offices** is a heading inside the page; the player's character (linked) shows its office and rank, the organization (linked) shows "No office recorded"; the ended stint says **Ended** and the future one **Not started**; *As of* names the clock | | |
 | The undiscoverable NPC, the private stint, any "Vacant" text and any count of hidden members are absent, also from the members response in the network panel; only the detail, lifecycle and members GETs are sent | | |
 | With the members request blocked, the section says "Members could not be loaded." with **Try again** and the rest of the page stays | | |

@@ -62,6 +62,74 @@ class OrganizationMembers:
     """The caller's effective timeline clock as display text, or `None` when it is unset."""
 
 
+@dataclass(frozen=True)
+class LatestStatus:
+    """The status most recently recorded for an organization, and when it takes effect."""
+
+    code: str | None
+    effective: str | None
+    takes_effect_later: bool
+
+
+def read_latest_status(
+    connection: Connection,
+    *,
+    timeline_id: uuid.UUID,
+    organization_id: uuid.UUID,
+    clock_key: int | None,
+) -> LatestStatus:
+    """`clock_key` is the sort key of the reading campaign's resolved clock, `None` without one."""
+    status = connection.execute(
+        text("""
+            SELECT st.code, e.world_time_id, et.code AS event_type
+            FROM campaign.organization_state os
+            JOIN campaign.organization_statuses st
+              ON st.organization_status_id = os.organization_status_id
+            LEFT JOIN narrative.events e ON e.event_id = os.last_event_id
+            LEFT JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
+            WHERE os.timeline_id = :t AND os.organization_id = :o
+        """),
+        {"t": timeline_id, "o": organization_id},
+    ).one_or_none()
+    effective_id = None if status is None else status.world_time_id
+    if status is not None and status.event_type == CORRECTING_EVENT_TYPE:
+        # The restored status takes effect when the record that set it says, not at the time of the
+        # event that was corrected.
+        effective_id = connection.execute(
+            text("""
+                SELECT e.world_time_id
+                FROM narrative.event_effects f
+                JOIN narrative.events e ON e.event_id = f.event_id
+                JOIN narrative.event_statuses es ON es.event_status_id = e.event_status_id
+                JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
+                WHERE e.timeline_id = :t AND f.target_entity_id = :o
+                  AND f.target_component = 'organization_status_id'
+                  AND f.new_value = CAST(:status AS jsonb)
+                  AND es.code = 'recorded' AND et.code <> :correction
+                ORDER BY e.created_at DESC, e.event_id
+                LIMIT 1
+            """),
+            {
+                "t": timeline_id,
+                "o": organization_id,
+                "status": json.dumps(str(status.code)),
+                "correction": CORRECTING_EVENT_TYPE,
+            },
+        ).scalar()
+    effective: str | None = None
+    takes_effect_later = False
+    if effective_id is not None:
+        effective = clock_display(connection, effective_id)
+        takes_effect_later = (
+            clock_key is not None and world_time_point(connection, effective_id)[0] > clock_key
+        )
+    return LatestStatus(
+        code=None if status is None else str(status.code),
+        effective=effective,
+        takes_effect_later=takes_effect_later,
+    )
+
+
 def list_organization_members(
     connection: Connection,
     *,
@@ -148,50 +216,9 @@ def list_organization_members(
                 category=world_category_for_type_code(str(r.member_type)),
             )
         )
-    status = connection.execute(
-        text("""
-            SELECT st.code, e.world_time_id, et.code AS event_type
-            FROM campaign.organization_state os
-            JOIN campaign.organization_statuses st
-              ON st.organization_status_id = os.organization_status_id
-            LEFT JOIN narrative.events e ON e.event_id = os.last_event_id
-            LEFT JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
-            WHERE os.timeline_id = :t AND os.organization_id = :o
-        """),
-        {"t": timeline_id, "o": organization_id},
-    ).one_or_none()
-    effective_id = None if status is None else status.world_time_id
-    if status is not None and status.event_type == CORRECTING_EVENT_TYPE:
-        # The restored status takes effect when the record that set it says, not at the time of the
-        # event that was corrected.
-        effective_id = connection.execute(
-            text("""
-                SELECT e.world_time_id
-                FROM narrative.event_effects f
-                JOIN narrative.events e ON e.event_id = f.event_id
-                JOIN narrative.event_statuses es ON es.event_status_id = e.event_status_id
-                JOIN narrative.event_types et ON et.event_type_id = e.event_type_id
-                WHERE e.timeline_id = :t AND f.target_entity_id = :o
-                  AND f.target_component = 'organization_status_id'
-                  AND f.new_value = CAST(:status AS jsonb)
-                  AND es.code = 'recorded' AND et.code <> :correction
-                ORDER BY e.created_at DESC, e.event_id
-                LIMIT 1
-            """),
-            {
-                "t": timeline_id,
-                "o": organization_id,
-                "status": json.dumps(str(status.code)),
-                "correction": CORRECTING_EVENT_TYPE,
-            },
-        ).scalar()
-    effective: str | None = None
-    takes_effect_later = False
-    if effective_id is not None:
-        effective = clock_display(connection, effective_id)
-        takes_effect_later = (
-            clock_key is not None and world_time_point(connection, effective_id)[0] > clock_key
-        )
+    latest = read_latest_status(
+        connection, timeline_id=timeline_id, organization_id=organization_id, clock_key=clock_key
+    )
     choices: list[tuple[str, str]] = []
     if include_private:
         choices = [
@@ -205,9 +232,9 @@ def list_organization_members(
         ]
     return OrganizationMembers(
         organization_id=organization_id,
-        status=None if status is None else str(status.code),
-        status_effective=effective,
-        status_takes_effect_later=takes_effect_later,
+        status=latest.code,
+        status_effective=latest.effective,
+        status_takes_effect_later=latest.takes_effect_later,
         members=members,
         status_choices=choices,
         as_of=None if clock is None else clock.display,

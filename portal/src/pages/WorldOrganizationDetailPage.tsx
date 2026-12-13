@@ -16,6 +16,15 @@ interface WorldOrganizationDetailPageProps {
     organization: OrganizationDetail
 }
 
+function latestStatus(organization: OrganizationDetail): string {
+    if (organization.status_code === null) return "Not recorded"
+    const status = humanizeCode(organization.status_code)
+    if (!organization.status_effective) return status
+    return organization.status_takes_effect_later
+        ? `${status} (takes effect at ${organization.status_effective})`
+        : `${status} (effective ${organization.status_effective})`
+}
+
 // The reading panels of an organization. Audience-safe: the server omits the GM-only notes, and a
 // parent, headquarters, or religion it names is present only if the caller may see it. Related
 // records are shown by name and linked, never by identifier; times are display text. A fact the
@@ -41,11 +50,8 @@ export function OrganizationPanels({
                             : []),
                         {
                             key: "status",
-                            label: "Current status",
-                            value:
-                                organization.status_code !== null
-                                    ? humanizeCode(organization.status_code)
-                                    : "Not recorded",
+                            label: "Latest recorded status",
+                            value: latestStatus(organization),
                         },
                         ...(organization.founded ? [{ key: "founded", label: "Founded", value: organization.founded }] : []),
                         ...(organization.dissolved

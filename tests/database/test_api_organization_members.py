@@ -501,6 +501,32 @@ def test_the_latest_status_says_when_it_takes_effect(
     assert str(status_year) in str(effective)
 
 
+@pytest.mark.parametrize(("status_year", "later"), [(3, False), (9, True)], ids=["past", "future"])
+def test_the_reader_says_when_the_latest_status_takes_effect(
+    s: ContentSetup, status_year: int, later: bool
+) -> None:
+    guild = organization(s, "The Guild")
+    times = Times(s)
+    at = times.at(status_year)
+    assert _advance(s, times.at(5), 0).status_code == 200
+
+    def read() -> tuple[object, object, object]:
+        response = s.gm.get(f"/campaigns/{s.cid}/world/organizations/{guild}")
+        assert response.status_code == 200, response.text
+        body = response.json()
+        return (
+            body["status_code"],
+            body.get("status_effective"),
+            body.get("status_takes_effect_later"),
+        )
+
+    assert read() == (None, None, False)
+    assert status(s, guild, "dormant", None, at).status_code == 200
+    code_, effective, takes_effect_later = read()
+    assert (code_, takes_effect_later) == ("dormant", later)
+    assert str(status_year) in str(effective)
+
+
 def test_a_status_after_a_branch_clock_takes_effect_later(s: ContentSetup) -> None:
     """A branch with no clock of its own reads its parent's, bounded by the branch point."""
     guild = organization(s, "The Guild")
