@@ -965,6 +965,14 @@ that already existed.
   `canon.edit` deny's contract in this slice is the public-profile draft's edit and read path
   only: character view tiers, inventory and other character authoring do not consult it
   (DEF-016, unfixed).
+
+  **What the whole-character deny removes** ([ADR 0021 §2.9](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)):
+  it removes the character's knowledge perspective and its bootstrap offer whatever the source, and
+  the GM routes that play the character (hit points, temporary hit points,
+  conditions, resources, location, builds and state initialization) answer the non-disclosing 404, judged
+  again by the request's final check. A `canon.edit` deny does none of this. Not yet settled: identity and
+  portrayal authoring, and campaign records that only name the character (C22 findings F-C22-019 and
+  F-C22-020).
 - **Portal: every target kind, both grantee kinds.** `ResourceTargetSelector`
   (new shared component) switches over target kind and reuses four existing
   read hooks, each fired only for the currently selected kind (never all

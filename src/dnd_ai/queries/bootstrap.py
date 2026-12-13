@@ -377,6 +377,8 @@ def get_session_bootstrap(connection: Connection, *, user_id: uuid.UUID) -> Sess
             for character_id, codes in access.character_capabilities.items()
             if codes
             and access.has_capability(_KNOWLEDGE_PERSPECTIVE_CAPABILITY, character_id=character_id)
+            # A whole-character deny removes the perspective (ADR 0021 section 2.9).
+            and not access.denies_whole_character(character_id)
         ]
         # One effective clock per campaign for every membership decision below.
         membership_clock = resolve_membership_clock(connection, timeline_id=access.timeline_id)

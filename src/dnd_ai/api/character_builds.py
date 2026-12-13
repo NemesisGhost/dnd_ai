@@ -94,6 +94,11 @@ _Plan = Annotated[AuthorizationPlan, Depends(get_authorization_plan)]
 _Key = Annotated[str | None, Depends(get_idempotency_key)]
 _Corr = Annotated[str | None, Depends(get_request_correlation_id)]
 _Edit = Annotated[AccessContext, Depends(require_campaign_capability("canon.edit"))]
+# The routes keyed by a character id also refuse a whole-character deny (ADR 0021 section 2.9).
+_CharacterEdit = Annotated[
+    AccessContext,
+    Depends(require_campaign_capability("canon.edit", deny_whole_character=True)),
+]
 
 _BASE = "/campaigns/{campaign_id}/authoring/characters/{character_id}"
 
@@ -189,7 +194,7 @@ def _gate(access: AccessContext, world_id: uuid.UUID) -> Any:
 
 @router.get(_BASE + "/builds")
 def list_builds_endpoint(
-    character_id: uuid.UUID, access: _Edit, connection: _Conn
+    character_id: uuid.UUID, access: _CharacterEdit, connection: _Conn
 ) -> dict[str, Any]:
     world_id = timeline_world_id(connection, access.timeline_id)
     view = get_character_builds(
@@ -332,7 +337,7 @@ def _run(
 def create_build_endpoint(
     character_id: uuid.UUID,
     body: CreateBuildRequest,
-    access: _Edit,
+    access: _CharacterEdit,
     plan: _Plan,
     connection: _Conn,
     idempotency_key: _Key,
@@ -409,7 +414,7 @@ def activate_build_endpoint(
     character_id: uuid.UUID,
     build_id: uuid.UUID,
     body: ActivateBuildRequest,
-    access: _Edit,
+    access: _CharacterEdit,
     plan: _Plan,
     connection: _Conn,
     idempotency_key: _Key,
@@ -450,7 +455,7 @@ def activate_build_endpoint(
 def initialize_state_endpoint(
     character_id: uuid.UUID,
     body: InitializeStateRequest,
-    access: _Edit,
+    access: _CharacterEdit,
     plan: _Plan,
     connection: _Conn,
     idempotency_key: _Key,

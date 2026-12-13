@@ -83,7 +83,10 @@ def enter_location_endpoint(
     campaign_id: uuid.UUID,
     character_id: uuid.UUID,
     body: EnterLocationRequest,
-    access: Annotated[AccessContext, Depends(require_campaign_capability(_CANON_EDIT_CAPABILITY))],
+    access: Annotated[
+        AccessContext,
+        Depends(require_campaign_capability(_CANON_EDIT_CAPABILITY, deny_whole_character=True)),
+    ],
     plan: _Plan,
     connection: Annotated[Connection, Depends(get_connection)],
     idempotency_key: Annotated[str | None, Depends(get_idempotency_key)],

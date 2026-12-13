@@ -484,6 +484,14 @@ class AccessContext:
             return True
         return baseline
 
+    def denies_whole_character(self, character_id: uuid.UUID) -> bool:
+        """Whether an active `campaign.view` deny names the character's entity (the whole-character
+        deny, stored under `entity_id` only). It tests the deny itself, not whether the caller holds
+        `campaign.view`. `has_capability` does not apply it to character-keyed capabilities: a
+        caller that plays or reads through the character asks here as well."""
+        effects = self.grant_effects.get(("entity_id", character_id), {})
+        return effects.get("campaign.view") == "deny"
+
     def resource_grant_targets(
         self, capability_code: str, field_name: str
     ) -> tuple[frozenset[uuid.UUID], frozenset[uuid.UUID]]:
