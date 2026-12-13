@@ -5,9 +5,11 @@ timeline only: an ancestor's or a sibling's event is absent here, the same as a 
 """
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, Row, text
 
 from dnd_ai.domain.character_builds import BUILD_COMPONENT
 from dnd_ai.domain.party_authoring import PARTY_MEMBERSHIP_COMPONENT
@@ -17,6 +19,33 @@ from .effect_disclosure import disclosure_params, effect_visible_sql, event_visi
 
 _LOCATION_COMPONENT = "current_location_id"
 _CLOCK_COMPONENT = "current_world_time_id"
+# Components whose value is an object holding record ids, worded by `_describe`.
+_OBJECT_COMPONENTS = frozenset(
+    {
+        "item_state",
+        "item_ownership",
+        "item_attuned",
+        "item_attunement_ended",
+        "inventory_entries.location",
+        "knowledge_learned",
+        "knowledge_public",
+    }
+)
+# The keys of those objects that name a record of the world (an entity).
+_ENTITY_KEYS = (
+    "holder_entity_id",
+    "container_id",
+    "location_id",
+    "owner_entity_id",
+    "character_id",
+    "knowledge_item_id",
+)
+_PLACEMENTS = (
+    ("holder_entity_id", "Carried by"),
+    ("container_id", "Inside"),
+    ("location_id", "Lying at"),
+)
+_UNAVAILABLE_RECORD = "an unavailable record"
 
 # How each id-valued effect component is named for a reader (portal reference §5.11: an id is never
 # printed). Every statement is bounded to the event's world, or for a party to the route campaign.
@@ -65,6 +94,66 @@ def _effect_names(
     return names
 
 
+def _describe(component: str, value: object, names: dict[uuid.UUID, str]) -> str | None:
+    """An object-valued effect in words; `None` for any other value (portal reference §5.11)."""
+    if component not in _OBJECT_COMPONENTS or not isinstance(value, dict):
+        return None
+
+    def name(key: str) -> str:
+        entity_id = _as_uuid(value.get(key))
+        return (
+            _UNAVAILABLE_RECORD if entity_id is None else names.get(entity_id, _UNAVAILABLE_RECORD)
+        )
+
+    if component == "item_state":
+        condition = value.get("condition_percentage")
+        parts = [
+            f"Quantity {value.get('quantity')}",
+            "no damage recorded" if condition is None else f"condition {condition}%",
+            "equipped" if value.get("is_equipped") else "not equipped",
+        ]
+        if value.get("is_destroyed"):
+            parts.append("destroyed")
+        return ", ".join(parts)
+    if component == "item_ownership":
+        return "no owner" if value.get("owner_entity_id") is None else name("owner_entity_id")
+    if component in ("item_attuned", "item_attunement_ended"):
+        return name("character_id")
+    if component == "inventory_entries.location":
+        for key, words in _PLACEMENTS:
+            if value.get(key) is not None:
+                return f"{words} {name(key)}"
+        return "Not placed"
+    level = str(value.get("awareness_level", "")).replace("_", " ").capitalize()
+    if component == "knowledge_public":
+        return f"{level} at {name('location_id')}"
+    return f"{level}: {name('knowledge_item_id')}"
+
+
+def _entity_names(
+    connection: Connection, effect_rows: Sequence[Row[Any]], world_id: uuid.UUID
+) -> dict[uuid.UUID, str]:
+    ids = {
+        entity_id
+        for f in effect_rows
+        if str(f.target_component) in _OBJECT_COMPONENTS
+        for value in (f.previous_value, f.new_value)
+        if isinstance(value, dict)
+        for key in _ENTITY_KEYS
+        if (entity_id := _as_uuid(value.get(key))) is not None
+    }
+    if not ids:
+        return {}
+    rows = connection.execute(
+        text(
+            "SELECT entity_id, canonical_name FROM core.entities "
+            "WHERE entity_id = ANY(CAST(:ids AS uuid[])) AND world_id = :w"
+        ),
+        {"ids": sorted(ids), "w": world_id},
+    )
+    return {r.entity_id: str(r.canonical_name) for r in rows}
+
+
 def _as_uuid(value: object) -> uuid.UUID | None:
     if not isinstance(value, str):
         return None
@@ -88,8 +177,9 @@ class EventEffectView:
     previous: object
     new: object
     application_status: str
-    # Readable names for an effect whose values are ids: a place, a clock time, a party or a build
-    # (None otherwise, or when the id does not resolve here). The raw values above are unchanged.
+    # Words for an effect whose values are ids or objects holding ids: a place, a clock time, a party,
+    # a build, or an item or knowledge change (None otherwise, or when a single id does not resolve
+    # here). The raw values above are unchanged.
     target_name: str | None = None
     previous_name: str | None = None
     new_name: str | None = None
@@ -179,8 +269,13 @@ def get_event_authoring_view(
         wanted.setdefault(component, set()).update(i for i in ids if i is not None)
     names = _effect_names(connection, wanted, campaign_id=campaign_id, world_id=row.world_id)
 
+    entities = _entity_names(connection, effect_rows, row.world_id)
+
     def named(entity_id: uuid.UUID | None, component: object) -> str | None:
         return None if entity_id is None else names.get((str(component), entity_id))
+
+    def worded(value: object, component: object) -> str | None:
+        return named(_as_uuid(value), component) or _describe(str(component), value, entities)
 
     effects = [
         EventEffectView(
@@ -192,8 +287,8 @@ def get_event_authoring_view(
             target_name=named(f.target_entity_id, f.target_component)
             if f.target_component == _LOCATION_COMPONENT
             else None,
-            previous_name=named(_as_uuid(f.previous_value), f.target_component),
-            new_name=named(_as_uuid(f.new_value), f.target_component),
+            previous_name=worded(f.previous_value, f.target_component),
+            new_name=worded(f.new_value, f.target_component),
         )
         for f in effect_rows
     ]

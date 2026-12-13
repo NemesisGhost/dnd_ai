@@ -12,6 +12,15 @@ from dnd_ai.domain.access import FOUNDRY_ACCESS_AUTH_METHOD, AuthenticatedPrinci
 from tests.authoring_support import AuthoringHarness, harness_fixture_factory
 from tests.content_support import ContentSetup
 from tests.database.test_api_campaign_clock import Times, _advance, _branch_campaign
+from tests.database.test_api_item_runtime import (
+    award,
+    homebrew_definition,
+    item,
+    op,
+    transfer,
+)
+from tests.database.test_api_item_runtime import view as item_view
+from tests.database.test_api_routes_travel import clock_at, pc, place
 
 pytestmark = pytest.mark.database
 
@@ -55,6 +64,10 @@ def correct(s: ContentSetup, event_id: str, replacement: dict, reason: str = "Wr
         {"reason": reason, "replacement": replacement},
         key=s.gm.fresh_key(),
     )
+
+
+def attuning_definition(s: ContentSetup) -> str:
+    return homebrew_definition(s, requires_attunement=True)
 
 
 def status_of(s: ContentSetup, event_id: str) -> str:
@@ -405,6 +418,47 @@ def test_the_event_view_names_the_records_an_effect_points_at(s: ContentSetup) -
     assert activated.status_code == 200, activated.text
     build = effect(activated.json()["event_id"])
     assert (build["previous_name"], build["new_name"]) == ("Fighter 1", "Fighter 2")
+
+
+def test_the_event_view_describes_object_effects_without_ids(s: ContentSetup) -> None:
+    """Item effects store objects holding record ids; the GM view words them (portal reference
+    section 5.11: raw UUIDs are never rendered)."""
+
+    def effects(event_id: str) -> dict:
+        found = s.gm.get(events_url(s, event_id)).json()["effects"]
+        return {e["component"]: e for e in found}
+
+    def token(response) -> tuple[str, dict]:  # type: ignore[no-untyped-def]
+        assert response.status_code == 200, response.text
+        current = item_view(s, sword["item_instance_id"])
+        return current["last_event_id"], effects(current["last_event_id"])
+
+    clock_at(s, 5)
+    holder = pc(s, "Aldric")
+    hall = place(s, "The Long Hall")
+    sword = item(s, "Rusty Sword", definition=attuning_definition(s))
+    item_id = sword["item_instance_id"]
+
+    last, given = token(award(s, item_id, holder))
+    assert given["inventory_entries.location"]["new_name"] == "Carried by Aldric"
+    assert given["item_ownership"]["new_name"] == "Aldric"
+
+    last, damaged = token(op(s, item_id, "damage", last, amount=30))
+    state = damaged["item_state"]
+    assert state["previous_name"] == "Quantity 1, no damage recorded, not equipped"
+    assert state["new_name"] == "Quantity 1, condition 70%, not equipped"
+
+    last, attuned = token(op(s, item_id, "attune", last, character_id=holder))
+    assert attuned["item_attuned"]["new_name"] == "Aldric"
+
+    clock_at(s, 6)
+    last, ended = token(op(s, item_id, "end-attunement", last))
+    assert ended["item_attunement_ended"]["previous_name"] == "Aldric"
+
+    _, placed = token(transfer(s, item_id, last, location_id=hall))
+    moved = placed["inventory_entries.location"]
+    assert moved["previous_name"] == "Carried by Aldric"
+    assert moved["new_name"] == "Lying at The Long Hall"
 
 
 def test_an_effect_without_a_safe_reversal_refuses_the_correction(s: ContentSetup) -> None:

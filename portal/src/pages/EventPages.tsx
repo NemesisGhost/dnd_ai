@@ -70,6 +70,11 @@ const COMPONENT_LABEL: Readonly<Record<string, string>> = {
     belief_willing_to_share: "Belief: willing to share",
     current_world_time_id: "Campaign time",
     organization_status_id: "Operational status",
+    item_state: "Item",
+    "inventory_entries.location": "Where it is",
+    item_ownership: "Owner",
+    item_attuned: "Attuned to",
+    item_attunement_ended: "Attunement ended",
     current_location_id: "Location",
 }
 
@@ -114,7 +119,11 @@ function side(value: unknown, name: string | null | undefined): string {
     if (name !== null && name !== undefined) {
         return name
     }
-    return typeof value === "string" && RECORD_ID.test(value) ? "an unavailable record" : show(value)
+    if (typeof value === "string" && RECORD_ID.test(value)) {
+        return "an unavailable record"
+    }
+    // An object the server did not word may hold ids.
+    return typeof value === "object" && value !== null ? "details not shown" : show(value)
 }
 
 // /app/:campaignId/events/new — record a narrative event (editors only).

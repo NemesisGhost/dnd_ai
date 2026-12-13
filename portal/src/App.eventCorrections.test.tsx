@@ -188,6 +188,27 @@ describe("event pages", () => {
     expect(screen.queryByText(/7a000000/)).toBeNull()
   })
 
+  it("shows the words for an object effect and never its ids", async () => {
+    const effect = (component: string, previousName: string | null, newName: string | null) => ({
+      component,
+      target_entity_id: "c1",
+      previous: { owner_entity_id: "7a000000-0000-4000-8000-000000000001" },
+      new: { owner_entity_id: "7a000000-0000-4000-8000-000000000002" },
+      application_status: "applied",
+      target_name: null,
+      previous_name: previousName,
+      new_name: newName,
+    })
+    server.on("GET", E, {
+      body: view({ effects: [effect("item_ownership", "Aldric", "no owner"), effect("some_later_component", null, null)] }),
+    })
+    server.on("GET", `${E}/correction-preview`, { body: preview() })
+    openApp("/app/mundivita/events/e1")
+    expect(await screen.findByText(/Owner: Aldric to no owner/)).toBeInTheDocument()
+    expect(screen.getByText(/some later component: details not shown to details not shown/)).toBeInTheDocument()
+    expect(screen.queryByText(/7a000000/)).toBeNull()
+  })
+
   it("explains why an event cannot be corrected and disables the actions", async () => {
     server.on("GET", E, { body: view() })
     server.on("GET", `${E}/correction-preview`, {
