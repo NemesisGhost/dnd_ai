@@ -19,6 +19,8 @@ import { MutationStatusMessage, StaleWriteNotice } from "./authoring/feedback"
 import { SelectField, TextAreaField } from "./authoring/fields"
 import { WorldTimePicker } from "./authoring/WorldTimePicker"
 import { StaleReadNotice } from "./StaleReadNotice"
+import { useReportUnsaved } from "./sessionRun/reportUnsaved"
+import type { ReportUnsaved } from "./sessionRun/reportUnsaved"
 import "./authoring/authoring.css"
 
 type Mode = "idle" | "advance" | "correct"
@@ -46,10 +48,13 @@ export function CampaignClockCard({
     campaignId,
     variant = "card",
     actionsVisible = true,
+    onUnsaved,
 }: {
     campaignId: string
     variant?: "card" | "compact"
     actionsVisible?: boolean
+    // Reports a half-entered advance or correction to the surrounding page's departure guard.
+    onUnsaved?: ReportUnsaved
 }) {
     const canEdit = useCampaignCapability(campaignId, "canon.edit")
     const clockUrl = clockPath(campaignId)
@@ -67,6 +72,11 @@ export function CampaignClockCard({
     const [pickerError, setPickerError] = useState<string | null>(null)
     const [causeId, setCauseId] = useState("")
     const [explanation, setExplanation] = useState("")
+    useReportUnsaved(
+        onUnsaved,
+        "clock",
+        mode !== "idle" && (timeId !== "" || causeId !== "" || explanation.trim() !== "") ? ["a campaign time"] : [],
+    )
 
     const state = kept
 

@@ -41,6 +41,9 @@ import { SECTIONS, panelHeadingId } from "../components/sessionRun/runStages"
 import type { SectionKey } from "../components/sessionRun/runStages"
 import { useRunNavigation } from "../components/sessionRun/useRunNavigation"
 import { useFocusOnSectionChange } from "../components/staged/useFocusOnSectionChange"
+import { UnsavedInputGuard } from "../components/staged/UnsavedInputGuard"
+import { isUnresolved, useReportUnsaved, useUnsavedRegistry } from "../components/sessionRun/reportUnsaved"
+import type { ReportUnsaved } from "../components/sessionRun/reportUnsaved"
 import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
 import { useAnnounceWhenRead, useConfirmedRefresh } from "../hooks/useConfirmedRefresh"
@@ -197,6 +200,9 @@ function RunBody({
     const [notice, setNotice] = useState<"started" | "ended" | null>(null)
     const canLog = actions.includes("log")
     const participants = session.participants ?? []
+    // Everything typed here and not yet sent, by section, for the page's one departure guard (F-C22-022).
+    // Sections and stages keep the path, so moving between them never asks; leaving the page does.
+    const unsaved = useUnsavedRegistry()
 
     // Move focus to the section heading when the section changes after arrival (a link, Back or
     // Forward), so a keyboard or screen reader user lands on the new content.
@@ -267,6 +273,7 @@ function RunBody({
                 refreshFailed={refreshFailed}
                 canLog={canLog}
                 reason={logReason}
+                onUnsaved={unsaved.report}
             />
         ),
         travel: (
@@ -282,10 +289,16 @@ function RunBody({
                 active={nav.section === "travel"}
                 eventHref={(id) => `${base(campaignId)}/events/${encodeURIComponent(id)}`}
                 showHeading={false}
+                onUnsaved={unsaved.report}
             />
         ),
         "award-item": canLog ? (
-            <AwardItemSection campaignId={campaignId} participants={participants} showHeading={false} />
+            <AwardItemSection
+                campaignId={campaignId}
+                participants={participants}
+                showHeading={false}
+                onUnsaved={unsaved.report}
+            />
         ) : (
             <p className="authoring-note">{whyNotPlayable(session, "award items")}</p>
         ),
@@ -321,6 +334,7 @@ function RunBody({
                 refreshFailed={refreshFailed}
                 onUnread={onUnread}
                 onEnded={() => setNotice("ended")}
+                onUnsaved={unsaved.report}
             />
         ) : (
             <>
@@ -361,7 +375,12 @@ function RunBody({
             {session.status_code !== "active" && session.status_code !== "archived" ? (
                 <p role="status">This session is not active, so it cannot be started or changed.</p>
             ) : null}
-            <CampaignClockCard campaignId={campaignId} variant="compact" actionsVisible={nav.stage === "run"} />
+            <CampaignClockCard
+                campaignId={campaignId}
+                variant="compact"
+                actionsVisible={nav.stage === "run"}
+                onUnsaved={unsaved.report}
+            />
             <RunStageNav current={nav.stage} hrefFor={nav.stageHref} linkState={nav.linkState} />
             <div className="staged-workspace">
                 <div className="session-run__layout">
@@ -381,6 +400,7 @@ function RunBody({
                                     refreshFailed={refreshFailed}
                                     onUnread={onUnread}
                                     onStarted={() => setNotice("started")}
+                                    onUnsaved={unsaved.report}
                                 />
                             ) : null}
                             {notice === "started" ? (
@@ -397,6 +417,7 @@ function RunBody({
                     </div>
                 </div>
             </div>
+            <UnsavedInputGuard unsaved={unsaved.labels} />
         </>
     )
 }
@@ -412,6 +433,7 @@ function StartControl({
     refreshFailed,
     onUnread,
     onStarted,
+    onUnsaved,
 }: {
     campaignId: string
     session: CampaignSessionDetail
@@ -420,10 +442,12 @@ function StartControl({
     refreshFailed: boolean
     onUnread: (message: string, then?: () => void) => void
     onStarted: () => void
+    onUnsaved: ReportUnsaved
 }) {
     const { reload } = useSession()
     const announce = useAnnounce()
     const [timeId, setTimeId] = useState("")
+    useReportUnsaved(onUnsaved, "start", timeId !== "" ? ["a start time"] : [])
     const mutation = useAuthoringMutation<void, PlayReceipt>({
         scopeKey: `start-session:${session.session_id}:${session.row_version ?? 0}`,
         request: (_unused, ctx) =>
@@ -616,6 +640,7 @@ function LogSection({
     refreshFailed,
     canLog,
     reason,
+    onUnsaved,
 }: {
     campaignId: string
     session: CampaignSessionDetail
@@ -624,6 +649,7 @@ function LogSection({
     refreshFailed: boolean
     canLog: boolean
     reason: string
+    onUnsaved: ReportUnsaved
 }) {
     const { reload } = useSession()
     const announce = useAnnounce()
@@ -668,6 +694,14 @@ function LogSection({
         read: refetch,
         pageStale: refreshFailed,
     })
+    // A recorded entry clears the form; until then the text (and an attempt whose answer is awaited or
+    // was lost, even after Clear) is unsaved.
+    useReportUnsaved(onUnsaved, "log", [
+        ...(isUnresolved(mutation.status) ? ["a log entry whose result is not known"] : []),
+        ...(entry.trim() !== "" ? ["a log entry"] : []),
+        ...(details.trim() !== "" ? ["GM notes"] : []),
+        ...(timeId !== "" && entry.trim() === "" && details.trim() === "" ? ["a log entry time"] : []),
+    ])
     // The text in the form differs from an entry that may already have been recorded.
     const [earlierFirst, setEarlierFirst] = useState(false)
     const error = mutation.status.kind === "error" ? mutation.status.error : null
@@ -780,6 +814,7 @@ function EndControl({
     refreshFailed,
     onUnread,
     onEnded,
+    onUnsaved,
 }: {
     campaignId: string
     session: CampaignSessionDetail
@@ -788,12 +823,18 @@ function EndControl({
     refreshFailed: boolean
     onUnread: (message: string, then?: () => void) => void
     onEnded: () => void
+    onUnsaved: ReportUnsaved
 }) {
     const { reload } = useSession()
     const announce = useAnnounce()
     const [open, setOpen] = useState(false)
     const [timeId, setTimeId] = useState("")
     const [recap, setRecap] = useState("")
+    // Cancelling the confirmation keeps what was typed in it, so it stays unsaved until the session ends.
+    useReportUnsaved(onUnsaved, "end", [
+        ...(recap.trim() !== "" ? ["a recap"] : []),
+        ...(timeId !== "" ? ["an end time"] : []),
+    ])
     const mutation = useAuthoringMutation<void, PlayReceipt>({
         scopeKey: `end-session:${session.session_id}:${session.row_version ?? 0}`,
         request: (_unused, ctx) =>

@@ -19,6 +19,8 @@ import { ReferenceCombobox } from "./authoring/ReferenceCombobox"
 import type { ReferenceOption } from "./authoring/ReferenceCombobox"
 import { WorldTimePicker } from "./authoring/WorldTimePicker"
 import { TravelHistory } from "./sessionRun/SessionActivity"
+import { isUnresolved, useReportUnsaved } from "./sessionRun/reportUnsaved"
+import type { ReportUnsaved } from "./sessionRun/reportUnsaved"
 import "./authoring/authoring.css"
 
 const NOTE_MAX = 4000
@@ -42,6 +44,8 @@ interface Props {
     eventHref?: (eventId: string) => string | null
     // False when a surrounding panel supplies the section heading.
     showHeading?: boolean
+    // Reports a journey typed and not yet recorded to the page's departure guard.
+    onUnsaved?: ReportUnsaved
 }
 
 const CODE_MESSAGE: Readonly<Record<string, string>> = {
@@ -83,6 +87,7 @@ export function TravelSection({
     active = true,
     eventHref,
     showHeading = true,
+    onUnsaved,
 }: Props) {
     const Wrapper = showHeading ? "section" : "div"
     return (
@@ -96,6 +101,7 @@ export function TravelSection({
                     refetch={refetch}
                     refreshFailed={refreshFailed}
                     active={active}
+                    onUnsaved={onUnsaved}
                 />
             ) : (
                 <p className="authoring-note">{reason}</p>
@@ -121,7 +127,8 @@ function TravelForm({
     refetch,
     refreshFailed,
     active,
-}: Pick<Props, "campaignId" | "sessionId" | "participants" | "refetch" | "active"> & {
+    onUnsaved,
+}: Pick<Props, "campaignId" | "sessionId" | "participants" | "refetch" | "active" | "onUnsaved"> & {
     refreshFailed: boolean
 }) {
     const { reload } = useSession()
@@ -139,6 +146,9 @@ function TravelForm({
     const [noteProblem, setNoteProblem] = useState<string | null>(null)
     // What the last accepted request did, kept on screen until the next attempt.
     const [outcome, setOutcome] = useState<TravelReceipt | null>(null)
+    // The destination and party of the last recorded journey: they stay in the form afterwards, so on their
+    // own they are not unsent input.
+    const [recorded, setRecorded] = useState<{ destination: string; party: string } | null>(null)
     const routes = useAuthoringResource<{ items: RouteItem[] }>(
         routesPath(campaignId, destination?.id ?? "00000000-0000-0000-0000-000000000000"),
     )
@@ -156,9 +166,10 @@ function TravelForm({
         scopeKey: `travel:${sessionId}`,
         holdUnresolved: true,
         request: (body, ctx) => recordSessionTravel(campaignId, sessionId, body, ctx),
-        onSuccess: async (receipt) => {
+        onSuccess: async (receipt, body) => {
             setOutcome(receipt)
             if (receipt.changed) {
+                setRecorded({ destination: body.destination_location_id, party: body.party_id ?? "" })
                 // Only what the command consumed is cleared; the destination and party stay.
                 setChosen([])
                 setRoute("")
@@ -182,6 +193,18 @@ function TravelForm({
         read: refetch,
         pageStale: refreshFailed,
     })
+    const keptFromRecorded =
+        recorded !== null && (destination?.id ?? "") === recorded.destination && party === recorded.party
+    const typed =
+        chosen.length > 0 ||
+        route !== "" ||
+        note.trim() !== "" ||
+        timeId !== "" ||
+        ((destination !== null || party !== "") && !keptFromRecorded)
+    useReportUnsaved(onUnsaved, "travel", [
+        ...(isUnresolved(mutation.status) ? ["a journey whose result is not known"] : []),
+        ...(typed ? ["a journey"] : []),
+    ])
     const error = mutation.status.kind === "error" ? mutation.status.error : null
     const explained = error?.code ? (CODE_MESSAGE[error.code] ?? null) : null
     const reloadNeeded = error?.code != null && RELOAD_CODES.has(error.code)
