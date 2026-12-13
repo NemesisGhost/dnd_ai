@@ -47,7 +47,7 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 | L-E6 | Record the world's named times | E6 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
 | L-E7 | Advance and correct the campaign clock (before any session) | E7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
 | L-F1 | Places: a region, a settlement and a building | F1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
-| L-F2 | Every other location category, and the hierarchy guards | F2 | see task | Unexecuted | — | — | Passed except archive-parent step (Blocked) | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
+| L-F2 | Every other location category, and the hierarchy guards | F2 | see task | Unexecuted | — | — | Passed except archive-parent step (Blocked) | — | — | C22-RC5 @ fbb01462 | — | Run as GM; Guide step 3 corrected in S02-T24 (ADR 0015 items 5 and 6): the archive is allowed; the blocked step is to be rerun against the corrected expectation |
 | L-F3 | Organizations and a religion | F3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
 | L-F4 | The NPC: Archivist Sella | F4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
 | L-G1 | Two player characters | G1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
@@ -60,14 +60,14 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 | L-H1 | Schedule both sessions and prepare Session 1's participants | H1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
 | L-H2 | Staged navigation of the Run page | H2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
 | L-H3 | The quest: Recover the Lost Ledger | H3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
-| L-H4 | Knowledge claims, review and publication | H4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | F-C22-028 | Run as GM, PLAYER-A |
+| L-H4 | Knowledge claims, review and publication | H4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | F-C22-028 | Run as GM, PLAYER-A; Guide step 8 corrected in S02-T24: detach asks no confirmation |
 | L-H5 | The dungeon: The Cellar Vaults | H5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
 | L-H6 | A route between Hollowmere and The Archive | H6 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
 | L-H7 | Item definitions | H7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
 | L-H8 | Item instances: Brass Token and Tide Charm | H8 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
 | L-H9 | NPC portrayal for Archivist Sella | H9 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
 | L-H10 | Prepare the Vault dispute encounter | H10 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
-| L-H11 | Provenance across typed records | H11 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | F-C22-028 | Run as GM, PLAYER-A |
+| L-H11 | Provenance across typed records | H11 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | F-C22-028 | Run as GM, PLAYER-A; Guide corrected in S02-T24: detach asks no confirmation |
 | L-I1 | Start the session; the log; the world-time bar | I1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
 | L-I2 | Record a manual event, void it, correct another | I2 | see task | Unexecuted | — | — | Failed at RC6, passed at RC7 | — | — | C22-RC7 @ 779c9233 | F-C22-029 | Run as GM, PLAYER-A |
 | L-I3 | Advance the clock with a cause and a member-safe explanation | I3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC7 @ 779c9233 | — | Run as GM, PLAYER-A, OBSERVER |
@@ -83,7 +83,7 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 | L-J2 | Member-safe session roster | J2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa | — | Run as PLAYER-A, PLAYER-B, OBSERVER |
 | L-J3 | Knowledge as a player and as the observer | J3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa | — | Run as PLAYER-A, PLAYER-B, OBSERVER |
 | L-J4 | World browse, counts and navigation state | J4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa | — | Run as GM, PLAYER-A |
-| L-J5 | Member preview | J5 | see task | Unexecuted | — | — | Passed with a substitution | — | — | C22-RC12 @ 7a681faa | F-C22-034 | Run as ADMIN (guide says GM), PLAYER-A |
+| L-J5 | Member preview | J5 | see task | Unexecuted | — | — | Passed with a substitution | — | — | C22-RC12 @ 7a681faa | F-C22-034 | Run as ADMIN (guide says GM), PLAYER-A; Guide corrected in S02-T24: the previewer is the campaign owner; the GM refusal is to be checked (T29) |
 | L-J6 | Revision history and comparison | J6 | see task | Unexecuted | — | — | Failed at RC12, passed at RC13 | — | — | C22-RC13 @ 82a86dae | F-C22-035 | Run as GM, PLAYER-A |
 | L-J7 | Review queue and the general lifecycle | J7 | see task | Unexecuted | — | — | Passed except replacement link (Blocked) | — | — | C22-RC13 @ 82a86dae | F-C22-036 | Run as GM, PLAYER-A |
 | L-J8 | Privacy sweep: UI and returned data, plus read-only database corroboration | J8 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as PLAYER-A, PLAYER-B, OBSERVER, ADMIN |
@@ -95,7 +95,7 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 | L-K5 | Validation, stale writes and uncertain retries | K5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as GM, ADMIN |
 | L-K6 | CSRF, signed-out writes and authority revoked mid-edit | K6 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as GM, ADMIN |
 | L-K7 | Prepare Session 2, including the "undiscovered participant" variant | K7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as GM, ADMIN, PLAYER-A, PLAYER-B |
-| L-K8 | Targeted claim grants and preview agreement | K8 | see task | Unexecuted | — | — | Passed with a substitution | — | — | C22-RC13 @ 82a86dae | F-C22-034 | Run as ADMIN (guide says GM), OBSERVER, PLAYER-A |
+| L-K8 | Targeted claim grants and preview agreement | K8 | see task | Unexecuted | — | — | Passed with a substitution | — | — | C22-RC13 @ 82a86dae | F-C22-034 | Run as ADMIN (guide says GM), OBSERVER, PLAYER-A; Guide corrected in S02-T24: the previews are the campaign owner's; the GM refusal is to be checked (T29) |
 | L-L1 | Assign, replace and revoke control | L1 | see task | Unexecuted | — | Passed | — | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
 | L-L2 | Delegate assign-control to an assistant GM | L2 | see task | Unexecuted | — | Passed | — | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
 | L-L3 | Controller player profile | L3 | see task | Unexecuted | — | Passed | — | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
