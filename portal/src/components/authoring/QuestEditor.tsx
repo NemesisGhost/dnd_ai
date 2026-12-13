@@ -248,10 +248,7 @@ export function QuestStructureEditor({ campaignId, view, options, refreshing, re
         onSuccess: async () => {
             const done = pending.current
             pending.current = null
-            setConfirmedPanel(sentPanel.current)
-            sentPanel.current = null
             const outcome = await refetch()
-            setConfirmedPanel(null)
             done?.after()
             if (outcome === "ok" && done?.message) announce(done.message)
             if (done?.focusId) focusLater([done.focusId], done.origin)
@@ -261,18 +258,12 @@ export function QuestStructureEditor({ campaignId, view, options, refreshing, re
     const busy = mutation.status.kind === "pending"
     const error = mutation.status.kind === "error" ? mutation.status.error : null
     const serverField = error ? fieldForErrorCode(error.code) : null
-    // The open form as the server confirmed it, while the quest is read back: it is not unsent input.
-    const sentPanel = useRef<Panel | null>(null)
-    const [confirmedPanel, setConfirmedPanel] = useState<Panel | null>(null)
     const panelDirty =
         panel === null
             ? false
             : panel.kind === "stage"
-              ? !sameStage(panel.values, confirmedPanel?.kind === "stage" ? confirmedPanel.values : panel.initial)
-              : !sameObjective(
-                    panel.values,
-                    confirmedPanel?.kind === "objective" ? confirmedPanel.values : panel.initial,
-                )
+              ? !sameStage(panel.values, panel.initial)
+              : !sameObjective(panel.values, panel.initial)
     useUnsavedReport(
         onUnsaved,
         "structure",
@@ -312,8 +303,6 @@ export function QuestStructureEditor({ campaignId, view, options, refreshing, re
         after: () => void = () => {},
         focusId: string | null = null,
     ) {
-        // Only a command that saves the open form closes it; any other leaves the form's input unsent.
-        sentPanel.current = after === closePanel ? panel : null
         pending.current = { message, after, focusId, origin: document.activeElement }
         setRemovalNote(false)
         mutation.submit(command)

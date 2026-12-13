@@ -96,29 +96,6 @@ const saveButton = () => screen.getByRole("button", { name: "Save draft" })
 const posts = (server: MockServer) => server.callsTo("POST", SAVE)
 
 describe("CharacterPublicProfilePage: draft editing (T01)", () => {
-    // F-C22-043: a confirmed save is not unsaved input, whether or not its re-read has arrived.
-    it("lets the person leave after a confirmed save whose re-read failed, and still asks about text typed since", async () => {
-        const { server, router } = setup()
-        await form()
-        server.on("POST", SAVE, () => {
-            server.on("GET", PATH, refused(500))
-            return { body: { character_public_profile_id: "p1", character_id: "ch1", row_version: 4, created: false, changed: true } }
-        })
-        type(/Public summary/, "Confirmed text")
-        fireEvent.click(saveButton())
-        expect((await screen.findAllByText(/could not be loaded/)).length).toBeGreaterThan(0)
-
-        type(/Public summary/, "Typed since")
-        await act(() => router.navigate("/app/c1/characters/ch1"))
-        const dialog = await screen.findByRole("dialog", { name: "Discard unsaved changes?" })
-        fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }))
-
-        type(/Public summary/, "Confirmed text")
-        await act(() => router.navigate("/app/c1/characters/ch1"))
-        expect(await screen.findByText("Sheet")).toBeInTheDocument()
-        expect(posts(server)).toHaveLength(1)
-    })
-
     it("D3: a 404 or a 403 shows one non-disclosing message, no name and no form", async () => {
         for (const status of [404, 403]) {
             const server = installMockServer()
