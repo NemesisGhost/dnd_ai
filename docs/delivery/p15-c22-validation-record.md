@@ -2,7 +2,7 @@
 
 **Opened by P15-C22-S01-T03 (Sonnet, 2026-12-12)** under the [C22 plan](p15-c22-release-verification-plan.md). Written for: the slice reviewers and whoever runs S02 to S05.
 
-This record holds C22 candidates, results, findings, reruns and environments. Entries are added, never rewritten. **No product check has been run, and nothing is tested, accepted or deferred.** The [checklist](p15-c22-validation-checklist.md) lists the checks; the [ledger](acceptance-ledger.md#c22-run-candidate-c22-rc1) holds guide-task results.
+This record holds C22 candidates, results, findings, reruns and environments. Entries are added, never rewritten. **At opening, no product check had run. S02 results and the bounded review below now record executed checks; S02 remains incomplete and no release acceptance or deferral is implied.** The [checklist](p15-c22-validation-checklist.md) lists the checks; the [ledger](acceptance-ledger.md#c22-run-candidate-c22-rc1) holds guide-task results.
 
 ## 1. Candidate log
 
@@ -22,6 +22,9 @@ This record holds C22 candidates, results, findings, reruns and environments. En
 | **C22-RC12** | `7a681faa` | F-C22-033 (T15) | session pages, `utils/sessionStatus.ts`, test | unchanged | affected tests; I11 status |
 | **C22-RC13** | `82a86dae` | F-C22-035 (T16) | `ReviewPages.tsx` and its test | unchanged | portal suite; J6 |
 | **C22-RC14** | `738511bd` | F-C22-038 (T17) | `HomePage.tsx`, `utils/sessionStatus.ts`, test | unchanged | affected portal tests; Home as GM and PLAYER-A; full backend suite |
+
+
+**Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
 
 ### 1.1 The RC1 pin
 
@@ -76,7 +79,9 @@ Run at `67ca32aa`, range `591a19ba..67ca32aa`, on 2026-12-12.
 
 A to K and L results keep the candidate they ran on. They are carried to RC14 because each later correction touches only the page or view it names, and the checks that use it were rerun at that candidate (the rerun set in the candidate log). T17 changes one line of Campaign Home, which was read again as GM and PLAYER-A; T11 and T13 change how event effects are worded, and no earlier result depends on that wording.
 
-`SavedRefreshFailedNotice` is also used by the Run page, campaign settings, archived campaigns and the participant form. Its T09 change has unit evidence there and no scripted journey.
+`SavedRefreshFailedNotice` is also used by the Run page, campaign settings, archived campaigns and the participant form. Its T09 change has unit evidence there and no scripted recovery journey.
+
+**Review limit on carry (2026-12-13).** The disjoint-file reasons explain why the unchanged Worlds and startup-preference behaviors are plausible, but do not waive plan §2.3's shared-primitive rule. T09 changes a shared retry/focus primitive. M1 and A–K/L were exercised after it; M2, M3 and the T03 reproductions retain their earlier candidate results. Their blanket carry to RC14 is not accepted as satisfying that rule: rerun those earlier scripted selections at the current candidate, or obtain an explicit amendment/disposition, before claiming the shared-change rerun obligation complete. Unit tests and full-suite passes do not substitute for the required scripted evidence. This is a pending verification obligation, not a demonstrated application defect or a reason to stop unrelated validation.
 
 ## 2. Results by checklist row
 
@@ -657,6 +662,32 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 F-C22-027 was not used.
 
 **Observations from the walkthrough, not graded and not changed.** Event wording shows `fully_identified` and lower-case component names, and an attunement event words an unchanged item line. Revision comparison shows field names and codes such as `canon_status`. The stale already-knows alert stays after Cancel. A scrolled comparison table has no keyboard focus stop (S04). Players see an area's searched and alarm levels. Origin notes are visible to anyone who can see the item. An archived item stays in the GM list. Organization Current status shows a change dated after the clock (F-C22-001). The portal shows no current location for a player character.
+
+### 3.14 Independent review of S02 work so far (Codex, 2026-12-13)
+
+**Scope and disposition.** Reviewed baseline `fe24d5b0631f4c44eb23d0f20d73244aceff6b26` through `c23eab1963ab5bb23ccf1d435c999c725cd1c012` (22 commits), including T01–T04's recorded execution and every correction T05–T17, including T07 and T13's separate test commit. This is the owner's requested review of an unfinished slice, not a passing whole-slice gate. **Implemented corrections: PASS WITH VERIFICATION LIMITS; no new executable defect found. Whole S02: INCOMPLETE; no slice acceptance, checkpoint preparation or PR eligibility.** The initial checkout was clean at an older synchronized head; after fetching, this review checkout was fast-forwarded to the requested remote head. Baseline ancestry, tracking equality and clean tracked worktree were verified there. No implementation or test change remains.
+
+**Correction assessment.**
+- T05 applies the existing whole-character deny to the named GM mechanics/build routes and Knowledge perspectives without extending the unsettled identity/aggregate policies. The route requirement captures the character and rejudges the deny in the final authorization snapshot; the real final-check test confirms rollback and no footprint. Public Knowledge remains available without a denied private perspective.
+- T06 locks the access-group row before resolving its immutable status lookup, preserving lock order and the distinctions between missing, inactive, repeat deactivation and reactivation. The command and HTTP race selections passed. T07 scopes grant revocation to its test campaign and preserves the refusal assertions.
+- T08/T10 preserve selection identity for a missing startup choice and the character named by the access link. T09 uses `aria-disabled` plus an explicit click guard so the focused retry remains mounted and cannot start duplicate reads; the two adapted claim-page assertions remain discriminating. This is unit/jsdom evidence here, not human keyboard or AT evidence.
+- T11/T13 resolve names only after filtering effect rows by origin disclosure; names are world-bounded and party names route-campaign-bounded. Raw payloads and correction authority remain unchanged. T12 locks the claim fields immediately after a confirmed Knowledge action without replacing an unsaved claim draft. T14's unavailable-resource wording remains non-disclosing. T15/T17 distinguish session progress from lifecycle and label archived sessions. T16's comparison formatting hides record identifiers while retaining reference changes; the server diff flattens authored snapshots to scalar leaf changes, so the scalar formatter matches the supported response shape.
+
+**Evidence and substitutions.** The historical backend and portal full-suite results remain implementer evidence at their recorded candidates, including every failure and rerun. The RC14 source/test trees equal the reviewed records head. New event-name lookups are server changes, so RC3 backend evidence is not carried through them; the separately recorded RC14 full backend run supplies later broad evidence. The review's bounded checks below are independent, not a repetition or certification of those full runs. See §1.4 for the outstanding shared-primitive carry obligation and the candidate identity clarification above.
+
+J5/K8's preview requires `access.manage` (Access Control §3r); ADMIN is therefore a technically valid preview caller, and a canon.edit-only GM's refusal is expected. The substitution does not establish GM-only access, general persona equivalence, or owner approval under DR-8. Seeded and API setup, fulfilled statuses, absent operations, and browser-impossible subcases retain their stated evidence limits. The external Windows browser scripts/screenshots were unavailable in this checkout; no browser journey was independently replayed. Their reported results are carried as reported, not promoted to independent or human evidence.
+
+**F-C22-037.** Its classification as an open accepted-contract defect is supported: ENTITY_LIFECYCLE §9 promises parent narrative events through the branch point; Explorer and event-authoring reads use exact timeline predicates instead. This differs from campaign-local mechanics and unresolved typed-state inheritance (F-C22-015/P16). A proposal should inventory reader ancestry and correction rules while preserving branch cutoffs, effect attribution and audience/deny filters. This review authorizes no architecture change, new scope, deferral or acceptance of the defect. Size alone is not a new policy exception.
+
+**Independent verification.** At the reviewed executable tree, the nine-file changed/adjacent portal selection passed **394 tests**. The independent T10 mutation replaced the linked-character reset with the first character; its regression failed at the wrong selected value (1 failed, 87 skipped). Before/restored SHA-256 `e94d2755d8bb80a2811dc8b6109172e863c1ca3c86af13c2a08872673359a318`; mutated SHA-256 `8d7ad4aa57d9c72cc325b968834f9968b53c5a0f7990e0dbbaaf9bdda6bb3d03`. The restored focused test passed (1 passed, 87 skipped). TypeScript and targeted ESLint passed.
+
+The five-file database selection (`test_release_branch_state`, `test_release_group_race`, `test_release_deny_matrix`, `test_api_event_corrections`, `test_api_characters_inventory_only`) passed **74 tests**, with one upstream Starlette warning, on a verified task-owned PostgreSQL **18.1 UTF8** cluster (supported major 18), loopback port 55441. The data directory was `/workspace/scratch/e93c582be02c/pg-review/c22-s02-contained-data`; no owner/development server was used. The additional `test_event_origin_visibility.py` / `test_api_event_explanations.py` selection passed **38 tests**, with the same warning, on that task-owned cluster; it was stopped by the command exit trap after each successful selection. Both selections use fresh session test databases provisioned and dropped by the repository fixtures.
+
+Initial reviewer environment attempts remain separate: the first cluster start failed because Unix-domain sockets were prohibited; two independently launched pytest attempts could not reach the server across tool process scopes (each **2 passed, 72 setup errors**). They establish no product failure. The successful contained run started, tested and stopped the cluster within one tool process scope with Unix sockets disabled. Logs are outside the repository under `/workspace/scratch/e93c582be02c/pg-review/`.
+
+**Review documentation checks.** Documentation/link checker, `uv lock --check`, plain and CRLF-aware whitespace checks passed. Checklist and ledger product results were not changed. Only this record, the checkpoint plan and work register were edited. No exact-head CI was sought: no C22 PR is open and the workflow does not run on this branch alone.
+
+**Remaining work.** Finish the unblocked checklist rows in journeys §5, fulfill the shared-change scripted reruns, and reconcile guide/persona substitutions before a completed-slice review. Keep policy-dependent checks individually blocked, F-C22-037 open, S04 human/accessibility/AT separate, and historical intermittent/configuration/timing failures unexplained unless new evidence establishes a cause. No full suite, owner acceptance, PR, merge, activation or additional product work was performed by this review.
 
 ## 4. Rerun log
 

@@ -1,9 +1,9 @@
 # P15-C22 checkpoint plan: integrated GM campaign release validation
 
-**Status (revision 2, Opus, 2026-12-12): governing plan for the whole checkpoint. Nothing has been executed, tested, accepted or deferred.**
+**Status: governing revision-2 plan; S01 reviewed, S02 validation in progress and independently assessed in part (§11.12). S02 is incomplete; no release acceptance or deferral is implied.**
 - Revision 2 applies the owner's scope clarification of 2026-12-12 (§1.1). C22 validates the integrated P15 release **and** makes focused corrections for demonstrated validation failures. Revision 1's "no code in C22" rule and automatic D/P15-C24 routing are superseded and preserved in §12.
 - Every implementation checkpoint C01–C21 is merged (C21: PR #91, `591a19ba4738a17fc29e2ee42d1420b2f99b190c`, [C21 plan §12.14](p15-c21-knowledge-rediscovery-plan.md#1214-merge-verification-and-bookkeeping-opus-2026-12-12)). Merged is not accepted.
-- **S01 (validation checklist and candidate) can start now.** No slice waits on an owner decision; individual checks that depend on an open question are marked blocked and the rest proceed (§6).
+- **S01 has passed with verification limits; S02 remains in progress.** No slice waits on an owner decision; individual checks that depend on an open question are marked blocked and the rest proceed (§6).
 - This plan grants no acceptance, approves no risk and approves no deferral.
 
 **Baseline:** `phase15/completion` at `0ecc2a86` (revision 1 of this plan, documentation only). Its executable tree equals the C21 merge `591a19ba`. Migration head: `166_self_manageable_conditions`. Preserved ignored items: the `.tmp` scratch-cluster directories. The untracked `portal/probe-review-useKnowledgeItems.ts` that revision 1 preserved was already absent when revision 2 began (the worktree showed no untracked file); this revision did not remove it.
@@ -582,3 +582,13 @@ Superseded by the owner clarification of 2026-12-12. Kept as history; nothing in
 - **State:** **not complete.** The walkthrough and section L have run. No S02 result is recorded for V-PUB-01 to 06, V-FEAT-03 to 06 and 08 to 11, V-EVT-04, V-ENC-01 to 03, V-PIL-01 to 03, V-DEF-01 to 04, 07 to 09, V-GATE-03 and V-GATE-07; some are blocked on a decision and some are touched by the walkthrough or the full suite, but none was assessed against its own expectation. F-C22-037 (a branch campaign does not see the parent's earlier narrative events) is **open** and needs a proposal. No human, accessibility or assistive-technology check ran (S04).
 - **Blocked on an owner decision:** F-C22-004 (DEF-016), 006, 007, 008, 015, 019, 020, 022, 025, 028 and 036, restore reason (Q-2), and whether archiving a place with live places should be refused (F2) ([findings](p15-c22-validation-record.md#3-findings-log)).
 - **Review:** no independent review has run. No acceptance, PR or merge.
+
+### 11.12 Independent review of S02 work so far (Codex, 2026-12-13)
+
+Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c999c725cd1c012`, including all T05–T17 corrections and associated tests. **Implemented corrections: PASS WITH VERIFICATION LIMITS; whole S02: INCOMPLETE.** This is the requested assessment of unfinished work, not the completed-slice review gate. No new executable defect was found. The [validation record §3.14](p15-c22-validation-record.md#314-independent-review-of-s02-work-so-far-codex-2026-12-13) records source findings, independent checks, setup failures, mutation/restoration evidence and limits.
+
+- Independent checks: 394 portal tests; 74 database tests plus 38 event-origin/explanation tests on a task-owned PostgreSQL 18.1 UTF8 cluster; restored T10 regression 1 passed; TypeScript and targeted ESLint passed. Documentation checker, lockfile and plain/CRLF-aware whitespace checks passed. Cluster stopped; no broad-suite rerun.
+- Carry needs completion under §2.3: T09 changes a shared retry/focus primitive; pre-T09 M2/M3 and T03 scripted results retain their old revisions and do not themselves fulfill the shared-change rerun obligation. Complete those selections at the current candidate or obtain an explicit amendment/disposition. RC10 is a historical test-only revision of RC9, not a new executable tree; later candidate labels are retained for reference integrity.
+- J5/K8 need `access.manage`; ADMIN exercises that accepted preview boundary but does not establish a canon.edit-only GM result or owner-approved persona equivalence. External browser artifacts were unavailable here; no browser, human, zoom or AT run was repeated.
+- F-C22-037 remains an open accepted-contract defect, distinct from campaign-local mechanics/P16 material-state work. A scoped proposal can inventory ancestry-aware readers and correction constraints; nothing is implemented or deferred by this review.
+- Next: continue unblocked journeys §5 checks and the pending reruns; leave only policy-dependent checks blocked. S02 completion/review, checkpoint preparation, PR, owner acceptance and merge remain outstanding. No integration, new feature, PR, merge or activation was begun.
