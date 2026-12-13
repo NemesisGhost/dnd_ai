@@ -47,7 +47,7 @@ Evidence methods: **H** human/manual in the portal · **S** scripted real-browse
 | TC-35 | Relationships and participant perspectives | T | Definitions (world) vs runtime (campaign) | G6 | H, A | TC-35 | tests/database/test_api_relationship_authoring, test_api_relationships |
 | TC-36 | Organization members, offices, operational status | T | — | G7 | H, A | TC-36 | tests/database/test_api_organization_members, test_api_organization_reader |
 | TC-37 | Routes and travel | T | Fresh session; clock untouched | H6, I4 | H, A | TC-37 | tests/database/test_api_routes_travel, test_api_session_travel, test_travel_concurrency |
-| TC-38 | NPC portrayal, runtime, privacy | T | Resource positive variant Blocked | H9, I9 | H, A | TC-38 | tests/database/test_api_npc_portrayal, test_npc_portrayal_concurrency |
+| TC-38 | NPC portrayal, runtime, privacy | T | Resource positive variant needs administrative tracking (OD-C18-1 (a)) | H9, I9 | H, A | TC-38 | tests/database/test_api_npc_portrayal, test_npc_portrayal_concurrency |
 | TC-39 | World-owned item definitions, generic seed protection | T | World-gated | H7 | H, A | TC-39 | tests/database/test_api_item_definitions |
 | TC-40 | Item instances: award, transfer, equip, custody | D+T | Instance exception; owner inventory via character nav (CP-5) | H8, I8, G5 | H, A | TC-40 | tests/database/test_api_items, test_api_item_runtime, test_api_characters_inventory |
 | TC-41 | Item quantity, damage/repair, attunement, destruction | N | Fresh Charm/session | I8 | H, A | TC-41 | tests/database/test_api_item_runtime, test_item_runtime_concurrency, test_api_item_corrections |
@@ -103,7 +103,7 @@ Evidence methods: **H** human/manual in the portal · **S** scripted real-browse
 | 31.browse | TC-31 | Archive browse Active/Archived/All, eligibility, paging (CP-7) | K2 | gm, player_a |
 | 31.archived-direct | TC-31 | Archived claim direct read by audience member (DR-1) | K2 | player_a |
 | 31.supersede | TC-31 | Supersede, replacement inherits no knowers | K2 | gm |
-| 38.resource-positive | TC-38 | Positive NPC resource adjustment (no supported fixture) — expected Blocked | I9 | gm |
+| 38.resource-positive | TC-38 | Positive NPC resource adjustment (tracking begins only by the internal command, OD-C18-1 (a)) — Blocked without it | I9 | gm |
 | 38.resource-refusal | TC-38 | Missing tracked-resource refusal | I9 | gm |
 | 40.owner-inventory | TC-40 | Owner inventory reachable via character nav (CP-5) | G5/I8 | player_a |
 | 40.viewer-inventory | TC-40 | Viewer inventory-only view (CP-6) | Companion SR-M15 | observer |
@@ -292,7 +292,7 @@ Evidence methods: **H** human/manual in the portal · **S** scripted real-browse
 
 | Item | Disposition |
 |---|---|
-| TC-38 positive NPC resource spend/restore | **Blocked by design** (`38.resource-positive`): no supported pre-tracked NPC fixture. Do not insert a row by SQL or claim a pass from the refusal. |
+| TC-38 positive NPC resource spend/restore | `38.resource-positive`: no route begins tracking. Only the internal command of [OD-C18-1 option (a)](p15-c18-conditions-resources-cutover-plan.md#103-owner-decision-od-c18-1-recorded-option-a-2026-12-07) does; **Blocked** where an operator has not run it. Do not insert a row by SQL or claim a pass from the refusal. |
 | TC-31 deprecated-claim state | No supported way to create a deprecated claim; record **Blocked** unless the owner supplies one. |
 | TC-41 full attunement-limit setup | Exercises one attune/transfer/end cycle; the limit-exceeded case needs several attuned items — record separately or **Blocked**. |
 | TC-22 undiscovered participant, TC-58 grants, TC-48 replay | Need **API-ONLY** requests (documented UI gaps); listed on the task and in the ledger as API-ONLY. |

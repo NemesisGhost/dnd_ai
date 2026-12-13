@@ -6,7 +6,7 @@ Use the [work register](work-register.md) for current disposition. Dated instruc
 
 > **Status: every task and variant below starts UNEXECUTED.** This guide is a test specification, not evidence. Nothing here has been passed by a human. Automated and scripted results are recorded separately in the [results ledger](acceptance-ledger.md) and never change a human result. Historical markings in [PHASE14_15_MANUAL_TESTING.md (historical)](https://github.com/NemesisGhost/dnd_ai/blob/53416d5/docs/PHASE14_15_MANUAL_TESTING.md) are preserved and are **not** fresh passes.
 
-> **C22 reconciliation (P15-C22-S01-T02, 2026-12-12).** This guide now also serves the C22 run on candidate `C22-RC1`. Tasks K3 and K7 were corrected to accepted contracts, K1 and K2 cite the approved published-history rule, G6 carries an open-question note, and section L adds the behaviors delivered by C11 to C21. The code, schema and database names in the header above and in the environment document are the CP-11 baseline; C22 runs on a task-owned disposable stack ([C22 plan](p15-c22-release-verification-plan.md#7-slices-and-tasks)). No task here has been run for C22.
+> **C22 reconciliation (P15-C22-S01-T02, 2026-12-12).** This guide now also serves the C22 run on candidate `C22-RC1`. Tasks K3 and K7 were corrected to accepted contracts, K1 and K2 cite the approved published-history rule, G6, G7, E4, H2, I9, J7 and K1 carry the owner's C22 decisions of 2026-12-13, and section L adds the behaviors delivered by C11 to C21. The code, schema and database names in the header above and in the environment document are the CP-11 baseline; C22 runs on a task-owned disposable stack ([C22 plan](p15-c22-release-verification-plan.md#7-slices-and-tasks)). No task here has been run for C22.
 
 Companion documents (all under `docs/`):
 
@@ -313,6 +313,7 @@ Each task lists: **Goal**; **Account** (window and the layer of authority being 
   3. **Non-disclosure of the lookup.** With the same control look up `disabled` and `nobody.here`. Expect the **same** neutral result ("No eligible account found for that login name.") for both — it must not reveal that `disabled` exists or is inactive. Then look up `gm` (already a member): same neutral result.
   4. **Assign roles** on the Access page for each membership: `gm` → **GM**; `player_a` → **Player**; `player_b` → **Player**; `observer` → **Observer**. Record each membership id in the Record register (do not record invitation material).
   5. ⟲ each invitee: reload **Campaigns** and open the campaign. Compare against Expect.
+- **C22 (decision D-4):** while the one-time link is on screen, or an issue is unanswered, leaving the Invitations page asks first; **Dismiss token** ends the question. A lost answer says the portal cannot tell whether the invitation was issued and points to the outstanding list. After a reload a second issue can create a second invitation: that is the recorded risk, not a failure of this task.
 - **Expect:** Invitation acceptance and adding a member give membership only; the role makes the difference. GM sees campaign authoring links; Players see player projections and no authoring; Observer sees read access with no character selector choices and no authoring. Nobody has a character perspective yet.
 - **Compare (four layers together):** GM now has campaign role GM + world roles Editor/Reviewer but **only** the Player system role → still no New world, no Platform accounts, no campaign **creation**.
 - **Creates → later:** memberships; role assignments; G2 adds character relationships.
@@ -481,13 +482,14 @@ All authoring is done as **⟲ GM** unless stated. World records live in the cam
   6. ⟲ PLAYER-A: open the same records and relationships; search the response for the marker.
 - **Expect:** Five kernel kinds save typed fields and roles atomically; wrong role shapes are excluded or refused; archived relationships take no new reaction changes; the player sees no private interpretation and no GM controls.
 - **Refs:** TC-35. **Ledger:** L-G6.
-- **C22 note:** whether restoring a relationship must collect a reason is open (Q-2, [C22 plan section 6.3](p15-c22-release-verification-plan.md#63-open-questions-for-the-owner-now)). This task is left as written; record what the screen offers and mark only the restore-reason step Blocked.
+- **C22 (decision D-2):** Restore opens a confirmation dialog that requires a reason, and the restore audit keeps it ([plan section 6.7](p15-c22-release-verification-plan.md#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13)). A blank reason is refused; cancel restores nothing.
 
 ### Task G7 — Organization members and offices
 - **Goal:** Public roster vs hidden membership; status is event-backed.
 - **Account:** GM. **Start:** Hollowmere Council → **Members and offices**.
 - **Steps:** Add Archivist Sella: office `Keeper`, rank `Senior`, Known to public **Yes**. Add Tobin Reed with Known to public **No**. Edit Sella's office/rank in the relationship editor; save. Set a different offered operational status at T2; read its event. ⟲ PLAYER-A: read the roster and status. ⟲ GM: end Tobin's membership at a valid later time; compare current vs historical roster.
 - **Expect:** Public office/rank are in the player's roster; Tobin (not public) is absent and absent from the response; status is a timeline-state event, not a definition status overwrite; history stays coherent; archived targets cannot receive new memberships.
+- **C22 (decision D-3):** the Members and offices card says **Latest recorded status** with its effective world time, and "takes effect at …" instead when that time is after the campaign clock. It is the latest recording, not the status at the clock: a later recording with an earlier effective time replaces it. Record a status dated after the clock once to see the note.
 - **Refs:** TC-36. **Ledger:** L-G7.
 
 ---
@@ -518,6 +520,7 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
   2. Type a draft Session log entry and GM notes, select Travel choices, an Award recipient and a half-entered Advance time. Switch sections and stages and come back.
   3. Browser Back/Forward; reload `?section=travel`; open `?section=bogus`; follow each breadcrumb link.
 - **Expect:** Exactly one section visible at a time with its heading; unsaved inputs survive section changes and Back/Forward; reload selects the requested valid section; an invalid section resolves to the default without an extra Back entry; breadcrumb Sessions → Session 1 → Run session works; the roster section is present on Prepare.
+- **C22 (decision D-11b, and F-C22-022 and F-C22-025):** leaving the Run page (another route, a reload) with typed input the server does not hold asks first; input the server confirmed does not ask. While a log entry or journey has no answer yet, the question says it "may not have been saved". Keyboard, focus and 200% and 400% zoom of the Run page remain the human session's.
 - **Refs:** TC-23 · CP-3. **Ledger:** L-H2.
 
 ### Task H3 — The quest: Recover the Lost Ledger
@@ -531,6 +534,7 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
   5. Add Archivist Sella as a participant (offered role); add outcome code `success`, name `Ledger recovered`, an offered category, reward kind Other `A council favour`. Edit the outcome; remove and re-add the reward.
   6. Submit, approve and publish. ⟲ PLAYER-A: open the quest and inspect the response.
 - **Expect:** Order and metadata persist; the cycle is rejected and the valid dependency stays; references are published/authorized; publishing with missing required parts fails with an actionable explanation. The player response omits the GM notes and the GM-only objective; defining the quest activates nothing and awards nothing.
+- **C22 (decision D-11a):** the GM's quest list has no party selector; quest progress offers Everyone and each associated party, and players get a party selector. This is the accepted arrangement.
 - **Refs:** TC-26. **Ledger:** L-H3.
 
 ### Task H4 — Knowledge claims, review and publication
@@ -713,9 +717,9 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
 ### Task I9 — NPC runtime: hit points, condition, location, resources
 - **Goal:** Tracked state commands with causal events.
 - **Account:** GM. **Start:** Archivist Sella's World page → **Run this NPC**.
-- **Steps:** HP change `-3` (expect 17); add an offered condition with source `Salt rot`; remove it; move to Hollowmere at an available time. Open **Resources**: expect "None tracked"; select an offered resource and try Change `-1`: refused (no tracked row), state unchanged. Do **not** claim a positive resource pass. ⟲ PLAYER-A: try the NPC controls and her portrayal address.
-- **Expect:** HP becomes 17 with a causal event; condition/location operations succeed; the missing-resource refusal is explained and nothing is initialized by adjustment; players cannot operate NPC controls. The positive NPC resource spend/restore variant is **Blocked** (no supported pre-tracked NPC fixture) unless the owner supplies one.
-- **Refs:** TC-38.3–4. **Ledger:** L-I9; 38.resource-refusal, 38.resource-positive (expected Blocked).
+- **Steps:** HP change `-3` (expect 17); add an offered condition with source `Salt rot`; remove it; move to Hollowmere at an available time. Open **Resources**: expect "None tracked"; select an offered resource and try Change `-1`: refused (no tracked row), state unchanged. ⟲ PLAYER-A: try the NPC controls and her portrayal address.
+- **Expect:** HP becomes 17 with a causal event; condition/location operations succeed; the missing-resource refusal is explained and nothing is initialized by adjustment; players cannot operate NPC controls. The positive NPC resource spend/restore variant needs a tracked row, which no route creates: under [OD-C18-1 option (a)](p15-c18-conditions-resources-cutover-plan.md#103-owner-decision-od-c18-1-recorded-option-a-2026-12-07) only the internal command `track_character_resource` begins tracking. Run it only where an operator has begun tracking that way and recorded it; otherwise the variant is **Blocked**. Never insert a row by SQL.
+- **Refs:** TC-38.3–4. **Ledger:** L-I9; 38.resource-refusal, 38.resource-positive (Blocked unless tracking was begun as above).
 
 ### Task I10 — Run, finish, discard and abort encounters
 - **Goal:** Vault dispute completes; two disposable encounters end other ways.
@@ -800,6 +804,7 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
   5. Exercise category/status/search filters and **Load more** when available.
   6. ⟲ PLAYER-A: no Review navigation; type `/app/<C>/review`.
 - **Expect:** Queue counts and results agree with server state; every confirmation is clear and cancel changes nothing; supersession/archive preserve records and history; physical deletion is limited to the eligible draft and returns to a valid list; the player sees no review/lifecycle management and no draft content.
+- **C22 (decision D-9):** "follow the replacement link" applies to places, organizations and religions, on their reader and in the editors' Publication section; the link appears only when the reader may open the replacement. The item and character readers show none.
 - **Refs:** TC-47. **Ledger:** L-J7.
 
 ### Task J8 — Privacy sweep: UI and returned data, plus read-only database corroboration
@@ -845,6 +850,7 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
 - **Account:** GM, then PLAYER-A.
 - **Steps:** Create and publish `Old Pier` and `New Pier`; supersede Old Pier with New Pier. Create and publish `Sunken Reef`, and an organization `Reef Watch` with headquarters Sunken Reef, published. Create draft `Harbor Draft`. Archive Sunken Reef with a reason. ⟲ PLAYER-A: (a) open `Harbor Draft` by its URL; (b) open Sunken Reef from Reef Watch's headquarters link and by its prior URL; (c) open Old Pier (superseded) and follow its replacement; (d) look for archived records in World browse and try `lifecycle=archived`/archive browsing. Compare (a) with `00000000-0000-4000-8000-000000000001`.
 - **Expect (amended expectation):** The **draft** is the same not-available response as a missing id with no title/summary flash. The **archived and superseded published** records remain readable *by reference where already visible* (Reef via Reef Watch; Old Pier with its replacement link) as read-only history; they do not appear in ordinary lists or archive browsing for a player. Admin sees true statuses.
+- **C22 (decision D-9):** Old Pier's reader says "Replaced by" with a link to New Pier for anyone who may open New Pier.
 - **Refs:** TC-10 (**amended per DR-1**) · TC-31 (archived claims, in K2) · NV scenarios. **Ledger:** L-K1; 10.draft, 10.archived.
 - **Source of the amended expectation:** DR-1 in the [work register](work-register.md) (keep [entity lifecycle §3.3](../ENTITY_LIFECYCLE.md#33-read-side-visibility): published history stays readable by reference). Records [first-history](work-register.md#first-history).
 

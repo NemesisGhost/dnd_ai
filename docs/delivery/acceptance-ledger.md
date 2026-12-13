@@ -335,7 +335,7 @@ These were executed during CP-11 preparation on `9ab549ddbc78cb9b5c1aac9c99f3a96
 | 31.browse | TC-31: Archive browse Active/Archived/All, eligibility, paging (CP-7) | K2 | gm, player_a | Unexecuted | — | — | — | — | — | — | — | — | |
 | 31.archived-direct | TC-31: Archived claim direct read by audience member (DR-1) | K2 | player_a | Unexecuted | — | — | — | — | — | — | — | — | |
 | 31.supersede | TC-31: Supersede, replacement inherits no knowers | K2 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
-| 38.resource-positive | TC-38: Positive NPC resource adjustment (no supported fixture) — expected Blocked | I9 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
+| 38.resource-positive | TC-38: Positive NPC resource adjustment (tracking begins only by the internal command, OD-C18-1 (a)) — Blocked without it | I9 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
 | 38.resource-refusal | TC-38: Missing tracked-resource refusal | I9 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
 | 38.move | TC-38: NPC move to a place (Task I9 step; scripted run could not select a place) | I9 | gm | Unexecuted | — | scripted: not exercised | — | — | — | — | — | — | |
 | 22.record-archive-restore | Op 22: archive then restore a published World record through Publication (supplemental scenario S-1, environment document §11.3; scripted run could not reach the Archive action) | S-1 | admin / gm | Unexecuted | — | scripted: not exercised | — | — | — | — | — | — | |
