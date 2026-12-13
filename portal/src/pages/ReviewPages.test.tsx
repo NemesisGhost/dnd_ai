@@ -361,6 +361,48 @@ describe("RevisionHistoryPage", () => {
         expect(screen.getByRole("combobox", { name: "With" })).toHaveValue("3")
     })
 
+    it("shows a changed reference by name and never a record id", async () => {
+        const { server } = setup()
+        const district = "5a88e98a-95dd-41b2-976b-5c1660eb73d9"
+        const town = "56760d5b-5537-4101-aee7-1d95910a77e9"
+        const stage = "c063db27-0a79-413a-b265-841288359a31"
+        server.on("GET", `${REVISIONS}/compare?from=1&to=3`, {
+            body: {
+                entity_id: "e1",
+                name: "Stonebridge",
+                from_version: 1,
+                to_version: 3,
+                from_authored_version: 1,
+                to_authored_version: 2,
+                changes: [
+                    { path: "parent.location_id", kind: "changed", before: district, after: town, truncated: false },
+                    { path: "parent.name", kind: "changed", before: "District", after: "Hollowmere", truncated: false },
+                    { path: "headquarters.entity_id", kind: "changed", before: district, after: town, truncated: false },
+                    { path: `stages[stage_id=${stage}].title`, kind: "added", before: null, after: "Dock", truncated: false },
+                    { path: `stages[stage_id=${stage}].stage_id`, kind: "added", before: null, after: stage, truncated: false },
+                ],
+            },
+        })
+        const form = await screen.findByRole("form", { name: "Compare two versions" })
+        fireEvent.change(within(form).getByRole("combobox", { name: "Compare" }), { target: { value: "1" } })
+        fireEvent.click(within(form).getByRole("button", { name: "Compare versions" }))
+        const table = await screen.findByRole("table", { name: /differences in the authored fields/ })
+        const rows = within(table)
+            .getAllByRole("row")
+            .slice(1)
+            .map((r) => Array.from(r.children).map((c) => c.textContent))
+        expect(rows).toEqual([
+            // The id beside a name that changed with it adds nothing, so it is left out.
+            ["parent.name", "Changed", "District", "Hollowmere"],
+            // With no name to show, the change is still reported, in words.
+            ["headquarters.entity_id", "Changed", "a record", "a different record"],
+            ["stages[entry 1].title", "Added", "(none)", "Dock"],
+            ["stages[entry 1].stage_id", "Added", "(none)", "a record"],
+        ])
+        expect(table).toHaveAccessibleName(/4 differences/)
+        expect(table.textContent).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/)
+    })
+
     it("ignores versions that are not versions of this record", async () => {
         const { server } = setup(history, ["canon.edit"], "/app/c1/world/location/e1/history?from=1&to=9")
         await screen.findByRole("form", { name: "Compare two versions" })
