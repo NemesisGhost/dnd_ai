@@ -559,6 +559,45 @@ describe("PreparedEncounterPage operation", () => {
         expect(server.callsTo("POST", `${BASE}/e1/start`)).toHaveLength(1)
     })
 
+    it.each([403, 404])(
+        "drops what it showed when a write answers %i and the encounter can no longer be read, keeping a receipt",
+        async (status) => {
+            const server = setup("/app/c1/sessions/s1/encounters/e1", active({ summary: "Ambush at the bridge" }))
+            let lost = false
+            server.on("GET", `${AUTH}/e1`, () =>
+                lost ? { status, body: {} } : { body: active({ summary: "Ambush at the bridge" }) },
+            )
+            server.on("POST", `${BASE}/e1/turns`, () => {
+                lost = true
+                return { status, body: {} }
+            })
+            const form = await screen.findByRole("form", { name: "Record a turn" })
+            fireEvent.change(within(form).getByRole("combobox", { name: "Who acts" }), { target: { value: "n1" } })
+            fireEvent.click(within(form).getByRole("button", { name: "Record turn" }))
+
+            expect(await screen.findByText(/Your last change was not saved/)).toBeInTheDocument()
+            await vi.waitFor(() => expect(screen.queryByText("Bryn")).toBeNull())
+            expect(screen.queryByText(/Ambush at the bridge/)).toBeNull()
+            expect(screen.queryByRole("form", { name: "Record a turn" })).toBeNull()
+            expect(screen.getByRole("heading", { level: 1, name: "Encounter" })).toHaveFocus()
+            expect(server.callsTo("POST", `${BASE}/e1/turns`)).toHaveLength(1)
+        },
+    )
+
+    it("keeps the encounter and the refusal when a write is denied but the encounter still reads", async () => {
+        const server = setup("/app/c1/sessions/s1/encounters/e1", active())
+        server.on("POST", `${BASE}/e1/turns`, { status: 403, body: {} })
+        const form = await screen.findByRole("form", { name: "Record a turn" })
+        fireEvent.change(within(form).getByRole("combobox", { name: "Who acts" }), { target: { value: "n1" } })
+        fireEvent.click(within(form).getByRole("button", { name: "Record turn" }))
+
+        await vi.waitFor(() => expect(server.callsTo("GET", `${AUTH}/e1`)).toHaveLength(2))
+        expect(await screen.findByText(/Your access may have changed/)).toBeInTheDocument()
+        expect(screen.getByRole("form", { name: "Record a turn" })).toBeInTheDocument()
+        expect(screen.queryByText(/Your last change was not saved/)).toBeNull()
+        expect(server.callsTo("POST", `${BASE}/e1/turns`)).toHaveLength(1)
+    })
+
     it("reports a confirmed turn whose re-read fails and does not let the same turn be sent again from the old view", async () => {
         const server = setup("/app/c1/sessions/s1/encounters/e1", active())
         let readFails = false

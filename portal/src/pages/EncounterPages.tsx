@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useLocation, useNavigate, useParams } from "react-router"
 import {
     abortEncounter,
@@ -209,6 +209,13 @@ export function PreparedEncounterPage() {
     const headingRef = usePageArrival(resource.state.kind !== "loading" && options.state.kind !== "loading")
     const session = useAuthoringResource<CampaignSessionDetail>(sessionPath(campaignId, sessionId))
     useSessionBreadcrumbLabel(campaignId, sessionId, session)
+    // A write answered "denied" or "unavailable": the encounter is read again, and if it can no longer
+    // be read this says what became of the change after the content (and its own notice) is gone.
+    const [refusedFor, setRefusedFor] = useState<string | null>(null)
+    const lost = refusedFor === encounterUrl && encounter === null && resource.state.kind !== "loading"
+    useEffect(() => {
+        if (lost) headingRef.current?.focus()
+    }, [lost, headingRef])
     return (
         <section className="authoring-page" aria-labelledby="encounter-heading">
             <TaskBreadcrumb
@@ -228,12 +235,17 @@ export function PreparedEncounterPage() {
             ) : resource.state.kind === "loading" || options.state.kind === "loading" ? (
                 <p role="status">Loading…</p>
             ) : encounter === null || choices === null ? (
-                <ReadTerminal
-                    states={[resource.state, options.state]}
-                    what="encounter"
-                    onRetry={() => retryFailedReads(resource, options)}
-                    back={{ to: `${base(campaignId)}/sessions/${encodeURIComponent(sessionId)}/run`, label: "Back to the session" }}
-                />
+                <>
+                    {lost ? (
+                        <p role="alert">Your last change was not saved. Your access may have changed.</p>
+                    ) : null}
+                    <ReadTerminal
+                        states={[resource.state, options.state]}
+                        what="encounter"
+                        onRetry={() => retryFailedReads(resource, options)}
+                        back={{ to: `${base(campaignId)}/sessions/${encodeURIComponent(sessionId)}/run`, label: "Back to the session" }}
+                    />
+                </>
             ) : (
                 <>
                     {stale ? <StaleReadNotice what="encounter" onRetry={() => void resource.refetch()} /> : null}
@@ -242,6 +254,10 @@ export function PreparedEncounterPage() {
                         view={encounter}
                         options={choices}
                         refetch={resource.refetch}
+                        onRefused={() => {
+                            setRefusedFor(encounterUrl)
+                            void resource.refetch()
+                        }}
                         pageStale={stale}
                         onUnread={announceWhenRead}
                     />
@@ -256,6 +272,7 @@ function Loaded({
     view,
     options,
     refetch,
+    onRefused,
     pageStale,
     onUnread,
 }: {
@@ -263,6 +280,8 @@ function Loaded({
     view: PreparedEncounter
     options: EncounterOptions
     refetch: () => Promise<RefetchOutcome>
+    // A write was answered "denied" or "unavailable"; called once per such answer.
+    onRefused: () => void
     // The page's latest read failed and `view` is the last encounter that loaded.
     pageStale: boolean
     onUnread: (message: string) => void
@@ -374,6 +393,12 @@ function Loaded({
         quietRecovery: true,
     })
     const error = mutation.status.kind === "error" ? mutation.status.error : null
+    const reported = useRef<typeof error>(null)
+    useEffect(() => {
+        if (error === null || reported.current === error) return
+        reported.current = error
+        if (error.kind === "denied" || error.kind === "unavailable") onRefused()
+    }, [error, onRefused])
     const explained = error?.code ? (CODE_MESSAGE[error.code] ?? null) : null
     const sending = mutation.status.kind === "pending"
     // Until the encounter is read again, what is shown still offers the step that was just taken (or
