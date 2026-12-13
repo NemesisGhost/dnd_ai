@@ -173,6 +173,21 @@ All scripted browser (S). Personas are the accounts used.
 
 **What a browser cannot produce here.** Lineage seeding and cross-campaign copy have no command, route or screen (checked against the running API's operation list), so there is nothing to refuse, and no automated test asserts their absence. Tide Watch had no session, so L11 had no session activity to search. The I3 late-cause refusal cannot be reached because the list is filtered; the API test covers it.
 
+### 3.7 Completion pass: rows outside the guide tasks
+
+A third fresh instance: database `dnd_ai_rr` on the same task cluster, seeded by the Phase 13C and 15 scripts, same ports and browser. Portal rebuilt at each candidate, RC14 to RC20. Scripts and their outputs are numbered pairs under `dnd_ai_evidence_20261212/c22-s02/rr/drv/cmd/`; suite logs are beside them.
+
+| Personas | Account |
+|---|---|
+| GM, ADMIN | `s02.gm` |
+| Second GM, second account | `s02.newbie` |
+| PLAYER-A, OBSERVER | `phase13e.player_a`, `phase13e.observer_a` |
+
+- **Reruns:** M2.a to M2.f, M3.a to M3.h and the T03 reproductions reproduced their earlier observations ([record §3.15](p15-c22-validation-record.md#315-s02-completion-pass-sonnet-2026-12-13)).
+- **Rows:** each result, with its candidate, SHA, persona and scripts, is in [record §2](p15-c22-validation-record.md#2-results-by-checklist-row).
+- **Failures found and corrected:** [F-C22-039](p15-c22-validation-record.md#f-c22-039) to [F-C22-042](p15-c22-validation-record.md#f-c22-042).
+- **Kept apart:** lost and failed responses were simulated in the browser; refusals, denies, revocations and time changes were real requests to the running API; database tests are listed separately.
+
 ## 4. Failures and observations
 
 | Item | Disposition |
@@ -192,11 +207,17 @@ All scripted browser (S). Personas are the accounts used.
 | [F-C22-036](p15-c22-validation-record.md#f-c22-036): no replacement link on world records | **Blocked**, owner question |
 | [F-C22-037](p15-c22-validation-record.md#f-c22-037): branch misses parent narrative events | **Open**, proposal needed |
 | [F-C22-038](p15-c22-validation-record.md#f-c22-038): Home status code | Fixed, T17 |
+| [F-C22-039](p15-c22-validation-record.md#f-c22-039): condition effect not named | Fixed, T18 |
+| [F-C22-040](p15-c22-validation-record.md#f-c22-040): Administrator grant capability not reported | Fixed, T19 |
+| [F-C22-041](p15-c22-validation-record.md#f-c22-041): GM data left after a refused encounter write | Fixed, T20 |
+| [F-C22-042](p15-c22-validation-record.md#f-c22-042): stale relationship note | Fixed, T21 |
 
 ## 5. Not run
 
-- Blocked steps: F2 archive-parent, G6 restore reason, I9 tracked resource, J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)).
-- **Checklist rows with no S02 result:** V-PUB-01 to 06, V-FEAT-03 to 06 and 08 to 11, V-EVT-04, V-ENC-01 to 03, V-PIL-01 to 03, V-DEF-01 to 04, 07 to 09, V-GATE-03 and V-GATE-07. Some are blocked on a decision, and some are touched by the walkthrough or the full suite; none was assessed against its own expectation. This includes unblocked work.
+- **Blocked on a decision:** F2 archive-parent, G6 restore reason (V-DEF-10, Q-2), I9 tracked resource, J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)), V-DEF-05 (F-C22-004), V-DEF-08 (Q-1), the V-DEF-04 recovery question (F-C22-003), V-REL-05's open list (F-C22-006).
+- **Disposition open, behavior recorded:** V-ENC-02 (F-C22-009), V-GATE-07 (equivalence).
+- **Open defect:** [F-C22-037](p15-c22-validation-record.md#f-c22-037), with a [proposal](p15-c22-validation-record.md#f-c22-037-proposal).
+- **Not executed:** V-GATE-03, which is defined at the final head.
 - Zoom, narrow widths, keyboard-only operation, human sessions and assistive technology (S04).
 
 S02 is not complete, reviewed or accepted.

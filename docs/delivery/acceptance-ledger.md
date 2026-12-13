@@ -130,6 +130,8 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 | L-M3g | Worlds filter: V-FEAT-28 | M3.g | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
 | L-M3h | Worlds filter: V-FEAT-29 | M3.h | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
 
+**C22 completion pass (2026-12-13).** L-M2a to L-M2f and L-M3a to L-M3h were run again as scripted checks on the C22-RC14 executable tree (`738511bd`) and matched the results above, which keep their own candidates. Checklist rows outside the guide tasks are in the [validation record](p15-c22-validation-record.md#315-s02-completion-pass-sonnet-2026-12-13). No human result is recorded by either.
+
 ## Run header (fill in at the start of the human run)
 
 | Field | Value |

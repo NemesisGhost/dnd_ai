@@ -22,6 +22,12 @@ This record holds C22 candidates, results, findings, reruns and environments. En
 | **C22-RC12** | `7a681faa` | F-C22-033 (T15) | session pages, `utils/sessionStatus.ts`, test | unchanged | affected tests; I11 status |
 | **C22-RC13** | `82a86dae` | F-C22-035 (T16) | `ReviewPages.tsx` and its test | unchanged | portal suite; J6 |
 | **C22-RC14** | `738511bd` | F-C22-038 (T17) | `HomePage.tsx`, `utils/sessionStatus.ts`, test | unchanged | affected portal tests; Home as GM and PLAYER-A; full backend suite |
+| **C22-RC15** | `126ede63` | [F-C22-039](#f-c22-039) (T18) | `queries/event_authoring.py`, `portal/src/pages/EventPages.tsx`, tests | unchanged | affected database and portal tests; condition events; T03 event pages |
+| **C22-RC16** | `59195587` | [F-C22-040](#f-c22-040) (T19) | `api/local_auth.py`, test | unchanged | affected database tests; V-FEAT-04 |
+| **C22-RC17** | `00cf6141` | [F-C22-041](#f-c22-041) (T20) | `portal/src/pages/EncounterPages.tsx`, test | unchanged | affected portal tests; V-PIL-01 |
+| **C22-RC18** | `2c5cb865` | [F-C22-042](#f-c22-042) (T21) | `portal/src/components/RelationshipsPanel.tsx`, test | unchanged | affected portal tests; relationship add |
+| **C22-RC19** | `044346ef` | none accepted (T22, reverted) | five portal editors and tests ([F-C22-025](#f-c22-025-t22)) | unchanged | portal suite; see the next row |
+| **C22-RC20** | `13762d4a` | revert of T22 (T23) | the same five portal editors and tests; `src`, `portal` and `tests` equal RC18 | unchanged | portal suite; save-recovery probes |
 
 
 **Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
@@ -221,6 +227,37 @@ Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona 
 | V-REL-08 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Partly passed: unsaved input survives section changes; handoff, focus and layout Blocked (F-C22-008)** (H2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-DEF-06 | C22-RC13 | `82a86dae` | S | GM, ADMIN, PLAYER-A, PLAYER-B, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (K7) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-DEF-10 | C22-RC6 | `dc6ab38e` | S | GM, PLAYER-A, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Blocked (Q-2)** (G6) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-PUB-01 | C22-RC15 | `126ede63` | S | GM, OBSERVER, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: without a revelation the character is unavailable, including on direct entry; after one, only the released public fields; removal takes them away | `dnd_ai_evidence_20261212/c22-s02/rr`, 001a to 016a |
+| V-PUB-02 | C22-RC15 | `126ede63` | S | GM, OBSERVER, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: public, summary, public, unavailable; no source label or hidden-source count shown to the observer | `dnd_ai_evidence_20261212/c22-s02/rr`, 009a, 010a |
+| V-PUB-03 | C22-RC15 | `126ede63` | S | GM, second GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: a save keeps a draft; a release creates a numbered version and no revelation; edit and release refusals are separate | `dnd_ai_evidence_20261212/c22-s02/rr`, 004a to 006a, 011a, 015a |
+| V-PUB-04 | C22-RC15 | `126ede63` | S | GM, second GM, OBSERVER, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: a stale form after lost delegation is refused and keeps the typed reason; other sources survive a revocation | `dnd_ai_evidence_20261212/c22-s02/rr`, 008a, 013a to 015a |
+| V-PUB-05 | C22-RC15 | `126ede63` | S | GM, second GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: owner to GM only; the delegate cannot delegate; ends with the bound role and does not return with it | `dnd_ai_evidence_20261212/c22-s02/rr`, 012a to 014a |
+| V-PUB-06 | C22-RC15 | `126ede63` | S | GM, OBSERVER, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: a view deny blocks a revealed observer and the owner; an edit deny blocks drafting only and release still works | `dnd_ai_evidence_20261212/c22-s02/rr`, 015a |
+| V-FEAT-03 | C22-RC15 | `126ede63` | S | ADMIN, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: list state retained; the activation link's secret is in neither the address, storage, history nor cookies and is not shown again | `dnd_ai_evidence_20261212/c22-s02/rr`, 017a to 020a |
+| V-FEAT-04 | C22-RC16 | `59195587` | S | ADMIN, second account, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Failed** at RC15 with the in-app Administrator grant on ([F-C22-040](#f-c22-040)), **passed** at RC16: partial results stated, self-role loss handled, last-administrator removal refused | `dnd_ai_evidence_20261212/c22-s02/rr`, 021a to 027a |
+| V-FEAT-05 | C22-RC16 | `59195587` | S | GM, second account, OBSERVER, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: panels follow current permission; an unknown and a disabled login give one message; typing sends nothing | `dnd_ai_evidence_20261212/c22-s02/rr`, 028a to 034a |
+| V-FEAT-06 | C22-RC16 | `59195587` | S | GM, second account, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: the last owner cannot be removed; a lost response is stated as unknown and retried with the same key; a confirmed transfer is not sent again. [Observation](#315-s02-completion-pass-sonnet-2026-12-13) | `dnd_ai_evidence_20261212/c22-s02/rr`, 034a to 036a |
+| V-FEAT-08 | C22-RC16 | `59195587` | S | GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: planned start by default, stable across ties; the user's sort is respected and remembered | `dnd_ai_evidence_20261212/c22-s02/rr`, 037a, 038a |
+| V-FEAT-09 | C22-RC16 | `59195587` | S | GM, PLAYER-A, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: draft and denied places absent from items, counts and paging; keyboard paging; area scalars save and read back. Screen-reader and zoom checks are S04 | `dnd_ai_evidence_20261212/c22-s02/rr`, 039a to 053a |
+| V-FEAT-10 | C22-RC16 | `59195587` | S | GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: recording a time leaves the clock unchanged; dirty close asks; focus returns | `dnd_ai_evidence_20261212/c22-s02/rr`, 054a to 057a |
+| V-FEAT-11 | C22-RC16 | `59195587` | S | GM, PLAYER-A, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: cancel writes nothing; management and disclosure are separate; history separates confirmed changes from rewards not applied | `dnd_ai_evidence_20261212/c22-s02/rr`, 058a to 064a |
+| V-EVT-04 | C22-RC16 | `59195587` | S | GM, PLAYER-A, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: build label for full-tier readers, otherwise "build changed"; an undiscovered character unnamed; the correction reason shown to the editor only | `dnd_ai_evidence_20261212/c22-s02/rr`, 065a to 071a |
+| V-ENC-01 | C22-RC16 | `59195587` | D (HTTP), S | GM, PLAYER-A, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: members get started encounters only, without GM prose, hidden participants or preparation. Members have no portal encounter page | `dnd_ai_evidence_20261212/c22-s02/rr`, 072a, 073a |
+| V-DEF-09 | C22-RC16 | `59195587` | D (HTTP), S | GM, PLAYER-A, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**, as V-ENC-01 | `dnd_ai_evidence_20261212/c22-s02/rr`, 072a, 073a |
+| V-ENC-02 | C22-RC16 | `59195587` | D | no persona (database tests), completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed** for non-disclosure of a hidden encounter id in character detail; **disposition open** (F-C22-009): whether sync state by encounter id is member-readable | `dnd_ai_evidence_20261212/c22-s02/rr`, `db_enc02.log` |
+| V-ENC-03 | C22-RC16 | `59195587` | S | GM, PLAYER-A, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Recorded** as the known limitation: a published dungeon area no party has discovered is readable by the player; a draft one is not | `dnd_ai_evidence_20261212/c22-s02/rr`, 074a |
+| V-PIL-01 | C22-RC17 | `00cf6141` | S | GM, second GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Failed** at RC16 ([F-C22-041](#f-c22-041)), **passed** at RC17: safe receipt, no data kept, focus on the heading | `dnd_ai_evidence_20261212/c22-s02/rr`, 075a to 078a |
+| V-PIL-02 | C22-RC18 | `2c5cb865` | S | GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: one write, saved-but-behind notice, recovery by reads only, for an item operation and a definition edit. Edit-and-return forms show the page's load error until reads work, then announce ([note](#315-s02-completion-pass-sonnet-2026-12-13)) | `dnd_ai_evidence_20261212/c22-s02/rr`, 119a to 128a |
+| V-PIL-03 | C22-RC16 | `59195587` | S | GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed** for the scripted part (dirty close, focus return, receipt, fresh picker). The human part is S04 | `dnd_ai_evidence_20261212/c22-s02/rr`, 055a to 057a |
+| V-DEF-01 | C22-RC18 | `2c5cb865` | S | GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed** for the 26 inventory operations, probed once each at RC17 and RC18, and the item and claim cases: one write, saved-but-behind notice, no premature done, recovery by read. Other variants of those commands were not probed. One operation failed at RC17 ([F-C22-042](#f-c22-042)) | `dnd_ai_evidence_20261212/c22-s02/rr`, 079a to 132a |
+| V-DEF-02 | C22-RC18 | `2c5cb865` | S | GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: three saves with failed reads each show their own notice; row versions advance with distinct keys | `dnd_ai_evidence_20261212/c22-s02/rr`, 130a, 131a |
+| V-DEF-03 | C22-RC18 | `2c5cb865` | S | GM, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: the editor is kept with its draft; Save held while the authoring read is outstanding; a detail-only failure leaves Save enabled (PD-1) | `dnd_ai_evidence_20261212/c22-s02/rr`, 130a, 131a |
+| V-DEF-04 | C22-RC19 | `044346ef` | S | ADMIN, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Behavior recorded**; the recovery question stays **Blocked** (F-C22-003). [Observed](#315-s02-completion-pass-sonnet-2026-12-13) | `dnd_ai_evidence_20261212/c22-s02/rr`, 160a to 162a |
+| V-DEF-07 | C22-RC19 | `044346ef` | S | GM, PLAYER-A, completion-pass instance ([journeys 3.7](p15-c22-s02-journeys.md#37-completion-pass-rows-outside-the-guide-tasks)) | **Passed**: a future join is not current; the clock reaching it makes it current; the end excludes at its time. Unset clock and branch inheritance are D evidence only | `dnd_ai_evidence_20261212/c22-s02/rr`, 153a to 159a |
+| V-DEF-05 | C22-RC20 | `13762d4a` | D | not run | **Blocked** (F-C22-004) | [deny matrix](p15-c22-deny-matrix.md) |
+| V-DEF-08 | C22-RC20 | `13762d4a` | D, S | not run | **Blocked** (Q-1) | none |
+| V-GATE-03 | C22-RC20 | `13762d4a` | S, H | not run | **Unexecuted**: defined at the final head; the human part is S04 and Q-5 | none |
+| V-GATE-07 | C22-RC20 | `13762d4a` | S | no persona (records) | **Substitutions recorded** ([journeys 2](p15-c22-s02-journeys.md#2-substitutions-dr-8)) and reruns run; **equivalence is the owner's decision** | this record |
 
 ## 3. Findings log
 
@@ -659,6 +696,62 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Reruns | Home as GM and PLAYER-A at RC14 |
 | Remaining uncertainty | The summary carries no planned date, so Home cannot say Scheduled; the API contract was not changed |
 
+#### <a id="f-c22-039"></a>F-C22-039: a condition effect on the GM event page is not named
+
+| Field | Content |
+|---|---|
+| Found | S02 completion pass, T03 event-page rerun, C22-RC14, evidence S |
+| Reproduction | Apply or remove a condition with a real command, then open the event as GM |
+| Expected / actual | [Portal behavior 5.11](../reference/portal-behavior.md): effects are worded without record ids. It read "condition id: none to an unavailable record" |
+| Severity | Medium: every condition event; no disclosure; the GM cannot tell which condition changed |
+| Affected state | Read presentation only; stored events and effects are unaffected |
+| Class | defect (the F-C22-029 correction missed this component) |
+| Disposition | Fixed, T18 (`126ede63`): the condition is named and the line labelled Condition. Database and portal tests failed before and passed after |
+| Reruns | Affected database tests (83 passed) and portal tests; condition apply and remove in the browser at RC15; T03 event pages |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-040"></a>F-C22-040: the session does not report the in-app Administrator grant capability
+
+| Field | Content |
+|---|---|
+| Found | S02 completion pass, V-FEAT-04, C22-RC15, evidence S |
+| Reproduction | Set `DND_AI_ALLOW_IN_APP_ADMIN_GRANT=true`, sign in as an administrator and open the staged role editor |
+| Expected / actual | C04 S02 plan B4, [ADR 0020](../adr/0020-scoped-system-world-and-campaign-roles.md) §10 and portal behavior §4.4: the Administrator box can be ticked. It stayed disabled, because the session bootstrap did not pass the setting when resolving capabilities |
+| Severity | Medium: only with the non-default setting; the server routes already enforced it correctly, so nothing extra was permitted |
+| Affected state | The `GET /auth/session` capability list only |
+| Class | defect |
+| Disposition | Fixed, T19 (`59195587`). The new database test failed before; 82 affected tests passed after. With the default setting the response is unchanged |
+| Reruns | V-FEAT-04 and account creation at RC16 with the setting on |
+| Remaining uncertainty | — |
+
+#### <a id="f-c22-041"></a>F-C22-041: a refused encounter write leaves GM data on screen
+
+| Field | Content |
+|---|---|
+| Found | S02 completion pass, V-PIL-01, C22-RC16, evidence S |
+| Reproduction | Open a running encounter as a second GM, revoke that role, then record a turn |
+| Expected / actual | V-PIL-01 and R05: visibility loss handled in the workflow with a safe receipt. The refusal was stated, but the encounter's GM data stayed on the page |
+| Severity | Low to Medium: data already delivered to an authorized reader stays visible until navigation; every further write is refused |
+| Affected state | Portal view state only |
+| Class | defect |
+| Disposition | Fixed, T20 (`00cf6141`): after a 403 or 404 write the page reads again, drops what it can no longer read, says "Your last change was not saved. Your access may have changed." and focuses the heading. Three tests failed before; 36 passed after |
+| Reruns | V-PIL-01 at RC17 |
+| Remaining uncertainty | Other operational pages were not probed for the same behavior |
+
+#### <a id="f-c22-042"></a>F-C22-042: the relationship panel keeps its "could not be refreshed" note after a successful retry
+
+| Field | Content |
+|---|---|
+| Found | S02 completion pass, V-DEF-01 (relationship add), C22-RC17, evidence S |
+| Reproduction | Add a relationship with the follow-up read failing, then Try again |
+| Expected / actual | [Portal behavior](../reference/portal-behavior.md) and V-DEF-01: recovery clears the saved-but-behind notice. The note stayed |
+| Severity | Low: misleading text only; the list was current |
+| Affected state | Portal view state only |
+| Class | defect |
+| Disposition | Fixed, T21 (`2c5cb865`): the new test failed before; 96 passed after |
+| Reruns | Relationship add in the browser at RC18 |
+| Remaining uncertainty | — |
+
 F-C22-027 was not used.
 
 **Observations from the walkthrough, not graded and not changed.** Event wording shows `fully_identified` and lower-case component names, and an attunement event words an unchanged item line. Revision comparison shows field names and codes such as `canon_status`. The stale already-knows alert stays after Cancel. A scrolled comparison table has no keyboard focus stop (S04). Players see an area's searched and alarm levels. Origin notes are visible to anyone who can see the item. An archived item stays in the GM list. Organization Current status shows a change dated after the clock (F-C22-001). The portal shows no current location for a player character.
@@ -689,6 +782,84 @@ Initial reviewer environment attempts remain separate: the first cluster start f
 
 **Remaining work.** Finish the unblocked checklist rows in journeys §5, fulfill the shared-change scripted reruns, and reconcile guide/persona substitutions before a completed-slice review. Keep policy-dependent checks individually blocked, F-C22-037 open, S04 human/accessibility/AT separate, and historical intermittent/configuration/timing failures unexplained unless new evidence establishes a cause. No full suite, owner acceptance, PR, merge, activation or additional product work was performed by this review.
 
+### 3.15 S02 completion pass (Sonnet, 2026-12-13)
+
+**Scope.** From `fa9a9012c3a9b34ea843cf63a93571bcf802db54`: the pending scripted reruns, the rows [journeys §5](p15-c22-s02-journeys.md#5-not-run) listed, four corrections (T18 to T21), one change made and reverted (T22, T23), and the F-C22-037 proposal below. This is implementer evidence; it is not a review, and it accepts nothing.
+
+**Exact candidates.** RC15 `126ede63eb53a212c64638538e8a9c66e7d12ba6`; RC16 `59195587679c22fcb31f1eef1b632923939082a8`; RC17 `00cf6141906a527f78a8a30a5d52b3ba9c4051ef`; RC18 `2c5cb865a8fbf0770bd2ce470bc6cd34eb5330b5`; RC19 `044346efc3d53228f20ceb8841dc60bb72fbe135`; RC20 `13762d4aef01095f42fb5821c1d96b15510dd82b`.
+
+**The shared-change rerun obligation of §1.4.** M2.a to M2.f, M3.a to M3.h and the T03 reproductions were rerun on the RC14 executable tree (`738511bd`), which contains T09. M2 and M3 matched their earlier logs apart from record ids and setup lines. T03 reproduced as before: the event overview fault did not occur; Home tiles the same; no hover change on closed selects (the open list stays unexecuted); quest party unchanged; the Run Session log draft survives section, stage and width changes and is lost without a prompt on leaving the page; a player is refused the run page. The GM event pages were read again at RC15. The earlier results keep their own revisions.
+
+**Carry through the later corrections.**
+
+| Change | Impact | Carried results and reason |
+|---|---|---|
+| T18 | The names of condition effects on event reads and the event page | No earlier result depends on that line; the event pages were rerun |
+| T19 | The session capability list, only when the in-app grant setting is on | Every other run used the default, where the response is unchanged |
+| T20 | The prepared-encounter page after a refused write | No earlier result exercises that path |
+| T21 | A note in the relationship panel after a successful retry | No earlier result depends on the note persisting |
+| T22 and T23 | The leave guard of five editors (session details, public profile, claim, quest details, quest stage) | RC20's executable tree and tests equal RC18's. Probes run on the RC19 build: V-DEF-04 and V-DEF-07 carry because no invitation, membership or bootstrap file differs. Session details, quest details, quest stage, the public profile draft and a claim lifecycle step (RC-07) were run again at RC20: one write each, recovery by reads only |
+
+**V-DEF-04 observed.** A 201 whose response is lost is shown as "The invitation could not be issued. Try again.", although it was issued. Pressing Issue again on the same page is answered with the replay message "already issued, but the original token is unavailable" and creates no duplicate. After a reload, issuing again creates a second pending invitation for the same label with no warning. Leaving with a token on screen asks nothing and the token is gone; the pending list never shows it. No accepted requirement settles recovery (F-C22-003); the wording of the first message is an observation for the same decision.
+
+**Edit-and-return note (V-PIL-02).** After an item definition is created or edited from a form that returns to its page, a failing destination read shows "The item could not be loaded. Try again." with no statement that the save happened; once reads work, "Item saved" or "Item definition created" is announced. This matches [portal behavior](../reference/portal-behavior.md) for edit-and-return forms. It is recorded as a limit of the Passed result for the reviewer.
+
+**Observations, not graded and not changed.** After an ownership transfer with "No role", the receipt says "No role was kept for you." although the account still holds an earlier Editor role (C05 S02 plan §3.2 item 3 specifies that sentence). After recovery the item page's lifecycle notice still says to reload the page. Several pages need two "Try again" presses; both only read.
+
+**Automated checks.**
+
+| Check | Tree | Result |
+|---|---|---|
+| Backend row files (40 portal-facing and 16 database selections) | RC15 | database selection **709 passed, 0 failed**; portal selection **624 passed** (run on the RC14 tree) |
+| `test_api_characters.py`, `test_api_integration.py` | RC16 | 65 passed |
+| Full portal suite | RC20 `13762d4a` | **473 files, 6298 tests passed** |
+| Full backend suite | RC14 | the [rerun log](#4-rerun-log); not run again. Later backend changes (T18, T19) ran their affected files |
+
+**Environment.** A new database `dnd_ai_rr` on the task-owned PostgreSQL 18.4 cluster (`127.0.0.1:55432`), seeded by the Phase 13C and 15 scripts; API on `127.0.0.1:8011` from a directory with no `.env`; the built portal on `127.0.0.1:5183`; the same headless Chrome driver. No owner server, development database or other project was used.
+
+#### <a id="f-c22-025-t22"></a>F-C22-025: further reproductions and a proposed change (not adopted)
+
+- **New reproductions (RC18, S).** Session details and the public profile draft keep asking to discard **even after the follow-up read has failed**. Claim, quest details and quest stage ask only while the read-back is in flight. Item definition edit, the entity sources form and campaign settings do not ask. Other editors were not audited.
+- **Proposal.** Commit `044346ef` (T22) makes each of the five guards compare with the values the server has confirmed, so a confirmed write is no longer called unsaved; typing after the save still asks. Its five tests failed before and passed after; the portal suite passed apart from intermittent tests; ten leave probes showed no dialog.
+- **Why it was reverted (T23, `13762d4a`).** This record had already left the question to the owner and found no accepted requirement either way. Changing it was a policy decision, not a correction. The commit's message and test comments use the number F-C22-043; no separate finding was opened.
+- **Owner question.** Should the prompt still appear once the write is confirmed? If not, restore `044346ef`; if so, say whether the two editors that keep asking after a failed read should do so.
+
+#### <a id="f-c22-037-proposal"></a>F-C22-037: proposed correction (for owner disposition; nothing implemented)
+
+**Accepted requirement.** [Entity lifecycle §9](../ENTITY_LIFECYCLE.md#9-branching-timelines), branching contract items 4 and 5: parent events through the branch point are inherited and later ones are not. §9.1: inheritance is by world-time position, exactly as `campaign.effective_events` computes it. This is narrative history, not campaign mechanics, and is separate from the typed-state question (F-C22-015).
+
+**The existing helper.** `campaign.effective_events(timeline)` (migration 059) walks the ancestry and caps each ancestor at the branch point of the timeline below it, by world-time sort key. It returns only `recorded` events, so drafts, corrected and voided originals are excluded. Because status is stored on the event, a correction made in the parent **after** branching also changes what the branch inherits. Today only branch-point choice and the timeline reads use it.
+
+**Readers that match the campaign's own timeline exactly.**
+
+| Reader | Where | Note |
+|---|---|---|
+| World Explorer list, search, counts, detail and discoverability | `queries/world_explorer.py` | also decides relationship participants and whether a knowledge source event is redacted |
+| Event explanations and event references | `queries/event_explanations.py` (`explain_events`, `_event_refs`) | |
+| GM event view | `queries/event_authoring.py` | correction preview must stay refused for inherited events |
+| Clock cause choices | `queries/campaign_clock.py` | should stay own-timeline |
+| Campaign Home recent events | `queries/summary.py` (filters by campaign, not timeline) | a separate choice, below |
+| Grant on an event | `commands/access_grants.py` (refuses an event of another campaign) | should stay refused |
+
+**Rules that must not change.**
+
+- **Branch cutoffs:** only what `effective_events` returns; never a parent event past the branch point, including through a search count or a relationship.
+- **Effect attribution:** `queries/effect_disclosure.py` filters each effect row. Shared-narrative effects are visible to any campaign; campaign-mechanical and shared-knowledge effects stay with the campaign they are attributed to, so a parent-only mechanical event stays hidden in the branch.
+- **Correction authority:** `commands/event_corrections.py` requires the event's own timeline. An inherited event stays read-only in the branch: no correction, void, grant or use as a clock cause.
+- **Links and people:** an inherited event's session, participants and editor-only reason belong to the parent campaign and are not linked or named in the branch.
+
+**Smallest viable correction.** In the Explorer, explanation and event-view reads, replace the own-timeline predicate with "own timeline, or an id returned by `effective_events` for this timeline", keeping the branch's own drafts as now, and make inherited events read-only. No migration, table, command or route changes; about three query modules and the portal's handling of a read-only event.
+
+**Tests.** Pre-branch and post-branch parent events; nested branches; draft, voided and corrected parent events; a parent correction made after branching; shared-narrative against mechanical-only effects; denies and player audience; no session link or correction control on an inherited event; counts equal to the items shown.
+
+**Risks.** Parent-campaign narrative becomes readable to branch members, which the contract intends but which changes what some players can see. Per-campaign event denies and draft allows do not carry to the branch campaign. The ancestry query runs inside list and count reads, so its cost should be measured.
+
+**Architecture.** It applies an accepted contract through an existing database function; no layering, schema or ownership change. It does change what several read APIs return.
+
+**Owner decisions.** (1) Make the correction in C22, or schedule it elsewhere with an explicit risk decision. (2) Should a parent campaign's `campaign.view` deny on an event, or on a record it names, apply to branch readers? (3) Should a parent correction after branching change the branch's history, as the function does now? (4) Should Campaign Home's recent events include inherited ones?
+
+The defect stays **open**: not fixed, accepted or deferred.
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
@@ -709,6 +880,14 @@ Initial reviewer environment attempts remain separate: the first cluster start f
 | C22-RC14 | T17 | Home, landing, layout and navigation tests; type check; lint | 85 files, 1893 passed; clean |
 | C22-RC14 | candidate | full backend suite, `run_sharded_tests.py` | **10584 passed, 6 skipped**, 10590 executed, 22m33s (8 shards) |
 | C22-RC14 | candidate | full portal suite, lint | 473 files, 6294 passed; lint clean |
+| RC14 tree | plan §2.3 (T09) | M2.a to M2.f, M3.a to M3.h, T03 reproductions | as before; no new failure except F-C22-039 |
+| C22-RC15 | T18 | new tests before, then affected database and portal tests | failed before; 83 database and 14 portal tests passed; type, lint, format clean |
+| C22-RC16 | T19 | new test before, then `test_system_roles.py` and related | 1 failed before; 82 passed after |
+| C22-RC17 | T20 | encounter page tests | 3 failed before; 36 passed after |
+| C22-RC18 | T21 | relationship panel tests | 1 failed before; 96 passed after |
+| C22-RC19 | T22 (reverted) | full portal suite, three runs | 6304 passed, 1 failed (`CharacterPublicProfilePage.test.tsx` release-dialog focus; 5 of 5 passed alone); then 6303 passed, 2 failed (`CampaignLayout.contextTransition.test.tsx`, intermittent, and a race in a new test, fixed); then 6305 passed. The initial failures stand |
+| C22-RC20 | T23 | full portal suite | 473 files, 6298 passed |
+| C22-RC20 | T23 | session, quest, public profile and claim lifecycle recovery probes | passed; the first attempts failed in the probe scripts (an unchanged title, a claim already in review) and were rerun |
 
 Historical reruns of carried evidence are in section 1.2.
 

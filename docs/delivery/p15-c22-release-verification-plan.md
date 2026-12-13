@@ -592,3 +592,11 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 - J5/K8 need `access.manage`; ADMIN exercises that accepted preview boundary but does not establish a canon.edit-only GM result or owner-approved persona equivalence. External browser artifacts were unavailable here; no browser, human, zoom or AT run was repeated.
 - F-C22-037 remains an open accepted-contract defect, distinct from campaign-local mechanics/P16 material-state work. A scoped proposal can inventory ancestry-aware readers and correction constraints; nothing is implemented or deferred by this review.
 - Next: continue unblocked journeys §5 checks and the pending reruns; leave only policy-dependent checks blocked. S02 completion/review, checkpoint preparation, PR, owner acceptance and merge remain outstanding. No integration, new feature, PR, merge or activation was begun.
+
+### 11.13 S02 completion pass (Sonnet, 2026-12-13)
+
+- **Baseline:** `fa9a9012c3a9b34ea843cf63a93571bcf802db54`, branch `phase15/completion`.
+- **Done:** the §2.3 reruns owed for T09 (M2, M3, T03); a result for every row journeys §5 listed except V-GATE-03 and the decision-blocked ones; corrections T18 `126ede63` (RC15), T19 `59195587` (RC16), T20 `00cf6141` (RC17), T21 `2c5cb865` (RC18). T22 `044346ef` (RC19) answered an owner question and was reverted by T23 `13762d4a` (RC20), whose executable tree and tests equal RC18's; it remains a proposal under F-C22-025.
+- **Checks at RC20:** portal suite 6298 passed. Backend row selections 709 passed at RC15, later backend changes by their affected files. [Record §3.15](p15-c22-validation-record.md#315-s02-completion-pass-sonnet-2026-12-13).
+- **State: not complete.** V-GATE-03 is unexecuted (final head). [F-C22-037](p15-c22-validation-record.md#f-c22-037) is open with a proposal awaiting owner disposition. Owner decisions remain on F-C22-003, 004, 006, 007, 008, 009, 015, 019, 020, 022, 025, 028 and 036, restore reason (Q-2), organization status (Q-1), the F2 archive-parent guard and V-GATE-07 equivalence.
+- **Review:** T18 to T23 and these records have had no independent review. No PR, merge, activation or acceptance.
