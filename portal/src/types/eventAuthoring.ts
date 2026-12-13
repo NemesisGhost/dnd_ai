@@ -14,7 +14,7 @@ export interface EventEffectView {
     previous: unknown
     new: unknown
     application_status: string
-    // Readable names for a location change; null when absent or not resolvable.
+    // Readable names for an id-valued change (place, time, party, build); null when absent or not resolvable.
     target_name?: string | null
     previous_name?: string | null
     new_name?: string | null

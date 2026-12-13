@@ -9,10 +9,60 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import Connection, text
 
-from .campaign_clock import world_time_point
+from dnd_ai.domain.character_builds import BUILD_COMPONENT
+from dnd_ai.domain.party_authoring import PARTY_MEMBERSHIP_COMPONENT
+
+from .campaign_clock import clock_display, world_time_point
 from .effect_disclosure import disclosure_params, effect_visible_sql, event_visible_sql
 
 _LOCATION_COMPONENT = "current_location_id"
+_CLOCK_COMPONENT = "current_world_time_id"
+
+# How each id-valued effect component is named for a reader (portal reference §5.11: an id is never
+# printed). Every statement is bounded to the event's world, or for a party to the route campaign.
+_NAME_SQL: dict[str, str] = {
+    _LOCATION_COMPONENT: (
+        "SELECT entity_id AS id, canonical_name AS name FROM core.entities "
+        "WHERE entity_id = ANY(CAST(:ids AS uuid[])) AND world_id = :w"
+    ),
+    PARTY_MEMBERSHIP_COMPONENT: (
+        "SELECT p.party_id AS id, p.name FROM campaign.parties p "
+        "JOIN campaign.campaign_parties cp ON cp.party_id = p.party_id "
+        "WHERE cp.campaign_id = :c AND p.party_id = ANY(CAST(:ids AS uuid[]))"
+    ),
+    BUILD_COMPONENT: (
+        "SELECT b.character_build_id AS id, COALESCE(b.label, 'Unlabeled build') AS name "
+        "FROM character.character_builds b "
+        "JOIN core.entities ce ON ce.entity_id = b.character_id "
+        "WHERE b.character_build_id = ANY(CAST(:ids AS uuid[])) AND ce.world_id = :w"
+    ),
+}
+
+
+def _effect_names(
+    connection: Connection,
+    wanted: dict[str, set[uuid.UUID]],
+    *,
+    campaign_id: uuid.UUID,
+    world_id: uuid.UUID,
+) -> dict[tuple[str, uuid.UUID], str]:
+    names: dict[tuple[str, uuid.UUID], str] = {}
+    for component, ids in wanted.items():
+        if component == _CLOCK_COMPONENT:
+            for time_id in connection.execute(
+                text(
+                    "SELECT world_time_id FROM core.world_times "
+                    "WHERE world_time_id = ANY(CAST(:ids AS uuid[])) AND world_id = :w"
+                ),
+                {"ids": sorted(ids), "w": world_id},
+            ).scalars():
+                names[component, time_id] = clock_display(connection, time_id)
+            continue
+        for r in connection.execute(
+            text(_NAME_SQL[component]), {"ids": sorted(ids), "c": campaign_id, "w": world_id}
+        ):
+            names[component, r.id] = str(r.name)
+    return names
 
 
 def _as_uuid(value: object) -> uuid.UUID | None:
@@ -38,8 +88,8 @@ class EventEffectView:
     previous: object
     new: object
     application_status: str
-    # Readable names for a `current_location_id` effect (None when not a location effect, or the
-    # id does not resolve to an entity of the event's world). The raw values above are unchanged.
+    # Readable names for an effect whose values are ids: a place, a clock time, a party or a build
+    # (None otherwise, or when the id does not resolve here). The raw values above are unchanged.
     target_name: str | None = None
     previous_name: str | None = None
     new_name: str | None = None
@@ -118,31 +168,19 @@ def get_event_authoring_view(
         """),
         {"e": event_id, **disclosure},
     ).all()
-    location_ids: set[uuid.UUID] = set()
+    wanted: dict[str, set[uuid.UUID]] = {}
     for f in effect_rows:
-        if f.target_component == _LOCATION_COMPONENT:
-            location_ids.update(
-                i
-                for i in (f.target_entity_id, _as_uuid(f.previous_value), _as_uuid(f.new_value))
-                if i is not None
-            )
-    names: dict[uuid.UUID, str] = {}
-    if location_ids:
-        names = {
-            r.entity_id: str(r.canonical_name)
-            for r in connection.execute(
-                text(
-                    "SELECT entity_id, canonical_name FROM core.entities "
-                    "WHERE entity_id = ANY(CAST(:ids AS uuid[])) AND world_id = :w"
-                ),
-                {"ids": sorted(location_ids), "w": row.world_id},
-            )
-        }
+        component = str(f.target_component)
+        if component != _CLOCK_COMPONENT and component not in _NAME_SQL:
+            continue
+        ids = [_as_uuid(f.previous_value), _as_uuid(f.new_value)]
+        if component == _LOCATION_COMPONENT:
+            ids.append(f.target_entity_id)
+        wanted.setdefault(component, set()).update(i for i in ids if i is not None)
+    names = _effect_names(connection, wanted, campaign_id=campaign_id, world_id=row.world_id)
 
     def named(entity_id: uuid.UUID | None, component: object) -> str | None:
-        if component != _LOCATION_COMPONENT or entity_id is None:
-            return None
-        return names.get(entity_id)
+        return None if entity_id is None else names.get((str(component), entity_id))
 
     effects = [
         EventEffectView(
@@ -151,7 +189,9 @@ def get_event_authoring_view(
             previous=f.previous_value,
             new=f.new_value,
             application_status=str(f.application_status),
-            target_name=named(f.target_entity_id, f.target_component),
+            target_name=named(f.target_entity_id, f.target_component)
+            if f.target_component == _LOCATION_COMPONENT
+            else None,
             previous_name=named(_as_uuid(f.previous_value), f.target_component),
             new_name=named(_as_uuid(f.new_value), f.target_component),
         )

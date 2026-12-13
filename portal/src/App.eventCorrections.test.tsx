@@ -158,6 +158,36 @@ describe("event pages", () => {
     expect(screen.getByRole("link", { name: "its session" })).toHaveAttribute("href", "/app/mundivita/sessions/s1")
   })
 
+  it("names the time, party and build an effect points at, never printing an id", async () => {
+    const effect = (component: string, previous: string | null, next: string | null, previousName: string | null, newName: string | null) => ({
+      component,
+      target_entity_id: "c1",
+      previous,
+      new: next,
+      application_status: "applied",
+      target_name: null,
+      previous_name: previousName,
+      new_name: newName,
+    })
+    server.on("GET", E, {
+      body: view({
+        effects: [
+          effect("current_world_time_id", null, "7a000000-0000-4000-8000-000000000001", null, "Year 1, Firstfall 1"),
+          effect("party_membership", "7a000000-0000-4000-8000-000000000002", null, "The Lanterns", null),
+          effect("character_build_id", "7a000000-0000-4000-8000-000000000003", "7a000000-0000-4000-8000-000000000004", "Fighter 1", null),
+          effect("organization_status_id", null, "dormant", null, null),
+        ],
+      }),
+    })
+    server.on("GET", `${E}/correction-preview`, { body: preview() })
+    openApp("/app/mundivita/events/e1")
+    expect(await screen.findByText(/Campaign time: none to Year 1, Firstfall 1/)).toBeInTheDocument()
+    expect(screen.getByText(/Party membership: The Lanterns to none/)).toBeInTheDocument()
+    expect(screen.getByText(/Active build: Fighter 1 to an unavailable record/)).toBeInTheDocument()
+    expect(screen.getByText(/Operational status: none to dormant/)).toBeInTheDocument()
+    expect(screen.queryByText(/7a000000/)).toBeNull()
+  })
+
   it("explains why an event cannot be corrected and disables the actions", async () => {
     server.on("GET", E, { body: view() })
     server.on("GET", `${E}/correction-preview`, {

@@ -353,6 +353,60 @@ def test_voiding_a_join_removes_the_membership_and_voiding_a_leave_restores_it(
     assert count() == (0, 0)
 
 
+def test_the_event_view_names_the_records_an_effect_points_at(s: ContentSetup) -> None:
+    """A clock, party or build effect stores an id; the GM view names it so no page prints the id
+    (portal reference section 5.11: raw UUIDs are never rendered)."""
+
+    def effect(event_id: str) -> dict:
+        (found,) = s.gm.get(events_url(s, event_id)).json()["effects"]
+        return found
+
+    t1, t2 = Times(s).at(1), Times(s).at(2)
+    first = _advance(s, t1, 0)
+    assert first.status_code == 200, first.text
+    second = _advance(s, t2, first.json()["row_version"])
+    assert second.status_code == 200, second.text
+    clock = effect(second.json()["event_id"])
+    assert (clock["previous"], clock["new"]) == (t1, t2)
+    assert clock["previous_name"] and clock["new_name"]
+    assert clock["previous_name"] != clock["new_name"]
+    assert t1 not in clock["previous_name"] and t2 not in clock["new_name"]
+
+    pc = character_with_hp(s)
+    party = s.gm.post_raw(
+        f"/campaigns/{s.cid}/parties", {"name": "The Lanterns"}, key=s.gm.fresh_key()
+    ).json()
+    joined = s.gm.post_raw(
+        f"/campaigns/{s.cid}/parties/{party['party_id']}/members",
+        {"character_id": pc, "effective_from_world_time_id": t1, "expected_party_row_version": 1},
+        key=s.gm.fresh_key(),
+    )
+    assert joined.status_code == 201, joined.text
+    membership = effect(joined.json()["event_id"])
+    assert membership["new_name"] == "The Lanterns"
+    assert membership["previous_name"] is None
+
+    builds = []
+    for label in ("Fighter 1", "Fighter 2"):
+        response = s.gm.post_raw(
+            s.url(f"characters/{pc}/builds"), {"label": label}, key=s.gm.fresh_key()
+        )
+        builds.append(response.json()["character_build_id"])
+    s.gm.post_raw(
+        s.url(f"characters/{pc}/builds/{builds[0]}/activate"),
+        {"expected_active_build_id": None},
+        key=s.gm.fresh_key(),
+    )
+    activated = s.gm.post_raw(
+        s.url(f"characters/{pc}/builds/{builds[1]}/activate"),
+        {"expected_active_build_id": builds[0]},
+        key=s.gm.fresh_key(),
+    )
+    assert activated.status_code == 200, activated.text
+    build = effect(activated.json()["event_id"])
+    assert (build["previous_name"], build["new_name"]) == ("Fighter 1", "Fighter 2")
+
+
 def test_an_effect_without_a_safe_reversal_refuses_the_correction(s: ContentSetup) -> None:
     times = Times(s)
     t1 = times.at(1)

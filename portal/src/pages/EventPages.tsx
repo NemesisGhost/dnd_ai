@@ -69,6 +69,7 @@ const COMPONENT_LABEL: Readonly<Record<string, string>> = {
     belief_interpretation: "Belief: what they think",
     belief_willing_to_share: "Belief: willing to share",
     current_world_time_id: "Campaign time",
+    organization_status_id: "Operational status",
     current_location_id: "Location",
 }
 
@@ -104,6 +105,17 @@ function locationChange(effect: EventEffectView): string {
 
 const show = (value: unknown): string =>
     value === null || value === undefined ? "none" : typeof value === "string" ? value : JSON.stringify(value)
+
+const RECORD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// One side of a change in words: the server's name for an id-valued effect, else the value itself.
+// An id the server could not name is described, never printed (portal reference §5.11).
+function side(value: unknown, name: string | null | undefined): string {
+    if (name !== null && name !== undefined) {
+        return name
+    }
+    return typeof value === "string" && RECORD_ID.test(value) ? "an unavailable record" : show(value)
+}
 
 // /app/:campaignId/events/new — record a narrative event (editors only).
 export function RecordEventPage() {
@@ -406,7 +418,7 @@ function EventBody({
                             <li key={index}>
                                 {effect.component === "current_location_id"
                                     ? `${label(effect.component)}: ${locationChange(effect)}`
-                                    : `${label(effect.component)}: ${show(effect.previous)} to ${show(effect.new)}`}
+                                    : `${label(effect.component)}: ${side(effect.previous, effect.previous_name)} to ${side(effect.new, effect.new_name)}`}
                                 {plan !== null && plan.effects[index] !== undefined
                                     ? plan.effects[index]!.reversible
                                         ? " (can be reversed)"
