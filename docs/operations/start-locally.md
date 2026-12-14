@@ -11,7 +11,7 @@ Use a new development database and an unused local Compose project for this jour
    docker compose --profile tools run --rm migrate
    ```
 
-4. Export the host-side `DATABASE_URL` to the shell running the bootstrap command. On an empty database run `uv run python scripts/bootstrap_admin.py --login-name admin --display-name "Platform Administrator"`. Keep the one-time activation token private. Once the portal is running, open `http://localhost:5173/activate#token=<activation-token>` in your own browser and set the first password. On an existing instance use an existing account or follow [administrator recovery](PLATFORM_ADMINISTRATOR_RECOVERY.md).
+4. Export the host-side `DATABASE_URL` to the shell running the bootstrap command. On an empty database run `uv run python scripts/bootstrap_admin.py --login-name platform-admin --display-name "Platform Administrator"`. Reserved names such as `admin`, `administrator`, `root` and `gm` are refused. Keep the one-time activation token private. Once the portal is running, open `http://localhost:5173/activate#token=<activation-token>` in your own browser and set the first password. On an existing instance use an existing account or follow [administrator recovery](PLATFORM_ADMINISTRATOR_RECOVERY.md).
 5. For local portal development, set `DND_AI_LOCAL_SESSION_ALLOWED_ORIGINS=http://localhost:5173` for the host API and run `uv run uvicorn dnd_ai.api.app:app --host 127.0.0.1 --port 8000`. In a second terminal run the following commands.
 
    ```sh

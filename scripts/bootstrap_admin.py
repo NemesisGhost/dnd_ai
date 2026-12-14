@@ -21,7 +21,7 @@ not merely trusted from this script's own pre-check).
 
 Usage:
   uv run python scripts/bootstrap_admin.py \\
-      --login-name admin --display-name "Platform Administrator" \\
+      --login-name platform-admin --display-name "Platform Administrator" \\
       [--email admin@example.com]
       # creates the first account with the system `admin` and `gm` roles (so the first
       # administrator can also create the first world and campaign; every account
