@@ -765,7 +765,7 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 
 ### 11.22 Provisional release dossier (S05-T03, 2026-12-14)
 
-**Provisional. No release verdict is given, the S05 independent review has not run, and neither C22 nor P15 is accepted.** S04-T02, the completed-S04 review and the S05 release-review disposition are pending. The human session is last.
+**Provisional. No release verdict is given, the S05 independent review has not run, and neither C22 nor P15 is accepted.** S04-T02, the completed-S04 review and the S05 release-review disposition are pending. The human session is last ([§11.23](#1123-owner-sequencing-direction-the-human-review-is-last-2026-12-13)).
 
 #### Candidate
 
@@ -840,3 +840,16 @@ Nothing below is recorded as done.
 | 6 | p15-scope approval | Before p15-integration can be verified |
 | 7 | Merge of the one C22 PR | After the S05 review passes and CI passes on its head |
 | 8 | p15-owner: acceptance at the exact merge SHA, with exceptions, deferrals, fixture and risk decisions and the interim limitation | After merge |
+
+### 11.23 Owner sequencing direction: the human review is last (2026-12-13)
+
+The owner said: "We'll do the human review last." Recorded effect:
+
+- S05 preparation (T01 to T03) proceeded before S04-T02 and before the S04 slice review, which §7.5 otherwise places first.
+- S04-T02 runs after the other work owed at the final candidate. Q-5 (performer and time) stays open and no longer holds any preparation.
+- **It is not a waiver.** Every human, zoom, keyboard and screen-reader row stays Unexecuted and still required. `ax`, b9, b16 and b20 are not verified.
+- The completed-S04 review and the S05 release review stay pending. No verdict, acceptance, PR or merge follows from this direction.
+
+Order now: decide how the §2.3 rerun obligation is met → run the reruns and the V-GATE-03 loop at the final candidate → human session → S04 review → S05 release review → PR and CI. A correction at any step creates a new candidate and repeats the reconciliation for the files it changes.
+
+**Preparation record.** Baseline `a180a6ad415e0ffca885ded7bb1f4cdc0cfff397`, clean and equal to origin. Commits: T01 `43518ef5` and `80a115d5` (link fix), T02 `308d4c01`, T03 `82ea3c2b`, then this records commit. Documentation only; the candidate stays C22-RC36.

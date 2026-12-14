@@ -2,7 +2,7 @@
 
 **Prepared by S04-T01 ([plan](p15-c22-release-verification-plan.md#c22-s04-t01)).** Written for: the person who performs [S04-T02](p15-c22-release-verification-plan.md#c22-s04-t02) and the S04 reviewer.
 
-**Every check below is Unexecuted.** No scripted result fills a row here. The owner has not yet named the performer or a session time (Q-5).
+**Every check below is Unexecuted.** No scripted result fills a row here. The owner has put this session last, after all other release work (2026-12-13); that does not waive it. No performer or time is named yet (Q-5). If a later correction creates a new candidate, check the SHA below against the reconciliation before starting.
 
 Candidate **C22-RC36** `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45`. The scripted measurements that prepared this session are in [S04 scripted evidence](p15-c22-s04-scripted.md). Four corrections came out of them (F-C22-047 to F-C22-050); the rows that cover them are marked, and a scripted pass does not fill them.
 
