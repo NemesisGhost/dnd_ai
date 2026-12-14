@@ -735,7 +735,7 @@ describe("unified knowledge claim page", () => {
         expect(await screen.findByText(/Claim saved\. The latest claim could not be loaded/)).toBeInTheDocument()
         // Assistive technology hears the generic status once; nothing says the claim is done.
         const live = screen.getByTestId("authoring-announcer")
-        expect(live).toHaveTextContent("Saved, but the latest data could not be loaded.")
+        await waitFor(() => expect(live).toHaveTextContent("Saved, but the latest data could not be loaded."))
         expect(live).not.toHaveTextContent("Knowledge claim saved")
         // The editor is still there (on the last read that worked), not replaced by a read-only view.
         expect(screen.getByRole("form", { name: "Knowledge claim" })).toBeInTheDocument()
