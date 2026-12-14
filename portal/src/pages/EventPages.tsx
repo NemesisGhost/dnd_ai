@@ -30,6 +30,7 @@ import { retryFailedReads, useAuthoringResource } from "../hooks/useAuthoringRes
 import type { RefetchOutcome } from "../hooks/useAuthoringResource"
 import { useAnnounceWhenRead, useConfirmedRefresh } from "../hooks/useConfirmedRefresh"
 import { useKept } from "../hooks/useKeptResource"
+import { effectLabel as label } from "../utils/eventEffectLabels"
 import { useCampaignCapability } from "../hooks/useCampaignCapability"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
@@ -55,31 +56,6 @@ const TYPE_OPTIONS = [
     { value: "session_narrative", label: "A moment in a session" },
 ]
 
-const COMPONENT_LABEL: Readonly<Record<string, string>> = {
-    current_hit_points: "Hit points",
-    character_build_id: "Active build",
-    party_membership: "Party membership",
-    quest_status_id: "Quest status",
-    objective_status_id: "Objective status",
-    knowledge_learned: "Who knows a claim",
-    knowledge_public: "Public knowledge",
-    party_discovered: "Party discovery",
-    awareness_level: "Party awareness",
-    belief_awareness_level: "Belief: how it is held",
-    belief_confidence: "Belief: confidence",
-    belief_interpretation: "Belief: what they think",
-    belief_willing_to_share: "Belief: willing to share",
-    current_world_time_id: "Campaign time",
-    organization_status_id: "Operational status",
-    condition_id: "Condition",
-    item_state: "Item",
-    "inventory_entries.location": "Where it is",
-    item_ownership: "Owner",
-    item_attuned: "Attuned to",
-    item_attunement_ended: "Attunement ended",
-    current_location_id: "Location",
-}
-
 const REASON_TEXT: Readonly<Record<string, string>> = {
     state_changed: "what it changed has changed since",
     unsupported_effect: "it changed something that cannot be reversed yet",
@@ -93,9 +69,6 @@ const CODE_MESSAGE: Readonly<Record<string, string>> = {
         "This event cannot be corrected automatically: something it changed has changed since, or it changed something that cannot be reversed yet.",
     world_time_id_invalid: "That time is not available. Choose another.",
 }
-
-const label = (component: string): string =>
-    COMPONENT_LABEL[component] ?? component.replace(/_/g, " ")
 
 const UNAVAILABLE_PLACE = "Unavailable place"
 
