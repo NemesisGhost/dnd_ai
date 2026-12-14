@@ -2,7 +2,7 @@
 
 **Opened by P15-C22-S01-T03 (Sonnet, 2026-12-12)** under the [C22 plan](p15-c22-release-verification-plan.md). Written for: the slice reviewers and whoever runs S02 to S05.
 
-This record holds C22 candidates, results, findings, reruns and environments. Entries are added, never rewritten. **At opening, no product check had run. S02 results and the bounded review below now record executed checks; S02 remains incomplete and no release acceptance or deferral is implied.** The [checklist](p15-c22-validation-checklist.md) lists the checks; the [ledger](acceptance-ledger.md#c22-run-candidate-c22-rc1) holds guide-task results.
+This record holds C22 candidates, results, findings, reruns and environments. Dated execution results and failed runs are retained; later entries update current dispositions without erasing that history. **At opening, no product check had run. S02 results and the completed-slice review are recorded below; S02 is reviewed PASS WITH VERIFICATION LIMITS. No checkpoint or owner acceptance is implied.** The [checklist](p15-c22-validation-checklist.md) lists the checks; the [ledger](acceptance-ledger.md#c22-run-candidate-c22-rc1) holds guide-task results.
 
 ## 1. Candidate log
 
@@ -522,7 +522,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | run-log; V-REL-08 |
 | Severity | not graded: no settled requirement |
 | Class | ambiguity |
-| Disposition | owner question, with F-C22-008: should the Run page ask before discarding typed input? Not changed. **Reclassified** as a defect against portal behavior "Unsaved changes" ([§3.16.2](#3162-the-other-open-questions) Group A); **corrected by S02-T25** (`e3a1d90a`, C22-RC21) ([§3.17](#317-s02-tasks-t24-to-t29-opus-2026-12-13)). Not closed: awaiting the completed-slice S02 review |
+| Disposition | Historical owner question, with F-C22-008. **Reclassified** as a defect against portal behavior "Unsaved changes" ([§3.16.2](#3162-the-other-open-questions) Group A); **corrected by S02-T25** (`e3a1d90a`, C22-RC21) ([§3.17](#317-s02-tasks-t24-to-t29-opus-2026-12-13)); **closed by the completed-slice S02 review** (§3.20). F-C22-008 remains open for S04. |
 | Reruns | H2 and the T03 run log at C22-RC24, passed ([journeys 3.8](p15-c22-s02-journeys.md#38-s02-t29-reruns-at-c22-rc24)) |
 | Remaining uncertainty | Reload and closing the tab were not tried before the fix; after it, reload raised the browser prompt. F-C22-008 (handoff, focus) is separate |
 
@@ -564,8 +564,8 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Affected records | V-FEAT-17 (the row's own expectations passed) |
 | Severity | ungraded |
 | Class | observation |
-| Disposition | owner question: should the prompt still appear once the write is confirmed? Not changed. **Decided D-1 (2026-12-13)**: confirmed input is saved; warn about newer input or an unknown outcome. Correction S02-T30 planned against the current code, T22 as reference only ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) |
-| Reruns | none |
+| Disposition | Historical owner question. **Decided D-1 (2026-12-13)**: confirmed input is saved; warn about newer input or an unknown outcome. Corrected by S02-T30; **closed by the completed-slice S02 review** (§3.20). T22 remains reverted reference history. |
+| Reruns | T38 editor and Run-page probes at RC30; see §3.19 and journeys §3.9 |
 | Remaining uncertainty | — |
 
 #### <a id="f-c22-026"></a>F-C22-026: Link a player loses the named character
@@ -694,7 +694,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Expected / actual | Guide J7 and K1 expect a link to the replacement. The server sends `superseded_by`; the reader shows nothing, and the World publication page shows "Replaced by" as plain text. The portal contract requires the link only on the claim page |
 | Severity | ungraded |
 | Class | owner question |
-| Disposition | **Blocked**: should world record readers link to the replacement? Not changed. **Decided D-9 (2026-12-13)**: link when the reader may open the replacement; correction S02-T34 planned ([§3.18](#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13)) |
+| Disposition | Historical block pending D-9. **Decided D-9 (2026-12-13)**: link when the reader may open the replacement; corrected by S02-T34 and **closed by the completed-slice S02 review** (§3.20) for the implemented world-record readers and publication surface only. No item or character reader coverage is claimed. |
 | Reruns | none |
 | Remaining uncertainty | — |
 
@@ -707,7 +707,7 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 | Expected / actual | [Entity lifecycle §9](../ENTITY_LIFECYCLE.md) and [worlds and play](../explanation/worlds-and-play.md): parent events through the branch point are inherited. The World Explorer and summary reads match the campaign's own timeline exactly, so they are absent from list, detail, search and Home. Post-branch events are correctly absent |
 | Severity | Medium |
 | Class | defect against an accepted contract; fix is not bounded |
-| Disposition | **Open. Proposal needed**: apply ancestry to the World Explorer, summary and event reads. Not implemented. **Assessed bounded** ([§3.16.1](#3161-f-c22-037-inherited-narrative-events-in-a-branch-campaign)); **corrected by S02-T26 to T28** (`b5cf9818`, `147d595a`, `24eea8ab`; C22-RC22 to RC24) ([§3.17](#317-s02-tasks-t24-to-t29-opus-2026-12-13)). Campaign Home stays campaign-local (not a defect). Not closed: awaiting the completed-slice S02 review |
+| Disposition | Historical open proposal. **Assessed bounded** ([§3.16.1](#3161-f-c22-037-inherited-narrative-events-in-a-branch-campaign)); **corrected by S02-T26 to T28** (`b5cf9818`, `147d595a`, `24eea8ab`; C22-RC22 to RC24) ([§3.17](#317-s02-tasks-t24-to-t29-opus-2026-12-13)); **closed by the completed-slice S02 review** (§3.20) for the scoped accepted narrative-event contract. Campaign Home stays campaign-local (not a defect). D-8 typed-state inheritance remains a P15 limitation assigned to P16, not a pass. |
 | Reruns | K3, L11, J8 and J9 on the branch, a nested branch and the full backend suite at C22-RC24, passed ([journeys 3.8](p15-c22-s02-journeys.md#38-s02-t29-reruns-at-c22-rc24)) |
 | Remaining uncertainty | Which other event readers need ancestry; `effective_events` is the only ancestry-aware path tested. After T26 to T28: Home, session activity, the clock cause picker, grant targets and typed state are unchanged by design (§3.16.1); typed-state inheritance is F-C22-015. Latency was measured on a small data set only |
 
@@ -782,6 +782,19 @@ All found at C22-RC1, commit `35e410a4`, evidence kind D, on the task cluster ([
 
 F-C22-027 was not used.
 
+#### <a id="f-c22-043"></a>F-C22-043: Run-page unknown-outcome warning repeats the entry label
+
+| Field | Content |
+|---|---|
+| Found | Completed-slice S02 review at C22-RC31 (`bff4a34c`), source inspection |
+| Reproduction | On the Run page, type a log entry, submit it, then navigate while the mutation result is unknown and the typed value remains in the field. The leave dialog combines “a log entry whose result is not known” and “a log entry”. |
+| Expected / actual | Expected: one concise warning naming the typed entry and its unknown result. Actual: “You have entered a log entry whose result is not known and a log entry. It may not have been saved.” The warning communicates the relevant states but repeats the label. |
+| Track / supported path | Application presentation; GM Run-page workflow during an unresolved write with retained typed input. No business data is at risk from the wording. |
+| Severity | **Low, 2/10:** exposure 1 (constrained timing in a supported GM workflow) + impact 1 (minor degradation) + triggerability 0 (requires a write outcome to remain unresolved while text remains) + detection/recovery 0 (visible wording) + blast radius 0 (one dialog/user). |
+| Disposition | **Open, nonblocking.** Does not fail the S02 acceptance contract: the dialog correctly warns that the result is unknown and input may not have been saved. Register as a bounded follow-up in the existing C22 correction workflow, work-register item S02-T39. No code change in this review. |
+| Smallest correction | Deduplicate or combine the log-entry phrase and add a focused assertion for the typed-plus-unanswered state. Verify the affected portal test and applicable portal checks when the follow-up is taken up. |
+| Evidence / uncertainty | Inspected `portal/src/pages/SessionRunPage.tsx` around the `useReportUnsaved` descriptions and the combined Run-page handoff requirement. No additional product test was run during the review. |
+
 **Observations from the walkthrough, not graded and not changed.** Event wording shows `fully_identified` and lower-case component names, and an attunement event words an unchanged item line. Revision comparison shows field names and codes such as `canon_status`. The stale already-knows alert stays after Cancel. A scrolled comparison table has no keyboard focus stop (S04). Players see an area's searched and alarm levels. Origin notes are visible to anyone who can see the item. An archived item stays in the GM list. Organization Current status shows a change dated after the clock (F-C22-001). The portal shows no current location for a player character.
 
 ### 3.14 Independent review of S02 work so far (Codex, 2026-12-13)
@@ -849,7 +862,7 @@ Initial reviewer environment attempts remain separate: the first cluster start f
 
 - **New reproductions (RC18, S).** Session details and the public profile draft keep asking to discard **even after the follow-up read has failed**. Claim, quest details and quest stage ask only while the read-back is in flight. Item definition edit, the entity sources form and campaign settings do not ask. Other editors were not audited.
 - **Proposal.** Commit `044346ef` (T22) makes each of the five guards compare with the values the server has confirmed, so a confirmed write is no longer called unsaved; typing after the save still asks. Its five tests failed before and passed after; the portal suite passed apart from intermittent tests; ten leave probes showed no dialog.
-- **Why it was reverted (T23, `13762d4a`).** This record had already left the question to the owner and found no accepted requirement either way. Changing it was a policy decision, not a correction. The commit's message and test comments use the number F-C22-043; no separate finding was opened.
+- **Why it was reverted (T23, `13762d4a`).** This record had already left the question to the owner and found no accepted requirement either way. Changing it was a policy decision, not a correction. The commit's message and test comments used F-C22-043 for that proposal, but no finding was opened then; this review assigns the identifier to the distinct combined-warning wording finding in §3.20.
 - **Owner question.** Should the prompt still appear once the write is confirmed? If not, restore `044346ef`; if so, say whether the two editors that keep asking after a failed read should do so.
 
 #### <a id="f-c22-037-proposal"></a>F-C22-037: proposed correction (for owner disposition; nothing implemented)
@@ -1155,7 +1168,7 @@ The P15 "takes effect at …" note (D-3) is a display warning. It does not flag,
 - **Unchanged, no defect found:** the item, quest and world-record workspaces only aggregate what their forms report; the quest detail page does the same; account creation, admin account roles and world sharing already word their own unknown outcomes.
 - T25's Run-page handling is kept; T22 served only as reference.
 
-**Finding states.** Corrected, awaiting the S02 review: F-C22-025 (T30), F-C22-002 (T31), F-C22-001 (T32 and follow-up), F-C22-003 (T33, within D-4), F-C22-036 (T34), F-C22-009 (T35). F-C22-019 has its regression test (T36). F-C22-004 is confirmed at the accepted scope. F-C22-008 stays open for S04. None is closed here.
+**Finding states at this historical record head.** Corrected and awaiting review at that time: F-C22-025 (T30), F-C22-002 (T31), F-C22-001 (T32 and follow-up), F-C22-003 (T33, within D-4), F-C22-036 (T34), F-C22-009 (T35); F-C22-019 had its regression test (T36); F-C22-004 was confirmed at the accepted scope. F-C22-008 remained open for S04. The completed-slice dispositions are appended in §3.20.
 
 **Observations for the reviewer, not changed.**
 - With a log entry both typed and unanswered, the Run page dialog reads "You have entered a log entry whose result is not known and a log entry. It may not have been saved."
@@ -1164,7 +1177,34 @@ The P15 "takes effect at …" note (D-3) is a display warning. It does not flag,
 
 **F2 step 3, H4 step 8, H11.** Carried, not rerun. The C22-RC5 and RC6 observations match the guide as corrected by T24 (the archive is allowed; detach asks no confirmation), and the lifecycle commands, routes and queries and `EntitySourcesSection.tsx`, the only detach control, are unchanged since `fbb01462`.
 
-**State.** S02 implementation and its own evidence are complete and **ready for review**; S02 is not complete until that review passes. Separate and still owed: V-GATE-03 at the final head; the S04 human and assistive-technology session (including F-C22-008); F-C22-006 after S04; Q-3 to Q-5; DR-9 entries in S05-T01. Review range: T18 to T21, the T22/T23 history, T24 to T38 and these records.
+**State as recorded before the completed-slice review.** S02 implementation and its own evidence were complete and ready for review at this head. Separate obligations remained: V-GATE-03 at the final head; the S04 human and assistive-technology session (including F-C22-008); F-C22-006 after S04; Q-3 to Q-5; DR-9 entries in S05-T01. Review range: T18 to T21, the T22/T23 history, T24 to T38 and these records. The outcome is recorded in §3.20.
+
+### 3.20 Completed-slice independent review (Codex, 2026-12-13)
+
+**Reviewed records head:** `e49e95ee3860f842cd06cb1c19f0877bff144d6f`. **Reviewed executable candidate:** C22-RC31, `bff4a34c310d229d09eabf0e3ce68f9567c63b1e`; candidate is an ancestor of the records head. At review start `phase15/completion` was clean, tracked `origin/phase15/completion` at the same records head, and the remote ref matched. The documentation commit that adds this review is subsequent; it does not extend the reviewed executable range.
+
+**Scope:** T18–T21; T22 and its revert T23; T24–T38, including the T32 follow-ups; and the records at the reviewed head. Full task SHAs and independent/implementer evidence boundaries are in [plan §11.18](p15-c22-release-verification-plan.md#1118-completed-slice-independent-review-of-s02-codex-2026-12-13). The review inspected the implementation and tests, accepted sources, finding grades, journey records, and T38 scripts/outputs. It did not rerun product tests or suites. The RC31 backend and portal totals and other checks remain implementer-reported; T38 artifacts support the backend shard total and scripted observations. RC30 and earlier failing runs remain failures in history even when a later run passed. Previously carried F2/H4/H11 evidence remains explicitly carried with the unchanged-scope justification from §3.19.
+
+**Verdict: PASS WITH VERIFICATION LIMITS.** This closes the S02 slice review only. It does not establish C22 checkpoint acceptance, final-head V-GATE-03, owner acceptance, PR readiness, or merge.
+
+| Finding / item | Review disposition |
+|---|---|
+| F-C22-022 | **Closed: corrected.** T25 preserves typed Run-page input on navigation; the recorded reruns pass. |
+| F-C22-025 | **Closed: corrected under D-1.** T30 distinguishes confirmed saved input from newer input and unknown outcomes; T22 remains reverted history, not the correction. |
+| F-C22-002 | **Closed: corrected under D-2.** T31 requires and audits a restore reason; G6 rerun passed. |
+| F-C22-001 | **Closed: corrected under D-3.** T32 and its RC31 follow-up show “Latest recorded status” and distinguish a future effective time. This is not an as-of-clock projection. |
+| F-C22-003 | **Bounded correction verified under D-4.** T33's pending/token leave safeguards and V-DEF-04 rerun pass. Residual DEF-010 duplicate-after-reload and revoke/reissue risks remain for S05-T01 DR-9; this does not close those risks. |
+| F-C22-036 | **Closed: corrected under D-9.** J7/K1 verify replacement links on the implemented world-record readers and publication surface when visible. Item and character readers are outside this evidenced correction; no broader link coverage is claimed. |
+| F-C22-037 | **Closed: corrected for the scoped accepted contract.** T26–T28 and branch reruns establish inherited narrative events through the branch point with post-branch events excluded. Home remains campaign-local; typed-state inheritance is the separate D-8/P16 limitation. The refused preview request on an inherited event is nonblocking under the reviewed contract. |
+| F-C22-009 | **Closed: corrected under D-10.** T35 follows the member encounter-read rule; V-ENC-02 rerun passed. |
+| F-C22-019 | **Resolved against the accepted contract under D-6.** T36 pins authoring reads and updates as preserved under the whole-character deny; this is not an aggregate-operation authorization pass. |
+| F-C22-039, F-C22-040, F-C22-041, F-C22-042 | **Closed: corrected and reviewed.** T18–T21 test/fix evidence is consistent with the recorded outcomes. |
+| F-C22-004 / DEF-016 | **Accepted scope confirmed, risk record pending.** V-DEF-05 ran to D-5; the required S05-T01 DR-9 entry remains owed, so this is not an implied risk-record completion. |
+| F-C22-015 / F-C22-020 (D-8 / D-7) | **P15 limitations recorded; assigned to P16.** V-REL-01 inheritance and V-REL-03 aggregate operations are not passes. Preserve the P16 obligations `p16-branch-state` and `p16-deny-aggregate`. |
+| F-C22-008; F-C22-006 | **Open at S04.** F-C22-008 still needs the human/assistive-technology session; F-C22-006 follows that session. |
+| F-C22-043 | **New, Low 2/10, nonblocking.** With a log entry both typed and unanswered, the Run-page warning repeats “a log entry.” This is redundant wording; it still communicates unknown outcome and unsaved text. Keep open for a bounded wording correction in the existing C22 correction workflow, with a focused combined-state regression assertion. No product change was made in this review. |
+
+**Verification limits retained.** I9 demonstrates resource mechanics after the administrative `track_character_resource` setup; it does not demonstrate a portal tracking workflow or use an owner-supplied fixture. Replacement-link evidence covers implemented world-record readers and publication only. Organization status is the latest recorded status, with a future effective-time label, not a clock-projected current value. The standalone `test_config.py` failure occurs because the checkout `.env` adds a local-session allowed origin beyond the test's expected development default; it remains separate from the successful RC31 sharded run and is not rewritten as a passing unit run. Historical intermittent failures remain unexplained. V-GATE-03, S04 human/accessibility/AT work, Q-3–Q-5, and S05-T01 risk entries remain pending at their existing gates.
 
 ## 4. Rerun log
 

@@ -227,13 +227,19 @@ Database `dnd_ai_t38`, portal and API as in [record section 5](p15-c22-validatio
 
 **Setup writes in the disposable database only:** a GM character relationship to Mara for M1.g (revoked before V-DEF-05), a world time and status changes for G7, a probe quest and stage, log entry, claim, profile, session and quest edits, two invitations, one deny grant (revoked), one relationship archive and restore.
 
+I9's tracked-resource mechanics passed after setup through the administrative `track_character_resource` command. This is not evidence of a portal tracking workflow or an owner-supplied fixture.
+
+### 3.10 Completed-slice S02 review disposition
+
+The reviewed range and finding-by-finding closure are recorded in [validation record §3.20](p15-c22-validation-record.md#320-completed-slice-independent-review-codex-2026-12-13). Independent review inspected implementation, tests and this evidence; full suites and scripted journey results remain implementer-reported, and no product suite was rerun during the review. Limits retained: I9's administrative setup; replacement links only on implemented world-record readers and publication; T28's refused preview request is nonblocking; organization status is latest recorded with an effective-time label, not an as-of-clock projection; the `.env`-dependent standalone config failure is separate from the successful sharded result; historical intermittent failures remain unexplained. D7/D8 remain P15 limitations assigned to P16, not passes. F-C22-043 tracks the duplicate Run-page warning wording as a Low, nonblocking C22 correction follow-up.
+
 ## 4. Failures and observations
 
 | Item | Disposition |
 |---|---|
 | [F-C22-023](p15-c22-validation-record.md#f-c22-023): the startup selector showed another campaign as chosen | Fixed, T08 (`d63fc73b`) |
 | [F-C22-024](p15-c22-validation-record.md#f-c22-024): **Load latest** lost focus | Fixed, T09 (`fbb01462`) |
-| [F-C22-025](p15-c22-validation-record.md#f-c22-025): leaving while the read-backs are held asks to discard input the server already saved | Corrected by T30 (`e2c69191`) under D-1; awaiting the S02 review |
+| [F-C22-025](p15-c22-validation-record.md#f-c22-025): leaving while the read-backs are held asks to discard input the server already saved | Corrected by T30 (`e2c69191`) under D-1; closed by the S02 review ([record §3.20](p15-c22-validation-record.md#320-completed-slice-independent-review-codex-2026-12-13)) |
 | [F-C22-026](p15-c22-validation-record.md#f-c22-026): Link a player lost the character | Fixed, T10 |
 | [F-C22-028](p15-c22-validation-record.md#f-c22-028): detach asks no confirmation | Owner question |
 | [F-C22-029](p15-c22-validation-record.md#f-c22-029): event page printed ids | Fixed, T11 |
@@ -243,9 +249,9 @@ Database `dnd_ai_t38`, portal and API as in [record section 5](p15-c22-validatio
 | [F-C22-033](p15-c22-validation-record.md#f-c22-033): session status code | Fixed, T15 |
 | [F-C22-034](p15-c22-validation-record.md#f-c22-034): guide account for preview | Guide defect |
 | [F-C22-035](p15-c22-validation-record.md#f-c22-035): comparison printed ids | Fixed, T16 |
-| [F-C22-036](p15-c22-validation-record.md#f-c22-036): no replacement link on world records | Corrected by T34 (`d0cefa34`) under D-9; reruns passed ([3.9](#39-s02-t38-reruns)); awaiting the S02 review |
-| [F-C22-037](p15-c22-validation-record.md#f-c22-037): branch misses parent narrative events | Corrected by T26 to T28 (`b5cf9818`, `147d595a`, `24eea8ab`); reruns passed ([3.8](#38-s02-t29-reruns-at-c22-rc24)); awaiting the S02 review |
-| [F-C22-022](p15-c22-validation-record.md#f-c22-022): leaving the Run page drops typed input | Corrected by T25 (`e3a1d90a`); reruns passed ([3.8](#38-s02-t29-reruns-at-c22-rc24)); awaiting the S02 review |
+| [F-C22-036](p15-c22-validation-record.md#f-c22-036): no replacement link on world records | Corrected by T34 (`d0cefa34`) under D-9; closed by S02 review for implemented world-record readers and publication |
+| [F-C22-037](p15-c22-validation-record.md#f-c22-037): branch misses parent narrative events | Corrected by T26 to T28 (`b5cf9818`, `147d595a`, `24eea8ab`); closed by S02 review for the scoped narrative-event contract; D-8 typed-state limitation remains |
+| [F-C22-022](p15-c22-validation-record.md#f-c22-022): leaving the Run page drops typed input | Corrected by T25 (`e3a1d90a`); closed by S02 review |
 | [F-C22-038](p15-c22-validation-record.md#f-c22-038): Home status code | Fixed, T17 |
 | [F-C22-039](p15-c22-validation-record.md#f-c22-039): condition effect not named | Fixed, T18 |
 | [F-C22-040](p15-c22-validation-record.md#f-c22-040): Administrator grant capability not reported | Fixed, T19 |
@@ -257,10 +263,10 @@ Database `dnd_ai_t38`, portal and API as in [record section 5](p15-c22-validatio
 - **Blocked on a decision** (as recorded before 2026-12-13): F2 archive-parent, G6 restore reason (V-DEF-10, Q-2), J7 and K1 replacement link ([F-C22-036](p15-c22-validation-record.md#f-c22-036)), V-DEF-05 (F-C22-004), V-DEF-08 (Q-1), the V-DEF-04 recovery question (F-C22-003), V-REL-05's open list (F-C22-006).
 - **Disposition open, behavior recorded** (as recorded before 2026-12-13): V-ENC-02 (F-C22-009), V-GATE-07 (equivalence).
 - **Since the owner decisions of 2026-12-13** ([plan §6.7](p15-c22-release-verification-plan.md#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13)): F2 runs to the guide corrected by T24; G6, V-DEF-10, J7, K1, V-DEF-08, V-DEF-04 and V-ENC-02 wait for their corrections (S02-T31 to T35) and run in T38; V-DEF-05 runs in T38 to the accepted scope; V-GATE-07's substitutions are accepted (D-12) and the reruns await the S02 review; V-REL-05's open list still waits for S04 (F-C22-006).
-- **After S02-T38** ([3.9](#39-s02-t38-reruns)): the rows blocked on the 2026-12-13 decisions have run; corrections F-C22-001, -002, -003, -009, -025 and -036 await the S02 review.
-- **Corrected, awaiting review:** [F-C22-037](p15-c22-validation-record.md#f-c22-037) and [F-C22-022](p15-c22-validation-record.md#f-c22-022) ([3.8](#38-s02-t29-reruns-at-c22-rc24)).
-- **Run with administrative setup, equivalence open:** I9's tracked-resource step ([3.8](#38-s02-t29-reruns-at-c22-rc24); D-12).
+- **At the T38 record point** ([3.9](#39-s02-t38-reruns)): the rows blocked on the 2026-12-13 decisions had run; corrections F-C22-001, -002, -003, -009, -025 and -036 then awaited S02 review. Their current dispositions are in §3.10.
+- **Reviewed and closed for their scoped corrections:** F-C22-022, F-C22-025, F-C22-036 and F-C22-037; F-C22-037 does not close the D-8 typed-state limitation ([record §3.20](p15-c22-validation-record.md#320-completed-slice-independent-review-codex-2026-12-13)).
+- **Run with administrative setup:** I9's tracked-resource mechanics passed after `track_character_resource`; no portal workflow or owner-supplied fixture was exercised. This is not a D-12 fixture substitution ([3.8](#38-s02-t29-reruns-at-c22-rc24)).
 - **Not executed:** V-GATE-03, which is defined at the final head.
 - Zoom, narrow widths, keyboard-only operation, human sessions and assistive technology (S04).
 
-S02 is not complete, reviewed or accepted.
+S02 is reviewed PASS WITH VERIFICATION LIMITS, not checkpoint or owner accepted. See [record §3.20](p15-c22-validation-record.md#320-completed-slice-independent-review-codex-2026-12-13). V-GATE-03, S04 and other later obligations remain pending.
