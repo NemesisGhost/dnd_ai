@@ -358,3 +358,57 @@ Source-confirmed while tracing the owner-granting paths for the P03-A A1 ownersh
 | Example | X acquires the item at day 10. Y acquires it at day 12. Voiding Y's change restores X and leaves day 12 in the row. A previously null time is likewise lost on that path. |
 | Proposed grade | **5/10 Medium**. Exposure 2 (ordinary authorized correction). Impact 1 (one incorrect provenance field). Triggerability 1 (a still-reversible change over an existing owner). Detection 1 (the correction succeeds with the wrong time). Blast radius 0 (bounded to one ownership row). |
 | Disposition | **Verified and closed 2026-12-08: PASS WITH VERIFICATION LIMITS.** The independent review inspected the shared writer and compensation used by standalone ownership and mixed award/transfer, and passed the focused ownership/correction selection (44 passed) plus a disposable mixed-event legacy-payload atomicity regression (1 passed). Missing prior time is `unsupported_effect`, not null; refusal leaves effects, state, status, audit, correction links and idempotency footprint unchanged. No concrete defect remains. Keep the original **5/10 Medium** grade and finding as historical; it was a correctness defect on the ordinary authorized correction path. Prior implementation reproduction, correction and run history remain in [C19 plan §10.9](p15-c19-item-state-cutover-plan.md#109-destroyed-item-policy-alignment-and-def-023-sonnet-2026-12-08-ready-for-independent-review); independent review, limits and verdict are in [§10.10](p15-c19-item-state-cutover-plan.md#1010-independent-review-of-od-c19-2-and-def-023-codex-2026-12-08). |
+
+## 13. Phase 15 C22 reconciliation (S05-T02)
+
+Added 2026-12-13 at intended final candidate C22-RC36 `09249ea6`. **The entries above are unchanged history.** This section states where each stands now. It closes nothing by itself, accepts no risk and records no owner decision that is not linked. "Rerun owed" means the [S05 reconciliation](p15-c22-s05-reconciliation.md) does not carry the scripted result to RC36.
+
+### 13.1 Current state of each entry
+
+| Entry | Grade recorded | State | C22 evidence | Still open |
+|---|---|---|---|---|
+| DEF-001 | 4 Medium (proposed) | Fixed; fix reviewed at `88ee96a`; owner chose fix | V-DEF-01 passed at RC18 (one probe per operation) | Rerun owed; owner closure not recorded |
+| DEF-002 | 2 Low | Open | — | Cosmetic duplicate route registration |
+| DEF-003 | Informational | Open | The `.env`-dependent test failed again in C22 standalone runs and passes on a clean export | Test-harness only |
+| DEF-004 | noise | Recorded | — | — |
+| DEF-005 | 4 Medium (proposed) | Fixed; reviewed at `88ee96a` | V-DEF-02 passed at RC18 | Rerun owed; owner closure not recorded |
+| DEF-006 | 4 Medium (proposed) | Fixed; reviewed at `88ee96a` | V-DEF-03 passed at RC18 | Rerun owed; owner closure not recorded |
+| DEF-007 | unscored | Server and portal corrections in B1; merged | V-DEF-07 passed at RC19 for the set-clock cases; unset clock and branch are database evidence | Rerun owed; [member-time](work-register.md#member-time) verification waits for actor-s acceptance |
+| DEF-008 | unscored | Decided D-3; corrected S02-T32; reviewed (F-C22-001) | V-DEF-08 passed at RC31, carried | As-of-clock projection is not provided, by decision |
+| DEF-DOC-01 | unscored | Decided D-2; corrected S02-T31; reviewed (F-C22-002) | V-DEF-10 passed at RC31, carried | — |
+| DEF-009 | unscored | Corrected; sync-state target decided D-10 and corrected S02-T35; reviewed (F-C22-009) | V-ENC-01/02, V-DEF-09 passed | V-DEF-09 and V-ENC-01 rerun owed |
+| DEF-010 | 5 Medium (proposed) | Bounded safeguards under D-4 (S02-T33), verified in review | V-DEF-04 passed at RC30, carried | Two residual cases ([13.2](#132-dr-9-risk-entries)); [invite-token](work-register.md#invite-token) design open |
+| DEF-011, 013, 014, 015 | as recorded | Fixed; merged with the A2/A4 work and its recorded reviews ([a4](work-register.md#a4), [r01](work-register.md#r01)) | Backend suite at RC31 | No C22 row of their own |
+| DEF-012 | as recorded | Open follow-up | — | [custom-manager](work-register.md#custom-manager) design |
+| DEF-016 | 4 Medium (proposed) | Kept in accepted P15 scope (D-5) | V-DEF-05 passed for that scope at RC31, carried | Risk entry ([13.2](#132-dr-9-risk-entries)) |
+| DEF-017 | — | Corrected by S02-T06 (F-C22-016), reviewed | V-REL-02 passed at RC3, carried | — |
+| DEF-018 | 4 Medium (proposed) | Fixed; merged | V-DEF-06 passed at RC13 | Rerun owed |
+| DEF-023 | 5 Medium | Verified and closed 2026-12-08 | — | — |
+
+### 13.2 DR-9 risk entries
+
+Prepared for the owner's decision under DR-9. **No decision is recorded in any row.** Nothing here is accepted or waived.
+
+| Risk | Grade | What remains if nothing more is done | Evidence | Choices | Owner decision |
+|---|---|---|---|---|---|
+| R-1: DEF-010 duplicate invitation after a reload | Medium (the entry's 5 is for the unmitigated defect; the residual is not regraded) | After a lost issue response, a reload lets the issuer create a second invitation with no warning | [D-4 residual record](p15-c22-validation-record.md#318-owner-decisions-and-the-remaining-s02-plan-opus-2026-12-13) | Accept with the invite-token design as destination, or require a correction in C22 | None |
+| R-2: DEF-010 no revoke-and-reissue path | as R-1 | A lost one-time token cannot be revoked and reissued from the portal | as R-1 | as R-1 | None |
+| R-3: DEF-016 `canon.edit` deny not read by view tier and inventory | 4 Medium | A GM holding `canon.edit` and denied it on one character still reads that character's detail, sheet, inventory, identity and portrayal | V-DEF-05 | D-5 kept the P15 scope; record the risk as accepted with that scope, or require a change | D-5 sets scope; the DR-9 acceptance itself is not recorded |
+| R-4: F-C22-047 to 050 | 5 Medium each | Corrected. The risk is that the corrections are not independently reviewed | [record §3.23](p15-c22-validation-record.md#323-s04-scripted-checks-sonnet-2026-12-13) | Closed by the S04 review if it passes; otherwise a correction | Not applicable until reviewed |
+| R-5: DEF-001, 005, 006, 018 fixed but not rerun at RC36 | 4 Medium each | A later shared change could have regressed the recovery or deny behaviour without the scripted check seeing it | Portal suite at RC36, backend suite at RC31 | Rerun at the final candidate, or accept the automated evidence | None |
+
+**Low, listed so it is not lost.** F-C22-043 (2/10, open): with a log entry both typed and unanswered, the Run-page warning names "a log entry" twice. Register [S02-T39](work-register.md#p15-c22-s02-t39).
+
+**Phase 15 limitations and Phase 16 obligations**, decided and not risks to re-decide: D-7, a caller denied a character can still name it in aggregate records ([p16-deny-aggregate](work-register.md#p16-deny-aggregate)); D-8, a branch campaign does not see typed dungeon, quest or organization state held at the branch point ([p16-branch-state](work-register.md#p16-branch-state)); the interim material-state limitation recorded with [actor-s](work-register.md#actor-s); B21 deferred by the owner.
+
+### 13.3 Unresolved focus observations
+
+Recorded by the [S04 scripts](p15-c22-s04-scripted.md#33-observations-that-are-not-findings). **They are not passes and not findings.** No requirement is added here.
+
+| Observation | Exact reproduction | What an accepted source says | Assessment |
+|---|---|---|---|
+| Focus stays on `<body>` after a direct load | C22-RC36, Chrome 159 headless, 1280 wide, signed in as `ak.gm`; load the address directly and read the focused element after the page settles. Campaign Home, a completed session, sessions, quests, Knowledge, member preview, inventory, a character sheet, both character lists, the event World page, the world browser, Access, Invitations, user settings, account, campaigns, home | [Portal behavior §5.11](../reference/portal-behavior.md#511-authoring-patterns-phase-14) says focus moves to the `<h1>` on arrival at a loaded page, inside the Phase 14 authoring patterns. It does not say whether reading and list pages are included | **Unresolved.** The page components checked in source (Campaign Home, session detail, sessions, quests, Knowledge list and detail, member preview, character detail, world browser, Access, Invitations, settings, account, campaigns) do not call the arrival hook (`usePageArrival`), so for those this is how they are built, not an intermittent failure. The other pages in the row were not checked in source. Whether they should is a question for the reviewer or owner. Human rows H-SR-01 and H-SR-08 observe it |
+| PLAYER-A's claim page leaves focus on `<body>` after following its card | Sign in as `player_a`, open Knowledge, activate a claim's card link, read the focused element; 1280 and 390 wide | The same sentence; no claim-page rule for this arrival was found in the sources read. C21 specifies focus on the **return** to the list, which passes | **Unresolved**, in-app navigation. H-SR-01, H-SR-08 |
+| Focus on `<body>` after an aborted **Submit for review** | GM, claim page; the script aborted the request. No dialog is involved | None found for a request that never answers | **Unresolved**, produced by the script's abort, not a server answer. H-KB-08 |
+
+In-app menu navigation to the pages in the first row was not measured, so the [navigation menu rule](../reference/portal-navigation.md) (an accepted child-link activation focuses the new page's heading) is neither passed nor failed by these observations.

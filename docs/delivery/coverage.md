@@ -400,3 +400,376 @@ The Phase 13 access, invitation, account, session-revocation and onboarding hook
 - A denied/unavailable read-back is an authoritative answer (World Sharing after transfer; permission loss in the World workspace): the retained content is removed, nothing is held, and the write is still announced.
 - Boundary-reload pages (§4.4), create/edit navigation (§4.3), and `Claim` lifecycle (page-level notice) keep their own shape.
 - Wording is per domain ("party list", "campaign time", "world times"); no universal workspace framework was added.
+
+## 8. C22 mapping and changed-module coverage (S05-T02)
+
+Added 2026-12-13 for intended final candidate C22-RC36 `09249ea6`. It extends the matrix above to the C22 checklist, which also carries the C11 to C21 behaviours. **A mapping is not a result.** Results and their carry basis are in the [S05 reconciliation](p15-c22-s05-reconciliation.md).
+
+### 8.1 How to read the state column
+
+| State | Meaning |
+|---|---|
+| Result holds at RC36 | Every mapped row is carried or was produced at RC36 |
+| Result recorded; rerun owed | At least one mapped row has a result that does not carry under plan §2.3 |
+| Partly | Some mapped rows hold; others have no result |
+| Uncovered: no result | Mapped rows exist and none has a result |
+| Uncovered: no checklist row | No C22 row names it. Representative automated tests in [§1](#1-original-cases) still apply |
+
+"Human" is not shown per line: no human or assistive-technology result exists for any of them.
+
+Uncovered by a C22 scripted or human row, and so resting on automated evidence only: `15.runtime-no-world-role`, `40.viewer-inventory`, `54.use-grant`, `T56-01` to `T56-16`, and the [P02 navigation variants](#7-proposed-p02-navigation-variants-added-2026-11-04-by-p02-8), which remain not executed. TC-56 has a row (V-INS-05) with no result. The [scoped-role scenarios](#3-scoped-role-recovery-navigation-and-privacy-scenarios) and [CP additions](#4-cp-5--cp-10-additions) are reached only through the guide tasks they name, in §8.4.
+
+### 8.2 Original cases
+
+| Case | Guide tasks | Checklist rows | State at C22-RC36 |
+|---|---|---|---|
+| TC-01 | A1, A2, A3 | V-SET-01, 02, 03 | Result recorded; rerun owed |
+| TC-02 | A1, B2 | V-SET-01, 05 | Result recorded; rerun owed |
+| TC-03 | J4 | V-REV-04 | Result recorded; rerun owed |
+| TC-04 | B2, C1, D2 | V-SET-05, 06, 11 | Result recorded; rerun owed |
+| TC-05 | J4 | V-REV-04 | Result recorded; rerun owed |
+| TC-06 | G4 | V-BLD-08; V-DEF-07 | Result recorded; rerun owed |
+| TC-07 | J3 | V-REV-03 | Result recorded; rerun owed |
+| TC-08 | J3 | V-REV-03 | Result recorded; rerun owed |
+| TC-09 | J5 | V-REV-05 | Result recorded; rerun owed |
+| TC-10 | K1 | V-MNT-01 | Result holds at RC36 |
+| TC-11 | C1, C2, E2, E3 | V-SET-06, 07, 13, 14 | Result recorded; rerun owed |
+| TC-12 | E1 | V-SET-12 | Result recorded; rerun owed |
+| TC-13 | E4, E5 | V-DEF-04; V-SET-15, 16 | Result recorded; rerun owed |
+| TC-14 | C3, E6 | V-PIL-03; V-SET-08, 17 | Result recorded; rerun owed |
+| TC-15 | E7, I3 | V-RUN-03; V-SET-18 | Result recorded; rerun owed |
+| TC-16 | F1, F2 | V-BLD-01, 02 | Result recorded; rerun owed |
+| TC-17 | F3 | V-BLD-03 | Result recorded; rerun owed |
+| TC-18 | F4, G1, G2 | V-BLD-04, 05, 06 | Result recorded; rerun owed |
+| TC-19 | G3 | V-BLD-07 | Result recorded; rerun owed |
+| TC-20 | G4 | V-BLD-08; V-DEF-07 | Result recorded; rerun owed |
+| TC-21 | G4 | V-BLD-08; V-DEF-07 | Result recorded; rerun owed |
+| TC-22 | H1, J2, K7 | V-BLD-12; V-DEF-06; V-MNT-07; V-REV-02 | Result recorded; rerun owed |
+| TC-23 | H2 | V-BLD-13 | Result recorded; rerun owed |
+| TC-24 | I1 | V-RUN-01 | Result recorded; rerun owed |
+| TC-25 | I2 | V-RUN-02 | Result recorded; rerun owed |
+| TC-26 | H3 | V-BLD-14 | Result recorded; rerun owed |
+| TC-27 | I5 | V-RUN-05 | Result recorded; rerun owed |
+| TC-28 | H4 | V-BLD-15; V-DEF-03 | Result recorded; rerun owed |
+| TC-29 | H4 | V-BLD-15; V-DEF-03 | Result recorded; rerun owed |
+| TC-30 | I6 | V-RUN-06 | Result recorded; rerun owed |
+| TC-31 | K2 | V-MNT-02 | Result recorded; rerun owed |
+| TC-32 | H4 | V-BLD-15; V-DEF-03 | Result recorded; rerun owed |
+| TC-33 | H5 | V-BLD-16 | Result recorded; rerun owed |
+| TC-34 | I7 | V-RUN-07 | Result recorded; rerun owed |
+| TC-35 | G6 | V-BLD-10; V-DEF-10 | Result holds at RC36 |
+| TC-36 | G7 | V-BLD-11; V-DEF-08 | Result holds at RC36 |
+| TC-37 | H6, I4 | V-BLD-17; V-RUN-04 | Result recorded; rerun owed |
+| TC-38 | H9, I9 | V-BLD-20; V-RUN-09 | Result recorded; rerun owed |
+| TC-39 | H7 | V-BLD-18 | Result recorded; rerun owed |
+| TC-40 | H8, I8, G5 | V-BLD-09, 19; V-PIL-02; V-RUN-08 | Result recorded; rerun owed |
+| TC-41 | I8 | V-PIL-02; V-RUN-08 | Result recorded; rerun owed |
+| TC-42 | H10 | V-BLD-21 | Result recorded; rerun owed |
+| TC-43 | I10 | V-DEF-09; V-ENC-01; V-PIL-01; V-RUN-10 | Result recorded; rerun owed |
+| TC-44 | I10 | V-DEF-09; V-ENC-01; V-PIL-01; V-RUN-10 | Result recorded; rerun owed |
+| TC-45 | H11 | V-BLD-22 | Result recorded; rerun owed |
+| TC-46 | J6 | V-REV-06 | Result recorded; rerun owed |
+| TC-47 | J7 | V-REV-07 | Result holds at RC36 |
+| TC-48 | K5 | V-MNT-05 | Result recorded; rerun owed |
+| TC-49 | J9, K3 | V-MNT-03; V-REL-04; V-REV-09 | Result recorded; rerun owed |
+| TC-50 | I11, J1, J2 | V-REV-01, 02; V-RUN-11 | Result recorded; rerun owed |
+| TC-51 | K4 | V-MNT-04 | Result recorded; rerun owed |
+| TC-52 | K3 | V-MNT-03; V-REL-04 | Result recorded; rerun owed |
+| TC-53 | Companion 5 | V-FEAT-06 | Result recorded; rerun owed |
+| TC-54 | K6 | V-ACC-03; V-MNT-06 | Result recorded; rerun owed |
+| TC-55 | Companion 6 | V-AX-01, 02, 03, 04, 05 | Partly: some rows carry, some have no result |
+| TC-56 | Companion 7 | V-INS-05 | Uncovered: no result |
+| TC-57 | J8 | V-REV-08 | Result recorded; rerun owed |
+| TC-58 | K8 | V-MNT-08 | Result recorded; rerun owed |
+
+### 8.3 Variants and amended expectations
+
+| Ledger id | Guide task | Checklist rows | State at C22-RC36 |
+|---|---|---|---|
+| 02.gm | B2/E4 | V-DEF-04; V-SET-05, 15 | Result recorded; rerun owed |
+| 02.player_a | B2/G2 | V-BLD-06; V-SET-05 | Result recorded; rerun owed |
+| 02.player_b | B2/G2 | V-BLD-06; V-SET-05 | Result recorded; rerun owed |
+| 02.observer | B2/E4 | V-DEF-04; V-SET-05, 15 | Result recorded; rerun owed |
+| 02.disabled | A3 | V-SET-03 | Result recorded; rerun owed |
+| 04.gm-no-create | B2 | V-SET-05 | Result recorded; rerun owed |
+| 10.draft | K1 | V-MNT-01 | Result holds at RC36 |
+| 10.archived | K1 | V-MNT-01 | Result holds at RC36 |
+| 10.cross-scope | K3 | V-MNT-03; V-REL-04 | Result recorded; rerun owed |
+| 15.manual | E7 | V-SET-18 | Result recorded; rerun owed |
+| 15.cause | I3 | V-RUN-03 | Result recorded; rerun owed |
+| 15.runtime-no-world-role | Companion SR-M8 | — | Uncovered: no checklist row |
+| 19.explain | G3 | V-BLD-07 | Result recorded; rerun owed |
+| 19.other-characters | G3 | V-BLD-07 | Result recorded; rerun owed |
+| 21.explain | G4 | V-BLD-08; V-DEF-07 | Result recorded; rerun owed |
+| 21.leave-rejoin | G4 | V-BLD-08; V-DEF-07 | Result recorded; rerun owed |
+| 21.npc-reserve | G4 | V-BLD-08; V-DEF-07 | Result recorded; rerun owed |
+| 22.roles | H1 | V-BLD-12 | Result recorded; rerun owed |
+| 22.roster-gm | H1/H2 | V-BLD-12, 13 | Result recorded; rerun owed |
+| 22.member-pc | J2 | V-REV-02 | Result recorded; rerun owed |
+| 22.member-npc | J2 | V-REV-02 | Result recorded; rerun owed |
+| 22.member-undiscovered | K7 | V-DEF-06; V-MNT-07 | Result recorded; rerun owed |
+| 22.member-observer | J2 | V-REV-02 | Result recorded; rerun owed |
+| 25.wrong-title | I2 | V-RUN-02 | Result recorded; rerun owed |
+| 25.void | I2 | V-RUN-02 | Result recorded; rerun owed |
+| 31.browse | K2 | V-MNT-02 | Result recorded; rerun owed |
+| 31.archived-direct | K2 | V-MNT-02 | Result recorded; rerun owed |
+| 31.supersede | K2 | V-MNT-02 | Result recorded; rerun owed |
+| 38.resource-positive | I9 | V-RUN-09 | Result recorded; rerun owed |
+| 38.resource-refusal | I9 | V-RUN-09 | Result recorded; rerun owed |
+| 40.owner-inventory | G5/I8 | V-BLD-09; V-PIL-02; V-RUN-08 | Result recorded; rerun owed |
+| 40.viewer-inventory | Companion SR-M15 | — | Uncovered: no checklist row |
+| 49.01 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.02 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.03 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.04 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.05 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.06 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.07 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.08 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.09 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.10 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.11 | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.observer | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.signed-out | J9 | V-REV-09 | Result recorded; rerun owed |
+| 49.foreign | K3 | V-MNT-03; V-REL-04 | Result recorded; rerun owed |
+| 50.completed | J1 | V-REV-01 | Result recorded; rerun owed |
+| 50.roster | J2 | V-REV-02 | Result recorded; rerun owed |
+| 54.csrf | K6 | V-ACC-03; V-MNT-06 | Result recorded; rerun owed |
+| 54.campaign-role | K6 | V-ACC-03; V-MNT-06 | Result recorded; rerun owed |
+| 54.world-role | K6 | V-ACC-03; V-MNT-06 | Result recorded; rerun owed |
+| 54.use-grant | Companion SR-M6/M7 | — | Uncovered: no checklist row |
+| 57.receipts | J8 | V-REV-08 | Result recorded; rerun owed |
+| 57.audit | J8 | V-REV-08 | Result recorded; rerun owed |
+| 57.sensitive-read | J8 | V-REV-08 | Result recorded; rerun owed |
+| 57.reporting-role | J8 | V-REV-08 | Result recorded; rerun owed |
+| 58.allow | K8 | V-MNT-08 | Result recorded; rerun owed |
+| 58.deny | K8 | V-MNT-08 | Result recorded; rerun owed |
+| 58.revoke | K8 | V-MNT-08 | Result recorded; rerun owed |
+| T56-01 | Companion 7 | — | Uncovered: no checklist row |
+| T56-02 | Companion 7 | — | Uncovered: no checklist row |
+| T56-03 | Companion 7 | — | Uncovered: no checklist row |
+| T56-04 | Companion 7 | — | Uncovered: no checklist row |
+| T56-05 | Companion 7 | — | Uncovered: no checklist row |
+| T56-06 | Companion 7 | — | Uncovered: no checklist row |
+| T56-07 | Companion 7 | — | Uncovered: no checklist row |
+| T56-08 | Companion 7 | — | Uncovered: no checklist row |
+| T56-09 | Companion 7 | — | Uncovered: no checklist row |
+| T56-10 | Companion 7 | — | Uncovered: no checklist row |
+| T56-11 | Companion 7 | — | Uncovered: no checklist row |
+| T56-12 | Companion 7 | — | Uncovered: no checklist row |
+| T56-13 | Companion 7 | — | Uncovered: no checklist row |
+| T56-14 | Companion 7 | — | Uncovered: no checklist row |
+| T56-15 | Companion 7 | — | Uncovered: no checklist row |
+| T56-16 | Companion 7 | — | Uncovered: no checklist row |
+
+### 8.4 Guide and scripted tasks
+
+| Task | Checklist rows | State at C22-RC36 |
+|---|---|---|
+| A1 | V-SET-01 | Result recorded; rerun owed |
+| A2 | V-SET-02 | Result recorded; rerun owed |
+| A3 | V-SET-03 | Result recorded; rerun owed |
+| B1 | V-SET-04 | Result recorded; rerun owed |
+| B2 | V-SET-05 | Result recorded; rerun owed |
+| C1 | V-SET-06 | Result recorded; rerun owed |
+| C2 | V-SET-07 | Result recorded; rerun owed |
+| C3 | V-SET-08 | Result recorded; rerun owed |
+| C4 | V-SET-09 | Result recorded; rerun owed |
+| C22 | V-INS-03 | Uncovered: no result |
+| D1 | V-SET-10 | Result recorded; rerun owed |
+| D2 | V-SET-11 | Result recorded; rerun owed |
+| E1 | V-SET-12 | Result recorded; rerun owed |
+| E2 | V-SET-13 | Result recorded; rerun owed |
+| E3 | V-SET-14 | Result recorded; rerun owed |
+| E4 | V-DEF-04; V-SET-15 | Result recorded; rerun owed |
+| E5 | V-SET-16 | Result recorded; rerun owed |
+| E6 | V-PIL-03; V-SET-17 | Result recorded; rerun owed |
+| E7 | V-SET-18 | Result recorded; rerun owed |
+| F1 | V-BLD-01 | Result recorded; rerun owed |
+| F2 | V-BLD-02 | Result recorded; rerun owed |
+| F3 | V-BLD-03 | Result recorded; rerun owed |
+| F4 | V-BLD-04 | Result recorded; rerun owed |
+| G1 | V-BLD-05 | Result recorded; rerun owed |
+| G2 | V-BLD-06 | Result recorded; rerun owed |
+| G3 | V-BLD-07 | Result recorded; rerun owed |
+| G4 | V-BLD-08; V-DEF-07 | Result recorded; rerun owed |
+| G5 | V-BLD-09 | Result recorded; rerun owed |
+| G6 | V-BLD-10; V-DEF-10 | Result holds at RC36 |
+| G7 | V-BLD-11; V-DEF-08 | Result holds at RC36 |
+| H1 | V-BLD-12 | Result recorded; rerun owed |
+| H2 | V-BLD-13 | Result recorded; rerun owed |
+| H3 | V-BLD-14 | Result recorded; rerun owed |
+| H4 | V-BLD-15; V-DEF-03 | Result recorded; rerun owed |
+| H5 | V-BLD-16 | Result recorded; rerun owed |
+| H6 | V-BLD-17 | Result recorded; rerun owed |
+| H7 | V-BLD-18 | Result recorded; rerun owed |
+| H8 | V-BLD-19 | Result recorded; rerun owed |
+| H9 | V-BLD-20 | Result recorded; rerun owed |
+| H10 | V-BLD-21 | Result recorded; rerun owed |
+| H11 | V-BLD-22 | Result recorded; rerun owed |
+| I1 | V-RUN-01 | Result recorded; rerun owed |
+| I2 | V-RUN-02 | Result recorded; rerun owed |
+| I3 | V-RUN-03 | Result recorded; rerun owed |
+| I4 | V-RUN-04 | Result recorded; rerun owed |
+| I5 | V-RUN-05 | Result recorded; rerun owed |
+| I6 | V-RUN-06 | Result recorded; rerun owed |
+| I7 | V-RUN-07 | Result recorded; rerun owed |
+| I8 | V-PIL-02; V-RUN-08 | Result recorded; rerun owed |
+| I9 | V-RUN-09 | Result recorded; rerun owed |
+| I10 | V-DEF-09; V-ENC-01; V-PIL-01; V-RUN-10 | Result recorded; rerun owed |
+| I11 | V-RUN-11 | Result recorded; rerun owed |
+| J1 | V-REV-01 | Result recorded; rerun owed |
+| J2 | V-REV-02 | Result recorded; rerun owed |
+| J3 | V-REV-03 | Result recorded; rerun owed |
+| J4 | V-REV-04 | Result recorded; rerun owed |
+| J5 | V-REV-05 | Result recorded; rerun owed |
+| J6 | V-REV-06 | Result recorded; rerun owed |
+| J7 | V-REV-07 | Result holds at RC36 |
+| J8 | V-REV-08 | Result recorded; rerun owed |
+| J9 | V-REV-09 | Result recorded; rerun owed |
+| K1 | V-MNT-01 | Result holds at RC36 |
+| K2 | V-MNT-02 | Result recorded; rerun owed |
+| K3 | V-MNT-03; V-REL-04 | Result recorded; rerun owed |
+| K4 | V-MNT-04 | Result recorded; rerun owed |
+| K5 | V-MNT-05 | Result recorded; rerun owed |
+| K6 | V-ACC-03; V-MNT-06 | Result recorded; rerun owed |
+| K7 | V-DEF-06; V-MNT-07 | Result recorded; rerun owed |
+| K8 | V-MNT-08 | Result recorded; rerun owed |
+| L1 | V-CTL-01, 02, 03 | Result holds at RC36 |
+| L2 | V-CTL-04 | Result holds at RC36 |
+| L3 | V-CTL-05 | Result holds at RC36 |
+| L4 | V-AUT-01, 02 | Result holds at RC36 |
+| L5 | V-AUT-03, 04, 05 | Result recorded; rerun owed |
+| L6 | V-MEC-01, 02, 08 | Result recorded; rerun owed |
+| L7 | V-MEC-03 | Result recorded; rerun owed |
+| L8 | V-MEC-04, 05 | Result recorded; rerun owed |
+| L9 | V-MEC-06, 07 | Result recorded; rerun owed |
+| L10 | V-ACC-01, 02 | Result recorded; rerun owed |
+| L11 | V-EVT-01 | Result recorded; rerun owed |
+| L12 | V-KNW-01, 02, 03, 04, 05 | Result recorded; rerun owed |
+| M1.a | V-FEAT-01 | Result recorded; rerun owed |
+| M1.b | V-FEAT-12 | Result recorded; rerun owed |
+| M1.c | V-FEAT-13 | Result recorded; rerun owed |
+| M1.d | V-FEAT-14 | Result recorded; rerun owed |
+| M1.e | V-FEAT-15 | Result recorded; rerun owed |
+| M1.f | V-FEAT-16 | Result recorded; rerun owed |
+| M1.g | V-FEAT-17 | Result recorded; rerun owed |
+| M2.a | V-FEAT-02 | Result recorded; rerun owed |
+| M2.b | V-FEAT-18 | Result recorded; rerun owed |
+| M2.c | V-FEAT-19 | Result recorded; rerun owed |
+| M2.d | V-FEAT-20 | Result recorded; rerun owed |
+| M2.e | V-FEAT-21 | Result recorded; rerun owed |
+| M2.f | V-FEAT-22 | Result recorded; rerun owed |
+| M3.a | V-FEAT-07 | Result recorded; rerun owed |
+| M3.b | V-FEAT-23 | Result recorded; rerun owed |
+| M3.c | V-FEAT-24 | Result recorded; rerun owed |
+| M3.d | V-FEAT-25 | Result recorded; rerun owed |
+| M3.e | V-FEAT-26 | Result recorded; rerun owed |
+| M3.f | V-FEAT-27 | Result recorded; rerun owed |
+| M3.g | V-FEAT-28 | Result recorded; rerun owed |
+| M3.h | V-FEAT-29 | Result recorded; rerun owed |
+
+### 8.5 Register acceptance records
+
+| Record | Checklist rows | State at C22-RC36 |
+|---|---|---|
+| R01 residuals and others | V-GATE-15 | Uncovered: no result |
+| actor-a | V-GATE-08; V-PUB-01, 03, 04, 05, 06 | Result recorded; rerun owed |
+| actor-b | V-ACC-01, 02; V-CTL-01, 02, 03, 04, 05, 06; V-GATE-09; V-MEC-03, 04, 05, 06, 07 | Result recorded; rerun owed |
+| actor-c | V-AUT-01, 02, 03, 04, 05; V-GATE-10 | Result recorded; rerun owed |
+| actor-s | V-EVT-01; V-GATE-11; V-MEC-01, 02, 08, 09; V-REL-04 | Result recorded; rerun owed |
+| ax | V-AX-01, 02, 03, 04, 05; V-FEAT-07, 09, 13, 18, 19, 20, 25; V-GATE-04; V-KNW-05 | Result recorded; rerun owed |
+| b16 | V-AX-03 | Uncovered: no result |
+| b20 | V-AX-01 | Uncovered: no result |
+| b21 | V-AX-06 | Uncovered: no result |
+| b9 | V-AX-02 | Uncovered: no result |
+| branch-state | V-REL-01, 04 | Result recorded; rerun owed |
+| browser | V-ACC-01, 03; V-AX-05; V-BLD-01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22; V-EVT-01; V-FEAT-01, 02, 03, 04, 05, 06, 07, 08, 09, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29; V-GATE-03; V-KNW-01, 02, 03, 04, 05; V-MNT-03, 04, 05, 06, 08; V-PUB-01, 02; V-REV-01, 03, 04, 05, 06, 07, 08, 09; V-RUN-01, 02, 04, 05, 06, 07, 08, 09, 11; V-SET-01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18 | Result recorded; rerun owed |
+| deny-matrix | V-ACC-02; V-CTL-03; V-DEF-05; V-PUB-06; V-REL-03 | Result recorded; rerun owed |
+| duration-policy | V-GATE-14 | Uncovered: no result |
+| duration-work | V-GATE-14 | Uncovered: no result |
+| encounter-refs | V-DEF-09; V-ENC-01, 02, 03; V-RUN-10 | Result recorded; rerun owed |
+| event-case | V-EVT-03 | Result recorded; rerun owed |
+| event-explain | V-EVT-04; V-RUN-03 | Result recorded; rerun owed |
+| event-overview | V-EVT-02 | Result recorded; rerun owed |
+| first-history | V-MNT-01, 02 | Result recorded; rerun owed |
+| fixture | V-GATE-07 | Result recorded; rerun owed |
+| group-race | V-REL-02 | Result holds at RC36 |
+| hover-case | V-REL-05 | Uncovered: no result |
+| invite-role | V-GATE-13 | Uncovered: no result |
+| invite-token | V-DEF-04 | Result holds at RC36 |
+| member-time | V-ACC-03, 04; V-DEF-07 | Result recorded; rerun owed |
+| org-clock | V-DEF-08 | Result holds at RC36 |
+| p15-integration | V-BLD-01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22; V-GATE-02; V-INS-01, 02, 03, 04, 05; V-MNT-03, 04, 05, 08; V-REV-01, 03, 04, 05, 06, 07, 08, 09; V-RUN-01, 02, 04, 05, 06, 07, 08, 09, 11; V-SET-01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11, 12, 13, 14, 15, 16, 17, 18 | Result recorded; rerun owed |
+| p15-owner | V-GATE-06; V-MEC-09 | Uncovered: no result |
+| p15-scope | V-GATE-01 | Uncovered: no result |
+| pilot-encounter | V-PIL-01; V-RUN-10 | Result recorded; rerun owed |
+| pilot-item | V-MEC-02; V-PIL-02 | Result recorded; rerun owed |
+| pilot-time | V-FEAT-10; V-PIL-03 | Result recorded; rerun owed |
+| profile-authority | V-CTL-05, 06 | Partly: some rows carry, some have no result |
+| quest-party | V-REL-06 | Uncovered: no result |
+| release-review | V-GATE-05 | Uncovered: no result |
+| restore-reason | V-DEF-10 | Result holds at RC36 |
+| risk | V-DEF-01, 02, 03, 04, 05, 06, 11 | Result recorded; rerun owed |
+| roster | V-MNT-07; V-REV-02 | Result recorded; rerun owed |
+| run-log | V-REL-08 | Result holds at RC36 |
+| travel-delivery | V-GATE-12; V-REL-07 | Uncovered: no result |
+| travel-policy | V-REL-07 | Uncovered: no result |
+
+### 8.6 Changed-module line coverage
+
+Measured once, 2026-12-13/14, on a clean export of C22-RC36. **CI measures no coverage and the repository gates on none**, so these figures describe this run only.
+
+**Selection.** The modules under `src/` and `scripts/` that differ from C22-RC1 `591a19ba`. Tests: all of `tests/unit`, plus 111 database test files chosen because they are named for, changed with, or refer to those modules. This is not the full suite, so **each figure is a lower bound**.
+
+**Runs.** First run (unit and 56 database files): 3424 passed, **1 failed**, `test_relationship_capability_defaults.py::test_revoking_the_relationship_removes_the_perspective_on_the_next_call`. Its file alone afterwards: 36 of 36 passed. The test updates every relationship row without a filter and met a row another test had committed; which test committed it was not established. It passed inside the RC31 full sharded run. The initial failure stands. Second run (55 more files, appended): 1867 passed, 5 skipped. PostgreSQL 18, task-owned cluster, loopback 55432; every database variable set explicitly; no `.env`.
+
+**Backend result: 3719 of 3969 lines (93.7%) across the changed modules; 143 of 148 changed lines (96.6%).**
+
+| Module under `src/dnd_ai/` (or script) | Lines executed | Changed lines executed |
+|---|---|---|
+| `scripts/bootstrap_admin.py` | 0 of 37 (0%) | no statement changed |
+| `api/access.py` | 188 of 202 (93%) | 10 of 12 |
+| `api/ai_npc.py` | 75 of 80 (94%) | 1 of 1 |
+| `api/character_builds.py` | 122 of 124 (98%) | 1 of 1 |
+| `api/character_state.py` | 163 of 171 (95%) | no statement changed |
+| `api/event_corrections.py` | 76 of 76 (100%) | no statement changed |
+| `api/integration.py` | 161 of 161 (100%) | 5 of 5 |
+| `api/knowledge.py` | 274 of 281 (98%) | 1 of 1 |
+| `api/local_auth.py` | 322 of 336 (96%) | no statement changed |
+| `api/movement.py` | 47 of 47 (100%) | no statement changed |
+| `api/organization_members.py` | 28 of 28 (100%) | no statement changed |
+| `api/relationship_authoring.py` | 179 of 181 (99%) | 7 of 7 |
+| `api/world_explorer.py` | 249 of 257 (97%) | 6 of 6 |
+| `commands/access_grants.py` | 178 of 213 (84%) | 2 of 2 |
+| `commands/access_groups.py` | 144 of 183 (79%) | 10 of 11 |
+| `commands/ai_perspective.py` | 31 of 32 (97%) | no statement changed |
+| `commands/world_relationships.py` | 238 of 248 (96%) | 1 of 1 |
+| `domain/access.py` | 338 of 372 (91%) | 3 of 3 |
+| `queries/bootstrap.py` | 108 of 113 (96%) | no statement changed |
+| `queries/event_authoring.py` | 131 of 136 (96%) | 66 of 68 |
+| `queries/event_explanations.py` | 340 of 346 (98%) | 1 of 1 |
+| `queries/organization_members.py` | 68 of 68 (100%) | 22 of 22 |
+| `queries/timeline_history.py` | 5 of 5 (100%) | 5 of 5 |
+| `queries/world_explorer.py` | 254 of 272 (93%) | 2 of 2 |
+
+The five changed lines not executed: the malformed-`character_id` pass-through in the deny check (`api/access.py`), the missing-group return in `deactivate_access_group` (`commands/access_groups.py`), and the "destroyed" and attunement effect wordings (`queries/event_authoring.py`). `scripts/bootstrap_admin.py` changed only its usage text; no test imports the script. Two modules are below 85% overall from this selection: `commands/access_groups.py` (79%) and `commands/access_grants.py` (84%).
+
+**Portal result** (separate measurement; not combined with the backend figure). Same export of C22-RC36, `vitest` 4.1.11 with `@vitest/coverage-v8` 4.1.11 installed only in that throwaway copy; no repository dependency changed. The whole portal suite ran, over the 64 source files under `portal/src` that differ from RC1 (tests and stylesheets excluded).
+
+| Measure | Result |
+|---|---|
+| Statement-bearing lines executed | 4748 of 5027 (94.4%) |
+| Changed lines executed | 226 of 228 (99.1%) |
+| Branches | 5432 of 6161 (88.2%) |
+| Files below 85% of lines | `InvitationsSection` 81%, `EditTimelinePage` 82%, `QuestCompletionSections` 83%, `QuestDetailsSection` 84%, `CharacterBuildPages` 84% |
+| Changed lines not executed | `RelationshipEditor.tsx` line 430, `useSyncedDraft.ts` line 46 |
+
+Runs: the first failed one test (`CharacterPublicProfilePage`, "Cancel still returns focus to Release"; 6361 passed) and wrote no coverage; its file alone passed 60 of 60. The second, the source of the figures, failed a different test (`EncounterPages`, "reports a confirmed start whose re-read fails"; 6361 passed); its file alone passed 36 of 36. Neither failed in the uninstrumented RC36 run (6362 passed). The causes are not established; instrumentation slows the run.
+
+### 8.7 Not measured
+
+- `foundry-module/`, `database/` migrations (exercised by migration tests but not by this line measure), Terraform, Compose files and the image.
+- Backend branch coverage, and coverage of modules unchanged since RC1.
+- Scripted-browser coverage of code: no browser run was instrumented.
+- **Coverage is not acceptance evidence.** It shows which lines a test executed, not that a user-visible behaviour is correct, and it does not replace any browser or human row.

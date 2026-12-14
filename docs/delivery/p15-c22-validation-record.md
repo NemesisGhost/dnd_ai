@@ -1401,6 +1401,8 @@ Four deviations from accepted requirements, all corrected inside S04 and awaitin
 | C22-RC33 to RC36 | S04-T03 to T06 | new regression tests against the unfixed source, then fixed; affected test files | 4 failed before; all passed after |
 | C22-RC36 tree | S04 corrections | full portal suite; lint; build | 476 files, 6362 passed; clean. No backend change since RC32 |
 | C22-RC36 | S04-T01 final scripted pass | every probe, clean export | passed for the corrected checks; see [scripted evidence](p15-c22-s04-scripted.md#32-final-pass-c22-rc36) |
+| C22-RC36 | S05-T02 coverage, backend selection | unit and 56 database files under coverage; then 55 more, appended | first 3424 passed, **1 failed** (`test_relationship_capability_defaults.py`, unfiltered update; file alone 36 passed); second 1867 passed, 5 skipped |
+| C22-RC36 | S05-T02 coverage, portal | full suite under coverage, twice | run 1: 1 failed (`CharacterPublicProfilePage` release focus; file alone 60 passed); run 2: 1 failed (`EncounterPages` confirmed-start recovery; file alone 36 passed). Initial failures stand |
 
 Historical reruns of carried evidence are in section 1.2.
 
