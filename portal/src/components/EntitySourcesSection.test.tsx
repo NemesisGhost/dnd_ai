@@ -137,6 +137,24 @@ describe("EntitySourcesSection", () => {
         })
     })
 
+    // F-C22-056: a confirmed change whose re-read fails keeps the section, says it was saved and reads again.
+    it("says a detach was saved when the sources cannot be read back, and retries only the read", async () => {
+        const server = render(<EntitySourcesSection campaignId="c1" entityId="e1" category="location" />)
+        server.on("POST", /sources\/detach$/, () => {
+            server.on("GET", SOURCES, { status: 500, body: { error: { code: "internal_error", message: "m", correlation_id: "c" } } })
+            return { body: provenance() }
+        })
+        fireEvent.click(await screen.findByRole("button", { name: /^Detach/ }))
+        const dialog = screen.queryByRole("dialog")
+        if (dialog !== null) fireEvent.click(within(dialog).getByRole("button", { name: /^Detach/ }))
+        expect(await screen.findByText(/Source detached\. The latest list of sources could not be loaded/)).toBeInTheDocument()
+        expect(screen.getByText("GM entry")).toBeInTheDocument()
+        server.on("GET", SOURCES, { body: LIST })
+        fireEvent.click(screen.getByRole("button", { name: "Load latest" }))
+        await vi.waitFor(() => expect(screen.queryByText(/list of sources could not be loaded/)).toBeNull())
+        expect(server.callsTo("POST", /sources\/detach$/)).toHaveLength(1)
+    })
+
     it("needs a type and title for a new source", async () => {
         const server = render(<EntitySourcesSection campaignId="c1" entityId="e1" />)
         fireEvent.click(await screen.findByRole("button", { name: "Add source" }))
