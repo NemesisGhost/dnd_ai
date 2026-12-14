@@ -754,3 +754,11 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 - **Whole S03 verdict: PASS WITH VERIFICATION LIMITS.** The standalone config failure is caused by the checkout `.env` adding an origin outside the test's default; it reproduces under root conftest and passes with conftest excluded in a clean working directory. It remains separate from the successful sharded run. Historical intermittent failures remain unexplained.
 - **Still pending at existing gates:** V-GATE-03; S04 human/accessibility/AT work, including F-C22-008 and then F-C22-006; Q3–Q5; S05-T01 DR-9 entries; and owner acceptance. No result or acceptance is inferred for them.
 - **Next eligible work:** Sonnet's S04-T01 preparation and scripted accessibility slice under §7.4. S04-T01 retains its planned eligibility; S04 was not started in this review and no human-session result exists. This slice review is not checkpoint or owner acceptance.
+
+### 11.21 S04-T01 and its corrections (Sonnet, 2026-12-13)
+
+- **Baseline:** `6cd9b59fd3686e6eae54aacf00ba1005b9753ff7`, candidate C22-RC32.
+- **T01:** the [human checklist](p15-c22-s04-checklist.md) (every row Unexecuted) and [scripted evidence](p15-c22-s04-scripted.md). Scripted results are not zoom, physical-input, assistive-technology or human evidence.
+- **Corrections:** four Medium 5/10 findings from the scripted checks ([record §3.23](p15-c22-validation-record.md#323-s04-scripted-checks-sonnet-2026-12-13)): T03 F-C22-047 (`b48652a5`, RC33), T04 F-C22-048 (`fc7856e6`, RC34), T05 F-C22-049 (`1bb85b0c`, RC35), T06 F-C22-050 (`09249ea6`, RC36). All local under §2.3. Each has a test that failed before the fix; the full portal suite (6362 passed), lint, build and every scripted check ran at RC36.
+- **F-C22-043** was not addressed; it keeps Low 2/10.
+- **Open:** T02 (Q-5 names no performer or time), F-C22-008, then F-C22-006, and Q-3 to Q-5. S04 is not complete and not ready for its completed-slice review; no task-level review was added. No PR, merge, activation, S05 work or owner acceptance.

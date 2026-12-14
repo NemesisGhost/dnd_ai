@@ -40,6 +40,10 @@ This record holds C22 candidates, results, findings, reruns and environments. Da
 | **C22-RC30** | `b4ee1d98` | F-C22-009 (T35) | `api/integration.py` | unchanged | integration, combat-sync and encounter tests |
 | **C22-RC31** | `bff4a34c` | F-C22-001 (T32 follow-up) | `api/world_explorer.py`, `queries/organization_members.py`, `WorldOrganizationDetailPage.tsx`, `types/world.ts` | unchanged | full portal and backend suites; G7; J7, K1 |
 | **C22-RC32** | `7cacbd4d` | [F-C22-044](#f-c22-044) (S03-T03) | `scripts/bootstrap_admin.py` (docstring/usage text) | unchanged | executable-path change under §2.1, even though behavior is unchanged; login-name regression and documented bootstrap rerun. T01 bootstrap reran at `ab459ea9` (same executable tree); other T01 installation/migration rows and T02 carry by disjoint impact sets |
+| **C22-RC33** | `b48652a5` | [F-C22-047](#f-c22-047) (S04-T03) | `portal/src/App.css` | unchanged | stylesheet test; Access pages at all widths |
+| **C22-RC34** | `fc7856e6` | [F-C22-048](#f-c22-048) (S04-T04) | `portal/src/components/EntityLifecyclePanel.tsx` | unchanged | panel tests; lifecycle dialogs |
+| **C22-RC35** | `1bb85b0c` | [F-C22-049](#f-c22-049) (S04-T05) | `portal/src/components/KnowledgeCard.tsx`, `navigation/knowledgeReturnFocus.ts` | unchanged | return-focus tests; Knowledge journeys |
+| **C22-RC36** | `09249ea6` | [F-C22-050](#f-c22-050) (S04-T06) | `portal/src/pages/SessionRunPage.tsx` | unchanged | Run page tests; full portal suite; every S04 scripted check. All four are local changes (§2.3): no shell, router, dialog primitive, dependency or backend file. S03 rows carry: no migration, model, seed, recovery tool, image or Compose change |
 
 
 **Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
@@ -289,6 +293,10 @@ Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona 
 | V-REL-03 | C22-RC31 | `bff4a34c` | D | no persona (tests), T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | Authoring rows **preserve** (`test_character_authoring_under_deny.py`, T36). Aggregate rows: **Phase 15 limitation** (D-7, `p16-deny-aggregate`), not a pass | `dnd_ai_evidence_20261212/c22-s02/t38` |
 | V-REL-01 | C22-RC31 | `bff4a34c` | D | no persona (tests), T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | No leak past the branch point passes (sharded run). Typed-state inheritance: **Phase 15 limitation** (D-8, `p16-branch-state`), not a pass | `dnd_ai_evidence_20261212/c22-s02/t38` |
 | V-REL-08 | C22-RC30 | `b4ee1d98` | S | GM, T38 instance ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | **Passed**: H2 and travel, award and clock leave checks; the Run page asks for unanswered writes. RC31 changes only the organization reader | `dnd_ai_evidence_20261212/c22-s02/t38` |
+| V-AX-05 | C22-RC36 | `09249ea6` | S | signed out, GM (`ak.gm`), PLAYER-A, OBSERVER, ADMIN (`ak.admin`), S04 instance ([scripted evidence](p15-c22-s04-scripted.md)) | **Scripted part passed**: 1424 loads, no page-level horizontal scroll or clipping (F-C22-047 corrected). Human spot checks Unexecuted | `dnd_ai_evidence_20261212/c22-s04` |
+| V-AX-01 to V-AX-04 | C22-RC36 | `09249ea6` | H, A | none: Q-5 names no performer | **Unexecuted** ([human checklist](p15-c22-s04-checklist.md)). Scripted keyboard, dialog and focus observations are not results for these rows | none |
+| V-REL-08 | C22-RC36 | `09249ea6` | S | GM, S04 instance ([scripted evidence](p15-c22-s04-scripted.md#32-final-pass-c22-rc36)) | **Scripted part passed**: section and stage changes focus the section heading (F-C22-050 corrected), draft kept, no horizontal scroll at the sizes run. Handoff, zoom and human judgement stay open (F-C22-008) | `dnd_ai_evidence_20261212/c22-s04` |
+| V-REL-05 | C22-RC36 | `09249ea6` | H | none | **Unexecuted**: the open-list hover follows the Run page session (F-C22-006) | none |
 
 ## 3. Findings log
 
@@ -1278,6 +1286,65 @@ Findings from [S03](p15-c22-s03-recovery.md). All three are bounded corrections 
 
 **Still owed at existing gates:** V-GATE-03 at final head; S04-T01 as preparation/scripted accessibility work and S04-T02 human/accessibility/AT session (F-C22-008, then F-C22-006); Q3–Q5; S05-T01 DR-9 entries; and owner acceptance. They are not implied complete by S03. Next eligible work is Sonnet's S04-T01 under plan §7.4; this review did not begin it.
 
+### 3.23 S04 scripted checks (Sonnet, 2026-12-13)
+Four deviations from accepted requirements, all corrected inside S04 and awaiting the slice review. Evidence is in [S04 scripted evidence](p15-c22-s04-scripted.md).
+
+#### <a id="f-c22-047"></a>F-C22-047: the Access tabs scroll the page sideways at narrow widths
+
+| Field | Content |
+|---|---|
+| Found | S04-T01, C22-RC32 (`7cacbd4d`), S, signed-in personas |
+| Reproduction | Open any of the four Access tabs in a 390 px or 320 px window. |
+| Expected / actual | Expected: no horizontal page scroll ([TC-55](companion-scenarios.md#6-tc-55--responsive-keyboard-screen-reader-zoom-and-reduced-motion-pass); 320 px reflow, b16). Actual: the tab list does not wrap; the page is 27 px wider at 390 and 97 px at 320, with Reveal authority off screen at 320. |
+| Affected records | V-AX-03, V-AX-05 |
+| Severity | **Medium, 5/10:** exposure 2 (normal Access pages) + impact 1 (sideways scrolling; the tab stays reachable) + triggerability 2 (every narrow visit) + detection/recovery 0 (visible) + blast radius 0 |
+| Class | Application defect |
+| Disposition | Corrected by S04-T03 (`b48652a5`, C22-RC33): the list wraps |
+| Reruns | A stylesheet test failed before and passes after; 64 Access page loads at RC36 show no overflow |
+| Remaining uncertainty | Browser zoom is a human check |
+
+#### <a id="f-c22-048"></a>F-C22-048: cancelling a lifecycle dialog loses focus
+
+| Field | Content |
+|---|---|
+| Found | S04-T01, C22-RC32, S, GM |
+| Reproduction | On a world record's Publication section open **More**, choose **Archive**, press Escape. |
+| Expected / actual | Expected: focus returns to what opened the dialog ([portal behavior](../reference/portal-behavior.md), Confirmation; [TC-55](companion-scenarios.md#6-tc-55--responsive-keyboard-screen-reader-zoom-and-reduced-motion-pass)). Actual: focus on the page body. The panel removed the dialog on cancel, so it never handed focus back, and the More menu hid the chosen button. |
+| Affected records | V-AX-01, V-AX-02; every record page with lifecycle actions |
+| Severity | **Medium, 5/10:** exposure 2 (authors on record pages) + impact 1 (keyboard and screen reader users lose their place) + triggerability 2 (every cancel) + detection/recovery 0 + blast radius 0 |
+| Class | Application defect |
+| Disposition | Corrected by S04-T04 (`fc7856e6`, C22-RC34): the dialog stays mounted, and a menu action hands focus to **More** first |
+| Reruns | A panel test failed before and passes after; Archive and Delete draft by Escape and Cancel at 1280 and 390 (8 of 8) at RC36 |
+| Remaining uncertainty | Physical Escape and spoken output are human checks. An action with no dialog was not assessed |
+
+#### <a id="f-c22-049"></a>F-C22-049: the breadcrumb return does not restore Knowledge focus for a player
+
+| Field | Content |
+|---|---|
+| Found | S04-T01, C22-RC32, S, PLAYER-A |
+| Reproduction | Open Knowledge from the sidebar (address without a perspective), open a claim, use the **Knowledge** breadcrumb. |
+| Expected / actual | Expected: focus on the opened claim's card link ([C21 plan §12.7](p15-c21-knowledge-rediscovery-plan.md), [C21 §7.2 item 4](p15-c21-knowledge-rediscovery-plan.md#c21-s02-t01)). Actual: focus on the page body. The breadcrumb adds the default `character_id` to the address, so the exact-address match dropped the journey. Back worked. |
+| Affected records | V-AX-04; C21 return focus |
+| Severity | **Medium, 5/10:** exposure 2 (players with a character) + impact 1 (place lost) + triggerability 2 (normal path) + detection/recovery 0 + blast radius 0 |
+| Class | Application defect |
+| Disposition | Corrected by S04-T05 (`1bb85b0c`, C22-RC35): the address with the claim link's perspective also ends the journey; a different perspective still does not |
+| Reruns | A unit test failed before and passes after; 8 of 8 journeys at RC36 |
+| Remaining uncertainty | What a screen reader says on return is a human check |
+
+#### <a id="f-c22-050"></a>F-C22-050: the Run page takes focus back from the section heading
+
+| Field | Content |
+|---|---|
+| Found | S04-T01, C22-RC32, S, GM |
+| Reproduction | On the Run page choose a section or stage link with the keyboard. |
+| Expected / actual | Expected: focus moves to the section heading ([portal behavior](../reference/portal-behavior.md), staged pages). Actual: the heading took focus and the page arrival immediately moved it to the `h1`, because the page counted each `?section=` change as a new arrival. |
+| Affected records | V-REL-08; V-AX-01, V-AX-04 |
+| Severity | **Medium, 5/10:** exposure 2 (GM running a session) + impact 1 (screen reader and keyboard users are sent back to the top) + triggerability 2 (every section change) + detection/recovery 0 + blast radius 0 |
+| Class | Application defect |
+| Disposition | Corrected by S04-T06 (`09249ea6`, C22-RC36): the arrival is once per path, as on the other workspaces. This does not reopen D-11b, which accepted the intended interaction; [F-C22-008](#31-ambiguities) stays for the human session |
+| Reruns | A route test failed before and passes after; Run page at four sizes and section changes on every staged page at RC36 |
+| Remaining uncertainty | Zoom and spoken output are human checks |
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
@@ -1328,6 +1395,10 @@ Findings from [S03](p15-c22-s03-recovery.md). All three are bounded corrections 
 | C22-RC32 | S03-T03 | login-name regression cases before and after | 4 failed before; 4 passed after |
 | RC32 tree | S03-T04, T05 (documentation and tests) | host-address and environment-file cases before and after | 3 and 1 failed before; all passed after. One run of `test_config.py` in the checkout had 1 failure from the owner's `.env` |
 | C22-RC32 (`ab459ea9`) | S03 corrections, focused rerun from a clean export | operator-documentation, config, compose-file and conftest-guard tests; restore drill; documented bootstrap | 168 passed; drill and bootstrap succeeded. No full suite: the only executable change is a docstring |
+| C22-RC32 | S04-T01 first scripted pass | viewport, keyboard, dialog and journey probes | four findings (F-C22-047 to 050); some probe cases failed on their own locators and were rewritten, both outputs kept |
+| C22-RC33 to RC36 | S04-T03 to T06 | new regression tests against the unfixed source, then fixed; affected test files | 4 failed before; all passed after |
+| C22-RC36 tree | S04 corrections | full portal suite; lint; build | 476 files, 6362 passed; clean. No backend change since RC32 |
+| C22-RC36 | S04-T01 final scripted pass | every probe, clean export | passed for the corrected checks; see [scripted evidence](p15-c22-s04-scripted.md#32-final-pass-c22-rc36) |
 
 Historical reruns of carried evidence are in section 1.2.
 
@@ -1361,3 +1432,5 @@ S02-T29 (2026-12-13): database `dnd_ai_t29`, a template copy of `dnd_ai_ak` on t
 S02-T38: the same task cluster; database `dnd_ai_t38` (a template copy of `dnd_ai_t29`); API 127.0.0.1:8011 with `--no-env-file`; portal preview 5183 built at `e0bed1f4`, rebuilt at `bff4a34c` with API and preview restarted; the same Chrome, headless; no assistive technology. Evidence: `dnd_ai_evidence_20261212/c22-s02/t38`. All task processes were stopped afterwards.
 
 S03 (2026-12-13): see [S03 evidence §1.1](p15-c22-s03-recovery.md#11-environment) for versions, projects and ports. T01 used a clean export of `11a14e1e`, a new Compose project and a new native cluster; T02 two new Compose projects fed from a read-only dump of `dnd_ai_t38`; the focused rerun a clean export of `ab459ea9`. Every destination was task-owned, loopback or internal, and torn down afterwards. The owner's `dnd_ai` project on port 5433 was not touched.
+
+S04 scripted run (2026-12-13): a task-owned PostgreSQL 18 cluster (127.0.0.1:55432, database `dnd_ai_s04`), API on 8011 and production portal on 5183 from a clean export, Chrome 159.0.8154.58 headless through `playwright-core`; no assistive technology. Setup and limits: [scripted evidence §1](p15-c22-s04-scripted.md#1-environment). The handoff scripts were run once end to end on port 55442 and stopped. All services were stopped afterwards.
