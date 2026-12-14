@@ -308,7 +308,12 @@ function useLifecycleActions({
         setReason("")
         setReasonError(null)
         setAction(next)
-        moreRef.current?.removeAttribute("open")
+        // A button in the More menu is hidden once the menu closes, so it cannot take focus back
+        // when the dialog closes. Focus goes to the menu's own control first: it is what the dialog
+        // records as its opener.
+        const menu = moreRef.current
+        if (menu?.contains(document.activeElement)) menu.querySelector("summary")?.focus()
+        menu?.removeAttribute("open")
         if (ACTIONS[next]?.immediate === true && !unsavedEdits) {
             mutation.submit({ action: next, body: { expected_row_version: view.row_version } })
         }
@@ -367,33 +372,32 @@ function useLifecycleActions({
 
     const dialogs = (
         <>
-            {dialogAction ? (
-                <ConfirmDialog
-                    open
-                    title={spec.title}
-                    description={
-                        unsavedEdits
-                            ? `${spec.description} Your unsaved edits are not part of this change; they stay in the form.`
-                            : spec.description
-                    }
-                    confirmLabel={spec.label}
-                    onConfirm={confirm}
-                    onCancel={() => setAction(null)}
-                    pending={pending}
-                    reason={
-                        spec.reason === "none"
-                            ? undefined
-                            : {
-                                  label: spec.reason === "required" ? "Reason" : "Reason (optional)",
-                                  required: spec.reason === "required",
-                                  value: reason,
-                                  onChange: setReason,
-                                  error: reasonError,
-                              }
-                    }
-                    error={errorNode}
-                />
-            ) : null}
+            {/* Stays mounted and toggles `open`: the dialog hands focus back only when it closes. */}
+            <ConfirmDialog
+                open={dialogAction}
+                title={spec?.title ?? ""}
+                description={
+                    unsavedEdits
+                        ? `${spec?.description ?? ""} Your unsaved edits are not part of this change; they stay in the form.`
+                        : (spec?.description ?? "")
+                }
+                confirmLabel={spec?.label ?? ""}
+                onConfirm={confirm}
+                onCancel={() => setAction(null)}
+                pending={pending}
+                reason={
+                    spec === undefined || spec.reason === "none"
+                        ? undefined
+                        : {
+                              label: spec.reason === "required" ? "Reason" : "Reason (optional)",
+                              required: spec.reason === "required",
+                              value: reason,
+                              onChange: setReason,
+                              error: reasonError,
+                          }
+                }
+                error={dialogAction ? errorNode : null}
+            />
             <SupersedeEntityDialog
                 open={action === "supersede"}
                 campaignId={campaignId}
