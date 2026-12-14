@@ -104,6 +104,7 @@ export function KnowledgeCard({
     const taskState = linkState ?? ownTaskState
     const location = useLocation()
     const status = historyStatusLabel(item)
+    const claimPath = buildDetailPath(campaignId, item.knowledge_item_id, characterId, partyId)
     const metadata: string[] = [humanizeCode(item.knowledge_type_code)]
 
     if (item.awareness_level !== null) {
@@ -128,10 +129,7 @@ export function KnowledgeCard({
             status={status}
             title={item.statement}
             metadata={metadata}
-            to={
-                detailHref ??
-                buildDetailPath(campaignId, item.knowledge_item_id, characterId, partyId)
-            }
+            to={detailHref ?? claimPath}
             linkLabel={status === null ? item.statement : `${item.statement}, ${status}`}
             linkState={taskState}
             onLinkClick={
@@ -141,6 +139,7 @@ export function KnowledgeCard({
                               campaignId,
                               location.pathname + location.search,
                               item.knowledge_item_id,
+                              claimPath.split("?")[1] ?? "",
                           )
                     : undefined
             }

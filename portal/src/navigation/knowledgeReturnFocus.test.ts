@@ -50,6 +50,21 @@ describe("Knowledge return journey", () => {
         expect(takeOpenedClaim("c1", ADDRESS)).toBeNull()
     })
 
+    it("returns to a list opened without its perspective, by the address the claim link filled in", () => {
+        const search = "?character_id=ch1"
+        for (const back of ["", search]) {
+            // Back returns to the address as opened; the breadcrumb returns with the perspective.
+            rememberOpenedClaim("c1", LIST, "k1", search)
+            observeLocation(CLAIM, search)
+            observeLocation(LIST, back)
+            expect(takeOpenedClaim("c1", LIST + back)).toBe("k1")
+        }
+        rememberOpenedClaim("c1", LIST, "k1", search)
+        observeLocation(CLAIM, search)
+        observeLocation(LIST, "?character_id=ch2") // a different perspective is another list
+        expect(takeOpenedClaim("c1", `${LIST}?character_id=ch2`)).toBeNull()
+    })
+
     it("another campaign cannot take it", () => {
         rememberOpenedClaim("c1", ADDRESS, "k1")
         observeLocation(CLAIM, "")
