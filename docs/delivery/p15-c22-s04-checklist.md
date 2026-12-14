@@ -4,7 +4,7 @@
 
 **Every check below is Unexecuted.** No scripted result fills a row here. The owner has put this session last, after all other release work (2026-12-13); that does not waive it. No performer or time is named yet (Q-5). If a later correction creates a new candidate, check the SHA below against the reconciliation before starting.
 
-Candidate **C22-RC36** `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45`. The scripted measurements that prepared this session are in [S04 scripted evidence](p15-c22-s04-scripted.md). Four corrections came out of them (F-C22-047 to F-C22-050); the rows that cover them are marked, and a scripted pass does not fill them.
+Candidate **C22-RC45** `a127b03d83161df8ebde31a79dcbdc3cc6e516e8` (changed from RC36 on 2026-12-14; the start script builds it and prints it). The scripted probes were rerun at RC45 with the same results. The scripted measurements that prepared this session are in [S04 scripted evidence](p15-c22-s04-scripted.md). Four corrections came out of them (F-C22-047 to F-C22-050); the rows that cover them are marked, and a scripted pass does not fill them. Corrections after RC36 (F-C22-051 to 058 and 060) mostly add on-screen and announced statements after a saved change that could not be re-read, and one Worlds filter announcement; how they sound is not verified.
 
 ## 1. Session record (fill in first)
 

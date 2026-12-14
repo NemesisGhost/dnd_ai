@@ -405,6 +405,8 @@ The Phase 13 access, invitation, account, session-revocation and onboarding hook
 
 Added 2026-12-13 for intended final candidate C22-RC36 `09249ea6`. It extends the matrix above to the C22 checklist, which also carries the C11 to C21 behaviours. **A mapping is not a result.** Results and their carry basis are in the [S05 reconciliation](p15-c22-s05-reconciliation.md).
 
+**Update 2026-12-14.** The tables below give the state at RC36. Where a line says "rerun owed", the **scripted** part has since been run at C22-RC45 ([reconciliation section 9](p15-c22-s05-reconciliation.md#9-the-134-rows-at-c22-rc45-2026-12-14)), and V-GATE-03 passed at RC45. Human and assistive-technology parts are unchanged, and no register record is accepted by this.
+
 ### 8.1 How to read the state column
 
 | State | Meaning |
@@ -773,3 +775,17 @@ Runs: the first failed one test (`CharacterPublicProfilePage`, "Cancel still ret
 - Backend branch coverage, and coverage of modules unchanged since RC1.
 - Scripted-browser coverage of code: no browser run was instrumented.
 - **Coverage is not acceptance evidence.** It shows which lines a test executed, not that a user-visible behaviour is correct, and it does not replace any browser or human row.
+
+### 8.8 Portal changed-module coverage re-measured after the S05 corrections
+
+Measured 2026-12-14 on `c46552c9` (RC45 plus one test change), by the method of [section 8.6](#86-changed-module-line-coverage): 70 source files under `portal/src` differ from RC1, of which 67 have executable lines. The suite passed (477 files, 6382 tests).
+
+| Measure | Result |
+|---|---|
+| Lines executed | 5046 of 5330 (94.7%) |
+| Changed lines executed | 273 of 275 (99.3%) |
+| Branches, measured separately from lines | 5809 of 6571 (88.4%) |
+| Files below 85% of lines | `InvitationsSection` 81%, `EditTimelinePage` 82%, `QuestCompletionSections` 83%, `QuestDetailsSection` 84%, `CharacterBuildPages` 84% |
+| Changed lines not executed | `RelationshipEditor.tsx` line 445, `useSyncedDraft.ts` line 46 |
+
+The backend figure was not re-measured: no file under `src/` or `scripts/` changed since the RC36 measurement. Backend branch coverage is still not measured.

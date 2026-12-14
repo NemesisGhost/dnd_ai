@@ -16,9 +16,9 @@ Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-pl
 
 | Item | Value |
 |---|---|
-| Intended final executable candidate | **C22-RC36** `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45` |
+| Intended final executable candidate | **C22-RC45** `a127b03d83161df8ebde31a79dcbdc3cc6e516e8` (C22-RC36 until 2026-12-14) |
 | Migration head | `166_self_manageable_conditions` |
-| State of the rows below | Each keeps the candidate and SHA it ran on. 134 checklist rows owe a scripted rerun ([S05 reconciliation](p15-c22-s05-reconciliation.md)) |
+| State of the rows below | Each keeps the candidate and SHA it ran on. The 134 checklist rows that owed a scripted rerun were run at RC45 ([reconciliation section 9](p15-c22-s05-reconciliation.md#9-the-134-rows-at-c22-rc45-2026-12-14)): 133 passed; V-GATE-07 awaits the owner's statement. Guide-task rows are not re-labelled here; the stages name the guide tasks they ran ([journeys 3.11](p15-c22-s02-journeys.md#311-s05-consolidated-harness-at-c22-rc45)) |
 | Human and assistive-technology columns | Empty; the session ([checklist](p15-c22-s04-checklist.md)) is last and has not run |
 | Dossier | [Plan §11.22](p15-c22-release-verification-plan.md#1122-provisional-release-dossier-s05-t03-2026-12-14), provisional, no verdict |
 | Owner acceptance | Not given; no row here records it |

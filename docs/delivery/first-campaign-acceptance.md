@@ -417,7 +417,7 @@ All authoring is done as **⟲ GM** unless stated. World records live in the cam
 - **Account:** GM (player-character identity is the campaign-GM exception). **Start:** Characters → New character → PC.
 - **Steps:** `Mara Voss` and `Tobin Reed`: Human/Medium, origin Hollowmere; save, submit, approve, publish each. Record ids.
 - **Expect:** Both published and visible to GM. No player has a perspective on either yet.
-- **Compare:** Open each as ⟲ PLAYER-A: published character page is visible as a discoverable character without full-sheet access.
+- **Compare:** Open each as ⟲ PLAYER-A: with no relationship or revelation yet, the character is unavailable and no sheet or GM background is shown. A revelation later makes a character discoverable as its released public profile only, without sheet access. (Corrected 2026-12-14; the earlier wording expected visibility with no source.)
 - **Refs:** TC-18.2 · plan §5 (PC exception: GM can create/publish PC). **Ledger:** L-G1.
 
 ### Task G2 — Link each player to their character

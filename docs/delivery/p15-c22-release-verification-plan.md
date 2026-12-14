@@ -769,7 +769,7 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 
 #### Candidate
 
-**Intended final executable candidate: C22-RC36, `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45`**, migration head `166_self_manageable_conditions`. Candidate history: [candidate log](p15-c22-validation-record.md#1-candidate-log), RC1 `591a19ba` to RC36. Commits after RC36 are documentation and test only.
+**Intended final executable candidate: C22-RC45, `a127b03d83161df8ebde31a79dcbdc3cc6e516e8`**, migration head `166_self_manageable_conditions`. Candidate history: [candidate log](p15-c22-validation-record.md#1-candidate-log), RC1 `591a19ba` to RC45. Commits after RC45 are test and documentation only. (RC36 `09249ea6` was the candidate at the first preparation; updated 2026-12-14, [§11.24](#1124-s05-completion-of-the-scripted-rows-sonnet-2026-12-14).)
 
 #### Slices and reviews
 
@@ -785,12 +785,12 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 
 | Kind | What exists | Where |
 |---|---|---|
-| Automated (J) | Portal suite, lint and build at the RC36 tree: 476 files, 6362 passed. Backend shards at RC31: 10630 passed, 6 skipped (server behaviour unchanged since). Changed-module coverage at RC36: backend 93.7% of lines (96.6% of changed lines) from a test selection, portal 94.4% (99.1%), each with a failed test recorded | [rerun log](p15-c22-validation-record.md#4-rerun-log), [coverage §8](coverage.md#8-c22-mapping-and-changed-module-coverage-s05-t02) |
+| Automated (J) | Portal suite at `c46552c9`: 477 files, 6382 passed; type check and lint clean; production build of RC45. Backend shards at RC31: 10630 passed, 6 skipped (server behaviour unchanged since). Changed-module coverage: backend 93.7% of lines (96.6% of changed lines) at RC36 from a test selection; portal 94.7% of lines (99.3% of changed lines, 88.4% of branches) at RC45. One RC44 portal failure is unexplained | [rerun log](p15-c22-validation-record.md#4-rerun-log), [coverage §8](coverage.md#8-c22-mapping-and-changed-module-coverage-s05-t02) |
 | API and database (D) | S02 rows, the deny matrix, S03 install and recovery | [record §2](p15-c22-validation-record.md#2-results-by-checklist-row), [deny matrix](p15-c22-deny-matrix.md), [S03 evidence](p15-c22-s03-recovery.md) |
-| Scripted browser (S) | S02 journeys at RC3 to RC31; S04 viewport, keyboard, dialog and journey probes at RC36 | [S02 journeys](p15-c22-s02-journeys.md), [S04 scripted](p15-c22-s04-scripted.md) |
+| Scripted browser (S) | S02 journeys at RC3 to RC31; S04 probes at RC36 and again at RC45; the consolidated harness at RC45: the 134 owed rows and V-GATE-03 | [S02 journeys](p15-c22-s02-journeys.md), [S04 scripted](p15-c22-s04-scripted.md), [harness](p15-c22-s02-journeys.md#311-s05-consolidated-harness-at-c22-rc45) |
 | Human (H) and assistive technology (A) | **None** | [checklist](p15-c22-s04-checklist.md) |
 | Review (R) | S01, S02, S03 slice reviews | Plan §11 |
-| Row-by-row state at RC36 | 187 rows | [S05 reconciliation](p15-c22-s05-reconciliation.md) |
+| Row-by-row state | 187 rows at RC36; the 134 owed rows at RC45 | [S05 reconciliation](p15-c22-s05-reconciliation.md), [section 9](p15-c22-s05-reconciliation.md#9-the-134-rows-at-c22-rc45-2026-12-14) |
 
 Every initial failure, intermittent result and rerun is kept in the [rerun log](p15-c22-validation-record.md#4-rerun-log). Its causes are unexplained unless stated there.
 
@@ -805,26 +805,27 @@ Every initial failure, intermittent result and rerun is kept in the [rerun log](
 
 #### Open findings and questions
 
-- **Corrected, not independently reviewed:** F-C22-047 to 050 (Medium 5 each).
+- **Corrected, not independently reviewed:** F-C22-047 to 050 (Medium 5 each); F-C22-052, 053, 055 to 058 (Medium 4 each); F-C22-051, 054, 060 (Low); test corrections F-C22-059, 061 ([record §3.24](p15-c22-validation-record.md#324-s05-completion-of-the-scripted-rows-sonnet-2026-12-14)).
+- **Owner observations, ungraded:** a database restart under a running API fails one request per pooled connection (no `pool_pre_ping`); a claim-targeted `campaign.view` deny leaves a GM with world authority able to read the statement through the authoring reads.
+- **For the reviewer:** the reading of V-BLD-05 ([reconciliation §9](p15-c22-s05-reconciliation.md#9-the-134-rows-at-c22-rc45-2026-12-14), note 1) and the six record rows still carried from RC31 (§9.1).
 - **Open, Low 2/10:** F-C22-043.
 - **Open until the human session:** F-C22-006, F-C22-008.
 - **Unresolved observations:** body focus on direct load, the claim page after its card link, and after an aborted action ([defects §13.3](defects.md#133-unresolved-focus-observations)).
 - **Owner questions:** Q-3 (actor-b and enablement), Q-4 (travel, invitation role, duration), Q-5 (performer and time).
 - **Risk decisions:** [R-1 to R-5](defects.md#132-dr-9-risk-entries), none recorded.
-- **New in S05:** how the §2.3 rerun obligation is met ([reconciliation §4](p15-c22-s05-reconciliation.md#4-what-the-reruns-would-take)).
+- The §2.3 rerun obligation was met by running all 134 rows; no amendment was made.
 
 #### Pending human, zoom, keyboard and screen-reader checks
 
-All **Unexecuted**, in the [S04 checklist](p15-c22-s04-checklist.md) on C22-RC36: viewport spot checks H-VP-01 to 04; keyboard activation H-KB-01 to 13 (b20); Escape and backdrop H-DLG-01 to 04 (b9); actual 200% and 400% zoom H-ZM-01 to 08 (b16); Run page H-RUN-01 to 05 (F-C22-008); select hover H-HOV-01 (F-C22-006); screen reader H-SR-01 to 12 (ax, TC-55); and its remaining-pages and reduced-motion section.
+All **Unexecuted**, in the [S04 checklist](p15-c22-s04-checklist.md) on C22-RC45: viewport spot checks H-VP-01 to 04; keyboard activation H-KB-01 to 13 (b20); Escape and backdrop H-DLG-01 to 04 (b9); actual 200% and 400% zoom H-ZM-01 to 08 (b16); Run page H-RUN-01 to 05 (F-C22-008); select hover H-HOV-01 (F-C22-006); screen reader H-SR-01 to 12 (ax, TC-55); and its remaining-pages and reduced-motion section.
 
 #### Still owed at the final head
 
-1. The scripted reruns, or a recorded amendment: 134 checklist rows ([reconciliation §2](p15-c22-s05-reconciliation.md#2-outcome)).
-2. V-GATE-03: the clean GM and player loop, access loss, save recovery, snapshots, DR-1, DR-3, DR-4/6 as a scripted run.
-3. The human session (S04-T02), then the S04 review.
-4. The S05 independent release review.
-5. The checks CI omits, rerun at the PR head, and complete passing CI on that exact head.
-6. V-INS-04 and V-INS-05 results at the final head.
+1. The human session (S04-T02), then the S04 review. **The human session is last** of the execution work.
+2. The S05 independent release review, including F-C22-047 to 061 and the points marked for the reviewer above.
+3. F-C22-043's explicit nonblocking disposition at that review; risk decisions R-1 to R-5 and questions Q-3 and Q-4 (owner).
+4. The checks CI omits, rerun at the PR head, and complete passing CI on that exact head.
+5. V-INS-04 and V-INS-05 results at the final head.
 
 #### Owner acceptance checklist (§9)
 
@@ -832,7 +833,7 @@ Nothing below is recorded as done.
 
 | # | To record | When |
 |---|---|---|
-| 1 | How the rerun obligation is met | Before the reruns |
+| 1 | How the rerun obligation is met | Met by the full rerun, 2026-12-14 |
 | 2 | Q-3 and Q-4; actor-b, actor-c and actor-s acceptance; member-time | Before or at merge |
 | 3 | Performer and time (Q-5) | Before the human session |
 | 4 | DR-9 decisions R-1 to R-5, and any Medium the reviews leave open | After the S05 review |
@@ -853,3 +854,15 @@ The owner said: "We'll do the human review last." Recorded effect:
 Order now: decide how the §2.3 rerun obligation is met → run the reruns and the V-GATE-03 loop at the final candidate → human session → S04 review → S05 release review → PR and CI. A correction at any step creates a new candidate and repeats the reconciliation for the files it changes.
 
 **Preparation record.** Baseline `a180a6ad415e0ffca885ded7bb1f4cdc0cfff397`, clean and equal to origin. Commits: T01 `43518ef5` and `80a115d5` (link fix), T02 `308d4c01`, T03 `82ea3c2b`, then this records commit. Documentation only; the candidate stays C22-RC36.
+
+### 11.24 S05 completion of the scripted rows (Sonnet, 2026-12-14)
+
+Asked to meet the existing obligation for all 134 rows and V-GATE-03, without amending the carry rule. Baseline `2bf1012b`, candidate then C22-RC36.
+
+- **Harness.** A repeatable chain of stages replaces the one-off probes ([journeys 3.11](p15-c22-s02-journeys.md#311-s05-consolidated-harness-at-c22-rc45)).
+- **Result.** 133 rows passed at C22-RC45; V-GATE-07 is recorded and awaits the owner's statement. V-GATE-03 passed (43 assertions). V-AX-05 and V-REL-08 were rerun with the S04 probes.
+- **Corrections.** T04 `53b60684`, T05 `811da442`, T06 `556a9875`, T07 `2960506a`, T08 `6d2d8fc1`, T09 `815b0887`, T10 `0f4f6203`, T11 `82d7aec8`, T13 `a127b03d` (product); T12 `dab0c057`, T14 `c46552c9` (tests). Each product correction made a new candidate; none is reviewed.
+- **Limits.** The database step for V-REV-08 and stage s35 ran after the chain, from its snapshots; the script with both has not run end to end. One portal suite failure at RC44 is unexplained. No human, physical-key, zoom or screen-reader evidence exists.
+- **Not done, by instruction.** No PR, merge, activation, owner acceptance, risk decision or release verdict.
+
+Order now: human session → S04 review → S05 release review → PR and CI.

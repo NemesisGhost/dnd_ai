@@ -44,9 +44,20 @@ This record holds C22 candidates, results, findings, reruns and environments. Da
 | **C22-RC34** | `fc7856e6` | [F-C22-048](#f-c22-048) (S04-T04) | `portal/src/components/EntityLifecyclePanel.tsx` | unchanged | panel tests; lifecycle dialogs |
 | **C22-RC35** | `1bb85b0c` | [F-C22-049](#f-c22-049) (S04-T05) | `portal/src/components/KnowledgeCard.tsx`, `navigation/knowledgeReturnFocus.ts` | unchanged | return-focus tests; Knowledge journeys |
 | **C22-RC36** | `09249ea6` | [F-C22-050](#f-c22-050) (S04-T06) | `portal/src/pages/SessionRunPage.tsx` | unchanged | Run page tests; full portal suite; every S04 scripted check. All four are local changes (§2.3): no shell, router, dialog primitive, dependency or backend file. S03 rows carry: no migration, model, seed, recovery tool, image or Compose change |
+| **C22-RC37** | `53b60684` | [F-C22-051](#f-c22-051) (S05-T04) | portal: `utils/eventEffectLabels.ts` (new), `pages/EventPages.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC38** | `811da442` | [F-C22-052](#f-c22-052) (S05-T05) | portal: `items/useItemOperation.tsx`, `items/ItemWorkspace.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC39** | `556a9875` | [F-C22-053](#f-c22-053) (S05-T06) | portal: `EntityLifecyclePanel.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC40** | `2960506a` | [F-C22-054](#f-c22-054) (S05-T07) | portal: `authoring/RelationshipEditor.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC41** | `6d2d8fc1` | [F-C22-055](#f-c22-055) (S05-T08) | portal: `knowledge/KnowledgeRoster.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC42** | `815b0887` | [F-C22-056](#f-c22-056) (S05-T09) | portal: `EntitySourcesSection.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC43** | `0f4f6203` | [F-C22-057](#f-c22-057) (S05-T10) | portal: `AwardItemSection.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC44** | `82d7aec8` | [F-C22-058](#f-c22-058) (S05-T11) | portal: `quests/QuestWorkspace.tsx`, `quests/QuestProgressPanel.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
+| **C22-RC45** | `a127b03d` | [F-C22-060](#f-c22-060) (S05-T13) | portal: `pages/WorldsPage.tsx`, test | unchanged | the correction's test and the affected test files; all rerun together at RC45 |
 
 
 **Intended final candidate (S05-T01, 2026-12-13).** C22-RC36, `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45`. [The S05 reconciliation](p15-c22-s05-reconciliation.md) gives each checklist row's state at it. 134 rows owe a scripted rerun under plan §2.3, so this record is not yet complete at the final candidate.
+
+**Candidate after the S05 corrections (2026-12-14).** **C22-RC45, `a127b03d83161df8ebde31a79dcbdc3cc6e516e8`** is the intended final executable candidate and supersedes RC36 above. The later commit `c46552c9` changes one test file. All 134 rows were run at RC45 ([reconciliation section 9](p15-c22-s05-reconciliation.md#9-the-134-rows-at-c22-rc45-2026-12-14)). S05 task commits T04 to T14 are not independently reviewed.
 
 **Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
 
@@ -110,6 +121,8 @@ A to K and L results keep the candidate they ran on. They are carried to RC14 be
 ## 2. Results by checklist row
 
 Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona and environment, result and artifact location. `35e410a4` is `35e410a4007e75425cb6666ef2735d1840adf654`; its executable paths equal RC1. A row with no entry is unexecuted. Rows still without an S02 result are listed in [journeys §5](p15-c22-s02-journeys.md#5-not-run).
+
+The 134 rows rerun at C22-RC45 are tabled in [reconciliation section 9](p15-c22-s05-reconciliation.md#9-the-134-rows-at-c22-rc45-2026-12-14) and are not repeated here. The entries below keep their original candidates.
 
 | Row | Candidate | SHA | Evidence kind | Persona, environment | Result | Artifacts |
 |---|---|---|---|---|---|---|
@@ -1347,6 +1360,34 @@ Four deviations from accepted requirements, all corrected inside S04 and awaitin
 | Reruns | A route test failed before and passes after; Run page at four sizes and section changes on every staged page at RC36 |
 | Remaining uncertainty | Zoom and spoken output are human checks |
 
+### 3.24 S05 completion of the scripted rows (Sonnet, 2026-12-14)
+
+The consolidated browser harness for the 134 rows that owed a rerun found eight product deviations, and the portal suite runs beside it exposed three intermittent tests. Each correction is its own commit. **None of them has been independently reviewed.** A grade is exposure + impact + triggerability + detection/recovery + blast radius ([grading](grading.md)).
+
+| Finding | Found at | Deviation (expected / actual) | Grade and factors | Correction and regression evidence |
+|---|---|---|---|---|
+| <a id="f-c22-051"></a>F-C22-051 | RC36, S, GM | The event record words what changed. Dungeon state, temporary hit point and resource effects were listed by stored column name | Low 3/10 (1+0+2+0+0) | T04 `53b60684`, C22-RC37. 11 of 12 label cases fail without it |
+| <a id="f-c22-052"></a>F-C22-052 | RC37, S | A confirmed write whose re-read fails says that it was saved (DEF-001). After an item operation only the hidden announcer said so | Medium 4/10 (2+1+1+0+0) | T05 `811da442`, C22-RC38. Test failed before |
+| <a id="f-c22-053"></a>F-C22-053 | RC38, S | Same contract. A confirmed lifecycle step on a World record or quest whose status re-read failed showed no saved notice | Medium 4/10 (2+1+1+0+0) | T06 `556a9875`, C22-RC39. Test failed before |
+| <a id="f-c22-054"></a>F-C22-054 | RC39, S | The out-of-date warning ends once a read succeeds. The relationship form kept "do not save it again" after a successful retry | Low 3/10 (2+0+1+0+0) | T07 `2960506a`, C22-RC40. Test failed before |
+| <a id="f-c22-055"></a>F-C22-055 | RC40, S | DEF-001. After a confirmed reveal or learning record whose audience read failed, Who knows dropped its list and only advised reloading | Medium 4/10 (2+1+1+0+0) | T08 `6d2d8fc1`, C22-RC41. Test failed before |
+| <a id="f-c22-056"></a>F-C22-056 | RC40, S | DEF-001. After a confirmed source attach or detach whose re-read failed, the Sources section disappeared with no message | Medium 4/10 (2+1+1+0+0) | T09 `815b0887`, C22-RC42. Test failed before |
+| <a id="f-c22-057"></a>F-C22-057 | RC40, S | DEF-001. After a confirmed item award whose item read failed, the form was replaced by "Items could not be loaded" | Medium 4/10 (2+1+1+0+0) | T10 `0f4f6203`, C22-RC43. Test failed before |
+| <a id="f-c22-058"></a>F-C22-058 | RC40, S | DEF-001. After a confirmed quest edit or objective action whose re-read failed, only the hidden announcer said it was saved | Medium 4/10 (2+1+1+0+0) | T11 `82d7aec8`, C22-RC44. Test failed before |
+| <a id="f-c22-059"></a>F-C22-059 | RC44, J | Test defect. A claim save test read the live region before the effect that fills it had run | Low, test only | T12 `dab0c057`. Failed once in a full suite run |
+| <a id="f-c22-060"></a>F-C22-060 | RC44, J | A change of the Worlds filter is announced once. A change made after the first list appeared but before that render's effect ran was settled against the list already shown, so nothing was announced | Low 2/10 (1+1+0+0+0) | T13 `a127b03d`, **C22-RC45**. Failed once in a full suite run; reproduced every time by a test outside `act`, which failed before and passes after |
+| <a id="f-c22-061"></a>F-C22-061 | RC45, J | Test defect. An invitation test navigated between the refusal appearing and the leave guard hearing of it. Holding and then cancelling that departure is the guard's designed behaviour | Low, test only | T14 `c46552c9`. Failed once in a full suite run; reproduced every time by a probe, then corrected |
+
+F-C22-055 to 058 came from extending V-DEF-01 to the writes the [DEF-001 inventory](defects.md) had recorded as already compliant, which had not been exercised in a browser before.
+
+F-C22-060 has the same shape as the `WorldsPage.filter` F11 failures recorded in [section 4](#4-rerun-log) at RC24. It reproduces that symptom, but no earlier run kept enough to show it was the cause. The C21 post-merge F8 failure is **not** claimed to be explained.
+
+#### Harness and environment events
+
+- **HTTP 500 and 503 after a database restore (explained).** One `s01` run at RC40 had a 500 on `/worlds`. The chain drops and recreates the database under a running API; the engine is created without `pool_pre_ping`, so each pooled connection that died fails one later request. Reproduced in 2 of 3 trials. The chain now waits for eight consecutive readiness passes. Whether the product should recover without a failed request is an **owner observation, ungraded**: no accepted requirement was found.
+- **Browser crashes in the privacy stage (cause not established).** Early runs of `s28` ended with `0xC0000005` in all browser contexts. The stage runs with the browser's GPU disabled and ran clean that way at RC36, RC40 and RC45. The correlation is recorded; it is not a proof of cause.
+- **One unidentified portal failure.** The first full portal suite run at RC44 had one failure whose name was not captured. It is **unexplained**. The later runs' failures are F-C22-059 to 061.
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
@@ -1403,6 +1444,19 @@ Four deviations from accepted requirements, all corrected inside S04 and awaitin
 | C22-RC36 | S04-T01 final scripted pass | every probe, clean export | passed for the corrected checks; see [scripted evidence](p15-c22-s04-scripted.md#32-final-pass-c22-rc36) |
 | C22-RC36 | S05-T02 coverage, backend selection | unit and 56 database files under coverage; then 55 more, appended | first 3424 passed, **1 failed** (`test_relationship_capability_defaults.py`, unfiltered update; file alone 36 passed); second 1867 passed, 5 skipped |
 | C22-RC36 | S05-T02 coverage, portal | full suite under coverage, twice | run 1: 1 failed (`CharacterPublicProfilePage` release focus; file alone 60 passed); run 2: 1 failed (`EncounterPages` confirmed-start recovery; file alone 36 passed). Initial failures stand |
+| C22-RC36 | S05 scripted run, privacy stage | browser chain | browser contexts crashed (`0xC0000005`) in early runs; with the GPU disabled 102 passed |
+| C22-RC37 to RC44 | T04 to T11 | each new test before and after; affected test files | failed before; passed after |
+| C22-RC40 | first full chains | s01 to s28 | three harness assertion failures (s08, s17, s18), then one HTTP 500 after a database restore (s01); see section 3.24 |
+| C22-RC40 | branch stages | s20 to s33 | failures in s20 (2), s24 (1) and s33 (5): the T08 defect and harness faults (a stale rule id, a missing retry); corrected and rerun. Two refusal checks in s24 had passed without testing anything |
+| C22-RC40 | candidate | portal suite, lint, type check | 477 files, 6377 passed; clean |
+| C22-RC44 | candidate | full portal suite | run 1: 1 failed, **name not captured, unexplained**; run 2: 6381 passed; run 3: 1 failed (F-C22-059); after T12: 1 failed (F-C22-060) |
+| C22-RC45 | candidate | full portal suite; type check; lint | 1 failed (F-C22-061), 6381 passed; clean |
+| C22-RC45 tree (`c46552c9`) | T14 | full portal suite; the same suite under coverage | 477 files, **6382 passed** in each |
+| C22-RC45 | S05 | browser chain s01 to s34 | every stage passed |
+| C22-RC45 | V-REV-08 database step | first run | **1 failed** (preview audit entries: 0): the query did not join the action lookup and the state held no preview |
+| C22-RC45 | the same, corrected | s27 rerun from the same snapshot, then the step | 8 of 8; 11 preview audit entries with metadata only |
+| C22-RC45 | V-BLD-05 | stage s35 | 7 of 7 |
+| C22-RC45 | V-AX-05, V-REL-08 | S04 viewport, keyboard, dialog and journey probes | 1424 page loads; results equal RC36 except the Account page control count, which follows the number of unexpired sessions |
 
 Historical reruns of carried evidence are in section 1.2.
 
@@ -1438,3 +1492,5 @@ S02-T38: the same task cluster; database `dnd_ai_t38` (a template copy of `dnd_a
 S03 (2026-12-13): see [S03 evidence §1.1](p15-c22-s03-recovery.md#11-environment) for versions, projects and ports. T01 used a clean export of `11a14e1e`, a new Compose project and a new native cluster; T02 two new Compose projects fed from a read-only dump of `dnd_ai_t38`; the focused rerun a clean export of `ab459ea9`. Every destination was task-owned, loopback or internal, and torn down afterwards. The owner's `dnd_ai` project on port 5433 was not touched.
 
 S04 scripted run (2026-12-13): a task-owned PostgreSQL 18 cluster (127.0.0.1:55432, database `dnd_ai_s04`), API on 8011 and production portal on 5183 from a clean export, Chrome 159.0.8154.58 headless through `playwright-core`; no assistive technology. Setup and limits: [scripted evidence §1](p15-c22-s04-scripted.md#1-environment). The handoff scripts were run once end to end on port 55442 and stopped. All services were stopped afterwards.
+
+S05 completion run (2026-12-14): see [journeys section 3.11](p15-c22-s02-journeys.md#311-s05-consolidated-harness-at-c22-rc45). PostgreSQL 18.4 task cluster on 127.0.0.1:55432 (databases `c22f_live`, its snapshots and a copy of `dnd_ai_s04`), API 8011, portal 5183, headless Chrome 159. The human-session start script was run once at RC45 on port 55442 and stopped. All task services were stopped afterwards; no owner server, development database or port 5433 project was used. Evidence: `dnd_ai_evidence_20261212/c22-final/`.

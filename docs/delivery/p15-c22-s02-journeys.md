@@ -270,3 +270,52 @@ The reviewed range and finding-by-finding closure are recorded in [validation re
 - Zoom, narrow widths, keyboard-only operation, human sessions and assistive technology (S04).
 
 S02 is reviewed PASS WITH VERIFICATION LIMITS, not checkpoint or owner accepted. See [record §3.20](p15-c22-validation-record.md#320-completed-slice-independent-review-codex-2026-12-13). V-GATE-03, S04 and other later obligations remain pending.
+
+### 3.11 S05 consolidated harness at C22-RC45
+
+**Run 2026-12-14 (Sonnet).** One scripted chain from an empty task-owned database, replacing the one-off S02 probes as the repeatable form. Scripts, per-assertion results and the row index: `dnd_ai_evidence_20261212/c22-final/` (`INDEX.md` there). This is evidence class **S**. It is not human or assistive-technology evidence.
+
+**Environment.** PostgreSQL 18.4 on a task-owned cluster (loopback 55432, database `c22f_live`); API 127.0.0.1:8011 from a clean export (server files identical at RC36 and RC45); production portal build of RC45 on 127.0.0.1:5183; headless Chrome with `playwright-core`; personas administrator (campaign owner and GM), GM, two players, observer and anonymous, without substituting a more privileged one. **Labelled administrative setup:** tracked character resources and a second ruleset version, which no product surface creates.
+
+**Order.** Stages s01 to s19 build the campaign and save a snapshot after each; s20 to s35 branch from those snapshots. Stages s01 to s34 ran as one chain with no failure. The database step for V-REV-08 and stage s35 were run afterwards from the same snapshots; the chain script now includes them and has not been run end to end in that form.
+
+**Browser option.** The privacy stage s28 runs with the GPU disabled ([record section 3.24](p15-c22-validation-record.md#324-s05-completion-of-the-scripted-rows-sonnet-2026-12-14)).
+
+| Stage | What it runs (from the script's header) | Assertions at RC45 |
+|---|---|---:|
+| s01 | Guide tasks A1-B2: V-SET-01 to V-SET-05, on the accounts-only baseline. | 61 |
+| s02 | Guide tasks C1-D2: V-SET-06 to V-SET-11. | 39 |
+| s03 | Guide tasks E1-E3: V-SET-12 to V-SET-14. | 27 |
+| s04 | Guide tasks E4-E5: V-SET-15 and V-SET-16. | 40 |
+| s05 | Guide tasks E6-E7: V-SET-17 and V-SET-18 (V-PIL-03 and V-FEAT-10 are judged in their own steps). | 34 |
+| s06 | Guide tasks F1-F4: V-BLD-01 to V-BLD-04. | 54 |
+| s07 | Guide tasks G1-G2: V-BLD-05 and V-BLD-06. | 16 |
+| s08 | Guide task G3: V-BLD-07. | 23 |
+| s09 | Guide tasks G4-G5: V-BLD-08, V-BLD-09, V-DEF-07, and the member-time observations of V-ACC-04. | 39 |
+| s10 | Guide task H1: V-BLD-12. | 19 |
+| s11 | Guide tasks H7-H9: V-BLD-18, V-BLD-19, V-BLD-20. | 29 |
+| s12 | Guide task H3: V-BLD-14. | 25 |
+| s13 | Guide task H4: V-BLD-15. | 36 |
+| s14 | Guide tasks H5, H6, H10, H11: V-BLD-16, 17, 21, 22. | 69 |
+| s15 | Guide task I1: V-RUN-01. | 18 |
+| s16 | Guide tasks H2, I2, I3, I4: V-BLD-13, V-RUN-02, 03, 04. | 41 |
+| s17 | Guide tasks I5, I6, I7: V-RUN-05, 06, 07 and the player view of V-BLD-14. | 57 |
+| s18 | Guide tasks I8, I9: V-RUN-08, V-RUN-09, V-PIL-02. | 57 |
+| s19 | Guide tasks I10, I11: V-RUN-10, 11, V-ENC-01, V-DEF-09, V-PIL-01. | 36 |
+| s20 | V-DEF-01 (the 26 operations of the DEF-001 inventory, section 4.1) and V-DEF-02. | 275 |
+| s21 | M1 Knowledge save/read-back recovery: V-FEAT-01, 12-17, V-DEF-03 and the V-ACC-04 real-server refusal. | 60 |
+| s22 | M2 startup preference confirmation: V-FEAT-02, 18-22. | 26 |
+| s23 | M3 worlds filter: V-FEAT-07, 23-29. | 40 |
+| s24 | Character control, campaign isolation, build scope, portrayal and event visibility (guide L5-L11): V-MEC-01..07, V-ACC-01, V-ACC-02, V-AUT-03, V-AUT-04, V-EVT-01. | 90 |
+| s24 | Setup for the character-control and isolation rows (L5-L11). | 2 |
+| s25 | V-MEC-06, definition-version rule (ADR 0021 ED-12). | 4 |
+| s26 | Maintenance rows, guide tasks K2 to K8: V-MNT-02..08, V-REL-04, V-ACC-03. | 57 |
+| s27 | Roster, claim grants and review rows: V-MNT-07 (K7), V-MNT-08 (K8), V-REV-01..06 (J1..J6). | 78 |
+| s28 | Privacy sweep and plain-player denial matrix: V-REV-08 (J8), V-REV-09 (J9). | 102 |
+| s29 | Unpublished-claim rediscovery (guide L12: V-KNW-01..05) and member time (guide M1: V-ACC-04). | 36 |
+| s30 | Public profile, release, revelation, reveal delegation and character denies: V-PUB-01..06, V-DEF-06. | 58 |
+| s31 | Account creation route, staged system roles, sharing panels and ownership transfer: V-FEAT-03..06. | 38 |
+| s32 | Session order, child places and area scalars, record-time dialog, quest completion, event overview and explanations, dungeon-area observation, tracked resource: V-FEAT-08..11, V-PIL-03, V-EVT-02..04, V-ENC-03, V-RUN-09 (positive tracked resource), V-GATE-07 (substitution record). | 45 |
+| s33 | V-GATE-03 (work register "browser"): the clean GM/player loop, access loss, save recovery, snapshots, DR-1 (TC-10/31), DR-3 roster and DR-4/6 cause and explanation, as one continuous journey. | 43 |
+| s34 | V-DEF-01 extension: the writes the DEF-001 inventory listed as already compliant (its section 4.2) and no browser run had exercised: the Who knows records, record sources and the item award. | 70 |
+| s35 | V-BLD-05, "discoverable without sheet access": a published player character revealed to a member who has no other source for it. | 7 |

@@ -2,6 +2,8 @@
 
 **Status: preparation record, not reviewed. It is not a release verdict, a completed-slice review or an acceptance.** Written 2026-12-13 for [plan §7.5](p15-c22-release-verification-plan.md#c22-s05), S05-T01. Every result it cites stays in the [validation record](p15-c22-validation-record.md) at its original candidate; nothing is re-labelled here.
 
+**Updated 2026-12-14.** The scripted rows were then run: **[section 9](#9-the-134-rows-at-c22-rc45-2026-12-14) gives their state at C22-RC45 `a127b03d83161df8ebde31a79dcbdc3cc6e516e8`**, which is now the intended final candidate. Sections 1 to 8 describe RC36 and are kept unchanged.
+
 ## 1. Intended final candidate
 
 **C22-RC36, `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45`.** Migration head `166_self_manageable_conditions`. The commits after it on `phase15/completion` change documentation and tests only. It is the *intended* final candidate: a correction from any later check creates a new candidate and repeats this reconciliation for the files it changes.
@@ -384,3 +386,173 @@ No C22 finding graded Medium or higher is open without a correction. These Mediu
 
 - **`RERUN-DIRECT` (40):** SET 01, 03, 12, 14, 17–18; BLD 01–02, 13, 15, 17; RUN 02–03, 11; REV 04, 08; KNW 01, 05; FEAT 01, 07, 09–10, 12–17, 23–29; EVT 03–04; PIL 03; DEF 01, 03.
 - **`RERUN-SHARED` only (94):** SET 02, 04–11, 13, 15–16; BLD 03–09, 12, 14, 16, 18–22; RUN 01, 04–10; REV 01–03, 05–06, 09; MNT 02–08; PUB 01–06; KNW 02–04; FEAT 02–06, 08, 11, 18–22; AUT 03–04; MEC 01–07; ACC 01–04; EVT 01–02; REL 04; ENC 01, 03; PIL 01–02; DEF 02, 06–07, 09; GATE 07.
+
+## 9. The 134 rows at C22-RC45 (2026-12-14)
+
+**This section supersedes the "owes a rerun" state in [section 2](#2-outcome) for the scripted part of these rows. Sections 1 to 8 are kept as written at RC36.** No row's human, keyboard, zoom or screen-reader part is affected: all remain unexecuted.
+
+The plan was not amended and the proposed exemption for 94 rows was not used. All 134 rows were run at **C22-RC45 `a127b03d83161df8ebde31a79dcbdc3cc6e516e8`**. Method, personas, stages and limits: [journeys section 3.11](p15-c22-s02-journeys.md#311-s05-consolidated-harness-at-c22-rc45). Findings F-C22-051 to 061: [record section 3.24](p15-c22-validation-record.md#324-s05-completion-of-the-scripted-rows-sonnet-2026-12-14).
+
+| Disposition | Rows |
+|---|---:|
+| Passed at RC45 | 133 |
+| Recorded, owner statement pending (V-GATE-07) | 1 |
+| Failed or without evidence | 0 |
+
+**Overlap.** One journey serves many rows, and some rows are asserted in more than one stage; a row is listed once. V-GATE-03 is its own row outside the 134: its 43 assertions (stage s33) are labelled V-GATE-03 only and are **not** counted towards any of the 134, although the journey exercises several of them again.
+
+**Notes.**
+
+1. **V-BLD-05.** "Created and published by the GM" passed. "Discoverable without sheet access" is met in the product's sense: a revelation makes the character findable and opens its public profile only (stage s35). Guide G1's compare step expected a player with no source to see the character; the product does not do that and [access control](../api/ACCESS_CONTROL.md) gives no basis for it. The guide step is corrected. **If the row was meant to require visibility with no revelation, it is not met**; that reading is for the reviewer.
+2. **V-GATE-07.** The substitutions of this run are recorded (task-owned database, seeded accounts, labelled administrative resources and ruleset version, API setup inside stages) and the persona reruns were made. Equivalence is the owner's statement.
+3. **V-REV-08.** The first database step failed one assertion because the query and the state it read were wrong, not the product ([record section 4](p15-c22-validation-record.md#4-rerun-log)).
+
+**The column "inject browser faults" is stage level.** The server is real in every stage. Those stages hold, abort or replace some browser requests; not every assertion in them ran under a fault.
+
+| Row | Owed as | RC45 disposition | Assertions | Stages | Of those, stages that inject browser faults |
+|---|---|---|---:|---|---|
+| V-ACC-01 | shared | Passed | 6 | s24 | — |
+| V-ACC-02 | shared | Passed | 10 | s24 | — |
+| V-ACC-03 | shared | Passed | 5 | s26 | s26 |
+| V-ACC-04 | shared | Passed | 10 | s21, s29 | s21, s29 |
+| V-AUT-03 | shared | Passed | 6 | s24 | — |
+| V-AUT-04 | shared | Passed | 5 | s24 | — |
+| V-BLD-01 | direct | Passed | 14 | s06 | — |
+| V-BLD-02 | direct | Passed | 19 | s06 | — |
+| V-BLD-03 | shared | Passed | 17 | s06 | — |
+| V-BLD-04 | shared | Passed | 4 | s06 | — |
+| V-BLD-05 | shared | **Passed with a reading to confirm** (note 1) | 16 | s07, s35 | — |
+| V-BLD-06 | shared | Passed | 7 | s07 | — |
+| V-BLD-07 | shared | Passed | 23 | s08 | — |
+| V-BLD-08 | shared | Passed | 29 | s09 | — |
+| V-BLD-09 | shared | Passed | 10 | s09 | — |
+| V-BLD-12 | shared | Passed | 19 | s10 | — |
+| V-BLD-13 | direct | Passed | 14 | s16 | s16 |
+| V-BLD-14 | shared | Passed | 28 | s12, s17 | — |
+| V-BLD-15 | direct | Passed | 36 | s13 | — |
+| V-BLD-16 | shared | Passed | 25 | s14 | — |
+| V-BLD-17 | direct | Passed | 8 | s14 | — |
+| V-BLD-18 | shared | Passed | 10 | s11 | — |
+| V-BLD-19 | shared | Passed | 13 | s11 | — |
+| V-BLD-20 | shared | Passed | 6 | s11 | — |
+| V-BLD-21 | shared | Passed | 11 | s14 | — |
+| V-BLD-22 | shared | Passed | 25 | s14 | — |
+| V-DEF-01 | direct | Passed | 325 | s20, s34 | s20, s34 |
+| V-DEF-02 | shared | Passed | 20 | s20 | s20 |
+| V-DEF-03 | direct | Passed | 3 | s21 | s21 |
+| V-DEF-06 | shared | Passed | 5 | s30 | — |
+| V-DEF-07 | shared | Passed | 2 | s09 | — |
+| V-DEF-09 | shared | Passed | 3 | s19 | — |
+| V-ENC-01 | shared | Passed | 4 | s19 | — |
+| V-ENC-03 | shared | Passed | 1 | s32 | — |
+| V-EVT-01 | shared | Passed | 9 | s24 | — |
+| V-EVT-02 | shared | Passed | 6 | s32 | — |
+| V-EVT-03 | direct | Passed | 5 | s32 | — |
+| V-EVT-04 | direct | Passed | 7 | s32 | — |
+| V-FEAT-01 | direct | Passed | 16 | s21 | s21 |
+| V-FEAT-02 | shared | Passed | 4 | s22 | s22 |
+| V-FEAT-03 | shared | Passed | 8 | s31 | s31 |
+| V-FEAT-04 | shared | Passed | 11 | s31 | s31 |
+| V-FEAT-05 | shared | Passed | 9 | s31 | s31 |
+| V-FEAT-06 | shared | Passed | 10 | s31 | s31 |
+| V-FEAT-07 | direct | Passed | 2 | s23 | s23 |
+| V-FEAT-08 | shared | Passed | 4 | s32 | — |
+| V-FEAT-09 | direct | Passed | 7 | s32 | — |
+| V-FEAT-10 | direct | Passed | 7 | s32 | — |
+| V-FEAT-11 | shared | Passed | 5 | s32 | — |
+| V-FEAT-12 | direct | Passed | 12 | s21 | s21 |
+| V-FEAT-13 | direct | Passed | 18 | s21 | s21 |
+| V-FEAT-14 | direct | Passed | 11 | s21 | s21 |
+| V-FEAT-15 | direct | Passed | 9 | s21 | s21 |
+| V-FEAT-16 | direct | Passed | 3 | s21 | s21 |
+| V-FEAT-17 | direct | Passed | 3 | s21 | s21 |
+| V-FEAT-18 | shared | Passed | 3 | s22 | s22 |
+| V-FEAT-19 | shared | Passed | 3 | s22 | s22 |
+| V-FEAT-20 | shared | Passed | 12 | s22 | s22 |
+| V-FEAT-21 | shared | Passed | 1 | s22 | s22 |
+| V-FEAT-22 | shared | Passed | 3 | s22 | s22 |
+| V-FEAT-23 | direct | Passed | 2 | s23 | s23 |
+| V-FEAT-24 | direct | Passed | 7 | s23 | s23 |
+| V-FEAT-25 | direct | Passed | 3 | s23 | s23 |
+| V-FEAT-26 | direct | Passed | 3 | s23 | s23 |
+| V-FEAT-27 | direct | Passed | 14 | s23 | s23 |
+| V-FEAT-28 | direct | Passed | 4 | s23 | s23 |
+| V-FEAT-29 | direct | Passed | 5 | s23 | s23 |
+| V-GATE-07 | shared | **Recorded; owner statement pending** (note 2) | 0 | s32 (record only) | — |
+| V-KNW-01 | direct | Passed | 9 | s29 | s29 |
+| V-KNW-02 | shared | Passed | 6 | s29 | s29 |
+| V-KNW-03 | shared | Passed | 7 | s29 | s29 |
+| V-KNW-04 | shared | Passed | 3 | s29 | s29 |
+| V-KNW-05 | direct | Passed | 6 | s29 | s29 |
+| V-MEC-01 | shared | Passed | 5 | s24 | — |
+| V-MEC-02 | shared | Passed | 7 | s24 | — |
+| V-MEC-03 | shared | Passed | 9 | s24 | — |
+| V-MEC-04 | shared | Passed | 7 | s24 | — |
+| V-MEC-05 | shared | Passed | 10 | s24 | — |
+| V-MEC-06 | shared | Passed | 12 | s24, s25 | — |
+| V-MEC-07 | shared | Passed | 14 | s24 | — |
+| V-MNT-02 | shared | Passed | 14 | s26 | s26 |
+| V-MNT-03 | shared | Passed | 13 | s26 | s26 |
+| V-MNT-04 | shared | Passed | 10 | s26 | s26 |
+| V-MNT-05 | shared | Passed | 9 | s26 | s26 |
+| V-MNT-06 | shared | Passed | 8 | s26 | s26 |
+| V-MNT-07 | shared | Passed | 8 | s27 | — |
+| V-MNT-08 | shared | Passed | 6 | s27 | — |
+| V-PIL-01 | shared | Passed | 6 | s19 | — |
+| V-PIL-02 | shared | Passed | 4 | s18 | s18 |
+| V-PIL-03 | direct | Passed | 7 | s32 | — |
+| V-PUB-01 | shared | Passed | 13 | s30 | — |
+| V-PUB-02 | shared | Passed | 5 | s30 | — |
+| V-PUB-03 | shared | Passed | 9 | s30 | — |
+| V-PUB-04 | shared | Passed | 13 | s30 | — |
+| V-PUB-05 | shared | Passed | 10 | s30 | — |
+| V-PUB-06 | shared | Passed | 11 | s30 | — |
+| V-REL-04 | shared | Passed | 3 | s26 | s26 |
+| V-REV-01 | shared | Passed | 16 | s27 | — |
+| V-REV-02 | shared | Passed | 13 | s27 | — |
+| V-REV-03 | shared | Passed | 7 | s27 | — |
+| V-REV-04 | direct | Passed | 10 | s27 | — |
+| V-REV-05 | shared | Passed | 12 | s27 | — |
+| V-REV-06 | shared | Passed | 6 | s27 | — |
+| V-REV-08 | direct | Passed, after a corrected database step (note 3) | 13 | j8, s28 | — |
+| V-REV-09 | shared | Passed | 97 | s28 | — |
+| V-RUN-01 | shared | Passed | 18 | s15 | — |
+| V-RUN-02 | direct | Passed | 11 | s16 | s16 |
+| V-RUN-03 | direct | Passed | 6 | s16, s18 | s16, s18 |
+| V-RUN-04 | shared | Passed | 11 | s16 | s16 |
+| V-RUN-05 | shared | Passed | 21 | s17 | — |
+| V-RUN-06 | shared | Passed | 22 | s17 | — |
+| V-RUN-07 | shared | Passed | 14 | s17 | — |
+| V-RUN-08 | shared | Passed | 42 | s18 | s18 |
+| V-RUN-09 | shared | Passed | 15 | s18, s32 | s18 |
+| V-RUN-10 | shared | Passed | 20 | s19 | — |
+| V-RUN-11 | direct | Passed | 6 | s19 | — |
+| V-SET-01 | direct | Passed | 6 | s01 | — |
+| V-SET-02 | shared | Passed | 6 | s01 | — |
+| V-SET-03 | direct | Passed | 5 | s01 | — |
+| V-SET-04 | shared | Passed | 8 | s01 | — |
+| V-SET-05 | shared | Passed | 36 | s01 | — |
+| V-SET-06 | shared | Passed | 5 | s02 | — |
+| V-SET-07 | shared | Passed | 6 | s02 | — |
+| V-SET-08 | shared | Passed | 5 | s02 | — |
+| V-SET-09 | shared | Passed | 4 | s02 | — |
+| V-SET-10 | shared | Passed | 3 | s02 | — |
+| V-SET-11 | shared | Passed | 16 | s02 | — |
+| V-SET-12 | direct | Passed | 8 | s03 | — |
+| V-SET-13 | shared | Passed | 6 | s03 | — |
+| V-SET-14 | direct | Passed | 13 | s03 | — |
+| V-SET-15 | shared | Passed | 32 | s04 | — |
+| V-SET-16 | shared | Passed | 8 | s04 | — |
+| V-SET-17 | direct | Passed | 14 | s05 | — |
+| V-SET-18 | direct | Passed | 20 | s05 | — |
+
+### 9.1 The rows that were not owed at RC36
+
+The corrections after RC36 are all portal files, none a shared primitive under §2.3. The **D** rows carried at RC36 still carry: no server, migration, dependency or lock file changed after RC32. The **S** results carried or produced at RC36 are these:
+
+| Row | State at RC45 | Basis |
+|---|---|---|
+| V-REL-08, V-AX-05 | Rerun at RC45 (S04 probes), scripted part | The Run page includes the award section (T10); several measured pages changed |
+| V-BLD-10, V-BLD-11, V-REV-07, V-MNT-01, V-DEF-08, V-DEF-10 | Carried, **reviewer to confirm** | Impact sets name server modules only; none changed. The panel change (T06) renders one notice when a lifecycle status cannot be read, which no expected result here concerns. The same guide tasks ran in stages s07 to s27 without a failure, but no assertion carries these row ids |
+| V-DEF-04, V-DEF-05 | Carried | Impact sets (the invitations page; access and inventory reads) are disjoint from the changed files. T14 changed a test only |
+| V-INS-01, V-INS-02 | Carried | No migration, model, seed, recovery tool, image or Compose change |
