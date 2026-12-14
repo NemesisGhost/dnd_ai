@@ -432,6 +432,9 @@ export function LifecycleActionsProvider({ children, ...props }: PanelProps & { 
     const { actions, dialogs } = useLifecycleActions(props)
     return (
         <ActionsContext.Provider value={actions}>
+            {/* A page stands in an unmanaged lifecycle while its own read of it has not worked. No control
+                below is rendered then, so what was saved is said here. */}
+            {props.view.lifecycle_managed ? null : actions.savedNotice}
             {children}
             {dialogs}
         </ActionsContext.Provider>
