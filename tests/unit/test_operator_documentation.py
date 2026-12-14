@@ -47,3 +47,19 @@ def test_host_database_address_is_the_published_ipv4_loopback(relative_path: str
 
     assert re.findall(r"postgresql\S*@localhost\b", content) == []
     assert re.findall(r"(?:host-side tools at|addressing|It addresses) `localhost`", content) == []
+
+
+def test_recovery_environment_files_define_every_variable_compose_requires() -> None:
+    """Compose interpolates every service before running any command, so a disposable environment
+    file that omits one required variable cannot even start `db` (F-C22-046)."""
+    compose = (REPO_ROOT / "compose.yaml").read_text(encoding="utf-8")
+    required = set(re.findall(r"\$\{([A-Z0-9_]+):\?", compose))
+    recovery = (REPO_ROOT / "docs/operations/DATABASE_RECOVERY.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"<<'EOF'\n(.*?)\nEOF", recovery, re.DOTALL)
+    blocks += re.findall(r'\$envContent = @"\n(.*?)\n"@', recovery, re.DOTALL)
+
+    assert required
+    assert len(blocks) == 4, "a Bash and a PowerShell block for each of the two files shown"
+    for block in blocks:
+        defined = set(re.findall(r"^([A-Z0-9_]+)=", block, re.MULTILINE))
+        assert required - defined == set(), block.splitlines()[0]
