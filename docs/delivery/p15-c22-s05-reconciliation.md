@@ -1,6 +1,6 @@
 # C22-S05-T01: final candidate reconciliation
 
-**Status: preparation record, not reviewed. It is not a release verdict, a completed-slice review or an acceptance.** Written 2026-12-13 for [plan §7.5](p15-c22-release-verification-plan.md#75-s05-final-release-review), S05-T01. Every result it cites stays in the [validation record](p15-c22-validation-record.md) at its original candidate; nothing is re-labelled here.
+**Status: preparation record, not reviewed. It is not a release verdict, a completed-slice review or an acceptance.** Written 2026-12-13 for [plan §7.5](p15-c22-release-verification-plan.md#c22-s05), S05-T01. Every result it cites stays in the [validation record](p15-c22-validation-record.md) at its original candidate; nothing is re-labelled here.
 
 ## 1. Intended final candidate
 
