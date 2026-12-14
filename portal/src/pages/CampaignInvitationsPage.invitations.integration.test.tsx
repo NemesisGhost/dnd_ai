@@ -455,6 +455,8 @@ describe("CampaignInvitationsPage invitations integration", () => {
         const { router } = renderAtCampaign(server.fetchMock)
         fireEvent.click(await screen.findByRole("button", { name: "Issue invitation" }))
         await screen.findByText("The invitation could not be issued. Try again.")
+        // The guard hears of the refusal in an effect after the text appears.
+        await waitFor(() => expect(unloadPrevented()).toBe(false))
         await act(async () => {
             void router.navigate("/elsewhere")
         })
