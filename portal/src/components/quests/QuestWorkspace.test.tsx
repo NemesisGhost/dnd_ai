@@ -475,6 +475,26 @@ describe("Quest workspace: loading and failure", () => {
     })
 })
 
+// F-C22-058: the visible warning, not only the announcer, says that a confirmed command was saved.
+describe("Quest workspace: a confirmed command that could not be read back", () => {
+    it("says it was saved in the page warning, and drops that once the quest is read again", async () => {
+        const { server } = setupQuestWorkspace({ section: "details" })
+        const notes = await screen.findByRole("textbox", { name: /Planning notes/ })
+        server.on("GET", `${AUTHORING}/q1`, {
+            status: 500,
+            body: { error: { code: "internal_error", message: "m", correlation_id: "c" } },
+        })
+        fireEvent.change(notes, { target: { value: "n" } })
+        fireEvent.click(screen.getByRole("button", { name: "Save notes" }))
+        expect(await screen.findByText(/Saved\. The latest information could not be loaded/)).toBeInTheDocument()
+        server.on("GET", `${AUTHORING}/q1`, { body: questView() })
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        await waitFor(() => expect(screen.queryByText(/The latest information could not be loaded/)).toBeNull())
+        expect(screen.queryByText(/^Saved\./)).toBeNull()
+        expect(writes(server)).toHaveLength(1)
+    })
+})
+
 // A player has a perspective provider but no selected character.
 function AsPlayer() {
     return (

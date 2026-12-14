@@ -127,6 +127,8 @@ export function QuestProgressPanel({
     // A quest action whose answer was lost: what it was, for whom, and whether progress has been read again since.
     const [unknown, setUnknown] = useState<UnknownAttempt | null>(null)
     const nextReceipt = useRef(0)
+    // A confirmed action whose progress has not been read back, so the out-of-date warning says it was saved.
+    const [unreadWrite, setUnreadWrite] = useState(false)
     const nextUnknown = useRef(0)
     // The party names seen in progress reads, so a receipt names the party the confirmed request named.
     const partyNames = useRef(new Map<string, string>())
@@ -148,6 +150,7 @@ export function QuestProgressPanel({
             // The panel's own progress read and the quest read the page does after it: both must
             // have been applied for the command to be shown as done.
             const progress = await refetch()
+            if (progress !== "ok") setUnreadWrite(true)
             const outcome = combineRefetchOutcomes([progress, (await onChanged?.()) ?? "ok"])
             if (body.op === "quest") {
                 const who = body.party_id === null ? "Everyone" : (partyNames.current.get(body.party_id) ?? "the party")
@@ -268,6 +271,7 @@ export function QuestProgressPanel({
         ) : null
 
     const stale = state.kind === "error" && kept !== null
+    if (unreadWrite && !stale) setUnreadWrite(false)
     const data = state.kind === "ready" ? state.data : stale ? kept : null
     useEffect(() => {
         for (const s of data?.scopes ?? []) {
@@ -302,7 +306,10 @@ export function QuestProgressPanel({
             </p>
             {stale ? (
                 <div className="authoring-message authoring-message--warning" role="alert">
-                    <p>The latest progress could not be loaded, so what is shown may be out of date.</p>
+                    <p>
+                        {unreadWrite ? "Saved. " : null}The latest progress could not be loaded, so what is shown may
+                        be out of date.
+                    </p>
                     <button type="button" className="authoring-button" onClick={() => void refetch()}>
                         Try again
                     </button>
