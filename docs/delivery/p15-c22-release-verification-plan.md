@@ -762,3 +762,81 @@ Reviewed `fe24d5b0631f4c44eb23d0f20d73244aceff6b26..c23eab1963ab5bb23ccf1d435c99
 - **Corrections:** four Medium 5/10 findings from the scripted checks ([record §3.23](p15-c22-validation-record.md#323-s04-scripted-checks-sonnet-2026-12-13)): T03 F-C22-047 (`b48652a5`, RC33), T04 F-C22-048 (`fc7856e6`, RC34), T05 F-C22-049 (`1bb85b0c`, RC35), T06 F-C22-050 (`09249ea6`, RC36). All local under §2.3. Each has a test that failed before the fix; the full portal suite (6362 passed), lint, build and every scripted check ran at RC36.
 - **F-C22-043** was not addressed; it keeps Low 2/10.
 - **Open:** T02 (Q-5 names no performer or time), F-C22-008, then F-C22-006, and Q-3 to Q-5. S04 is not complete and not ready for its completed-slice review; no task-level review was added. No PR, merge, activation, S05 work or owner acceptance.
+
+### 11.22 Provisional release dossier (S05-T03, 2026-12-14)
+
+**Provisional. No release verdict is given, the S05 independent review has not run, and neither C22 nor P15 is accepted.** S04-T02, the completed-S04 review and the S05 release-review disposition are pending. The human session is last.
+
+#### Candidate
+
+**Intended final executable candidate: C22-RC36, `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45`**, migration head `166_self_manageable_conditions`. Candidate history: [candidate log](p15-c22-validation-record.md#1-candidate-log), RC1 `591a19ba` to RC36. Commits after RC36 are documentation and test only.
+
+#### Slices and reviews
+
+| Slice | State | Record |
+|---|---|---|
+| S01 validation checklist | Reviewed: pass with verification limits | Plan §11 |
+| S02 integrated validation | Reviewed: pass with verification limits (records `e49e95ee`, RC31) | [§11.18](#1118-completed-slice-independent-review-of-s02-codex-2026-12-13) |
+| S03 installation and recovery | Reviewed: pass with verification limits (records `03c0e3fd`, RC32) | [record §3.22](p15-c22-validation-record.md#322-independent-review-of-s03-codex-2026-12-13) |
+| S04 accessibility and human checks | S04-T01 and four corrections done. **S04-T02 pending; slice not reviewed** | [§11.21](#1121-s04-t01-and-its-corrections-sonnet-2026-12-13) |
+| S05 dossier and release review | S05-T01 to T03 prepared. **Independent review pending** | This section |
+
+#### Evidence index
+
+| Kind | What exists | Where |
+|---|---|---|
+| Automated (J) | Portal suite, lint and build at the RC36 tree: 476 files, 6362 passed. Backend shards at RC31: 10630 passed, 6 skipped (server behaviour unchanged since). Changed-module coverage at RC36: backend 93.7% of lines (96.6% of changed lines) from a test selection, portal 94.4% (99.1%), each with a failed test recorded | [rerun log](p15-c22-validation-record.md#4-rerun-log), [coverage §8](coverage.md#8-c22-mapping-and-changed-module-coverage-s05-t02) |
+| API and database (D) | S02 rows, the deny matrix, S03 install and recovery | [record §2](p15-c22-validation-record.md#2-results-by-checklist-row), [deny matrix](p15-c22-deny-matrix.md), [S03 evidence](p15-c22-s03-recovery.md) |
+| Scripted browser (S) | S02 journeys at RC3 to RC31; S04 viewport, keyboard, dialog and journey probes at RC36 | [S02 journeys](p15-c22-s02-journeys.md), [S04 scripted](p15-c22-s04-scripted.md) |
+| Human (H) and assistive technology (A) | **None** | [checklist](p15-c22-s04-checklist.md) |
+| Review (R) | S01, S02, S03 slice reviews | Plan §11 |
+| Row-by-row state at RC36 | 187 rows | [S05 reconciliation](p15-c22-s05-reconciliation.md) |
+
+Every initial failure, intermittent result and rerun is kept in the [rerun log](p15-c22-validation-record.md#4-rerun-log). Its causes are unexplained unless stated there.
+
+#### Accepted scope, limitations and deferrals
+
+- Owner decisions D-1 to D-12 ([§6.7](#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13)). D-5 keeps the accepted P15 deny scope (DEF-016). D-12 accepts the documented [fixture substitutions](p15-c22-s02-journeys.md#2-substitutions-dr-8), subject to the persona reruns, which fall in the rerun obligation below.
+- Phase 15 limitations assigned to Phase 16: D-7 ([p16-deny-aggregate](work-register.md#p16-deny-aggregate)), D-8 ([p16-branch-state](work-register.md#p16-branch-state)), and the P16 canon-conflict direction.
+- **Interim material-state limitation:** shared material timeline history stays Phase 16 (ADR 0021 §4.11). P15 acceptance does not certify P16 consistency.
+- **B21 is deferred by the owner.**
+- I9's tracked resource uses the administrative `track_character_resource` command (OD-C18-1(a)); there is no portal route, and no owner-supplied fixture.
+- Carried items (§3.4), listed and not newly deferred: `def020`, `def021`, `e42`–`e45`, `world-five`, `invite-upgrade`, `f6`, `absent-user`, `two-lookup`, `k9`, `e13`, `t5b`; disabled: `transfer`, `disabled-transfer`, `disabled-copy`; known limits: `recovery-map`, `router`; open design: `custom-manager`, `invite-token`, `prep-links`, `event-text`, `cause-kind`; outside the plan: `other-roster`, `maintenance`.
+
+#### Open findings and questions
+
+- **Corrected, not independently reviewed:** F-C22-047 to 050 (Medium 5 each).
+- **Open, Low 2/10:** F-C22-043.
+- **Open until the human session:** F-C22-006, F-C22-008.
+- **Unresolved observations:** body focus on direct load, the claim page after its card link, and after an aborted action ([defects §13.3](defects.md#133-unresolved-focus-observations)).
+- **Owner questions:** Q-3 (actor-b and enablement), Q-4 (travel, invitation role, duration), Q-5 (performer and time).
+- **Risk decisions:** [R-1 to R-5](defects.md#132-dr-9-risk-entries), none recorded.
+- **New in S05:** how the §2.3 rerun obligation is met ([reconciliation §4](p15-c22-s05-reconciliation.md#4-what-the-reruns-would-take)).
+
+#### Pending human, zoom, keyboard and screen-reader checks
+
+All **Unexecuted**, in the [S04 checklist](p15-c22-s04-checklist.md) on C22-RC36: viewport spot checks H-VP-01 to 04; keyboard activation H-KB-01 to 13 (b20); Escape and backdrop H-DLG-01 to 04 (b9); actual 200% and 400% zoom H-ZM-01 to 08 (b16); Run page H-RUN-01 to 05 (F-C22-008); select hover H-HOV-01 (F-C22-006); screen reader H-SR-01 to 12 (ax, TC-55); and its remaining-pages and reduced-motion section.
+
+#### Still owed at the final head
+
+1. The scripted reruns, or a recorded amendment: 134 checklist rows ([reconciliation §2](p15-c22-s05-reconciliation.md#2-outcome)).
+2. V-GATE-03: the clean GM and player loop, access loss, save recovery, snapshots, DR-1, DR-3, DR-4/6 as a scripted run.
+3. The human session (S04-T02), then the S04 review.
+4. The S05 independent release review.
+5. The checks CI omits, rerun at the PR head, and complete passing CI on that exact head.
+6. V-INS-04 and V-INS-05 results at the final head.
+
+#### Owner acceptance checklist (§9)
+
+Nothing below is recorded as done.
+
+| # | To record | When |
+|---|---|---|
+| 1 | How the rerun obligation is met | Before the reruns |
+| 2 | Q-3 and Q-4; actor-b, actor-c and actor-s acceptance; member-time | Before or at merge |
+| 3 | Performer and time (Q-5) | Before the human session |
+| 4 | DR-9 decisions R-1 to R-5, and any Medium the reviews leave open | After the S05 review |
+| 5 | Dispositions of encounter-refs, hover-case, restore-reason, fixture | Before p15-scope |
+| 6 | p15-scope approval | Before p15-integration can be verified |
+| 7 | Merge of the one C22 PR | After the S05 review passes and CI passes on its head |
+| 8 | p15-owner: acceptance at the exact merge SHA, with exceptions, deferrals, fixture and risk decisions and the interim limitation | After merge |

@@ -12,6 +12,17 @@ The [owner clarification](../adr/0021-shared-actor-identity-control-and-authorin
 
 Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-plan.md). Candidate **C22-RC1** is `591a19ba4738a17fc29e2ee42d1420b2f99b190c` (schema `166_self_manageable_conditions`); the run header and every section below this one belong to the earlier CP-11 baseline and are history, not C22 evidence. Every row here starts `Unexecuted`. Each evidence kind has its own column and none fills another ([C22 plan section 8.1](p15-c22-release-verification-plan.md#81-evidence-kinds-never-substituted-for-one-another)). Checks that are not guide tasks are recorded by checklist ID in the [validation record](p15-c22-validation-record.md). S02 filled only the database/API and scripted columns of the L and M rows ([journeys](p15-c22-s02-journeys.md)); **Result** stays `Unexecuted` until the other evidence a row needs has run.
 
+### Run header for the intended final candidate (S05-T03, 2026-12-14)
+
+| Item | Value |
+|---|---|
+| Intended final executable candidate | **C22-RC36** `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45` |
+| Migration head | `166_self_manageable_conditions` |
+| State of the rows below | Each keeps the candidate and SHA it ran on. 134 checklist rows owe a scripted rerun ([S05 reconciliation](p15-c22-s05-reconciliation.md)) |
+| Human and assistive-technology columns | Empty; the session ([checklist](p15-c22-s04-checklist.md)) is last and has not run |
+| Dossier | [Plan §11.22](p15-c22-release-verification-plan.md#1122-provisional-release-dossier-s05-t03-2026-12-14), provisional, no verdict |
+| Owner acceptance | Not given; no row here records it |
+
 ### Changed and amended expectations
 
 | ID | Case / task | Ref | Persona | Result | Automated (J) | Database/API (D) | Scripted browser (S) | Human (H) | Assistive technology (A) | Candidate @ SHA | Finding | Notes |
