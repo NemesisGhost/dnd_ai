@@ -46,6 +46,8 @@ This record holds C22 candidates, results, findings, reruns and environments. Da
 | **C22-RC36** | `09249ea6` | [F-C22-050](#f-c22-050) (S04-T06) | `portal/src/pages/SessionRunPage.tsx` | unchanged | Run page tests; full portal suite; every S04 scripted check. All four are local changes (§2.3): no shell, router, dialog primitive, dependency or backend file. S03 rows carry: no migration, model, seed, recovery tool, image or Compose change |
 
 
+**Intended final candidate (S05-T01, 2026-12-13).** C22-RC36, `09249ea6eeb64373ec4f7a9c0d925f8a2509cb45`. [The S05 reconciliation](p15-c22-s05-reconciliation.md) gives each checklist row's state at it. 134 rows owe a scripted rerun under plan §2.3, so this record is not yet complete at the final candidate.
+
 **Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
 
 ### 1.1 The RC1 pin
