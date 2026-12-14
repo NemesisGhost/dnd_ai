@@ -29,3 +29,21 @@ def test_documented_bootstrap_login_name_is_accepted(relative_path: str) -> None
     for name in names:
         # Raises LoginNameFormatError for a reserved or malformed name, as the script would.
         local_auth._validate_login_name_format(local_auth.normalize_login_name(name))
+
+
+# Documents that give a host-side database address.
+HOST_URL_DOCUMENTS = (
+    ".env.example",
+    "docs/DEVELOPMENT.md",
+    "docs/operations/start-locally.md",
+)
+
+
+@pytest.mark.parametrize("relative_path", HOST_URL_DOCUMENTS)
+def test_host_database_address_is_the_published_ipv4_loopback(relative_path: str) -> None:
+    """compose.override.yaml publishes `db` on 127.0.0.1 only. On Windows `localhost` tries ::1
+    first and can wait about two minutes before falling back (F-C22-045)."""
+    content = (REPO_ROOT / relative_path).read_text(encoding="utf-8")
+
+    assert re.findall(r"postgresql\S*@localhost\b", content) == []
+    assert re.findall(r"(?:host-side tools at|addressing|It addresses) `localhost`", content) == []
