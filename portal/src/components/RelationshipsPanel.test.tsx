@@ -1273,6 +1273,30 @@ describe("RelationshipsPanel: the editor keeps each form's input separate", () =
         expect(description()).toHaveValue("Edited again")
         expect(server.callsTo("POST", `${BASE}/r1/update`)).toHaveLength(1)
     })
+
+    // F-C22-054: the warning written when the read failed stayed after the retried read had worked.
+    it("stops saying the saved version could not be loaded once a later read works", async () => {
+        const { server } = live()
+        await openRow()
+        await screen.findByRole("form", { name: "Edit relationship" })
+        fireEvent.change(description(), { target: { value: "Saved text" } })
+        let detailFails = false
+        server.on("GET", `${BASE}/r1`, () =>
+            detailFails ? { status: 500, body: {} } : { body: { ...VIEW, description: "Saved text", row_version: 3 } },
+        )
+        server.on("POST", `${BASE}/r1/update`, () => {
+            detailFails = true
+            return { body: { ...VIEW, description: "Saved text", row_version: 3, changed: true } }
+        })
+        fireEvent.click(screen.getByRole("button", { name: "Save relationship" }))
+        const form = screen.getByRole("form", { name: "Edit relationship" })
+        expect(await within(form).findByText(/latest version could not be loaded/)).toBeInTheDocument()
+        detailFails = false
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        await vi.waitFor(() => expect(within(form).queryByText(/could not be loaded/)).toBeNull())
+        expect(within(form).getByRole("status")).not.toHaveTextContent("do not save it again")
+        expect(server.callsTo("POST", `${BASE}/r1/update`)).toHaveLength(1)
+    })
 })
 
 describe("RelationshipsPanel: closing and switching", () => {
