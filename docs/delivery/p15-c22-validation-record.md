@@ -39,6 +39,7 @@ This record holds C22 candidates, results, findings, reruns and environments. Da
 | **C22-RC29** | `d0cefa34` | [F-C22-036](#f-c22-036) (T34) | `components/world/ReplacedBy.tsx` (new), the three world readers, `WorldPublication.tsx` | unchanged | world and quest portal tests; J7, K1 |
 | **C22-RC30** | `b4ee1d98` | F-C22-009 (T35) | `api/integration.py` | unchanged | integration, combat-sync and encounter tests |
 | **C22-RC31** | `bff4a34c` | F-C22-001 (T32 follow-up) | `api/world_explorer.py`, `queries/organization_members.py`, `WorldOrganizationDetailPage.tsx`, `types/world.ts` | unchanged | full portal and backend suites; G7; J7, K1 |
+| **C22-RC32** | `7cacbd4d` | [F-C22-044](#f-c22-044) (S03-T03) | `scripts/bootstrap_admin.py` (usage text only) | unchanged | the login-name regression test; the documented bootstrap on a fresh database. Every other result carries: the change is the script's docstring, which only `--help` prints; no other row's impact set includes the script, and migrations, seeds, recovery tooling and Compose are unchanged |
 
 
 **Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
@@ -117,6 +118,8 @@ Each entry names the checklist ID, candidate, exact SHA, evidence kind, persona 
 | V-REL-08 | C22-RC3 | `225c1fb9` | S | GM and PLAYER-A, isolated stack ([reproductions](p15-c22-s02-reproductions.md#1-environment)) | **Blocked** in part (F-C22-008, F-C22-022): input survives sections; lost on leaving the page | `dnd_ai_evidence_20261212/c22-s02/t03` |
 | V-REL-02 | C22-RC3 | `225c1fb9` | D | no persona (service and command level); task cluster | **Passed** after T06, both command paths; the RC1 failure stands | `tests/database/test_release_group_race.py` |
 | V-REL-03 | C22-RC3 | `225c1fb9` | D | no persona (service and command level); task cluster | **Partly passed**: the two mismatches are corrected (T05); unresolved cases stay blocked (F-C22-019, F-C22-020, DEF-016) | `tests/database/test_release_deny_matrix.py`; [deny matrix](p15-c22-deny-matrix.md) |
+| V-INS-01 | C22-RC31, RC32 | `bff4a34c`, `7cacbd4d` | D, S (one sign-in) | no persona beyond the bootstrap administrator; disposable Compose project and native cluster ([section 5](#5-environment-manifest)) | **Passed with corrections** (S03-T01): upgrade, check, round trip, seed, start, bootstrap and sign-in. The documented bootstrap command failed at RC31 ([F-C22-044](#f-c22-044)) and passed at RC32; host access by `localhost` was unusable ([F-C22-045](#f-c22-045)) | [S03 evidence](p15-c22-s03-recovery.md); `dnd_ai_evidence_20261212/c22-s03/` |
+| V-INS-02 | C22-RC31 | `bff4a34c` | D | GM, player and denied player; two disposable Compose projects | **Passed with a documentation correction** (S03-T02): 240 tables, schema, ownership, grants and 93 persona reads match. The documented drill environment file failed ([F-C22-046](#f-c22-046)); the corrected file ran the drill at `ab459ea9` | [S03 evidence](p15-c22-s03-recovery.md); `dnd_ai_evidence_20261212/c22-s03/` |
 | V-FEAT-01 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M1.a) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-FEAT-12 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Passed** (M1.b) | `dnd_ai_evidence_20261212/c22-s02/t04` |
 | V-FEAT-13 | C22-RC5 | `fbb01462` | S | GM, isolated stack ([journeys](p15-c22-s02-journeys.md#1-environment)) | **Failed** at RC4 ([F-C22-024](#f-c22-024)), **passed** at RC5 (M1.c) | `dnd_ai_evidence_20261212/c22-s02/t04` |
@@ -1206,6 +1209,55 @@ The P15 "takes effect at …" note (D-3) is a display warning. It does not flag,
 
 **Verification limits retained.** I9 demonstrates resource mechanics after the administrative `track_character_resource` setup; it does not demonstrate a portal tracking workflow or use an owner-supplied fixture. Replacement-link evidence covers implemented world-record readers and publication only. Organization status is the latest recorded status, with a future effective-time label, not a clock-projected current value. The standalone `test_config.py` failure occurs because the checkout `.env` adds a local-session allowed origin beyond the test's expected development default; it remains separate from the successful RC31 sharded run and is not rewritten as a passing unit run. Historical intermittent failures remain unexplained. V-GATE-03, S04 human/accessibility/AT work, Q-3–Q-5, and S05-T01 risk entries remain pending at their existing gates.
 
+
+### 3.21 S03 installation, migration and recovery (Sonnet, 2026-12-13)
+
+Findings from [S03](p15-c22-s03-recovery.md). All three are bounded corrections of operator documentation, each in its own commit with a test in `tests/unit/test_operator_documentation.py` that failed before the change.
+
+#### <a id="f-c22-044"></a>F-C22-044: the documented bootstrap command uses a reserved login name
+
+| Field | Content |
+|---|---|
+| Found | S03-T01, C22-RC31 (`bff4a34c`), D, fresh Compose database |
+| Reproduction | On an empty migrated database run `bootstrap_admin.py --login-name admin --display-name "Platform Administrator"`, as [start locally](../operations/start-locally.md) step 4 said. |
+| Expected / actual | Expected: the first administrator and an activation token (plan §7.3; start locally). Actual: exit 1 with an uncaught `LoginNameFormatError` traceback; `admin` is reserved (D-11). No user was created. |
+| Affected records | V-INS-01; start locally, reset-development-database, companion TC-56, the script's usage text |
+| Severity | **Medium, 4/10:** exposure 1 (operator only) + impact 1 (installation stops; modest work) + triggerability 2 (routine: following the guide) + detection/recovery 0 (visible) + blast radius 0 |
+| Class | Documentation defect |
+| Disposition | C22 correction S03-T03 (`7cacbd4d`, C22-RC32): the documents name `platform-admin` and say which names are refused. The reserved list is unchanged |
+| Reruns | Four regression cases failed before and passed after. At `ab459ea9` the command read from start locally exited 0 on a new database, and a second run was refused |
+| Remaining uncertainty | The script still prints a traceback for any refused login name. That is presentation only and was not changed |
+
+#### <a id="f-c22-045"></a>F-C22-045: a host connection by `localhost` to the Compose database stalls on Windows
+
+| Field | Content |
+|---|---|
+| Found | S03-T01, C22-RC31, D, Windows 11 with `compose.override.yaml` |
+| Reproduction | Publish `db` with the override (IPv4 loopback only) and connect from the host with the documented `...@localhost:...` URL. Measured: 130.1 s; with `connect_timeout=15`, 15.07 s; by `127.0.0.1`, 0.01 s; a raw socket to `::1` was refused in about 2 s. |
+| Expected / actual | Expected: the host URL the guides give connects promptly. Actual: every new connection stalled, so the bootstrap command appeared to hang with no output. |
+| Affected records | V-INS-01; start locally, Development §3.3 and §3.6, `.env.example` |
+| Severity | **Medium, 5/10:** exposure 1 (operator and developer) + impact 1 (long stall; modest work) + triggerability 2 (routine on this platform) + detection/recovery 1 (silent, hard to diagnose) + blast radius 0 |
+| Class | Documentation defect |
+| Disposition | C22 correction S03-T04 (`848f96c5`): the host URLs use `127.0.0.1`. Compose still publishes IPv4 loopback only. No candidate: no executable path changed (`.env.example` is in no class of §2.1; it is a template and no code reads it) |
+| Reruns | Three regression cases failed before and passed after. At `ab459ea9` the bootstrap with the `.env.example` URL form finished in 0.7 s |
+| Remaining uncertainty | Measured on one Windows host. Why the refused `::1` attempt did not fail over sooner was not established. Other platforms were not measured |
+
+#### <a id="f-c22-046"></a>F-C22-046: the recovery drill's environment file cannot run Compose
+
+| Field | Content |
+|---|---|
+| Found | S03-T02, C22-RC31, D, disposable Compose project |
+| Reproduction | Write `.env.restore-test` as [database recovery](../operations/DATABASE_RECOVERY.md#isolated-restore-drill) showed and run `docker compose --env-file .env.restore-test -p <new> -f compose.yaml up -d --wait db`. |
+| Expected / actual | Expected: the drill's first step starts `db`. Actual: `required variable API_DATABASE_URL is missing a value`; `API_LOCAL_SESSION_ALLOWED_ORIGINS` is required in the same way. Compose checks every service before any command. |
+| Affected records | V-INS-02; both environment-file examples in database recovery (drill and role bootstrap) |
+| Severity | **Medium, 4/10:** exposure 1 (operator only) + impact 1 (the drill or role bootstrap stops; modest work) + triggerability 2 (routine: following the document) + detection/recovery 0 (the error names the variable) + blast radius 0 |
+| Class | Documentation defect |
+| Disposition | C22 correction S03-T05 (`ab459ea9`): both examples define the two variables with unused values, and the text says why. `compose.yaml` is unchanged. No candidate |
+| Reruns | The regression test failed before and passed after. At `ab459ea9` the drill ran with the file generated from the documented block: `up`, build, `restore --mode fresh`, `verify`, `teardown` |
+| Remaining uncertainty | The role-bootstrap procedure itself was not run; only its file's variables are tested. The test reads Bash and PowerShell blocks, but only the Bash form was executed |
+
+**Observations, not graded.** A `character_id` grant with `campaign.view` returns 404 by design; a whole-character deny is written under `entity_id`. `test_local_session_allowed_origins_defaults_to_dev_topology_outside_production` fails in a checkout whose `.env` adds an origin, and passes in a clean export.
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
@@ -1252,6 +1304,11 @@ The P15 "takes effect at …" note (D-3) is a display warning. It does not flag,
 | C22-RC31 | candidate | static checks as above | clean; no schema, dependency or Terraform change since the baseline |
 | C22-RC30, RC31 | T38 | scripted reruns ([journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns)) | passed; scripts that failed on their own selectors, data state or navigation were rerun and are kept |
 
+| C22-RC31 | S03-T01, T02 | migration round trip, seed-idempotency and 165/166 refusal tests; install, backup and restore | 48 and 7 tests passed; results and failures in [S03 evidence](p15-c22-s03-recovery.md) |
+| C22-RC32 | S03-T03 | login-name regression cases before and after | 4 failed before; 4 passed after |
+| RC32 tree | S03-T04, T05 (documentation and tests) | host-address and environment-file cases before and after | 3 and 1 failed before; all passed after. One run of `test_config.py` in the checkout had 1 failure from the owner's `.env` |
+| C22-RC32 (`ab459ea9`) | S03 corrections, focused rerun from a clean export | operator-documentation, config, compose-file and conftest-guard tests; restore drill; documented bootstrap | 168 passed; drill and bootstrap succeeded. No full suite: the only executable change is a docstring |
+
 Historical reruns of carried evidence are in section 1.2.
 
 ## 5. Environment manifest
@@ -1282,3 +1339,5 @@ S02 walkthrough (A to K and the rest of L): a fresh disposable instance, databas
 S02-T29 (2026-12-13): database `dnd_ai_t29`, a template copy of `dnd_ai_ak` on the same task cluster (PostgreSQL 18.4, loopback 55432); API 8011 from a directory with no `.env`, every database URL explicit; production portal build at C22-RC24 on 5183; Chrome 159 headless with `playwright-core`; no assistive technology. The full backend suite used the shard runner's own throwaway clusters. All task services were stopped afterwards; `dnd_ai_t29` is kept, stopped, for re-inspection. Evidence: `dnd_ai_evidence_20261212/c22-s02/t29/`.
 
 S02-T38: the same task cluster; database `dnd_ai_t38` (a template copy of `dnd_ai_t29`); API 127.0.0.1:8011 with `--no-env-file`; portal preview 5183 built at `e0bed1f4`, rebuilt at `bff4a34c` with API and preview restarted; the same Chrome, headless; no assistive technology. Evidence: `dnd_ai_evidence_20261212/c22-s02/t38`. All task processes were stopped afterwards.
+
+S03 (2026-12-13): see [S03 evidence §1.1](p15-c22-s03-recovery.md#11-environment) for versions, projects and ports. T01 used a clean export of `11a14e1e`, a new Compose project and a new native cluster; T02 two new Compose projects fed from a read-only dump of `dnd_ai_t38`; the focused rerun a clean export of `ab459ea9`. Every destination was task-owned, loopback or internal, and torn down afterwards. The owner's `dnd_ai` project on port 5433 was not touched.

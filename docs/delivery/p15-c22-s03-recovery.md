@@ -113,3 +113,13 @@ The S02 copy did not answer a `character_id` deny with `campaign.view` (404). Th
 ### 2.5 Limits
 
 This is one rehearsal on one host with test data, a few megabytes in size. It does not cover the owner's data or host, off-host copies, the existing-cluster mode, role bootstrap into a temporary database, a major-version cutover, or recovery time. It is not Phase 17's release recovery check. Passwords are not part of a dump, so restored accounts keep their password hashes, while database role passwords must be set again.
+
+## 3. Corrections and focused rerun
+
+| Task | Finding | Commit | Regression evidence |
+|---|---|---|---|
+| T03 | F-C22-044 | `7cacbd4d` (C22-RC32) | 4 cases failed before, passed after |
+| T04 | F-C22-045 | `848f96c5` | 3 cases failed before, passed after |
+| T05 | F-C22-046 | `ab459ea9` | 1 case failed before, passed after |
+
+Rerun at `ab459ea9` from a clean export: 168 tests in the operator-documentation, config, compose-file and conftest-guard files passed; the restore drill ran with the environment file generated from the documented block, restoring `drill.dump` and passing `verify`; the bootstrap command read from start locally exited 0 in 0.7 seconds on a new database, and a second run was refused. All three disposable projects were torn down. The T01 and T02 results carry to C22-RC32: its only executable change is the bootstrap script's usage text.
