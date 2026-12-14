@@ -1288,6 +1288,34 @@ describe("unified knowledge claim page", () => {
       expect(select).toHaveValue(value)
     })
 
+    // F-C22-055: a confirmed record whose audience read then fails is still said to be saved, keeps the
+    // list on screen and recovers by a read, never by sending it again.
+    it("says a record was saved when who knows cannot be read back, and retries only the read", async () => {
+      setupPublished(at("who-knows"))
+      const path = "/campaigns/mundivita/knowledge/k1/reveal-to-party"
+      server.on("POST", path, () => {
+        server.on("GET", AUDIENCE, { status: 500, body: { error: { code: "internal_error", message: "m", correlation_id: "c" } } })
+        return { body: RECEIPT }
+      })
+      fireEvent.click(await screen.findByRole("button", { name: "Tell a party" }))
+      const form = screen.getByRole("form", { name: "Tell a party" })
+      await within(form).findByRole("option", { name: "Blue Company" })
+      fireEvent.change(within(form).getByRole("combobox", { name: /^Party/ }), { target: { value: "p2" } })
+      fireEvent.click(within(form).getByRole("button", { name: "Tell party" }))
+
+      expect(await screen.findByText(/Party told\. The latest list of who knows this could not be loaded/)).toBeInTheDocument()
+      expect(screen.getByText("Red Company")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Record who learned this" })).toBeInTheDocument()
+      const live = screen.getByTestId("authoring-announcer")
+      await waitFor(() => expect(live).toHaveTextContent("Saved, but the latest data could not be loaded."))
+
+      server.on("GET", AUDIENCE, { body: audience() })
+      fireEvent.click(screen.getByRole("button", { name: "Load latest" }))
+      await waitFor(() => expect(screen.queryByText(/list of who knows this could not be loaded/)).toBeNull())
+      expect(live).toHaveTextContent("Party told")
+      expect(server.callsTo("POST", path)).toHaveLength(1)
+    })
+
     it("does not warn about an untouched source or knowledge form", async () => {
       setupPublished(at("who-knows"))
       fireEvent.click(await screen.findByRole("button", { name: "Record who learned this" }))

@@ -6,6 +6,8 @@ import { fetchWorldEntities } from "../../api/world"
 import { useSession } from "../../context/SessionContext"
 import { useAuthoringMutation } from "../../hooks/useAuthoringMutation"
 import { useAuthoringResource } from "../../hooks/useAuthoringResource"
+import { useConfirmedRefresh } from "../../hooks/useConfirmedRefresh"
+import { useKept } from "../../hooks/useKeptResource"
 import { useCampaignCapability } from "../../hooks/useCampaignCapability"
 import type { PartyList } from "../../types/parties"
 import type {
@@ -142,9 +144,12 @@ function RosterBody({
     const blocked = restriction !== null
     const { reload } = useSession()
     const announce = useAnnounce()
-    const { state, refetch } = useAuthoringResource<KnowledgeAudience>(
-        knowledgeAudiencePath(campaignId, knowledgeItemId),
-    )
+    const audiencePath = knowledgeAudiencePath(campaignId, knowledgeItemId)
+    const { state, refetch } = useAuthoringResource<KnowledgeAudience>(audiencePath)
+    // The last list that was read stays on screen when reading it again fails.
+    const kept = useKept(state, audiencePath)
+    // What the last confirmed record says once it has happened.
+    const [done, setDone] = useState<string | null>(null)
     const parties = useAuthoringResource<PartyList>(partiesPath(campaignId))
     const [open, setOpen] = useState<Kind | null>(null)
     const [openKnower, setOpenKnower] = useState<string | null>(null)
@@ -170,17 +175,27 @@ function RosterBody({
         request: (command, ctx) => runKnowledgeCommand(campaignId, knowledgeItemId, command, ctx),
         onSuccess: async (receipt) => {
             const finished = inflight
+            const said = receipt.changed ? (finished?.message ?? "Saved") : "Nothing changed"
             setInflight(null)
+            setDone(said)
             onRecorded?.()
             if (finished?.kind === "belief") setOpenKnower(null)
             else setOpen(null)
             const outcome = await refetch()
-            if (outcome === "ok") announce(receipt.changed ? (finished?.message ?? "Saved") : "Nothing changed")
+            if (outcome === "ok") announce(said)
             return outcome
         },
     })
+    const refreshed = useConfirmedRefresh({
+        status: mutation.status,
+        reset: mutation.reset,
+        what: "list of who knows this",
+        message: done,
+        read: refetch,
+    })
     const error = mutation.status.kind === "error" ? mutation.status.error : null
-    const busy = mutation.status.kind === "pending"
+    // Nothing further is sent while what is shown is from before a confirmed record.
+    const busy = mutation.status.kind === "pending" || refreshed.held
     const explained = error?.code ? (CODE_MESSAGE[error.code] ?? null) : null
     const failedGroup = error !== null && inflight !== null ? GROUP_OF[inflight.kind] : null
 
@@ -233,9 +248,9 @@ function RosterBody({
     if (state.kind === "loading") return <p role="status">Loading who knows this…</p>
     // Absent for anyone who may not read it: no heading, no message that it exists.
     if (state.kind === "denied" || state.kind === "unavailable") return null
-    if (state.kind === "error") return <p role="alert">Who knows this could not be loaded. Try reloading the page.</p>
+    if (kept === null) return <p role="alert">Who knows this could not be loaded. Try reloading the page.</p>
 
-    const audience = state.data
+    const audience = kept
     const known = new Set(audience.parties.map((p) => p.party_id))
     const activeParties = (parties.state.kind === "ready" ? parties.state.data.items : []).filter(
         (p) => p.lifecycle_status === "active",
@@ -245,6 +260,7 @@ function RosterBody({
 
     return (
         <div className="knowledge-roster">
+            {refreshed.notice}
             {blocked ? (
                 <p className="authoring-note" role="status">
                     {restriction.message}
