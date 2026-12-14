@@ -82,7 +82,9 @@ export function SessionRunPage() {
     const canEdit = useCampaignCapability(campaignId, "canon.edit")
     const path = sessionPath(campaignId, sessionId)
     const detail = useAuthoringResource<CampaignSessionDetail>(path)
-    const headingRef = usePageArrival(detail.state.kind !== "loading")
+    // Once per path: a section change moves focus to the section heading, and must not count as
+    // another arrival at the page.
+    const headingRef = usePageArrival(detail.state.kind !== "loading", "path")
     // A refresh that fails for a reason worth retrying keeps the last session that loaded on
     // screen, so the drafts in every section survive. The kept session belongs to this campaign
     // and session only (a history jump to another session starts empty), and a denied or missing

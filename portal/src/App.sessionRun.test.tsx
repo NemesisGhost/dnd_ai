@@ -596,6 +596,21 @@ describe("stages and sections", () => {
     expect(screen.getByRole("link", { name: "Travel" })).toHaveAttribute("aria-current", "page")
   })
 
+  it("leaves focus on the section heading after a section or stage change", async () => {
+    server.on("GET", S, { body: playing() })
+    server.on("GET", "/campaigns/mundivita/parties", { body: { can_create: true, items: [] } })
+    openApp(`${RUN}?section=log`)
+    await screen.findByRole("region", { name: "Session log" })
+    for (const [link, heading] of [["Travel", "Travel"], ["Session log", "Session log"], ["1. Prepare", "Participants"]] as const) {
+      fireEvent.click(screen.getByRole("link", { name: link }))
+      const target = await screen.findByRole("heading", { level: 2, name: heading })
+      await waitFor(() => expect(target).toHaveFocus())
+      // The page arrival must not take it back once the navigation has settled.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+      expect(target).toHaveFocus()
+    }
+  })
+
   it.each([
     ["unscheduled", { play_status: "unscheduled" }, "?section=participants", "Participants"],
     ["scheduled", {}, "?section=participants", "Participants"],
