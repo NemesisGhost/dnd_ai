@@ -2,7 +2,7 @@
 
 **Opened by P15-C22-S01-T03 (Sonnet, 2026-12-12)** under the [C22 plan](p15-c22-release-verification-plan.md). Written for: the slice reviewers and whoever runs S02 to S05.
 
-This record holds C22 candidates, results, findings, reruns and environments. Dated execution results and failed runs are retained; later entries update current dispositions without erasing that history. **At opening, no product check had run. S02 results and the completed-slice review are recorded below; S02 is reviewed PASS WITH VERIFICATION LIMITS. No checkpoint or owner acceptance is implied.** The [checklist](p15-c22-validation-checklist.md) lists the checks; the [ledger](acceptance-ledger.md#c22-run-candidate-c22-rc1) holds guide-task results.
+This record holds C22 candidates, results, findings, reruns and environments. Dated execution results and failed runs are retained; later entries update current dispositions without erasing that history. **At opening, no product check had run. S02 and S03 results and their completed-slice reviews are recorded below; both slices are reviewed PASS WITH VERIFICATION LIMITS. No checkpoint or owner acceptance is implied.** The [checklist](p15-c22-validation-checklist.md) lists the checks; the [ledger](acceptance-ledger.md#c22-run-candidate-c22-rc1) holds guide-task results.
 
 ## 1. Candidate log
 
@@ -39,7 +39,7 @@ This record holds C22 candidates, results, findings, reruns and environments. Da
 | **C22-RC29** | `d0cefa34` | [F-C22-036](#f-c22-036) (T34) | `components/world/ReplacedBy.tsx` (new), the three world readers, `WorldPublication.tsx` | unchanged | world and quest portal tests; J7, K1 |
 | **C22-RC30** | `b4ee1d98` | F-C22-009 (T35) | `api/integration.py` | unchanged | integration, combat-sync and encounter tests |
 | **C22-RC31** | `bff4a34c` | F-C22-001 (T32 follow-up) | `api/world_explorer.py`, `queries/organization_members.py`, `WorldOrganizationDetailPage.tsx`, `types/world.ts` | unchanged | full portal and backend suites; G7; J7, K1 |
-| **C22-RC32** | `7cacbd4d` | [F-C22-044](#f-c22-044) (S03-T03) | `scripts/bootstrap_admin.py` (usage text only) | unchanged | the login-name regression test; the documented bootstrap on a fresh database. Every other result carries: the change is the script's docstring, which only `--help` prints; no other row's impact set includes the script, and migrations, seeds, recovery tooling and Compose are unchanged |
+| **C22-RC32** | `7cacbd4d` | [F-C22-044](#f-c22-044) (S03-T03) | `scripts/bootstrap_admin.py` (docstring/usage text) | unchanged | executable-path change under §2.1, even though behavior is unchanged; login-name regression and documented bootstrap rerun. T01 bootstrap reran at `ab459ea9` (same executable tree); other T01 installation/migration rows and T02 carry by disjoint impact sets |
 
 
 **Candidate identity clarification (independent review, 2026-12-13).** The historical label RC10 identifies test-only commit `efef0bbb`, not a new executable candidate under plan §2.2: its `src` and `portal` trees equal RC9 (`b97ae6eb`), and its only change is the event-wording test. Treat RC10 as a test revision of RC9. Later RC11–RC14 identifiers are retained to avoid rewriting existing evidence references; their executable commits remain authoritative. No executable change occurred between RC14 `738511bd` and reviewed head `c23eab19`.
@@ -1224,7 +1224,7 @@ Findings from [S03](p15-c22-s03-recovery.md). All three are bounded corrections 
 | Affected records | V-INS-01; start locally, reset-development-database, companion TC-56, the script's usage text |
 | Severity | **Medium, 4/10:** exposure 1 (operator only) + impact 1 (installation stops; modest work) + triggerability 2 (routine: following the guide) + detection/recovery 0 (visible) + blast radius 0 |
 | Class | Documentation defect |
-| Disposition | C22 correction S03-T03 (`7cacbd4d`, C22-RC32): the documents name `platform-admin` and say which names are refused. The reserved list is unchanged |
+| Disposition | **Closed on independent S03 review.** C22 correction S03-T03 (`7cacbd4d`, C22-RC32): the documents name `platform-admin` and say which names are refused. The focused test calls the login-name validator for the documented value; the fresh-database CLI rerun at `ab459ea9` issued an activation token and refused a second run. The original Medium 4/10 grade and failing-first history remain unchanged |
 | Reruns | Four regression cases failed before and passed after. At `ab459ea9` the command read from start locally exited 0 on a new database, and a second run was refused |
 | Remaining uncertainty | The script still prints a traceback for any refused login name. That is presentation only and was not changed |
 
@@ -1238,7 +1238,7 @@ Findings from [S03](p15-c22-s03-recovery.md). All three are bounded corrections 
 | Affected records | V-INS-01; start locally, Development §3.3 and §3.6, `.env.example` |
 | Severity | **Medium, 5/10:** exposure 1 (operator and developer) + impact 1 (long stall; modest work) + triggerability 2 (routine on this platform) + detection/recovery 1 (silent, hard to diagnose) + blast radius 0 |
 | Class | Documentation defect |
-| Disposition | C22 correction S03-T04 (`848f96c5`): the host URLs use `127.0.0.1`. Compose still publishes IPv4 loopback only. No candidate: no executable path changed (`.env.example` is in no class of §2.1; it is a template and no code reads it) |
+| Disposition | **Closed on independent S03 review.** C22 correction S03-T04 (`848f96c5`): the host URLs use `127.0.0.1`; container-internal `MIGRATION_DATABASE_URL` and `API_DATABASE_URL` still address `db`, not container loopback. Compose still publishes IPv4 loopback only. No executable path changed; `.env.example` is outside §2.1's executable path classes and the commits changed documentation/tests |
 | Reruns | Three regression cases failed before and passed after. At `ab459ea9` the bootstrap with the `.env.example` URL form finished in 0.7 s |
 | Remaining uncertainty | Measured on one Windows host. Why the refused `::1` attempt did not fail over sooner was not established. Other platforms were not measured |
 
@@ -1252,11 +1252,31 @@ Findings from [S03](p15-c22-s03-recovery.md). All three are bounded corrections 
 | Affected records | V-INS-02; both environment-file examples in database recovery (drill and role bootstrap) |
 | Severity | **Medium, 4/10:** exposure 1 (operator only) + impact 1 (the drill or role bootstrap stops; modest work) + triggerability 2 (routine: following the document) + detection/recovery 0 (the error names the variable) + blast radius 0 |
 | Class | Documentation defect |
-| Disposition | C22 correction S03-T05 (`ab459ea9`): both examples define the two variables with unused values, and the text says why. `compose.yaml` is unchanged. No candidate |
+| Disposition | **Closed on independent S03 review.** C22 correction S03-T05 (`ab459ea9`): both examples define the two variables with unused values, and the text says why. The focused test compares all required Compose interpolation variables with both shell examples; the Bash environment was used in the documented restore rerun. `compose.yaml` is unchanged; no candidate |
 | Reruns | The regression test failed before and passed after. At `ab459ea9` the drill ran with the file generated from the documented block: `up`, build, `restore --mode fresh`, `verify`, `teardown` |
 | Remaining uncertainty | The role-bootstrap procedure itself was not run; only its file's variables are tested. The test reads Bash and PowerShell blocks, but only the Bash form was executed |
 
-**Observations, not graded.** A `character_id` grant with `campaign.view` returns 404 by design; a whole-character deny is written under `entity_id`. `test_local_session_allowed_origins_defaults_to_dev_topology_outside_production` fails in a checkout whose `.env` adds an origin, and passes in a clean export.
+**Observations, not graded.** A `character_id` grant with `campaign.view` returns 404 by design; a whole-character deny is written under `entity_id`. `test_local_session_allowed_origins_defaults_to_dev_topology_outside_production` fails when `tests/conftest.py` loads the checkout `.env`, which adds an origin beyond the expected development default; it passes with conftest cut off in a clean working directory. This standalone environment-dependent failure is separate from the successful sharded run.
+
+### 3.22 Independent review of S03 (Codex, 2026-12-13)
+
+**Reviewed range:** baseline `11a14e1e78f114612528d7d8dd802966e57e7ee9`; T01 `b433e41cdc9e829d92622c6217f97bdc10987b7d`; T02 `7dcb0810444bcd6dabc192b756bdc2a18207e927`; T03 `7cacbd4dc81ef2114e868d31c1d02937219158f5`; T04 `848f96c56aa22d69a084bc237903f280a0f9fa82`; T05 `ab459ea9bfb1e9c389c9f8f18675de43abb08d29`; records head `03c0e3fd194fec38fd2267392133a5c0c4c1fe49`. Branch `phase15/completion`; records head was `HEAD`, ancestor-complete and equal to `origin/phase15/completion` and the remote ref when verified. No intervening commits followed the records head. The reviewed executable candidate is C22-RC32, `7cacbd4dc81ef2114e868d31c1d02937219158f5`; migration head `166_self_manageable_conditions`.
+
+**Evidence classes.** I inspected the complete §7.3 task range and corrections, plan, grading rubric, checklist, S03 recovery record, changed operator documentation, Compose configuration, bootstrap script and focused tests. The external bundle `C:\Users\nemes\dnd_ai_evidence_20261212\c22-s03\` was available. The installer/recovery logs, comparison JSON, read samples, helper scripts and rerun logs are implementer evidence, not independent replays. Independent checks in this review were: `tests/unit/test_operator_documentation.py` (8 passed); the single config-default test with `--confcutdir` and a clean working directory (1 passed); bootstrap `--help`; equality of both 240-table hash artifacts; and a recursive comparison of all three persona response sets, which found exactly 19 differences and every difference was an error `correlation_id`. I did not rerun the install, migrations, restore, app flows, sharded suites or portal suite. The dump and disposable environment files were intentionally absent, so the rehearsal itself was not independently reproducible from this bundle.
+
+| Finding | Grade retained | Independent disposition and acceptance impact |
+|---|---:|---|
+| F-C22-044 | Medium 4/10 | **Closed.** The test exercises the actual reserved-name validator, while the evidence rerun invokes the corrected CLI on a fresh database; the login succeeds and the second bootstrap is refused. T01's bootstrap substep is supported by the later rerun at `ab459ea9`; unrelated installation/migration rows carry under the path-impact rule. No S03 blocker remains. |
+| F-C22-045 | Medium 5/10 | **Closed.** The measured Windows observation supports changing host-side published-port addresses to `127.0.0.1`. Documentation tests reject the stale host form, and the later accepted bootstrap URL form completed in 0.7 seconds. Container-internal addressing remains `db`; the observation does not establish a universal Windows cause or timing. No S03 blocker remains. |
+| F-C22-046 | Medium 4/10 | **Closed.** Tests compare all required Compose variables with both shell examples; the recorded Bash block was then used for a fresh-mode restore/verify/teardown rerun. The PowerShell block was not executed and role bootstrap was not run. No S03 blocker remains. |
+
+**T01:** the clean export used the baseline tree whose executable paths match RC31; native PostgreSQL and fresh Compose install evidence records 167 revisions through `166_self_manageable_conditions`, `alembic check`, downgrade-to-base/re-upgrade, idempotent seed, 165/166 downgrade refusals, account activation/sign-in, and the Compose API connected as `app_read_write`. These are disposable-environment installation claims, not owner-host or deployment claims. The initial bootstrap failed at RC31 due to the reserved documented name and is corrected by the reviewed CLI rerun. **T01 disposition: PASS WITH VERIFICATION LIMITS.**
+
+**T02:** the S02 source was read-only for its initial hash and dump. The drill copy received the additional deny fixtures; source and destination were exercised by container APIs as `app_read_write`, and the destination comparison was taken before its API touched restored data. The evidence reports matching row counts and hashes for 240 tables, schema/ownership/grants and database ACLs, and 93 GM/player/denied-player reads. My independent artifact comparison confirms the 19 response differences are only nondeterministic correlation IDs, preserving status and authorization/disclosure differences. This is one small-data rehearsal on one machine, not owner-data recovery, existing-cluster restore, role-bootstrap recovery or Phase 17 release recovery. **T02 disposition: PASS WITH VERIFICATION LIMITS.**
+
+**Whole S03: PASS WITH VERIFICATION LIMITS.** Corrections F-C22-044–046 are closed individually above. The standalone config test fails when root `tests/conftest.py` loads the checkout `.env` extra origin and passes in the clean selection; it remains separate from the successful sharded result, not a product defect or acceptance failure. Historical intermittent failures remain unexplained. No missing evidence is upgraded to a product finding.
+
+**Still owed at existing gates:** V-GATE-03 at final head; S04-T01 as preparation/scripted accessibility work and S04-T02 human/accessibility/AT session (F-C22-008, then F-C22-006); Q3–Q5; S05-T01 DR-9 entries; and owner acceptance. They are not implied complete by S03. Next eligible work is Sonnet's S04-T01 under plan §7.4; this review did not begin it.
 
 ## 4. Rerun log
 
