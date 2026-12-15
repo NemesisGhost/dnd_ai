@@ -209,7 +209,7 @@ The 134 rows rerun at C22-RC45 are tabled in [reconciliation section 9](p15-c22-
 | V-BLD-02 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed except archive-parent step (Blocked)** (F2) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-BLD-03 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (F3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-BLD-04 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (F4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
-| V-BLD-05 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G1) | `dnd_ai_evidence_20261212/c22-s02/ak` |
+| V-BLD-05 | C22-RC5 | `fbb01462` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G1; original criterion wording later corrected to require revelation before discovery) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-BLD-06 | C22-RC6 | `dc6ab38e` | S | ADMIN, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Failed at RC5, passed at RC6** (G2); [F-C22-026](#f-c22-026) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-BLD-07 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G3) | `dnd_ai_evidence_20261212/c22-s02/ak` |
 | V-BLD-08 | C22-RC6 | `dc6ab38e` | S | GM, disposable instance ([journeys](p15-c22-s02-journeys.md#35-sections-a-to-k)) | **Passed** (G4) | `dnd_ai_evidence_20261212/c22-s02/ak` |
@@ -1387,6 +1387,35 @@ F-C22-060 has the same shape as the `WorldsPage.filter` F11 failures recorded in
 - **HTTP 500 and 503 after a database restore (explained).** One `s01` run at RC40 had a 500 on `/worlds`. The chain drops and recreates the database under a running API; the engine is created without `pool_pre_ping`, so each pooled connection that died fails one later request. Reproduced in 2 of 3 trials. The chain now waits for eight consecutive readiness passes. Whether the product should recover without a failed request is an **owner observation, ungraded**: no accepted requirement was found.
 - **Browser crashes in the privacy stage (cause not established).** Early runs of `s28` ended with `0xC0000005` in all browser contexts. The stage runs with the browser's GPU disabled and ran clean that way at RC36, RC40 and RC45. The correlation is recorded; it is not a proof of cause.
 - **One unidentified portal failure.** The first full portal suite run at RC44 had one failure whose name was not captured. It is **unexplained**. The later runs' failures are F-C22-059 to 061.
+
+### 3.25 Independent technical review of S04 corrections and S05 evidence (Codex, 2026-12-14)
+
+**Reviewed range:** completed S03 review records head `6cd9b59fd3686e6eae54aacf00ba1005b9753ff7`; intervening documentation and executable/test commits through RC45 `a127b03d83161df8ebde31a79dcbdc3cc6e516e8`; test-only T14 `c46552c9e3c77f3ee5e604a72549e1e0bee68b05`; records head at review start `cdf07ed8a85a13f0083be035dc13404b232dc89b`. All are ordered ancestors on `phase15/completion`; HEAD and `origin/phase15/completion` matched, and the worktree was clean. The executable review range is `6cd9b59f..a127b03d`; test changes through `c46552c9` are included. No unrelated work was changed.
+
+**Independent checks:** inspected all S04 and S05 product/test diffs, shared `useConfirmedRefresh` behavior and accepted save/recovery, focus, navigation, discovery, and access contracts; ran the 13 affected portal test files independently: **672 passed**. S05 full-suite, browser-chain, V-GATE-03 (43 assertions), V-BLD-05 stage s35 (7 assertions), privacy-stage, and repeated S04 scripted totals remain implementer-reported. The separate V-REV-08 database step and s35 were run from the saved snapshots; the updated chain script containing both was **not** executed end to end. The initial RC44 unidentified portal failure remains unexplained. No full suite or 134-row browser rerun was repeated in this review.
+
+**Verdict: PASS WITH VERIFICATION LIMITS for the inspected corrections.** No new executable defect was found. This is a technical assessment only: it does not complete S04 acceptance, execute or approve the human session, provide zoom or screen-reader evidence, approve the S05 release review, or constitute checkpoint or owner acceptance.
+
+| Finding / item | Independent disposition |
+|---|---|
+| F-C22-047–050 | **Corrected; no remaining scripted defect found.** Retain original Medium 5/10 grades and the human keyboard, actual-zoom, viewport-spot-check, physical Escape and spoken-output limits. 672 focused tests pass; the implementer-reported RC45 probes show the corrected scripted states. |
+| F-C22-051 | **Corrected.** Effect labels are human-readable; retain Low 3/10. |
+| F-C22-052–053, 055–058 | **Corrected.** Confirmed writes remain explicitly saved when follow-up reads fail; the last readable content stays available, newer unsaved input is not falsely cleared, writes are held against stale state, and recovery retries reads without resending the write. Retain original Medium 4/10 grades. |
+| F-C22-054 | **Corrected.** A successful read clears the stale-save warning; retain Low 3/10. |
+| F-C22-059, 061 | **Test-only timing corrections verified.** Assertions remain awaited/guarded on the intended announcement and leave-guard state. The focused suite passes; retain these as low-priority test-reliability findings, not product defects. |
+| F-C22-060 | **Corrected.** The Worlds filter baseline includes the list already rendered when the change occurs; its regression test asserts the announcement. Retain Low 2/10. The earlier RC44 full-suite failure remains unexplained and is not attributed to this cause. |
+| F-C22-043 | **Open, nonblocking, Low 2/10.** The combined unknown-write and retained-input warning still repeats “a log entry.” It conveys both states and risks no business data; keep as bounded wording follow-up, not a pre-human blocker. |
+| Six carried rows (V-BLD-10, V-BLD-11, V-REV-07, V-MNT-01, V-DEF-08, V-DEF-10) | **Carry confirmed with limits.** Their impact sets are server modules unchanged since RC31; intervening changes are portal-local and do not alter those expected results. S05 stages s07–s27 are supplementary observations without row-specific assertions. |
+| V-BLD-05 | **Passed under the accepted contract after a required checklist correction.** Revelation is required before another player can discover the character, and revelation yields only its released public profile, without sheet access. No relationship or revelation means unavailable. The acceptance checklist's former wording was ambiguous and is corrected in this records commit; product behavior does not redefine the source requirement. |
+| V-GATE-07 / D-12 | **Existing owner approval confirmed subject to completed persona reruns.** D-12 already accepts the documented Group E equivalent substitutions subject to those reruns; RC24 records the guide-equivalent GM reruns and J5/K8 refusal/owner checks, and the completed S02 independent review checked that evidence. No new approval is requested. The final run's task-owned disposable database, seeded accounts, and API setup are environment mechanics; labelled tracked-resource/ruleset fixtures are administrative setup, not normal portal setup. I9 therefore remains evidence of mechanics only and is not promoted to an accepted portal workflow. |
+| V-GATE-03 | **Implementer-reported pass, not independently reproduced.** The recorded 43 assertions are separate from the 134 row count. They do not establish human evidence. |
+
+#### Specific reconciliation limits
+
+- The updated guide's G1 now says the player without a source cannot discover the character; a later revelation makes it discoverable as its released public profile only. The validation checklist has now been made equally explicit.
+- The RC45 snapshot state is documented as the same saved snapshots used by the earlier chain; the separately executed privacy/database check and s35 establish only their own recorded results. Their addition to the chain script is not an end-to-end rerun.
+- Existing D-12 approval applies to the named Group E equivalence decisions and required persona reruns. It does not convert administrative fixture setup into a supported product setup path.
+- No human session was started, no human checklist row was executed, and no human, physical-key, actual-zoom, or screen-reader result is claimed.
 
 ## 4. Rerun log
 

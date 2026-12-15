@@ -396,15 +396,15 @@ The plan was not amended and the proposed exemption for 94 rows was not used. Al
 | Disposition | Rows |
 |---|---:|
 | Passed at RC45 | 133 |
-| Recorded, owner statement pending (V-GATE-07) | 1 |
+| Recorded and covered by the existing D-12 approval after the required persona reruns | 1 (V-GATE-07) |
 | Failed or without evidence | 0 |
 
 **Overlap.** One journey serves many rows, and some rows are asserted in more than one stage; a row is listed once. V-GATE-03 is its own row outside the 134: its 43 assertions (stage s33) are labelled V-GATE-03 only and are **not** counted towards any of the 134, although the journey exercises several of them again.
 
 **Notes.**
 
-1. **V-BLD-05.** "Created and published by the GM" passed. "Discoverable without sheet access" is met in the product's sense: a revelation makes the character findable and opens its public profile only (stage s35). Guide G1's compare step expected a player with no source to see the character; the product does not do that and [access control](../api/ACCESS_CONTROL.md) gives no basis for it. The guide step is corrected. **If the row was meant to require visibility with no revelation, it is not met**; that reading is for the reviewer.
-2. **V-GATE-07.** The substitutions of this run are recorded (task-owned database, seeded accounts, labelled administrative resources and ruleset version, API setup inside stages) and the persona reruns were made. Equivalence is the owner's statement.
+1. **V-BLD-05.** The GM-created and published character passed. Discovery requires a revelation to that audience; the revealed member can open only the released public profile, without sheet access (stage s35). A member with no relationship or revelation must not discover it. This follows [access control §3w](../api/ACCESS_CONTROL.md#3w-character-revelations-p03-a-a3a), not current behavior as a new expectation. Guide G1 was corrected to require that order, and the validation checklist is aligned in this review commit.
+2. **V-GATE-07.** The documented Group E equivalence substitutions are covered by the owner's existing D-12 approval; the required guide-equivalent GM and J5/K8 persona reruns ran at RC24 and were checked in the S02 review. No approval is requested again. Task-owned database, seeded accounts and API setup inside stages are environment mechanics. The tracked-resource and second-ruleset fixtures are labelled administrative setup, outside the Group E substitutions: they demonstrate the tested mechanics only, not a normal portal setup path or a new equivalence claim.
 3. **V-REV-08.** The first database step failed one assertion because the query and the state it read were wrong, not the product ([record section 4](p15-c22-validation-record.md#4-rerun-log)).
 
 **The column "inject browser faults" is stage level.** The server is real in every stage. Those stages hold, abort or replace some browser requests; not every assertion in them ran under a fault.
@@ -478,7 +478,7 @@ The plan was not amended and the proposed exemption for 94 rows was not used. Al
 | V-FEAT-27 | direct | Passed | 14 | s23 | s23 |
 | V-FEAT-28 | direct | Passed | 4 | s23 | s23 |
 | V-FEAT-29 | direct | Passed | 5 | s23 | s23 |
-| V-GATE-07 | shared | **Recorded; owner statement pending** (note 2) | 0 | s32 (record only) | — |
+| V-GATE-07 | shared | **D-12 approval applies; required persona reruns independently reviewed** (note 2) | 0 | s32 (record only) | — |
 | V-KNW-01 | direct | Passed | 9 | s29 | s29 |
 | V-KNW-02 | shared | Passed | 6 | s29 | s29 |
 | V-KNW-03 | shared | Passed | 7 | s29 | s29 |
@@ -556,3 +556,15 @@ The corrections after RC36 are all portal files, none a shared primitive under �
 | V-BLD-10, V-BLD-11, V-REV-07, V-MNT-01, V-DEF-08, V-DEF-10 | Carried, **reviewer to confirm** | Impact sets name server modules only; none changed. The panel change (T06) renders one notice when a lifecycle status cannot be read, which no expected result here concerns. The same guide tasks ran in stages s07 to s27 without a failure, but no assertion carries these row ids |
 | V-DEF-04, V-DEF-05 | Carried | Impact sets (the invitations page; access and inventory reads) are disjoint from the changed files. T14 changed a test only |
 | V-INS-01, V-INS-02 | Carried | No migration, model, seed, recovery tool, image or Compose change |
+
+### 9.2 Independent technical review (Codex, 2026-12-14)
+
+This review covered completed-S03-review records head `6cd9b59fd3686e6eae54aacf00ba1005b9753ff7` through RC45 `a127b03d83161df8ebde31a79dcbdc3cc6e516e8`, including test-only commit `c46552c905900600262bc32ae1f682f5dbdd6f53`, at records head `cdf07ed8a85a13f0083be035dc13404b232dc89b`. The detailed independent dispositions and 672 focused portal-test results are in [validation record §3.25](p15-c22-validation-record.md#325-independent-technical-review-of-s04-corrections-and-s05-evidence-codex-2026-12-14).
+
+- **Corrections:** F-C22-047–061 were inspected; no remaining executable defect was found. F-C22-059 and 061 are test timing corrections, not product defects. Original product grades and failed-first/failed-run history remain intact.
+- **F-C22-043:** still open, Low 2/10, nonblocking; the duplicate wording does not block the human session.
+- **Evidence:** 133 of the 134 scripted rows passed; V-GATE-07 is dispositioned by the existing D-12 approval after its required persona reruns. V-GATE-03's 43 assertions are separate and implementer-reported. Privacy/database and s35 were run from the documented snapshots; the revised chain script containing those runs has not run end to end. RC44's unnamed failure remains unexplained.
+- **Carry:** V-BLD-10, V-BLD-11, V-REV-07, V-MNT-01, V-DEF-08 and V-DEF-10 carry from RC31: their server impact sets are unchanged. Later portal-only changes and stages without those row assertions do not replace their original evidence.
+- **V-BLD-05:** the accepted requirement is discovery after revelation, with released public-profile access only and no sheet access. Without relationship or revelation, the character remains undiscoverable. The checklist ambiguity was corrected in this review commit to match G1 and access control §3w.
+- **V-GATE-07:** D-12 already approves the applicable Group E substitutions subject to the completed persona reruns; no renewed approval is sought. The additional tracked-resource and second-ruleset fixtures are administrative setups outside Group E, not equivalence claims. They do not prove a normal portal setup path and do not enlarge D-12.
+- **Human readiness:** start script, fixtures and build name RC45. No human row is executed. The checklist wording correction is complete; no application correction is required before the human checks. Q-5 (performer and time) must be recorded before starting. This technical review does not complete S04 acceptance or approve S05.
