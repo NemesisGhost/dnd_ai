@@ -4,7 +4,7 @@
 
 **Every check below is Unexecuted.** No scripted result fills a row here. The owner has put this session last, after all other release work (2026-12-13); that does not waive it. No performer or time is named yet (Q-5). If a later correction creates a new candidate, check the SHA below against the reconciliation before starting.
 
-Candidate **C22-RC45** `a127b03d83161df8ebde31a79dcbdc3cc6e516e8` (changed from RC36 on 2026-12-14; the start script builds it and prints it). The scripted probes were rerun at RC45 with the same results. The scripted measurements that prepared this session are in [S04 scripted evidence](p15-c22-s04-scripted.md). Four corrections came out of them (F-C22-047 to F-C22-050); the rows that cover them are marked, and a scripted pass does not fill them. Corrections after RC36 (F-C22-051 to 058 and 060) mostly add on-screen and announced statements after a saved change that could not be re-read, and one Worlds filter announcement; how they sound is not verified.
+Candidate **C22-RC45** `a127b03d83161df8ebde31a79dcbdc3cc6e516e8` (changed from RC36 on 2026-12-14; the start script builds it and prints it). The scripted probes were rerun at RC45 with the same results, on the earlier fixture data. The scripted measurements that prepared this session are in [S04 scripted evidence](p15-c22-s04-scripted.md). Four corrections came out of them (F-C22-047 to F-C22-050); the rows that cover them are marked, and a scripted pass does not fill them. Corrections after RC36 (F-C22-051 to 058 and 060) mostly add on-screen and announced statements after a saved change that could not be re-read, and one Worlds filter announcement; how they sound is not verified.
 
 ## 1. Session record (fill in first)
 
@@ -24,21 +24,51 @@ For every check record **Pass**, **Fail**, **Blocked** or **Unexecuted**, with t
 
 ## 2. Setup
 
-1. Requirements: PostgreSQL 18, `uv`, Node with `npm`, `git`, Chrome, and NVDA or Narrator.
-2. In PowerShell run `C:\Users\nemes\dnd_ai_evidence_20261212\c22-s04\handoff\start-s04.ps1`. It builds the candidate in `%TEMP%\s04-human`, starts a new database cluster on port 55442 with the S04 data, the API on 8011 and the portal on 5183. It uses no `.env` and none of ports 8000, 5173 or 5433.
-3. Open `http://localhost:5183`. Logins are in `accounts-private.txt` beside the script. Use a separate browser profile or private window per persona.
-4. After the session run `stop-s04.ps1` from the same folder.
+**Starting data changed on 2026-12-14 (owner direction).** The session starts with the existing accounts and no world or campaign content. It no longer uses the S04 fixture data, its `ak.*` logins or `start-s04.ps1`. The database is the one `DATABASE_URL` in the checkout's `.env` names; how it was reset is recorded in `C:\Users\nemes\dnd_ai_evidence_20261212\walkthrough\RESET-RECORD.md`.
+
+1. Requirements: PostgreSQL 18 (running, with that database), `uv`, Node with `npm`, `git`, Chrome, and NVDA or Narrator.
+2. In PowerShell run `C:\Users\nemes\dnd_ai_evidence_20261212\walkthrough\start-walkthrough.ps1`. It builds the candidate in `%TEMP%\walkthrough-human` and starts the API on 8011 and the portal on 5183. It seeds nothing and uses neither port 8000 nor 5173.
+3. Open `http://localhost:5183`. Sign in with your own account passwords. Use a separate browser profile or private window per persona.
+4. After the session run `stop-walkthrough.ps1` from the same folder. The content you created stays in the database.
 
 | Persona here | Login | Guide persona |
 |---|---|---|
-| ADMIN | `ak.admin` | ADMIN (platform administrator, world and campaign owner) |
-| GM | `ak.gm` | GM (campaign GM, not a system GM) |
+| ADMIN | `admin` | ADMIN (platform administrator, world and campaign owner) |
+| GM | `gm` | GM (campaign GM, not a system GM) |
 | PLAYER-A | `player_a` | Player A; controls Mara Voss |
 | OBSERVER | `observer` | Campaign observer |
 
-Data: the world The Saltmarch and campaign The Drowned Archive from the [guide](first-campaign-acceptance.md), with three sessions (completed, in progress, scheduled). Mara has a tracked resource and one condition is designated as player-manageable; both were set up for this session, the resource by the internal command because no screen or route tracks one.
+### 2.1 Create the content first
 
-`<C>` below is `http://localhost:5183/app/c2ec223f-af99-4b5a-a657-8711d9b0e826`. Perform the sections in order; section 7 must follow section 6.
+Follow the [guide](first-campaign-acceptance.md). Creating content is not a check in this list. Do the steps a row needs before that row; a row whose content cannot be created stays **Blocked**.
+
+| Content | Guide task | How | Rows that need it |
+|---|---|---|---|
+| World, timeline, calendar, access | C1 to C3, D1, D2 | Portal | All campaign rows |
+| Campaign, members and roles, world times | E2, E4, E6 | Portal | All campaign rows |
+| Places and organization | F1, F3 | Portal | H-KB-07, H-DLG-01 |
+| Characters, player link, starting state | G1 to G3 | Portal | Mara's rows |
+| Claims, publication, reveal | H4, I6 | Portal | H-KB-11, H-SR-07 to H-SR-09 |
+| Sessions, one of them in progress | H1, I1 | Portal | H-VP-01, H-KB-05, H-RUN |
+| Tide Charm, awarded to Mara | H7, H8, I8 | Portal | H-KB-10 |
+| One player-manageable condition | L8 | Portal (GM) | Apply and Remove in H-KB-09 |
+| Player A controls Mara | L1 | **API only; no portal screen** | H-KB-09, H-KB-10, H-SR-10 |
+| A tracked resource on Mara | none | **Internal command `track_character_resource` only; no screen or route** | Spend and Recover in H-KB-09, H-SR-10; otherwise **Blocked** |
+
+Record who did any API or command step; do not report it as done through the portal. A pager (H-VP-02) appears only with enough claims; record it as not shown if it does not.
+
+### 2.2 Page addresses
+
+Copy each identifier from the address bar once the record exists.
+
+| Placeholder | Record | Value |
+|---|---|---|
+| `<C>` | `http://localhost:5183/app/<campaign id>` | |
+| `<S>` | The in-progress session's id | |
+| `<ORG>` | The organization's id (Hollowmere Council) | |
+| `<MARA>` | Mara Voss's character id | |
+
+Perform the sections in order; section 7 must follow section 6.
 
 ## 3. Viewport spot checks (H-VP)
 
@@ -46,9 +76,9 @@ Source: [guide §5](first-campaign-acceptance.md#5-browser-tools-and-evidence); 
 
 | ID | Persona | Page | Window widths | Look at | Result | Notes |
 |---|---|---|---|---|---|---|
-| H-VP-01 | GM | `<C>/sessions/cc621948-2cf8-4618-8202-af5340e743e9/run` | 390, 1280, 2560 | Stage and section menus, clock bar, log form | Unexecuted | |
+| H-VP-01 | GM | `<C>/sessions/<S>/run` | 390, 1280, 2560 | Stage and section menus, clock bar, log form | Unexecuted | |
 | H-VP-02 | PLAYER-A | `<C>/knowledge` | 360, 390, 768, 1280, 1920, 2560 | Cards, filters, pager | Unexecuted | |
-| H-VP-03 | PLAYER-A | `<C>/characters/d132b489-19bd-4f9c-a33e-2f0105a1d2b0` | 390, 1280 | Sheet and controller controls | Unexecuted | |
+| H-VP-03 | PLAYER-A | `<C>/characters/<MARA>` | 390, 1280 | Sheet and controller controls | Unexecuted | |
 | H-VP-04 | ADMIN | `http://localhost:5183/platform/accounts` | 390, 1280 | Account rows and their actions | Unexecuted | |
 
 ## 4. Keyboard activation (H-KB; record B20)
@@ -63,9 +93,9 @@ Expected: a button acts on Enter and on Space. A link acts on Enter; Space on a 
 | H-KB-02 | GM | `<C>/world-times` | **Record a time**; then the dialog's save button | Unexecuted | | | |
 | H-KB-03 | GM | `<C>/world/location/new` | **Create** with a name filled; repeat with the name empty (error expected, focus stays usable) | Unexecuted | | | |
 | H-KB-04 | GM | `<C>/sessions/new` | Save the new session | Unexecuted | | | |
-| H-KB-05 | GM | `<C>/sessions/cc621948-2cf8-4618-8202-af5340e743e9/run?section=log` | Add the log entry; **Record a new time**; a section link; a stage link | Unexecuted | | | |
+| H-KB-05 | GM | `<C>/sessions/<S>/run?section=log` | Add the log entry; **Record a new time**; a section link; a stage link | Unexecuted | | | |
 | H-KB-06 | GM | `<C>/knowledge/new` | Save a draft claim | Unexecuted | | | |
-| H-KB-07 | GM | `<C>/world/organization/fccb38c1-d242-41c7-b360-21781036cf0c?section=publication` | A section link; open **More**, choose **Archive**, then **Cancel**: focus returns to **More** (F-C22-048) | Unexecuted | | | |
+| H-KB-07 | GM | `<C>/world/organization/<ORG>?section=publication` | A section link; open **More**, choose **Archive**, then **Cancel**: focus returns to **More** (F-C22-048) | Unexecuted | | | |
 | H-KB-08 | GM | `<C>/review` | One claim's or record's review action | Unexecuted | | | |
 | H-KB-09 | PLAYER-A | Mara's page (H-VP-03) | **Damage**, **Heal**, **Set temporary hit points**, **Spend**, **Recover**, **Apply condition**, **Remove** | Unexecuted | | | |
 | H-KB-10 | PLAYER-A | Mara's **Inventory** section | **Attune**, **End attunement**, **Equip**, **Unequip** for Tide Charm | Unexecuted | | | |
@@ -135,7 +165,7 @@ Source: [ax](work-register.md#ax); plan §8.3; [companion TC-55](companion-scena
 | H-SR-02 | GM, `<C>/world/location/new`: move through fields, submit empty | Each field has a name and hint; the error is spoken and tied to its field | | Unexecuted |
 | H-SR-03 | GM, save a location | The success message is spoken once, after the destination page | | Unexecuted |
 | H-SR-04 | GM, the same location edited in two windows; save the older one | The refusal is spoken, the typed input remains, and the recovery control is named | | Unexecuted |
-| H-SR-05 | GM, stop the API (close its process from `%TEMP%\s04-human\pids`, second line), then save | It says the change may not have been saved and offers Retry. Restart with stop and start afterwards | | Unexecuted |
+| H-SR-05 | GM, stop the API (close its process from `%TEMP%\walkthrough-human\pids`, first line), then save | It says the change may not have been saved and offers Retry. Restart with stop and start afterwards | | Unexecuted |
 | H-SR-06 | GM, confirmation H-DLG-01 and form H-DLG-03 | Dialog name and description, then the focused control | | Unexecuted |
 | H-SR-07 | PLAYER-A, Knowledge filters: View, search, public lore, party | Each filter has a name and state; result changes are conveyed; the unpublished or archived filters are absent for a player | | Unexecuted |
 | H-SR-08 | PLAYER-A, open a claim and go back with the breadcrumb, then again with Back (F-C22-049) | Focus returns to the opened claim's link and the reader says its name. Also record what is spoken on arrival at the claim: the script found focus left on the page body there | | Unexecuted |
@@ -146,7 +176,7 @@ Source: [ax](work-register.md#ax); plan §8.3; [companion TC-55](companion-scena
 
 ## 9. The remaining TC-55 pages and reduced motion
 
-The ledger's [AX-01 to AX-40 rows](acceptance-ledger.md#rows--accessibility-and-layout-tc-55) and the [page obligations](companion-scenarios.md#tc-55-page-and-panel-obligations) remain the per-page record: keyboard, screen reader, 200% zoom and reduced motion for each page. Page addresses with this data are listed in the [scripted evidence](p15-c22-s04-scripted.md#5-page-addresses). Turn the operating system's reduce-motion setting on for one pass and record anything that still animates distractingly. Rows you do not reach stay Unexecuted.
+The ledger's [AX-01 to AX-40 rows](acceptance-ledger.md#rows--accessibility-and-layout-tc-55) and the [page obligations](companion-scenarios.md#tc-55-page-and-panel-obligations) remain the per-page record: keyboard, screen reader, 200% zoom and reduced motion for each page. The route of each page is listed in the [scripted evidence](p15-c22-s04-scripted.md#5-page-addresses); its identifiers belong to the earlier fixture data. Turn the operating system's reduce-motion setting on for one pass and record anything that still animates distractingly. Rows you do not reach stay Unexecuted.
 
 ## 10. Not covered and blocked
 
@@ -154,4 +184,4 @@ The ledger's [AX-01 to AX-40 rows](acceptance-ledger.md#rows--accessibility-and-
 - **Two script observations to watch, not graded as findings.** A player's claim page leaves focus on the page body on arrival (H-SR-08). When the script aborted the request of **Submit for review**, an action with no confirmation, focus was on the body afterwards; note where focus is after such an action (H-KB-08).
 - **Q-5** (performer and time) is open; until it is answered every row above stays Unexecuted.
 - Physical Escape, backdrop clicks, browser zoom and spoken output were not tested by any script.
-- The session uses test data on a disposable copy. It is not evidence about the owner's installation.
+- The session uses content created during it, in the local development database. It is not evidence about another installation.
