@@ -454,6 +454,7 @@ No SQL, seed script, importer, Foundry, or AI provider may be used.
 - The same commands are suitable for later import and integration clients.
 - Obtain 15H acceptance for audience-safe reads, control with a stated allow-list, authoring responsibility and routine mechanics. Verify campaign scope, fail-closed origin-aware effect disclosure, and split item revision checks and ownership intent. Record the interim limits of material consistency and timing. Phase 15 exit does not require Phase 16 canonization. A character keeps its UUID through a control change. Retirement of NPC/PC subtype storage remains outside this exit gate. [Owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history).
 - Record focused checks and complete passing final-head CI for full-suite coverage, including the required migration, lint, type and build results. Cover any CI omissions under the [Phase 15 verification policy](../DEVELOPMENT.md#113-phase-15-verification).
+- Complete the human-walkthrough follow-ups the owner placed before sign-off (2026-12-30): Campaign World navigation, one character destination, Owner and GM character selection, live lookups, and roles and character assignments on invitations, with their human retest ([D/P15-C24](work-register.md#p15-c24), [plan §6](p15-c24-walkthrough-followups-plan.md#6-phase-15-sign-off-criteria-c24s-part)).
 
 ---
 
@@ -557,6 +558,13 @@ The owner moved two C22 findings to Phase 16 (2026-12-13, [C22 record §3.18](p1
 
 - **[p16-deny-aggregate](work-register.md#p16-deny-aggregate): aggregate operations naming a denied character (F-C22-020, D-7).** In Phase 15 a caller denied a character by a whole-character `campaign.view` deny can still name it in campaign aggregate records: encounters, interactions, travel, events, sessions, party membership, item transfer and combat sync ([access control §3v](../api/ACCESS_CONTROL.md)). Decide which operations refuse, how a party operation treats a denied member, and what existing records and other members keep. Identity and portrayal authoring are not part of this (D-6: the deny does not reach them).
 - **[p16-branch-state](work-register.md#p16-branch-state): typed state at the branch point (F-C22-015, D-8).** In Phase 15 a branch shows no dungeon, quest or organization state its parent held at the branch point; nothing after the branch point leaks ([entity lifecycle §9](../ENTITY_LIFECYCLE.md#9-branching-timelines)). Deliver the inheritance the branching contract describes (item 6), reconstructed at the branch point rather than copied from the parent's current row. Keep it distinct from narrative-event inheritance (delivered in Phase 15), campaign-local routine mechanics (never inherited) and material history (16F). Whether it shares 16F's reconstruction is decided in planning.
+
+**From the Phase 15 human walkthrough (owner direction, 2026-12-30).** Two screens are scheduled together as [D/P16-C10](work-register.md#p16-c10) ([plan §7](p15-c24-walkthrough-followups-plan.md#p16-c10-plan)):
+
+- a **Player Summary** page (campaigns, roles, owned PCs and other controllable characters), with the existing Access page member panel kept as its compact read-only summary;
+- a character **Access & Ownership** section that edits ownership and control separately.
+
+Both use the existing relationship and control-assignment commands, and each shows the other's changes. Summary visibility is limited to the campaigns the viewer manages, and ownership is the existing Owner relationship; who may transfer ownership of a character shared across a timeline is still open (owner decisions, 2026-12-30). Phase 15 keeps the current access entry points until they ship.
 
 ### 16.6 Phase 16 exit scenario
 

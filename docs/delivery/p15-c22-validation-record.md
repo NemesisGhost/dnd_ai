@@ -1417,6 +1417,26 @@ F-C22-060 has the same shape as the `WorldsPage.filter` F11 failures recorded in
 - Existing D-12 approval applies to the named Group E equivalence decisions and required persona reruns. It does not convert administrative fixture setup into a supported product setup path.
 - No human session was started, no human checklist row was executed, and no human, physical-key, actual-zoom, or screen-reader result is claimed.
 
+### 3.26 Owner-reported walkthrough findings and their routing (Opus, 2026-12-30)
+
+The owner reported these from their human walkthrough (S04-T02, candidate C22-RC45 `a127b03d`, the [guide](p15-c22-human-walkthrough.md)). No step-level results were recorded in the [session record](p15-c22-s04-session.md), so every guide case keeps its recorded state (Unexecuted). Each finding below is an owner observation. The behavior is confirmed by reading the code at `2e9b951f`; no browser rerun was made for this record.
+
+- **Destination.** Each finding is outside C22 under [plan §5.4](p15-c22-release-verification-plan.md#54-when-a-correction-is-not-bounded): a new feature, a contract change, or a policy decision, except the W-23 part of F-C22-065. The owner placed F-C22-062 to 066 in Phase 15 before sign-off ([D/P15-C24](work-register.md#p15-c24)), and F-C22-067 and 068 in Phase 16 together ([D/P16-C10](work-register.md#p16-c10)).
+- **Plan:** [C24 plan](p15-c24-walkthrough-followups-plan.md), with evidence in §2, decisions in §3 and the retest in §5. The owner recorded OD-C24-0 to OD-C24-10 on 2026-12-30 (C22 merges first); the findings' dispositions are unchanged, and none is closed until the C24 retest.
+- **Grades.** A grade is given only where the finding is a deviation from an accepted expectation. Feature requests against a documented design are classed as out-of-scope requests and not graded.
+
+| Finding | Owner report | Class and grade | Accepted source and current behavior | Disposition |
+|---|---|---|---|---|
+| <a id="f-c22-062"></a>F-C22-062 | Lookups should be live search, starting with user lookups | Out-of-scope request (contract change); not graded | [ACCESS_CONTROL §3d](../api/ACCESS_CONTROL.md#3d-get-campaignscampaign_ideligible-accounts-new-13e-b-checkpoint-3) requires exact login match by design. Record lookups already use live search (`ReferenceCombobox`) | C24-S04; OD-C24-1, OD-C24-2 |
+| <a id="f-c22-063"></a>F-C22-063 | Invitations should optionally carry campaign roles and character assignments, additive by default, with an explicit replace and preview | Out-of-scope request; not graded | R11 / [invite-role](work-register.md#invite-role) (policy unresolved, C22 Q-4). Acceptance creates or reopens membership only | C24-S05; OD-C24-5 to OD-C24-8. Q-4 answered for invite-role only |
+| <a id="f-c22-064"></a>F-C22-064 | World is hard to find from campaign navigation and the overview | Usability deviation; **Medium 5/10** (exposure 2, every member's campaign navigation; impact 1, extra navigation through the world-level menu; triggerability 2; detection 0; blast 0) | W-45 expects members to browse the world. The only link is the last item of the world-level World menu; Campaign Home has none | C24-S01 |
+| <a id="f-c22-065"></a>F-C22-065 | Characters, Campaign World and the InfoBox should reach one character detail | **Application defect for W-23, Medium 5/10** (exposure 2, GM path; impact 1, inconsistent sections, recoverable; triggerability 2; detection 0; blast 0). The merged-detail part is an out-of-scope request | W-23 expects the same sections and Back behavior either way. A `canon.edit` holder gets the editor workspace from World and the sheet without Details from Characters | C24-S02 (CF-7: W-23 stays Fail until retested) |
+| <a id="f-c22-066"></a>F-C22-066 | Campaign Owner and GM should open and select any campaign character in the InfoBox without assignments | Out-of-scope request (contract change); not graded | portal-behavior: the selector "stays relationship-scoped". Opening already works through `canon.edit`; selection does not | C24-S03; OD-C24-3, OD-C24-4 |
+| <a id="f-c22-067"></a>F-C22-067 | A player access summary page, with the existing panel as a read-only summary | Out-of-scope request; Phase 16 | Access page `MemberAccessCard` (per campaign; omits control assignments) | D/P16-C10-S01; OD-C24-9 |
+| <a id="f-c22-068"></a>F-C22-068 | A character Access & Ownership tab, editing ownership and control separately | Out-of-scope request; Phase 16 | `owner` relationships (§3h–§3j) and control assignments (§3z); there is no portal control writer in P15 | D/P16-C10-S02; OD-C24-10 |
+
+**Remaining uncertainty.** No browser reproduction was made for this record. The owner's own steps, personas and data are not recorded. The C24 retest (§5 of its plan) is the evidence that closes these findings.
+
 ## 4. Rerun log
 
 | Candidate | Trigger | Scope | Result |
