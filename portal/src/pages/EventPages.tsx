@@ -30,9 +30,11 @@ import { retryFailedReads, useAuthoringResource } from "../hooks/useAuthoringRes
 import type { RefetchOutcome } from "../hooks/useAuthoringResource"
 import { useAnnounceWhenRead, useConfirmedRefresh } from "../hooks/useConfirmedRefresh"
 import { useKept } from "../hooks/useKeptResource"
+import { effectLabel as label } from "../utils/eventEffectLabels"
 import { useCampaignCapability } from "../hooks/useCampaignCapability"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import { useBreadcrumbLabel } from "../navigation/BreadcrumbLabelContext"
 import { useHasTaskOrigin, useTaskLinkState } from "../navigation/useTaskLinkState"
 import type {
@@ -54,24 +56,6 @@ const TYPE_OPTIONS = [
     { value: "session_narrative", label: "A moment in a session" },
 ]
 
-const COMPONENT_LABEL: Readonly<Record<string, string>> = {
-    current_hit_points: "Hit points",
-    character_build_id: "Active build",
-    party_membership: "Party membership",
-    quest_status_id: "Quest status",
-    objective_status_id: "Objective status",
-    knowledge_learned: "Who knows a claim",
-    knowledge_public: "Public knowledge",
-    party_discovered: "Party discovery",
-    awareness_level: "Party awareness",
-    belief_awareness_level: "Belief: how it is held",
-    belief_confidence: "Belief: confidence",
-    belief_interpretation: "Belief: what they think",
-    belief_willing_to_share: "Belief: willing to share",
-    current_world_time_id: "Campaign time",
-    current_location_id: "Location",
-}
-
 const REASON_TEXT: Readonly<Record<string, string>> = {
     state_changed: "what it changed has changed since",
     unsupported_effect: "it changed something that cannot be reversed yet",
@@ -85,9 +69,6 @@ const CODE_MESSAGE: Readonly<Record<string, string>> = {
         "This event cannot be corrected automatically: something it changed has changed since, or it changed something that cannot be reversed yet.",
     world_time_id_invalid: "That time is not available. Choose another.",
 }
-
-const label = (component: string): string =>
-    COMPONENT_LABEL[component] ?? component.replace(/_/g, " ")
 
 const UNAVAILABLE_PLACE = "Unavailable place"
 
@@ -105,6 +86,21 @@ function locationChange(effect: EventEffectView): string {
 const show = (value: unknown): string =>
     value === null || value === undefined ? "none" : typeof value === "string" ? value : JSON.stringify(value)
 
+const RECORD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// One side of a change in words: the server's name for an id-valued effect, else the value itself.
+// An id the server could not name is described, never printed (portal reference §5.11).
+function side(value: unknown, name: string | null | undefined): string {
+    if (name !== null && name !== undefined) {
+        return name
+    }
+    if (typeof value === "string" && RECORD_ID.test(value)) {
+        return "an unavailable record"
+    }
+    // An object the server did not word may hold ids.
+    return typeof value === "object" && value !== null ? "details not shown" : show(value)
+}
+
 // /app/:campaignId/events/new — record a narrative event (editors only).
 export function RecordEventPage() {
     const { campaignId = "" } = useParams()
@@ -120,6 +116,7 @@ export function RecordEventPage() {
     const [attempt, setAttempt] = useState(0)
     const dirty = name !== "" || details !== "" || timeId !== ""
     const guard = useUnsavedChangesGuard(dirty)
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const mutation = useAuthoringMutation<
         { type: string; name: string; details: string | null; timeId: string },
         EventReceipt
@@ -225,7 +222,8 @@ export function RecordEventPage() {
                     <ConfirmDialog
                         open={guard.blocked}
                         title="Discard this event?"
-                        description="You have entered details that have not been saved."
+                        description={
+unknownOutcome ? "You have entered details that may not have been saved." : "You have entered details that have not been saved."}
                         confirmLabel="Discard"
                         cancelLabel="Keep editing"
                         onConfirm={guard.discard}
@@ -242,8 +240,15 @@ export function EventDetailPage() {
     const { campaignId = "", eventId = "" } = useParams()
     const canEdit = useCampaignCapability(campaignId, "canon.edit")
     const eventUrl = eventPath(campaignId, eventId)
-    const previewUrl = correctionPreviewPath(campaignId, eventId)
     const event = useAuthoringResource<EventAuthoringView>(eventUrl)
+    // The last event that loaded is kept through a failed re-read (after a void or a correction), so
+    // the page that reports the save is not replaced by "does not exist".
+    const data = useKept(event.state, eventUrl)
+    // The check behind Void and Correct is read beside the event (both back the page). Once the event says it
+    // was inherited from an ancestor timeline it is read-only here (P15-C22-S02-T28, F-C22-037): the check's
+    // answer (the server refuses it) is ignored and it is not asked again.
+    const inherited = data?.inherited === true
+    const previewUrl = inherited ? null : correctionPreviewPath(campaignId, eventId)
     const preview = useAuthoringResource<CorrectionPreview>(previewUrl)
     const headingRef = usePageArrival(event.state.kind !== "loading")
     // An event opened from a task (a session's log or review, an event it relates to) shows that task's
@@ -259,10 +264,8 @@ export function EventDetailPage() {
         denied: event.state.kind === "denied" || event.state.kind === "unavailable",
         authority: event.authority,
     })
-    // Both reads keep their last good answer through a failed re-read (after a void or a
-    // correction), so the page that reports the save is not replaced by "does not exist".
-    const data = useKept(event.state, eventUrl)
-    const plan = useKept(preview.state, previewUrl)
+    // The correction check keeps its last good answer the same way.
+    const plan = useKept(preview.state, previewUrl ?? "inherited")
     const stale =
         (event.state.kind === "error" && data !== null) || (preview.state.kind === "error" && plan !== null)
     const eventRead = event.refetch
@@ -270,16 +273,18 @@ export function EventDetailPage() {
     // What a correction changes is read in two places (the event and what correcting it would do),
     // so the write is read back only when both were.
     const refetchBoth = useCallback(
-        async () => combineRefetchOutcomes(await Promise.all([eventRead(), previewRead()])),
-        [eventRead, previewRead],
+        async () =>
+            inherited
+                ? eventRead()
+                : combineRefetchOutcomes(await Promise.all([eventRead(), previewRead()])),
+        [eventRead, previewRead, inherited],
     )
     // A voided or corrected event no longer offers the form that saved it, so the page announces a
     // change it could not read back once both reads have answered.
     const announceWhenRead = useAnnounceWhenRead(
         event.state.kind === "ready" &&
             !event.state.refreshing &&
-            preview.state.kind === "ready" &&
-            !preview.state.refreshing,
+            (inherited || (preview.state.kind === "ready" && !preview.state.refreshing)),
         [event.state, preview.state],
     )
 
@@ -316,7 +321,7 @@ export function EventDetailPage() {
                         event={data}
                         plan={plan}
                         planProblem={
-                            plan !== null ? null : preview.state.kind === "loading" ? (
+                            plan !== null || inherited ? null : preview.state.kind === "loading" ? (
                                 <p role="status">Loading what correcting it would change…</p>
                             ) : (
                                 // The event is readable without the check that backs its correction
@@ -406,7 +411,7 @@ function EventBody({
                             <li key={index}>
                                 {effect.component === "current_location_id"
                                     ? `${label(effect.component)}: ${locationChange(effect)}`
-                                    : `${label(effect.component)}: ${show(effect.previous)} to ${show(effect.new)}`}
+                                    : `${label(effect.component)}: ${side(effect.previous, effect.previous_name)} to ${side(effect.new, effect.new_name)}`}
                                 {plan !== null && plan.effects[index] !== undefined
                                     ? plan.effects[index]!.reversible
                                         ? " (can be reversed)"
@@ -438,7 +443,12 @@ function EventBody({
                         ) : null}
                     </p>
                 </section>
-            ) : plan !== null && plan.is_correction ? (
+            ) : null}
+            {event.inherited === true ? (
+                <p className="authoring-note">
+                    Recorded before this timeline branched. It can be corrected only where it was recorded.
+                </p>
+            ) : event.correction !== null ? null : plan !== null && plan.is_correction ? (
                 <p className="authoring-note">This event is a correction and cannot itself be corrected.</p>
             ) : event.status === "recorded" ? (
                 plan === null ? (

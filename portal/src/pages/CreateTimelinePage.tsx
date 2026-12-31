@@ -16,6 +16,7 @@ import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import type { CreateTimelineRequest, CreateTimelineResponse } from "../types/timelineAuthoring"
 import type { WorldDetail } from "../types/worldAuthoring"
 import { DESCRIPTION_MAX, NAME_MAX, validateDescription, validateName } from "../utils/authoringValidation"
@@ -78,6 +79,7 @@ function CreateTimelineForm({ worldId }: { worldId: string }) {
     const [errors, setErrors] = useState<FieldError[]>([])
     const [attempt, setAttempt] = useState(0)
     const guard = useUnsavedChangesGuard(name !== "" || description !== "")
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
 
     const mutation = useAuthoringMutation<CreateTimelineRequest, CreateTimelineResponse>({
         scopeKey: `create-timeline:${worldId}`,
@@ -142,7 +144,8 @@ function CreateTimelineForm({ worldId }: { worldId: string }) {
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard unsaved changes?"
-                description="You have entered details for a new timeline that have not been saved."
+                description={
+unknownOutcome ? "You have entered details for a new timeline that may not have been saved." : "You have entered details for a new timeline that have not been saved."}
                 confirmLabel="Discard changes"
                 onConfirm={guard.discard}
                 onCancel={guard.stay}

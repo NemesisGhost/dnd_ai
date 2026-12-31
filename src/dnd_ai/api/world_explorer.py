@@ -32,11 +32,13 @@ from sqlalchemy import Connection
 
 from dnd_ai.domain.access import AccessContext
 from dnd_ai.domain.world_authority import WORLD_CANON_READ_PRIVATE
+from dnd_ai.queries.campaign_clock import resolve_effective_clock
 from dnd_ai.queries.entity_lifecycle import (
     EntityStatusSummary,
     get_entity_status_summary,
     lifecycle_hidden_entity_ids,
 )
+from dnd_ai.queries.organization_members import read_latest_status
 from dnd_ai.queries.pc_visibility import build_pc_gate
 from dnd_ai.queries.world_authority import resolve_world_authority
 from dnd_ai.queries.world_explorer import (
@@ -375,6 +377,8 @@ class OrganizationDetailResponse(BaseModel):
     headquarters: OrganizationLinkResponse | None
     religion: OrganizationLinkResponse | None
     status_code: str | None
+    status_effective: str | None = None
+    status_takes_effect_later: bool = False
     founded: str | None = None
     dissolved: str | None = None
     government_form: str | None = None
@@ -862,6 +866,14 @@ def get_organization_detail_endpoint(
         denied_entity_ids=denied,
     )
 
+    clock = resolve_effective_clock(connection, timeline_id=access.timeline_id)
+    latest = read_latest_status(
+        connection,
+        timeline_id=access.timeline_id,
+        organization_id=organization_id,
+        clock_key=None if clock is None else clock.sort_key,
+    )
+
     def link(value: Any) -> OrganizationLinkResponse | None:
         return (
             None
@@ -883,6 +895,8 @@ def get_organization_detail_endpoint(
         headquarters=link(view.headquarters),
         religion=link(view.religion),
         status_code=view.status_code,
+        status_effective=latest.effective,
+        status_takes_effect_later=latest.takes_effect_later,
         founded=view.founded,
         dissolved=view.dissolved,
         government_form=view.government_form,

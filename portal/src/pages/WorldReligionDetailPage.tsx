@@ -1,3 +1,4 @@
+import { ReplacedBy } from "../components/world/ReplacedBy"
 import { WorldRecordBack } from "../components/world/WorldRecordBack"
 import { religionAuthoringPath } from "../api/organizationAuthoring"
 import { AuthoringEditLink } from "../components/AuthoringEditLink"
@@ -61,6 +62,8 @@ export function WorldReligionDetailPage({
             {religion.summary !== null && (
                 <p className="world-detail__summary">{religion.summary}</p>
             )}
+
+            <ReplacedBy campaignId={campaignId} category="religion" replacement={religion.superseded_by} />
 
             <ReligionPanels religion={religion} />
         </section>

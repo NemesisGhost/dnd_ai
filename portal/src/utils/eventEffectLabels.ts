@@ -1,0 +1,40 @@
+// The words for the stored name of what an event changed. A name without words here would be shown as the
+// column it is stored in, so every component the server writes needs one.
+const COMPONENT_LABEL: Readonly<Record<string, string>> = {
+    current_hit_points: "Hit points",
+    character_build_id: "Active build",
+    party_membership: "Party membership",
+    quest_status_id: "Quest status",
+    objective_status_id: "Objective status",
+    knowledge_learned: "Who knows a claim",
+    knowledge_public: "Public knowledge",
+    party_discovered: "Party discovery",
+    awareness_level: "Party awareness",
+    belief_awareness_level: "Belief: how it is held",
+    belief_confidence: "Belief: confidence",
+    belief_interpretation: "Belief: what they think",
+    belief_willing_to_share: "Belief: willing to share",
+    current_world_time_id: "Campaign time",
+    organization_status_id: "Operational status",
+    condition_id: "Condition",
+    item_state: "Item",
+    "inventory_entries.location": "Where it is",
+    item_ownership: "Owner",
+    item_attuned: "Attuned to",
+    item_attunement_ended: "Attunement ended",
+    current_location_id: "Location",
+    location_is_searched: "Searched",
+    location_is_destroyed: "Destroyed",
+    location_alarm_level: "Alarm level",
+    location_condition_notes: "Condition notes",
+    connection_status_id: "Connection",
+    feature_is_destroyed: "Feature destroyed",
+    feature_condition_notes: "Feature condition notes",
+    hazard_status_id: "Hazard",
+    interactable_status_id: "Interactable",
+    temporary_hit_points: "Temporary hit points",
+    current_amount: "Resource amount",
+}
+
+export const effectLabel = (component: string): string =>
+    COMPONENT_LABEL[component] ?? component.replace(/_/g, " ")

@@ -75,7 +75,8 @@ export function WorldsPage() {
     }, [state.kind, startedSeq, includeArchived, settledCount, announce])
 
     function changeIncludeArchived(next: boolean) {
-        awaiting.current = { wanted: next, after: highestSeen.current }
+        // The list on screen counts as seen even if the effect for its render has not run yet.
+        awaiting.current = { wanted: next, after: Math.max(highestSeen.current, startedSeq ?? 0) }
         const nextParams = new URLSearchParams(params)
         nextParams.delete("status")
         if (next) nextParams.set("archived", "1")

@@ -428,7 +428,7 @@ function OutcomeCard({
     const version = draft.version
     const addVersion = view.row_version
     useUnsavedReport(onUnsaved, `outcome-${outcome.quest_outcome_id}`, [
-        ...(editing && draft.dirty ? ["an outcome"] : []),
+        ...(editing && draft.unsent ? ["an outcome"] : []),
         ...(rewardText.trim() !== "" || item !== null || rewardType !== DEFAULT_REWARD ? ["a reward"] : []),
     ])
 

@@ -291,11 +291,53 @@ def test_archive_hides_from_readers_and_restore_brings_it_back(s: ContentSetup) 
     assert refused.status_code == 409 and code(refused) == "relationship_archived"
     again = act(s, archived.json(), "archive")
     assert again.status_code == 409 and code(again) == "relationship_archived"
-    restored = act(s, archived.json(), "restore")
+    restored = act(s, archived.json(), "restore", {"reason": "Back in play"})
     assert restored.status_code == 200 and restored.json()["lifecycle_status"] == "active"
     assert s.player.get(f"/campaigns/{s.cid}/relationships/{rid}").status_code == 200
-    not_archived = act(s, restored.json(), "restore")
+    not_archived = act(s, restored.json(), "restore", {"reason": "Again"})
     assert not_archived.status_code == 409 and code(not_archived) == "relationship_not_archived"
+
+
+def restore_audit(s: ContentSetup, relationship_id: str) -> list[str | None]:
+    return list(
+        s.connection.execute(
+            text(
+                "SELECT reason FROM audit.change_log "
+                "WHERE command_name = 'restore_relationship' AND record_id = :r"
+            ),
+            {"r": relationship_id},
+        ).scalars()
+    )
+
+
+@pytest.mark.parametrize(
+    "extra", [{}, {"reason": ""}, {"reason": "   "}, {"reason": None}, {"reason": "x" * 1001}]
+)
+def test_restoring_needs_a_reason(s: ContentSetup, extra: dict) -> None:
+    north, south = place(s, "Northmark"), place(s, "Southmark")
+    created = create(s, "general", "adjacency", [(north, "subject"), (south, "object")]).json()
+    archived = act(s, created, "archive").json()
+    refused = act(s, archived, "restore", extra)
+    assert refused.status_code == 422, refused.text
+    assert view(s, created["relationship_id"])["lifecycle_status"] == "archived"
+    assert restore_audit(s, created["relationship_id"]) == []
+
+
+def test_the_restore_reason_is_audited_once_and_replays(s: ContentSetup) -> None:
+    north, south = place(s, "Northmark"), place(s, "Southmark")
+    created = create(s, "general", "adjacency", [(north, "subject"), (south, "object")]).json()
+    rid = created["relationship_id"]
+    archived = act(s, created, "archive").json()
+    body = {"expected_row_version": archived["row_version"], "reason": "  Archived by mistake  "}
+    key = s.gm.fresh_key()
+    url = s.url(f"relationships/{rid}/restore")
+    first = s.gm.post(url, body, key=key)
+    assert first.status_code == 200, first.text
+    replay = s.gm.post(url, body, key=key)
+    assert replay.status_code == 200 and replay.json() == replay_body(first.json())
+    changed = s.gm.post(url, {**body, "reason": "Another reason"}, key=key)
+    assert changed.status_code == 409, changed.text
+    assert restore_audit(s, rid) == ["Archived by mistake"]
 
 
 def test_a_private_ownership_edge_is_hidden_from_readers_only(s: ContentSetup) -> None:
@@ -623,7 +665,7 @@ def test_existing_incompatible_records_stay_readable_and_correctable(
     assert updated.status_code == 200, updated.text
     archived = act(s, updated.json(), "archive")
     assert archived.status_code == 200, archived.text
-    restored = act(s, archived.json(), "restore")
+    restored = act(s, archived.json(), "restore", {"reason": "Back in play"})
     assert restored.status_code == 200, restored.text
     assert restored.json()["policy_conflicts"] == current["policy_conflicts"]
     times = Times(s)

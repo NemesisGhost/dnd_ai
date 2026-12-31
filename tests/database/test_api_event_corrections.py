@@ -12,6 +12,24 @@ from dnd_ai.domain.access import FOUNDRY_ACCESS_AUTH_METHOD, AuthenticatedPrinci
 from tests.authoring_support import AuthoringHarness, harness_fixture_factory
 from tests.content_support import ContentSetup
 from tests.database.test_api_campaign_clock import Times, _advance, _branch_campaign
+from tests.database.test_api_item_runtime import (
+    award,
+    homebrew_definition,
+    item,
+    op,
+    transfer,
+)
+from tests.database.test_api_item_runtime import view as item_view
+from tests.database.test_api_knowledge_runtime import (
+    learn,
+    post,
+    published_claim,
+    published_npc,
+    published_place,
+    set_clock,
+)
+from tests.database.test_api_routes_travel import clock_at, pc, place
+from tests.factories import make_condition
 
 pytestmark = pytest.mark.database
 
@@ -55,6 +73,10 @@ def correct(s: ContentSetup, event_id: str, replacement: dict, reason: str = "Wr
         {"reason": reason, "replacement": replacement},
         key=s.gm.fresh_key(),
     )
+
+
+def attuning_definition(s: ContentSetup) -> str:
+    return homebrew_definition(s, requires_attunement=True)
 
 
 def status_of(s: ContentSetup, event_id: str) -> str:
@@ -353,6 +375,166 @@ def test_voiding_a_join_removes_the_membership_and_voiding_a_leave_restores_it(
     assert count() == (0, 0)
 
 
+def test_the_event_view_names_the_records_an_effect_points_at(s: ContentSetup) -> None:
+    """A clock, party or build effect stores an id; the GM view names it so no page prints the id
+    (portal reference section 5.11: raw UUIDs are never rendered)."""
+
+    def effect(event_id: str) -> dict:
+        (found,) = s.gm.get(events_url(s, event_id)).json()["effects"]
+        return found
+
+    t1, t2 = Times(s).at(1), Times(s).at(2)
+    first = _advance(s, t1, 0)
+    assert first.status_code == 200, first.text
+    second = _advance(s, t2, first.json()["row_version"])
+    assert second.status_code == 200, second.text
+    clock = effect(second.json()["event_id"])
+    assert (clock["previous"], clock["new"]) == (t1, t2)
+    assert clock["previous_name"] and clock["new_name"]
+    assert clock["previous_name"] != clock["new_name"]
+    assert t1 not in clock["previous_name"] and t2 not in clock["new_name"]
+
+    pc = character_with_hp(s)
+    party = s.gm.post_raw(
+        f"/campaigns/{s.cid}/parties", {"name": "The Lanterns"}, key=s.gm.fresh_key()
+    ).json()
+    joined = s.gm.post_raw(
+        f"/campaigns/{s.cid}/parties/{party['party_id']}/members",
+        {"character_id": pc, "effective_from_world_time_id": t1, "expected_party_row_version": 1},
+        key=s.gm.fresh_key(),
+    )
+    assert joined.status_code == 201, joined.text
+    membership = effect(joined.json()["event_id"])
+    assert membership["new_name"] == "The Lanterns"
+    assert membership["previous_name"] is None
+
+    builds = []
+    for label in ("Fighter 1", "Fighter 2"):
+        response = s.gm.post_raw(
+            s.url(f"characters/{pc}/builds"), {"label": label}, key=s.gm.fresh_key()
+        )
+        builds.append(response.json()["character_build_id"])
+    s.gm.post_raw(
+        s.url(f"characters/{pc}/builds/{builds[0]}/activate"),
+        {"expected_active_build_id": None},
+        key=s.gm.fresh_key(),
+    )
+    activated = s.gm.post_raw(
+        s.url(f"characters/{pc}/builds/{builds[1]}/activate"),
+        {"expected_active_build_id": builds[0]},
+        key=s.gm.fresh_key(),
+    )
+    assert activated.status_code == 200, activated.text
+    build = effect(activated.json()["event_id"])
+    assert (build["previous_name"], build["new_name"]) == ("Fighter 1", "Fighter 2")
+
+
+def test_the_event_view_describes_object_effects_without_ids(s: ContentSetup) -> None:
+    """Item effects store objects holding record ids; the GM view words them (portal reference
+    section 5.11: raw UUIDs are never rendered)."""
+
+    def effects(event_id: str) -> dict:
+        found = s.gm.get(events_url(s, event_id)).json()["effects"]
+        return {e["component"]: e for e in found}
+
+    def token(response) -> tuple[str, dict]:  # type: ignore[no-untyped-def]
+        assert response.status_code == 200, response.text
+        current = item_view(s, sword["item_instance_id"])
+        return current["last_event_id"], effects(current["last_event_id"])
+
+    clock_at(s, 5)
+    holder = pc(s, "Aldric")
+    hall = place(s, "The Long Hall")
+    sword = item(s, "Rusty Sword", definition=attuning_definition(s))
+    item_id = sword["item_instance_id"]
+
+    last, given = token(award(s, item_id, holder))
+    assert given["inventory_entries.location"]["new_name"] == "Carried by Aldric"
+    assert given["item_ownership"]["new_name"] == "Aldric"
+
+    last, damaged = token(op(s, item_id, "damage", last, amount=30))
+    state = damaged["item_state"]
+    assert state["previous_name"] == "Quantity 1, no damage recorded, not equipped"
+    assert state["new_name"] == "Quantity 1, condition 70%, not equipped"
+
+    last, attuned = token(op(s, item_id, "attune", last, character_id=holder))
+    assert attuned["item_attuned"]["new_name"] == "Aldric"
+
+    clock_at(s, 6)
+    last, ended = token(op(s, item_id, "end-attunement", last))
+    assert ended["item_attunement_ended"]["previous_name"] == "Aldric"
+
+    _, placed = token(transfer(s, item_id, last, location_id=hall))
+    moved = placed["inventory_entries.location"]
+    assert moved["previous_name"] == "Carried by Aldric"
+    assert moved["new_name"] == "Lying at The Long Hall"
+
+
+def test_the_event_view_names_the_condition_an_effect_applied_or_removed(
+    s: ContentSetup,
+) -> None:
+    """A condition effect stores the id of a rules row; the GM view names it (portal reference
+    section 5.11: records are named by their human-readable name)."""
+
+    def only_effect(response) -> dict:  # type: ignore[no-untyped-def]
+        assert response.status_code in (200, 201), response.text
+        found = s.gm.get(events_url(s, response.json()["event_id"])).json()["effects"]
+        (effect,) = found
+        return effect
+
+    t1 = set_clock(s)
+    version = s.connection.execute(
+        text(
+            "SELECT rv.ruleset_version_id FROM campaign.campaigns c "
+            "JOIN campaign.timelines t ON t.timeline_id = c.timeline_id "
+            "JOIN rules.world_rulesets wr ON wr.world_id = t.world_id "
+            "JOIN rules.ruleset_versions rv ON rv.ruleset_id = wr.ruleset_id "
+            "AND rv.ruleset_version_id = c.ruleset_version_id "
+            "WHERE c.campaign_id = :c"
+        ),
+        {"c": s.cid},
+    ).scalar_one()
+    condition = make_condition(s.connection, version, "dazed_for_the_test")
+    hero = character_with_hp(s)
+    applied = only_effect(
+        s.gm.post_raw(
+            f"/campaigns/{s.cid}/characters/{hero}/conditions",
+            {"world_time_id": t1, "condition_id": str(condition)},
+            key=s.gm.fresh_key(),
+        )
+    )
+    assert (applied["previous_name"], applied["new_name"]) == (None, "dazed_for_the_test")
+    removed = only_effect(
+        s.gm.post_raw(
+            f"/campaigns/{s.cid}/characters/{hero}/conditions/{condition}/remove",
+            {"world_time_id": t1},
+            key=s.gm.fresh_key(),
+        )
+    )
+    assert (removed["previous_name"], removed["new_name"]) == ("dazed_for_the_test", None)
+
+
+def test_the_event_view_words_who_learned_a_claim_and_where_it_is_public(s: ContentSetup) -> None:
+    set_clock(s)
+    claim = published_claim(s)
+    mira = published_npc(s)
+    hall = published_place(s)
+
+    def only_effect(response) -> dict:  # type: ignore[no-untyped-def]
+        assert response.status_code == 201, response.text
+        found = s.gm.get(events_url(s, response.json()["event_id"])).json()["effects"]
+        (effect,) = [e for e in found if e["component"].startswith("knowledge_")]
+        return effect
+
+    learned = only_effect(learn(s, claim, mira))
+    assert learned["new_name"] == "Aware: The duke is a vampire."
+
+    public = only_effect(
+        post(s, claim, "make-public", {"location_id": hall, "awareness_level": "rumored"})
+    )
+    assert public["new_name"] == "Rumored at Stonebridge"
+
+
 def test_an_effect_without_a_safe_reversal_refuses_the_correction(s: ContentSetup) -> None:
     times = Times(s)
     t1 = times.at(1)
@@ -387,6 +569,14 @@ def test_events_of_other_timelines_and_missing_events_are_indistinguishable(
         ):
             url = events_url(s, target, suffix, cid=cid)
             actor = s.gm
+            if cid == branch_cid and suffix == "":
+                # P15-C22-S02-T27 (F-C22-037): an event at the branch point is the branch's inherited history,
+                # readable and marked read-only; until then this asserted 404, which was the defect. Correcting it
+                # from the branch stays indistinguishable from a missing event (the preview and void below).
+                inherited = actor.get(url)
+                assert inherited.status_code == 200, inherited.text
+                assert inherited.json()["inherited"] is True
+                continue
             response = (
                 actor.get(url)
                 if method == "get"

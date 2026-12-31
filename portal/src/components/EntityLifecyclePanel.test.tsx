@@ -81,6 +81,20 @@ describe("EntityLifecyclePanel", () => {
         expect(screen.queryByRole("button", { name: "Publish as canon" })).not.toBeInTheDocument()
     })
 
+    it("returns focus to More when a dialog opened from the menu is cancelled", async () => {
+        setup()
+        await screen.findByRole("heading", { name: "Lifecycle" })
+        const group = screen.getByRole("group", { name: "Lifecycle" })
+        const more = within(group).getByText("More")
+        fireEvent.click(more)
+        const archive = within(group).getByRole("button", { name: "Archive" })
+        archive.focus()
+        fireEvent.click(archive)
+        const dialog = await screen.findByRole("dialog")
+        fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+        await waitFor(() => expect(more).toHaveFocus())
+    })
+
     it("collapses status-derived reasons and shows actionable or unrecognised ones inline, dropping none", async () => {
         setup({
             initial: {

@@ -144,9 +144,9 @@ This must run on a **truly empty** installation: a freshly migrated database, th
 ```powershell
 cd C:\Users\nemes\dnd_ai
 # dbrun.py composes the database URL for the clean database in the CHILD environment only (nothing is printed):
-.\.venv\Scripts\python.exe C:\Users\nemes\dnd_ai_evidence_20261026\cp11\tools\dbrun.py dnd_ai_m1415_clean_install_20261026 -- .\.venv\Scripts\python.exe scripts\bootstrap_admin.py --login-name admin --display-name "Platform Administrator"
+.\.venv\Scripts\python.exe C:\Users\nemes\dnd_ai_evidence_20261026\cp11\tools\dbrun.py dnd_ai_m1415_clean_install_20261026 -- .\.venv\Scripts\python.exe scripts\bootstrap_admin.py --login-name platform-admin --display-name "Platform Administrator"
 ```
-The script prints a one-time activation link; open it only in your own browser to choose the password (**do not record the link or the password**). `admin` receives Administrator + Game Master. Create `manual.player` from **Platform accounts** (the supported account-creation flow), activate it in a second profile.
+The script prints a one-time activation link; open it only in your own browser to choose the password (**do not record the link or the password**). `platform-admin` receives Administrator + Game Master. Create `manual.player` from **Platform accounts** (the supported account-creation flow), activate it in a second profile.
 
 **Walkthrough (prefix `E`; record every generated URL in the ledger):** the sixteen steps are exactly the previous guide's TC-56 sequence — see [TC-56 clean-deployment sequence](#tc-56-clean-deployment-sequence) — with two updates: (a) the bootstrap administrator already holds admin+gm; (b) the invited player receives an **explicit campaign role and a character relationship**, and the owner's inventory is reachable through the character record. Nothing in the scenario may be created by SQL, a seed script, an importer, Foundry or an AI provider.
 
@@ -646,7 +646,7 @@ Use a throwaway database and your own ports. GM fixture: a published government 
 
 | Check | Result | Notes |
 |---|---|---|
-| The player opens R Council from World: Overview shows Type, Form of government, Current status and Founded; no GM notes and no identifiers | | |
+| The player opens R Council from World: Overview shows Type, Form of government, Latest recorded status and Founded; no GM notes and no identifiers | | |
 | **Members and offices** is a heading inside the page; the player's character (linked) shows its office and rank, the organization (linked) shows "No office recorded"; the ended stint says **Ended** and the future one **Not started**; *As of* names the clock | | |
 | The undiscoverable NPC, the private stint, any "Vacant" text and any count of hidden members are absent, also from the members response in the network panel; only the detail, lifecycle and members GETs are sent | | |
 | With the members request blocked, the section says "Members could not be loaded." with **Try again** and the rest of the page stays | | |
@@ -666,7 +666,7 @@ are historical and never become new results. Use the ledger for the current run.
 
 **GIVEN**
 
-1. Log in as `admin` on a **separate clean acceptance deployment**. You should see an empty world/campaign collection and New world; this administrator was provisioned through the supported account bootstrap/activation process.
+1. Log in as `platform-admin` on a **separate clean acceptance deployment**. You should see an empty world/campaign collection and New world; this administrator was provisioned through the supported account bootstrap/activation process.
 2. A separate active account `manual.player` is available through supported account registration/activation. It should see no campaign before invitation. The DB is freshly migrated to branch head with required immutable reference data; no dev content fixture has been loaded. Use a fresh prefix `E` and record all generated URLs.
 
 **WHEN**

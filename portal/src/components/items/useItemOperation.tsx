@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import { runItemOperation } from "../../api/items"
 import { useSession } from "../../context/SessionContext"
 import { useAuthoringMutation } from "../../hooks/useAuthoringMutation"
+import { useConfirmedRefresh } from "../../hooks/useConfirmedRefresh"
 import type { RefreshOutcome } from "../../hooks/useAuthoringMutation"
 import type { ItemView, OperationBody } from "../../types/items"
 import { useAnnounce } from "../authoring/announcer"
@@ -48,6 +49,10 @@ export interface ItemOperations {
     reject: (section: ItemSection, message: string) => void
     // The error or validation message belonging to `section`, if any.
     feedback: (section: ItemSection) => ReactNode
+    // What a confirmed command did, while it has not been read back; null otherwise.
+    saved: string | null
+    // The notice for that state, for a page that is not already saying its item could not be loaded.
+    unread: ReactNode
 }
 
 // The one mutation behind every Use-in-play control. Each command names the last event this page
@@ -61,6 +66,7 @@ export function useItemOperations({
     when,
     consumeTime,
     refetch,
+    pageStale,
 }: {
     campaignId: string
     view: ItemView
@@ -68,11 +74,15 @@ export function useItemOperations({
     // Clears the chosen time once a command has used it, so the next one defaults to the campaign clock.
     consumeTime: () => void
     refetch: () => Promise<RefreshOutcome>
+    // The page is showing older data and offers the read itself.
+    pageStale: boolean
 }): ItemOperations {
     const { reload } = useSession()
     const announce = useAnnounce()
     const [problem, setProblem] = useState<{ section: ItemSection; message: string } | null>(null)
     const current = useRef<PreparedCommand | null>(null)
+    // What the last command sent says once it has happened.
+    const [done, setDone] = useState<string | null>(null)
     // The section whose command last ran, so its refusal is shown there and nowhere else.
     const [errorSection, setErrorSection] = useState<ItemSection | null>(null)
 
@@ -92,9 +102,19 @@ export function useItemOperations({
         },
     })
     const error = mutation.status.kind === "error" ? mutation.status.error : null
+    const unread = useConfirmedRefresh({
+        status: mutation.status,
+        reset: mutation.reset,
+        what: "item",
+        message: done,
+        read: refetch,
+        pageStale,
+    })
 
     return {
         busy: mutation.status.kind === "pending",
+        saved: unread.held && done !== null ? `${done}.` : null,
+        unread: unread.notice,
         run(command) {
             setProblem(null)
             const prepared: PreparedCommand = {
@@ -110,6 +130,7 @@ export function useItemOperations({
                 },
             }
             current.current = prepared
+            setDone(command.done)
             setErrorSection(command.section)
             mutation.submit(prepared)
         },

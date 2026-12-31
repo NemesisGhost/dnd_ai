@@ -158,6 +158,59 @@ describe("event pages", () => {
     expect(screen.getByRole("link", { name: "its session" })).toHaveAttribute("href", "/app/mundivita/sessions/s1")
   })
 
+  it("names the time, party, build and condition an effect points at, never printing an id", async () => {
+    const effect = (component: string, previous: string | null, next: string | null, previousName: string | null, newName: string | null) => ({
+      component,
+      target_entity_id: "c1",
+      previous,
+      new: next,
+      application_status: "applied",
+      target_name: null,
+      previous_name: previousName,
+      new_name: newName,
+    })
+    server.on("GET", E, {
+      body: view({
+        effects: [
+          effect("current_world_time_id", null, "7a000000-0000-4000-8000-000000000001", null, "Year 1, Firstfall 1"),
+          effect("party_membership", "7a000000-0000-4000-8000-000000000002", null, "The Lanterns", null),
+          effect("character_build_id", "7a000000-0000-4000-8000-000000000003", "7a000000-0000-4000-8000-000000000004", "Fighter 1", null),
+          effect("organization_status_id", null, "dormant", null, null),
+          effect("condition_id", null, "7a000000-0000-4000-8000-000000000005", null, "Poisoned"),
+        ],
+      }),
+    })
+    server.on("GET", `${E}/correction-preview`, { body: preview() })
+    openApp("/app/mundivita/events/e1")
+    expect(await screen.findByText(/Campaign time: none to Year 1, Firstfall 1/)).toBeInTheDocument()
+    expect(screen.getByText(/Party membership: The Lanterns to none/)).toBeInTheDocument()
+    expect(screen.getByText(/Active build: Fighter 1 to an unavailable record/)).toBeInTheDocument()
+    expect(screen.getByText(/Operational status: none to dormant/)).toBeInTheDocument()
+    expect(screen.getByText(/Condition: none to Poisoned/)).toBeInTheDocument()
+    expect(screen.queryByText(/7a000000/)).toBeNull()
+  })
+
+  it("shows the words for an object effect and never its ids", async () => {
+    const effect = (component: string, previousName: string | null, newName: string | null) => ({
+      component,
+      target_entity_id: "c1",
+      previous: { owner_entity_id: "7a000000-0000-4000-8000-000000000001" },
+      new: { owner_entity_id: "7a000000-0000-4000-8000-000000000002" },
+      application_status: "applied",
+      target_name: null,
+      previous_name: previousName,
+      new_name: newName,
+    })
+    server.on("GET", E, {
+      body: view({ effects: [effect("item_ownership", "Aldric", "no owner"), effect("some_later_component", null, null)] }),
+    })
+    server.on("GET", `${E}/correction-preview`, { body: preview() })
+    openApp("/app/mundivita/events/e1")
+    expect(await screen.findByText(/Owner: Aldric to no owner/)).toBeInTheDocument()
+    expect(screen.getByText(/some later component: details not shown to details not shown/)).toBeInTheDocument()
+    expect(screen.queryByText(/7a000000/)).toBeNull()
+  })
+
   it("explains why an event cannot be corrected and disables the actions", async () => {
     server.on("GET", E, { body: view() })
     server.on("GET", `${E}/correction-preview`, {
@@ -368,5 +421,50 @@ describe("event pages: recording a time in the picker", () => {
         await waitFor(() => expect(screen.getByRole("combobox", { name: /When/ })).toHaveValue("t9"))
         expect(screen.getByLabelText(/What happened/)).toHaveValue("The door opens")
         expect(server.callsTo("POST", "/campaigns/mundivita/events")).toHaveLength(0)
+    })
+})
+
+// P15-C22-S02-T28 (F-C22-037): an event a branch campaign inherits from an ancestor timeline is readable here
+// and read-only. The page offers no Void or Correct, ignores the correction check it asked for on arrival (the
+// server refuses it) and never asks again, and says why without naming the campaign that recorded it.
+describe("an inherited event", () => {
+    const NOTE = "Recorded before this timeline branched. It can be corrected only where it was recorded."
+
+    it("I1 is shown read-only, without asking what correcting it would change", async () => {
+        server.on("GET", E, { body: view({ inherited: true, effects: [] }) })
+        server.on("GET", `${E}/correction-preview`, { status: 404, body: { error: { code: "not_found", message: "m", correlation_id: "c" } } })
+        openApp("/app/mundivita/events/e1")
+        expect(await screen.findByRole("heading", { level: 1, name: "Mira is hurt" })).toBeInTheDocument()
+        expect(await screen.findByText(NOTE)).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: "Void event" })).toBeNull()
+        expect(screen.queryByRole("button", { name: /Correct/ })).toBeNull()
+        expect(screen.queryByText(/correction options/)).toBeNull()
+        // Asked beside the event on arrival, as for any event, and never again once the event says it is inherited.
+        expect(server.callsTo("GET", `${E}/correction-preview`).length).toBeLessThanOrEqual(1)
+    })
+
+    it("I2 still shows a correction the recording campaign made, as links only", async () => {
+        server.on("GET", E, {
+            body: view({
+                inherited: true,
+                status: "corrected",
+                effects: [],
+                correction: { kind: "correct", reason: "Wrong detail", correcting_event_id: "e9", replacement_event_id: null },
+            }),
+        })
+        openApp("/app/mundivita/events/e1")
+        expect(await screen.findByRole("link", { name: "The correcting event" })).toBeInTheDocument()
+        expect(screen.getByText(NOTE)).toBeInTheDocument()
+        expect(screen.queryByRole("link", { name: "The replacement" })).toBeNull()
+        expect(screen.queryByText(/correction options/)).toBeNull()
+    })
+
+    it("I3 an event recorded here still reads its correction check and offers Void", async () => {
+        server.on("GET", E, { body: view({ inherited: false }) })
+        server.on("GET", `${E}/correction-preview`, { body: preview() })
+        openApp("/app/mundivita/events/e1")
+        expect(await screen.findByRole("button", { name: "Void event" })).toBeEnabled()
+        expect(screen.queryByText(NOTE)).toBeNull()
+        expect(server.callsTo("GET", `${E}/correction-preview`)).toHaveLength(1)
     })
 })

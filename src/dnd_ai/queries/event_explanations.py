@@ -25,8 +25,10 @@ Audience, applied here and nowhere else for these surfaces:
 - A party must belong to the caller's campaign and be readable (an archived party is
   `unavailable` to anyone without `canon.edit`).
 - World times must belong to the event's world.
-- A related event (cause, clock chain, correction) must be on the caller's own timeline, which also
-  stops a branch seeing a parent's post-branch history. Cause links to events the caller cannot
+- A related event (cause, clock chain, correction) must be in the caller's timeline history: its own timeline, or
+  an ancestor's through the branch point (`timeline_history_sql`, P15-C22-S02-T27), which also stops a branch
+  seeing a parent's post-branch history; a correction link to an event outside that history is omitted, like one to
+  an event the campaign cannot see. Cause links to events the caller cannot
   read are omitted; correction links to events the caller cannot open stay as an `unavailable`
   reference, because the visible correcting or replacement event already says a correction exists.
 - The correction reason is `canon.edit` only.
@@ -73,6 +75,7 @@ from .effect_disclosure import (
 )
 from .session import SessionEventView
 from .session_travel import TRAVEL_EVENT_TYPE, SessionTravelEntry, list_session_travel
+from .timeline_history import timeline_history_sql
 from .world_explorer import (
     WorldEntityVisibility,
     discoverable_entity_ids,
@@ -243,9 +246,10 @@ def explain_events(
     event_ids: Sequence[uuid.UUID],
     audience: ExplanationAudience,
 ) -> dict[uuid.UUID, EventExplanation]:
-    """One explanation per event of the audience's own timeline among `event_ids`. An id that is
-    not an event of that timeline and world is absent from the result (callers have already
-    applied the draft/voided rules for the event itself)."""
+    """One explanation per event of the audience's timeline history among `event_ids` (its own
+    events, and an ancestor's through the branch point). An id that is not such an event of that
+    world is absent from the result (callers have already applied the draft/voided rules for the
+    event itself)."""
     if not event_ids:
         return {}
     ids = sorted(set(event_ids))
@@ -259,7 +263,7 @@ def explain_events(
             JOIN narrative.event_types et ON et.event_type_id = ev.event_type_id
             JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
             WHERE ev.event_id = ANY(CAST(:ids AS uuid[]))
-              AND ev.timeline_id = :t AND ce.world_id = :w
+              AND {timeline_history_sql("ev", "es", "t")} AND ce.world_id = :w
               AND {event_visible_sql("ev")}
         """),
         {"ids": ids, "t": audience.timeline_id, "w": audience.world_id, **disclosure},
@@ -719,17 +723,24 @@ def _cause_relation(type_code: str, ref: tuple[ExplanationRef, str] | None) -> s
 def _invisible_events(
     connection: Connection, audience: ExplanationAudience, event_ids: Sequence[uuid.UUID]
 ) -> frozenset[uuid.UUID]:
-    """The events among `event_ids` that are not visible to the audience's campaign."""
+    """The events among `event_ids` that are not visible to the audience's campaign, or are outside its
+    timeline history (a parent's event after the branch point, P15-C22-S02-T27): either is omitted, never
+    `unavailable`."""
     if not event_ids:
         return frozenset()
     return frozenset(
         connection.execute(
             text(f"""
                 SELECT ev.event_id FROM narrative.events ev
+                JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
                 WHERE ev.event_id = ANY(CAST(:ids AS uuid[]))
-                  AND NOT {event_visible_sql("ev")}
+                  AND (NOT {event_visible_sql("ev")} OR NOT {timeline_history_sql("ev", "es", "t")})
             """),
-            {"ids": list(event_ids), **disclosure_params(audience.campaign_id)},
+            {
+                "ids": list(event_ids),
+                "t": audience.timeline_id,
+                **disclosure_params(audience.campaign_id),
+            },
         ).scalars()
     )
 
@@ -737,7 +748,7 @@ def _invisible_events(
 def _event_refs(
     connection: Connection, audience: ExplanationAudience, event_ids: Sequence[uuid.UUID]
 ) -> dict[uuid.UUID, tuple[ExplanationRef, str]]:
-    """Own-timeline events the caller may name (and open), with their type code."""
+    """Events of the caller's timeline history the caller may name (and open), with their type code."""
     if not event_ids:
         return {}
     rows = connection.execute(
@@ -746,8 +757,9 @@ def _event_refs(
             FROM narrative.events ev
             JOIN core.entities ce ON ce.entity_id = ev.event_id
             JOIN narrative.event_types et ON et.event_type_id = ev.event_type_id
+            JOIN narrative.event_statuses es ON es.event_status_id = ev.event_status_id
             WHERE ev.event_id = ANY(CAST(:ids AS uuid[]))
-              AND ev.timeline_id = :t AND ce.world_id = :w
+              AND {timeline_history_sql("ev", "es", "t")} AND ce.world_id = :w
               AND {event_visible_sql("ev")}
         """),
         {

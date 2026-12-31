@@ -11,12 +11,14 @@ const {
     fetchItemDetailMock,
     fetchEventDetailMock,
     fetchCharacterMock,
+    fetchOrganizationDetailMock,
 } = vi.hoisted(() => ({
     fetchLocationDetailMock: vi.fn(),
     fetchReligionDetailMock: vi.fn(),
     fetchItemDetailMock: vi.fn(),
     fetchEventDetailMock: vi.fn(),
     fetchCharacterMock: vi.fn(),
+    fetchOrganizationDetailMock: vi.fn(),
 }))
 
 vi.mock("../api/world", async (importOriginal) => {
@@ -27,6 +29,7 @@ vi.mock("../api/world", async (importOriginal) => {
         fetchReligionDetail: fetchReligionDetailMock,
         fetchItemDetail: fetchItemDetailMock,
         fetchEventDetail: fetchEventDetailMock,
+        fetchOrganizationDetail: fetchOrganizationDetailMock,
     }
 })
 
@@ -176,5 +179,77 @@ describe("CampaignWorldDetailPage", () => {
         ).toBeInTheDocument()
 
         expect(fetchLocationDetailMock).not.toHaveBeenCalled()
+    })
+})
+
+// F-C22-036 (decision D-9): a record reader links to the replacement the server names. The server names one
+// only when this reader may open it, so a hidden replacement (null) or an absent field shows nothing.
+describe("CampaignWorldDetailPage replacement link", () => {
+    beforeEach(() => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(() => Promise.resolve(new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200 }))),
+        )
+    })
+
+    const readers = [
+        ["location", fetchLocationDetailMock, locationFixture],
+        [
+            "organization",
+            fetchOrganizationDetailMock,
+            {
+                organization_id: "old",
+                name: "Old Watch",
+                summary: null,
+                kind_code: "organization",
+                organization_type_code: "organization",
+                public_description: null,
+                parent: null,
+                headquarters: null,
+                religion: null,
+                status_code: null,
+            },
+        ],
+        [
+            "religion",
+            fetchReligionDetailMock,
+            {
+                religion_id: "old",
+                name: "Old Faith",
+                summary: null,
+                pantheon_structure: null,
+                serving_organization_ids: [],
+            },
+        ],
+    ] as const
+
+    async function open(category: string, mock: typeof fetchLocationDetailMock, detail: object) {
+        mock.mockResolvedValue(detail)
+        renderAt(`/app/campaign-a/world/${category}/old`)
+        await screen.findByRole("heading", { level: 1 })
+    }
+
+    it.each(readers)("links a superseded %s to its replacement", async (category, mock, fixture) => {
+        await open(category, mock, {
+            ...fixture,
+            canon_status: "superseded",
+            lifecycle_status: "active",
+            superseded_by: { entity_id: "new record", name: "New Record" },
+        })
+        expect(screen.getByRole("link", { name: "New Record" })).toHaveAttribute(
+            "href",
+            `/app/campaign-a/world/${category}/new%20record`,
+        )
+        expect(screen.getByText(/Replaced by/)).toBeInTheDocument()
+    })
+
+    it.each(readers)("shows nothing for a %s whose replacement is hidden", async (category, mock, fixture) => {
+        await open(category, mock, { ...fixture, canon_status: "superseded", superseded_by: null })
+        expect(screen.queryByText(/Replaced by/)).not.toBeInTheDocument()
+    })
+
+    it.each(readers)("shows nothing for a %s with no replacement field", async (category, mock, fixture) => {
+        await open(category, mock, fixture)
+        expect(screen.queryByText(/Replaced by/)).not.toBeInTheDocument()
     })
 })

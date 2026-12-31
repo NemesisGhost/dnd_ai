@@ -223,7 +223,7 @@ P15-C14-S02-T02 (OD-C14-3): any character entity of the world. The payload is th
 | `POST /campaigns/{campaign_id}/authoring/relationships/{relationship_id}/change-office` | ChangeOfficeRequest → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/authoring/relationships/{relationship_id}/end` | EndRelationshipRequest → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/authoring/relationships/{relationship_id}/perspectives` | PerspectiveRequest → 200 response | canon.edit · campaign receipt |
-| `POST /campaigns/{campaign_id}/authoring/relationships/{relationship_id}/restore` | VersionRequest → 200 response | canon.edit · campaign receipt |
+| `POST /campaigns/{campaign_id}/authoring/relationships/{relationship_id}/restore` | RestoreRequest (version and a required reason, kept in the audit row) → 200 response | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/authoring/relationships/{relationship_id}/update` | UpdateRelationshipRequest → 200 response | canon.edit · campaign receipt |
 
 ## Review queue

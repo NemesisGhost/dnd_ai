@@ -392,7 +392,7 @@ describe("an organization's members and status", () => {
         fireEvent.change(await within(form).findByRole("combobox", { name: "When" }), { target: { value: "t1" } })
         fireEvent.click(within(form).getByRole("button", { name: "Set status" }))
         await waitFor(() => expect(server.callsTo("POST", `/campaigns/${C}/organizations/o1/status`)).toHaveLength(1))
-        await screen.findByText("Now: dissolved")
+        await screen.findByText(/Latest recorded status: dissolved/)
         fireEvent.click(screen.getByRole("link", { name: "1. Prepare" }))
         const details = screen.getByRole("heading", { level: 2, name: "Details" }).closest("section")!
         await waitFor(() => expect(within(details).getByText("Dissolved")).toBeInTheDocument())
@@ -433,12 +433,12 @@ describe("an organization's members and status", () => {
         expect((await members.findAllByText(/may be out of date/)).length).toBeGreaterThan(0)
         expect(await members.findByText(/Organization status saved\. The latest members and status could not be loaded/)).toBeVisible()
         expect(screen.getByTestId("authoring-announcer")).not.toHaveTextContent(/^Organization status saved/)
-        expect(members.getByText("Now: not recorded")).toBeInTheDocument()
+        expect(members.getByText(/Latest recorded status: not recorded/)).toBeInTheDocument()
         expect(members.getByRole("button", { name: "Set status" })).toBeDisabled()
         expect(fails.failed).toBeGreaterThan(0)
         fails.roster = false
         fireEvent.click(members.getByRole("button", { name: "Try again" }))
-        expect(await members.findByText("Now: dissolved")).toBeInTheDocument()
+        expect(await members.findByText(/Latest recorded status: dissolved/)).toBeInTheDocument()
         expect(members.queryByText(/may be out of date/)).not.toBeInTheDocument()
         await waitFor(() => expect(screen.getByTestId("authoring-announcer")).toHaveTextContent("Organization status saved"))
         expect(server.callsTo("POST", `/campaigns/${C}/organizations/o1/status`)).toHaveLength(1)

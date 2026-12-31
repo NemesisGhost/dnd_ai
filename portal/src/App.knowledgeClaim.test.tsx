@@ -647,6 +647,68 @@ describe("unified knowledge claim page", () => {
       expect(server.callsTo("POST", UPDATE)).toHaveLength(1)
     })
 
+    // F-C22-043: the server has confirmed the text, so leaving while it is read back asks nothing.
+    it("lets the person leave while a confirmed save is still being read back", async () => {
+      const { router } = setup()
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      server.on("POST", UPDATE, () => {
+        server.on("GET", VIEW_PATH, async () => {
+          await gate
+          return { body: current.view }
+        })
+        return { body: RECEIPT }
+      })
+      fireEvent.change(await claimBox(), { target: { value: "Confirmed text" } })
+      const reads = server.callsTo("GET", VIEW_PATH).length
+      fireEvent.click(screen.getByRole("button", { name: "Save claim" }))
+      await waitFor(() => expect(server.callsTo("GET", VIEW_PATH).length).toBeGreaterThan(reads))
+      // Let the page render the confirmation before going on.
+      await act(async () => {})
+      fireEvent.click(breadcrumbKnowledge())
+      await waitFor(() => expect(router.state.location.pathname).toBe("/app/mundivita/knowledge"))
+      expect(screen.queryByRole("dialog", { name: "Discard unsaved changes?" })).toBeNull()
+      expect(server.callsTo("POST", UPDATE)).toHaveLength(1)
+      release()
+    })
+
+    it("says a claim save whose answer was lost may not have been saved", async () => {
+      const { router } = setup()
+      server.on("POST", UPDATE, { status: 503, body: {} })
+      fireEvent.change(await claimBox(), { target: { value: "Sent text" } })
+      fireEvent.click(screen.getByRole("button", { name: "Save claim" }))
+      await screen.findByRole("button", { name: "Retry" })
+      fireEvent.click(breadcrumbKnowledge())
+      expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toHaveTextContent(
+        "It may not have been saved.",
+      )
+      expect(router.state.location.pathname).toBe(CLAIM)
+    })
+
+    it("still asks about text typed while a confirmed save is being read back", async () => {
+      const { router } = setup()
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      server.on("POST", UPDATE, () => {
+        server.on("GET", VIEW_PATH, async () => {
+          await gate
+          return { body: current.view }
+        })
+        return { body: RECEIPT }
+      })
+      fireEvent.change(await claimBox(), { target: { value: "Confirmed text" } })
+      const reads = server.callsTo("GET", VIEW_PATH).length
+      fireEvent.click(screen.getByRole("button", { name: "Save claim" }))
+      await waitFor(() => expect(server.callsTo("GET", VIEW_PATH).length).toBeGreaterThan(reads))
+      // Let the page render the confirmation before going on.
+      await act(async () => {})
+      fireEvent.change(await claimBox(), { target: { value: "Typed since" } })
+      fireEvent.click(breadcrumbKnowledge())
+      expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toHaveTextContent("the claim")
+      expect(router.state.location.pathname).toBe(CLAIM)
+      release()
+    })
+
     describe("a confirmed save whose authoring read-back fails (DEF-006)", () => {
       const FAIL = { status: 500, body: { error: { code: "internal_error", message: "m", correlation_id: "c" } } }
       const DENIED = { status: 403, body: { error: { code: "forbidden", message: "m", correlation_id: "c" } } }
@@ -673,7 +735,7 @@ describe("unified knowledge claim page", () => {
         expect(await screen.findByText(/Claim saved\. The latest claim could not be loaded/)).toBeInTheDocument()
         // Assistive technology hears the generic status once; nothing says the claim is done.
         const live = screen.getByTestId("authoring-announcer")
-        expect(live).toHaveTextContent("Saved, but the latest data could not be loaded.")
+        await waitFor(() => expect(live).toHaveTextContent("Saved, but the latest data could not be loaded."))
         expect(live).not.toHaveTextContent("Knowledge claim saved")
         // The editor is still there (on the last read that worked), not replaced by a read-only view.
         expect(screen.getByRole("form", { name: "Knowledge claim" })).toBeInTheDocument()
@@ -1226,6 +1288,34 @@ describe("unified knowledge claim page", () => {
       expect(select).toHaveValue(value)
     })
 
+    // F-C22-055: a confirmed record whose audience read then fails is still said to be saved, keeps the
+    // list on screen and recovers by a read, never by sending it again.
+    it("says a record was saved when who knows cannot be read back, and retries only the read", async () => {
+      setupPublished(at("who-knows"))
+      const path = "/campaigns/mundivita/knowledge/k1/reveal-to-party"
+      server.on("POST", path, () => {
+        server.on("GET", AUDIENCE, { status: 500, body: { error: { code: "internal_error", message: "m", correlation_id: "c" } } })
+        return { body: RECEIPT }
+      })
+      fireEvent.click(await screen.findByRole("button", { name: "Tell a party" }))
+      const form = screen.getByRole("form", { name: "Tell a party" })
+      await within(form).findByRole("option", { name: "Blue Company" })
+      fireEvent.change(within(form).getByRole("combobox", { name: /^Party/ }), { target: { value: "p2" } })
+      fireEvent.click(within(form).getByRole("button", { name: "Tell party" }))
+
+      expect(await screen.findByText(/Party told\. The latest list of who knows this could not be loaded/)).toBeInTheDocument()
+      expect(screen.getByText("Red Company")).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Record who learned this" })).toBeInTheDocument()
+      const live = screen.getByTestId("authoring-announcer")
+      await waitFor(() => expect(live).toHaveTextContent("Saved, but the latest data could not be loaded."))
+
+      server.on("GET", AUDIENCE, { body: audience() })
+      fireEvent.click(screen.getByRole("button", { name: "Load latest" }))
+      await waitFor(() => expect(screen.queryByText(/list of who knows this could not be loaded/)).toBeNull())
+      expect(live).toHaveTextContent("Party told")
+      expect(server.callsTo("POST", path)).toHaveLength(1)
+    })
+
     it("does not warn about an untouched source or knowledge form", async () => {
       setupPublished(at("who-knows"))
       fireEvent.click(await screen.findByRole("button", { name: "Record who learned this" }))
@@ -1271,6 +1361,24 @@ describe("unified knowledge claim page", () => {
       fireEvent.click(within(publicHead).getByRole("button", { name: "Make public" }))
       expect(screen.getByRole("form", { name: "Make this public" })).toBeInTheDocument()
       expect(screen.queryByRole("form", { name: "Tell a party" })).toBeNull()
+    })
+
+    it("freezes the claim as soon as a telling is recorded here, keeping the unsaved draft", async () => {
+      setupPublished(at("claim"))
+      const box = await claimBox()
+      expect(box).toBeEnabled()
+      fireEvent.change(screen.getByRole("textbox", { name: /Change note/ }), { target: { value: "Still typing" } })
+      const reads = server.callsTo("GET", VIEW_PATH).length
+      fireEvent.click(screen.getByRole("link", { name: "3. Use in play" }))
+      fireEvent.click(await screen.findByRole("button", { name: "Tell a party" }))
+      const form = screen.getByRole("form", { name: "Tell a party" })
+      fireEvent.change(within(form).getByRole("combobox", { name: /Party/ }), { target: { value: "p2" } })
+      fireEvent.click(within(form).getByRole("button", { name: "Tell party" }))
+      await waitFor(() => expect(screen.queryByRole("form", { name: "Tell a party" })).toBeNull())
+      await waitFor(() => expect(box).toBeDisabled())
+      expect(screen.getByLabelText(/Change note/)).toHaveValue("Still typing")
+      // The claim is not re-read, so the draft keeps the row version it was typed on.
+      expect(server.callsTo("GET", VIEW_PATH)).toHaveLength(reads)
     })
 
     it("tells only parties that do not know it, then closes the form after the server confirms", async () => {
@@ -2419,7 +2527,8 @@ describe("selection ownership on the real claim page", () => {
       const button = screen.getByRole("button", { name: "Load latest" })
       fireEvent.click(button)
       fireEvent.click(button)
-      expect(button).toBeDisabled()
+      // Busy without `disabled`: a browser drops focus from a button that becomes disabled.
+      expect(button).toHaveAttribute("aria-disabled", "true")
       expect(button).toHaveAttribute("aria-busy", "true")
       release()
       await noticeGone()
@@ -2438,7 +2547,7 @@ describe("selection ownership on the real claim page", () => {
       const details = reads(DETAIL)
       fireEvent.click(button)
       await waitFor(() => expect(reads(DETAIL)).toBe(details + 1))
-      await waitFor(() => expect(screen.getByRole("button", { name: "Load latest" })).toBeEnabled())
+      await waitFor(() => expect(screen.getByRole("button", { name: "Load latest" })).not.toHaveAttribute("aria-disabled"))
       expect(screen.getByText(NOTICE)).toBeInTheDocument()
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Load latest" }))
       expect(heard.all.length).toBe(before)

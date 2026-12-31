@@ -80,6 +80,12 @@ export interface LocationCrumb {
     location_type_code: string
 }
 
+// The record that replaced this one, named only when the reader may open it.
+export interface SupersededBy {
+    entity_id: string
+    name: string
+}
+
 export interface LocationDetail {
     // What the caller may do to this record, resolved by the server (utils/recordAuthoring).
     authoring?: RecordAuthoring
@@ -96,6 +102,7 @@ export interface LocationDetail {
     is_destroyed: boolean | null
     alarm_level: number | null
     condition_notes: string | null
+    superseded_by?: SupersededBy | null
 }
 
 // One place from the "places within" read: where it sits below the parent is `path` (the visible
@@ -134,6 +141,9 @@ export interface OrganizationDetail {
     headquarters: OrganizationLink | null
     religion: OrganizationLink | null
     status_code: string | null
+    // When the latest recorded status takes effect. Absent from an older server.
+    status_effective?: string | null
+    status_takes_effect_later?: boolean
     // Display text only, never a world-time id. Absent from an older server.
     founded?: string | null
     dissolved?: string | null
@@ -142,6 +152,7 @@ export interface OrganizationDetail {
     ideology?: string | null
     canon_status?: string
     lifecycle_status?: string
+    superseded_by?: SupersededBy | null
 }
 
 export interface ReligionDetail {
@@ -151,6 +162,7 @@ export interface ReligionDetail {
     summary: string | null
     pantheon_structure: string | null
     serving_organization_ids: string[]
+    superseded_by?: SupersededBy | null
 }
 
 export interface ItemDetail {

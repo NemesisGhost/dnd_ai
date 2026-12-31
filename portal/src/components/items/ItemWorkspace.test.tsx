@@ -469,6 +469,26 @@ describe("in play state", () => {
         expect(server.callsTo("POST", OP("damage"))[0]!.body).toEqual({ expected_last_event_id: "e1", amount: 40 })
     })
 
+    // F-C22-052: the only statement of a confirmed change whose read-back failed was the hidden announcer.
+    it("says the change was saved when the item cannot be read back, until a later read works", async () => {
+        const { server, state } = setup("/app/c1/items/i1?section=condition")
+        await waitReady()
+        const form = await within(panel("condition")).findByRole("form", { name: "Change this item" })
+        fireEvent.change(within(form).getByRole("textbox", { name: /Amount/ }), { target: { value: "40" } })
+        server.on("POST", OP("damage"), () => {
+            state.current = view({ condition_percentage: 60, last_event_id: "e2" })
+            server.on("GET", VIEW_PATH, { status: 500, body: { error: { code: "internal_error", message: "x" } } })
+            return { body: state.current }
+        })
+        fireEvent.click(within(form).getByRole("button", { name: "Damage" }))
+        const saved = await screen.findByText(/^Item damaged\. The latest item information could not be loaded/)
+        expect(saved).toBeVisible()
+        server.on("GET", VIEW_PATH, () => ({ body: state.current }))
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        await waitFor(() => expect(screen.queryByText(/could not be loaded/)).not.toBeInTheDocument())
+        expect(server.callsTo("POST", OP("damage"))).toHaveLength(1)
+    })
+
     it("lists a destroyed item as destroyed and offers nothing", async () => {
         setup("/app/c1/items/i1", { current: view({ is_destroyed: true }) })
         await waitReady()

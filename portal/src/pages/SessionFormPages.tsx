@@ -16,6 +16,7 @@ import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { useCampaignCapability } from "../hooks/useCampaignCapability"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import { useAncestorLink } from "../navigation/useTaskLinkState"
 import type { SessionReceipt } from "../types/campaignSession"
 import { fromLocalInput } from "../utils/sessionForm"
@@ -69,6 +70,7 @@ function SessionForm({ campaignId }: { campaignId: string }) {
         values.scheduledFor !== initial.scheduledFor ||
         values.summary !== initial.summary
     const guard = useUnsavedChangesGuard(dirty)
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     // Cancel and a successful save return to the Sessions list the task came from.
     const listLink = useAncestorLink("sessions.list")
     const listPath = listLink?.to ?? `${base(campaignId)}/sessions`
@@ -159,7 +161,8 @@ function SessionForm({ campaignId }: { campaignId: string }) {
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard your changes?"
-                description="You have entered details that have not been saved."
+                description={
+unknownOutcome ? "You have entered details that may not have been saved." : "You have entered details that have not been saved."}
                 confirmLabel="Discard"
                 cancelLabel="Keep editing"
                 onConfirm={guard.discard}

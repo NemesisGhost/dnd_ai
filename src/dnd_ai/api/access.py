@@ -176,6 +176,7 @@ def route_capability_requirement(
     allow_archived_campaign: bool,
     world_capability: str | None,
     world_id: uuid.UUID | None,
+    denied_character_id: uuid.UUID | None = None,
     actor_user_id: uuid.UUID,
     foundry: FoundryRouteFacts | None = None,
 ) -> Requirement:
@@ -210,6 +211,8 @@ def route_capability_requirement(
                 return ForbiddenError()
         if not access.has_capability(capability_code):
             return ForbiddenError()
+        if denied_character_id is not None and access.denies_whole_character(denied_character_id):
+            return NotFoundError()
         if world_capability is not None:
             authority = snapshot.world_authority
             if authority is None or not authority.has_capability(world_capability):
@@ -364,6 +367,7 @@ def require_campaign_capability(
     foundry_scope: str | None = None,
     allow_archived_campaign: bool = False,
     world_capability: str | None = None,
+    deny_whole_character: bool = False,
 ) -> Callable[[uuid.UUID, Request, AuthenticatedPrincipal, Connection], AccessContext]:
     """Returns a FastAPI dependency requiring `capability_code` (role- or
     character-relationship-derived, per `AccessContext.has_capability`) in
@@ -408,7 +412,11 @@ def require_campaign_capability(
     `AccessContext` always carries the resolved `principal` (`dataclasses.
     replace`, since `resolve_access_context` itself only ever takes a bare
     `user_id`) so route code can still recover how the caller
-    authenticated afterward."""
+    authenticated afterward.
+
+    `deny_whole_character` is for the routes keyed by a `character_id` path parameter that play
+    that character (ADR 0021 section 2.9): a whole-character deny answers the non-disclosing 404,
+    after the capability check, and is judged again by the request's final check."""
     if allow_foundry_access and foundry_scope is None:
         raise ValueError(
             "require_campaign_capability(allow_foundry_access=True) requires foundry_scope "
@@ -467,6 +475,16 @@ def require_campaign_capability(
 
         if not access.has_capability(capability_code):
             raise ForbiddenError()
+        denied_character_id: uuid.UUID | None = None
+        if deny_whole_character:
+            try:
+                denied_character_id = uuid.UUID(str(request.path_params["character_id"]))
+            except ValueError:
+                denied_character_id = None  # the route's own path validation answers 422
+            if denied_character_id is not None and access.denies_whole_character(
+                denied_character_id
+            ):
+                raise NotFoundError()
         if world_capability is not None:
             require_world_capability_for_campaign(
                 connection, access=access, world_capability=world_capability
@@ -488,6 +506,7 @@ def require_campaign_capability(
                     else None,
                     actor_user_id=principal.user_id,
                     foundry=_foundry_facts(principal, campaign_id, foundry_scope),
+                    denied_character_id=denied_character_id,
                 ),
             )
         return dataclasses.replace(access, principal=principal)
@@ -496,6 +515,7 @@ def require_campaign_capability(
     _dependency.foundry_scope = foundry_scope  # type: ignore[attr-defined]
     _dependency.allow_archived_campaign = allow_archived_campaign  # type: ignore[attr-defined]
     _dependency.world_capability = world_capability  # type: ignore[attr-defined]
+    _dependency.deny_whole_character = deny_whole_character  # type: ignore[attr-defined]
     return _dependency
 
 
@@ -580,7 +600,9 @@ def resolve_party_perspective(
     if character_id is None or party_id is None:
         return None
 
-    if not access.has_capability(capability_code, character_id=character_id):
+    if access.denies_whole_character(character_id) or not access.has_capability(
+        capability_code, character_id=character_id
+    ):
         raise PartyPerspectiveNotAuthorizedError(
             f"user {access.user_id} lacks {capability_code!r} for character {character_id} "
             f"in campaign {campaign_id}"

@@ -228,11 +228,17 @@ function Workspace({
     // saw) and its revisions again. Nothing is remounted, so nothing typed elsewhere is lost.
     // The outcome is the three reads together, so a command that was confirmed but not read back is
     // reported as such by the section that sent it.
-    const refreshRecord = useCallback(
-        async () =>
-            combineRefetchOutcomes(await Promise.all([refetchQuest(), lifecycle.refetch(), revisions.refetch()])),
-        [refetchQuest, lifecycle, revisions],
-    )
+    // A command the server confirmed whose read-back did not work. The page's out-of-date warning says it
+    // was saved until the quest is read again.
+    const [unread, setUnread] = useState(false)
+    if (unread && !refreshFailed) setUnread(false)
+    const refreshRecord = useCallback(async () => {
+        const outcome = combineRefetchOutcomes(
+            await Promise.all([refetchQuest(), lifecycle.refetch(), revisions.refetch()]),
+        )
+        if (outcome !== "ok") setUnread(true)
+        return outcome
+    }, [refetchQuest, lifecycle, revisions])
     const refreshAll = useCallback(async () => {
         setChanges((n) => n + 1)
         return refreshRecord()
@@ -399,8 +405,8 @@ function Workspace({
             {refreshFailed ? (
                 <div className="authoring-message authoring-message--warning" role="alert">
                     <p>
-                        The latest information could not be loaded, so what is shown may be out of date. What you
-                        have typed is kept.
+                        {unread ? "Saved. " : null}The latest information could not be loaded, so what is shown may
+                        be out of date. What you have typed is kept.
                     </p>
                     <button type="button" className="authoring-button" onClick={() => void refetchQuest()}>
                         Try again

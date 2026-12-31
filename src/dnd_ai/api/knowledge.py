@@ -561,7 +561,9 @@ def resolve_member_knowledge_perspective(
             membership_clock=clock,
         )
         return MemberKnowledgePerspective(authorized_party_id, (), character_id)
-    if not access.has_capability(_CHARACTER_KNOWLEDGE_CAPABILITY, character_id=character_id):
+    if access.denies_whole_character(character_id) or not access.has_capability(
+        _CHARACTER_KNOWLEDGE_CAPABILITY, character_id=character_id
+    ):
         return _NO_MEMBER_PERSPECTIVE
     return MemberKnowledgePerspective(
         None,

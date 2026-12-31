@@ -157,6 +157,11 @@ class VersionRequest(BaseAuthoringRequest):
     expected_row_version: int = Field(ge=1)
 
 
+class RestoreRequest(VersionRequest):
+    # Why the relationship is brought back; kept in the restore's audit row.
+    reason: str = Field(min_length=1, max_length=REASON_MAX_LENGTH)
+
+
 class PerspectiveRequest(BaseAuthoringRequest):
     expected_row_version: int = Field(ge=1)
     holder_entity_id: uuid.UUID
@@ -610,7 +615,11 @@ def change_office_endpoint(
     return response
 
 
-def _lifecycle_endpoint(name: str, command: Callable[..., RelationshipResult]) -> None:
+def _lifecycle_endpoint(
+    name: str,
+    command: Callable[..., RelationshipResult],
+    request_model: type[VersionRequest] = VersionRequest,
+) -> None:
     def endpoint(
         relationship_id: uuid.UUID,
         body: VersionRequest,
@@ -620,6 +629,9 @@ def _lifecycle_endpoint(name: str, command: Callable[..., RelationshipResult]) -
         idempotency_key: _Key,
         correlation_id: _Corr,
     ) -> Any:
+        # Restore is the one of the two that takes, and audits, a reason.
+        reason: str | None = getattr(body, "reason", None)
+        extra = {} if reason is None else {"reason": reason}
         return _run(
             command_name=f"{name}_relationship",
             access=access,
@@ -634,16 +646,20 @@ def _lifecycle_endpoint(name: str, command: Callable[..., RelationshipResult]) -
                 relationship_id=relationship_id,
                 expected_row_version=body.expected_row_version,
                 plan=plan,
+                **extra,
             ),
+            reason=reason,
             plan=plan,
         )
 
+    # The body FastAPI validates is this route's own model.
+    endpoint.__annotations__["body"] = request_model
     endpoint.__name__ = f"{name}_relationship_endpoint"
     router.add_api_route(_BASE + "/{relationship_id}/" + name, endpoint, methods=["POST"])
 
 
 _lifecycle_endpoint("archive", archive_relationship)
-_lifecycle_endpoint("restore", restore_relationship)
+_lifecycle_endpoint("restore", restore_relationship, RestoreRequest)
 
 
 @router.post(_BASE + "/{relationship_id}/perspectives")

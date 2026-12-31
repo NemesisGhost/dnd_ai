@@ -2,6 +2,7 @@ import { Link } from "react-router"
 import { LocationChildren } from "../components/world/LocationChildren"
 import { worldRecordPath } from "../components/world/worldPaths"
 import { useWorldReturnState } from "../hooks/useWorldBackPath"
+import { ReplacedBy } from "../components/world/ReplacedBy"
 import { WorldRecordBack } from "../components/world/WorldRecordBack"
 import { DetailPanel, PanelFrame } from "../components/DetailPanel"
 import { AuthoringEditLink } from "../components/AuthoringEditLink"
@@ -166,6 +167,13 @@ export function WorldLocationDetailPage({
             {location.summary !== null && (
                 <p className="world-detail__summary">{location.summary}</p>
             )}
+
+            <ReplacedBy
+                campaignId={campaignId}
+                category="location"
+                replacement={location.superseded_by}
+                linkState={returnState}
+            />
 
             <LocationPanels campaignId={campaignId} location={location} linkState={returnState} />
             {location.location_type_code !== "dungeon_area" ? (

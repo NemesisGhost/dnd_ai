@@ -1,4 +1,5 @@
 import { useWorldReturnState } from "../hooks/useWorldBackPath"
+import { ReplacedBy } from "../components/world/ReplacedBy"
 import { WorldRecordBack } from "../components/world/WorldRecordBack"
 import { Link } from "react-router"
 import { organizationAuthoringPath } from "../api/organizationAuthoring"
@@ -13,6 +14,15 @@ import { humanizeCode } from "../utils/humanize"
 interface WorldOrganizationDetailPageProps {
     campaignId: string
     organization: OrganizationDetail
+}
+
+function latestStatus(organization: OrganizationDetail): string {
+    if (organization.status_code === null) return "Not recorded"
+    const status = humanizeCode(organization.status_code)
+    if (!organization.status_effective) return status
+    return organization.status_takes_effect_later
+        ? `${status} (takes effect at ${organization.status_effective})`
+        : `${status} (effective ${organization.status_effective})`
 }
 
 // The reading panels of an organization. Audience-safe: the server omits the GM-only notes, and a
@@ -40,11 +50,8 @@ export function OrganizationPanels({
                             : []),
                         {
                             key: "status",
-                            label: "Current status",
-                            value:
-                                organization.status_code !== null
-                                    ? humanizeCode(organization.status_code)
-                                    : "Not recorded",
+                            label: "Latest recorded status",
+                            value: latestStatus(organization),
                         },
                         ...(organization.founded ? [{ key: "founded", label: "Founded", value: organization.founded }] : []),
                         ...(organization.dissolved
@@ -137,6 +144,8 @@ export function WorldOrganizationDetailPage({
             {organization.summary !== null && (
                 <p className="world-detail__summary">{organization.summary}</p>
             )}
+
+            <ReplacedBy campaignId={campaignId} category="organization" replacement={organization.superseded_by} />
 
             <OrganizationPanels campaignId={campaignId} organization={organization} />
 

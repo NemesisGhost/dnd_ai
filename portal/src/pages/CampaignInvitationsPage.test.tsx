@@ -1,4 +1,4 @@
-import { MemoryRouter, Route, Routes } from "react-router"
+import { createMemoryRouter, RouterProvider } from "react-router"
 import { render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { SessionContext } from "../context/SessionContext"
@@ -27,18 +27,19 @@ function renderPage(initialEntry = "/app/campaign-one/access/invitations") {
                 reload: vi.fn(), refresh: vi.fn(),
             }}
         >
-            <MemoryRouter initialEntries={[initialEntry]}>
-                <Routes>
-                    <Route
-                        path="/app/:campaignId/access/invitations"
-                        element={<CampaignInvitationsPage />}
-                    />
-                    <Route
-                        path="/access/invitations"
-                        element={<CampaignInvitationsPage />}
-                    />
-                </Routes>
-            </MemoryRouter>
+            {/* A data router: the page's departure guard needs one, as in the app. */}
+            <RouterProvider
+                router={createMemoryRouter(
+                    [
+                        {
+                            path: "/app/:campaignId/access/invitations",
+                            element: <CampaignInvitationsPage />,
+                        },
+                        { path: "/access/invitations", element: <CampaignInvitationsPage /> },
+                    ],
+                    { initialEntries: [initialEntry] },
+                )}
+            />
         </SessionContext.Provider>,
     )
 }

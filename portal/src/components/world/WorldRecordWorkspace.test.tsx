@@ -507,6 +507,26 @@ describe("World record workspace: Review and Publication", () => {
         expect(server.callsTo("POST", `/campaigns/${C}/entities/l1/lifecycle/submit-for-review`)).toHaveLength(1)
     })
 
+    // F-C22-053: the lifecycle read is what failed, so no section offers a step and nothing said it was saved.
+    it("says a confirmed step was saved when only the status cannot be read back", async () => {
+        const { server } = setup({
+            entry: "/app/c1/world/location/l1?section=publication",
+            extra: (server) => {
+                server.on("POST", `/campaigns/${C}/entities/l1/lifecycle/submit-for-review`, () => {
+                    server.on("GET", `/campaigns/${C}/entities/l1/lifecycle`, { status: 500, body: {} })
+                    return { body: { entity_id: "l1", canon_status: "proposed", lifecycle_status: "active", row_version: 3 } }
+                })
+            },
+        })
+        fireEvent.click(await screen.findByRole("button", { name: "Submit for review" }))
+        const saved = await screen.findByText(/^Submitted for review\. The latest status of this record could not be loaded/)
+        expect(saved).toBeVisible()
+        server.on("GET", `/campaigns/${C}/entities/l1/lifecycle`, { body: lifecycle({ canon_status: "proposed", row_version: 3, available_actions: [] }) })
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        await waitFor(() => expect(screen.queryByText(/latest status of this record could not be loaded|so no step is shown/)).not.toBeInTheDocument())
+        expect(server.callsTo("POST", `/campaigns/${C}/entities/l1/lifecycle/submit-for-review`)).toHaveLength(1)
+    })
+
     it("lists every step the server offers in Publication, with the history link", async () => {
         setup({ entry: "/app/c1/world/location/l1?section=publication" })
         const group = await screen.findByRole("group", { name: "Lifecycle" })
@@ -522,6 +542,19 @@ describe("World record workspace: Review and Publication", () => {
         const group = await screen.findByRole("group", { name: "Review decision" })
         expect(within(group).getByRole("button", { name: "Submit for review" })).toBeVisible()
         expect(writes(server)).toHaveLength(0)
+    })
+
+    it("links a superseded record to its replacement in Publication", async () => {
+        setup({
+            entry: `/app/${C}/world/location/l1?section=publication`,
+            lifecycle: lifecycle({
+                canon_status: "superseded",
+                available_actions: [],
+                superseded_by: { entity_id: "l2", canonical_name: "New Mill" },
+            }),
+        })
+        const link = await screen.findByRole("link", { name: "New Mill" })
+        expect(link).toHaveAttribute("href", `/app/${C}/world/location/l2`)
     })
 
     it("still shows the record when its lifecycle cannot be read, and offers no step", async () => {

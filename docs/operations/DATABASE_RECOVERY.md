@@ -276,6 +276,8 @@ POSTGRES_USER=postgres
 POSTGRES_PASSWORD=<the same password this cluster's real POSTGRES_USER already has>
 POSTGRES_DB=dnd_ai
 MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<the same password>@db:5432/dnd_ai_bootstrap_tmp
+API_DATABASE_URL=postgresql+psycopg://app_read_write:unused-by-this-procedure@db:5432/dnd_ai
+API_LOCAL_SESSION_ALLOWED_ORIGINS=https://recovery.example.invalid
 EOF
 ```
 
@@ -285,6 +287,8 @@ POSTGRES_USER=postgres
 POSTGRES_PASSWORD=<the same password this cluster's real POSTGRES_USER already has>
 POSTGRES_DB=dnd_ai
 MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<the same password>@db:5432/dnd_ai_bootstrap_tmp
+API_DATABASE_URL=postgresql+psycopg://app_read_write:unused-by-this-procedure@db:5432/dnd_ai
+API_LOCAL_SESSION_ALLOWED_ORIGINS=https://recovery.example.invalid
 "@
 [System.IO.File]::WriteAllText("$PWD\.env.bootstrap", $envContent, [System.Text.UTF8Encoding]::new($false))
 ```
@@ -378,7 +382,7 @@ Any hard-failing check makes `verify` exit nonzero; `btree_gist`'s absence is re
 
 **An untested backup is not a recovery plan.** Periodically run backup → restore → verify against a real dump, but inside a project that cannot be confused with, reach, or delete your real deployment — or an earlier or concurrently running drill — **and using its own disposable credentials, never your real `.env`.** Never reuse one fixed project name: a leftover container from an interrupted earlier drill, or a second drill running at the same time, would make that name's final teardown delete a project that isn't the one you just ran.
 
-**Create a disposable environment file first.** Compose auto-loads `.env` from the working directory for variable substitution on every command that doesn't say otherwise; without a separate file, a drill would still interpolate credentials from your **real** deployment's `.env`. `--env-file` replaces `.env` entirely for the command it's given on, rather than merging with it (verified live: with `--env-file` set, values from a same-named variable in `.env` do not leak through), so giving the drill its own file closes that gap completely:
+**Create a disposable environment file first.** Compose checks every service's required variables before it runs any command, so the file also needs the two `api` values below, although the drill never starts `api` and they can stay as shown. Compose auto-loads `.env` from the working directory for variable substitution on every command that doesn't say otherwise; without a separate file, a drill would still interpolate credentials from your **real** deployment's `.env`. `--env-file` replaces `.env` entirely for the command it's given on, rather than merging with it (verified live: with `--env-file` set, values from a same-named variable in `.env` do not leak through), so giving the drill its own file closes that gap completely:
 
 ```bash
 cat > .env.restore-test <<'EOF'
@@ -386,6 +390,8 @@ POSTGRES_USER=postgres
 POSTGRES_PASSWORD=<a-fresh-disposable-password>
 POSTGRES_DB=dnd_ai
 MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<the-same-fresh-disposable-password>@db:5432/dnd_ai
+API_DATABASE_URL=postgresql+psycopg://app_read_write:unused-by-this-procedure@db:5432/dnd_ai
+API_LOCAL_SESSION_ALLOWED_ORIGINS=https://recovery.example.invalid
 EOF
 ```
 
@@ -397,6 +403,8 @@ POSTGRES_USER=postgres
 POSTGRES_PASSWORD=<a-fresh-disposable-password>
 POSTGRES_DB=dnd_ai
 MIGRATION_DATABASE_URL=postgresql+psycopg://postgres:<the-same-fresh-disposable-password>@db:5432/dnd_ai
+API_DATABASE_URL=postgresql+psycopg://app_read_write:unused-by-this-procedure@db:5432/dnd_ai
+API_LOCAL_SESSION_ALLOWED_ORIGINS=https://recovery.example.invalid
 "@
 [System.IO.File]::WriteAllText("$PWD\.env.restore-test", $envContent, [System.Text.UTF8Encoding]::new($false))
 ```

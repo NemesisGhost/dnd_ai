@@ -60,6 +60,9 @@ interface WorldTimeFormProps {
     onDirtyChange?: (dirty: boolean) => void
     // Reports the status of the recording request (pending, unknown outcome, confirmed...).
     onStatusChange?: (status: AuthoringMutationStatus) => void
+    // Whether the recording request is unanswered or its answer lost. False once the server confirmed it,
+    // while the status stays "pending" through the follow-up read.
+    onUnansweredChange?: (unanswered: boolean) => void
     // For a form kept across a dialog closing: while an earlier attempt's outcome is unknown, a changed
     // form re-sends that attempt (same key and body) instead of recording a second time, and a
     // confirmed attempt clears the form only if the form still holds what it sent.
@@ -79,6 +82,7 @@ export function WorldTimeForm({
     nested = false,
     onDirtyChange,
     onStatusChange,
+    onUnansweredChange,
     holdUnresolved = false,
 }: WorldTimeFormProps) {
     const { reload } = useSession()
@@ -131,6 +135,9 @@ export function WorldTimeForm({
     useLayoutEffect(() => {
         onStatusChange?.(mutation.status)
     }, [mutation.status, onStatusChange])
+    useLayoutEffect(() => {
+        onUnansweredChange?.(mutation.outcomeUnknown)
+    }, [mutation.outcomeUnknown, onUnansweredChange])
     const serverError = mutation.status.kind === "error" ? mutation.status.error : null
     const code = serverError?.code ?? null
     const serverFieldId = code === null ? null : (FIELD_FOR_CODE[code] ?? null)

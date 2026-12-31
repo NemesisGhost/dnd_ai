@@ -579,7 +579,9 @@ def test_a_branch_never_explains_or_links_the_parents_later_history(s: ContentSe
     )
     assert branch_advance.status_code == 200, branch_advance.text
     assert s.gm.get(f"/campaigns/{branch}/world/events/{parent_later}").status_code == 404
-    assert s.gm.get(f"/campaigns/{branch}/world/events/{first}").status_code == 404
+    # At the branch point, so inherited (ENTITY_LIFECYCLE §9 items 4-5, §9.1). Until P15-C22-S02-T26 this asserted
+    # 404, which was the F-C22-037 defect; the parent's later history above stays absent.
+    assert s.gm.get(f"/campaigns/{branch}/world/events/{first}").status_code == 200
     own = s.gm.get(f"/campaigns/{branch}/world/events/{branch_advance.json()['event_id']}").json()
     assert own["explanation"]["relations"] == []
     assert "Year 3" in own["explanation"]["new_time"]["text"]

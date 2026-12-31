@@ -3,12 +3,16 @@ import { itemAuthoringPath, itemsPath, runItemOperation } from "../api/items"
 import { apiRequest } from "../api/http"
 import { useSession } from "../context/SessionContext"
 import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
+import { useConfirmedRefresh } from "../hooks/useConfirmedRefresh"
+import { useKept } from "../hooks/useKeptResource"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
 import type { SessionParticipantPick } from "../types/campaignSession"
 import type { ItemList, ItemView, OwnershipIntent } from "../types/items"
 import { useAnnounce } from "./authoring/announcer"
 import { RadioGroupField, SelectField } from "./authoring/fields"
 import { MutationStatusMessage } from "./authoring/feedback"
+import { useReportUnsaved } from "./sessionRun/reportUnsaved"
+import type { ReportUnsaved } from "./sessionRun/reportUnsaved"
 import "./authoring/authoring.css"
 
 interface Props {
@@ -16,6 +20,8 @@ interface Props {
     participants: SessionParticipantPick[]
     // False when a surrounding panel supplies the section heading.
     showHeading?: boolean
+    // Reports an award being prepared and not yet sent to the page's departure guard.
+    onUnsaved?: ReportUnsaved
 }
 
 // The whole request: what to award, to whom, whether it changes who owns the item, and the item and
@@ -41,7 +47,7 @@ const CODE_MESSAGE: Readonly<Record<string, string>> = {
 // meanwhile is reported as stale instead of overwritten. That
 // prepared award is then the request: if the answer is lost, Retry (or pressing Award again) sends
 // the same token, target, body and key, and never reads a new token under the old key.
-export function AwardItemSection({ campaignId, participants, showHeading = true }: Props) {
+export function AwardItemSection({ campaignId, participants, showHeading = true, onUnsaved }: Props) {
     const { reload } = useSession()
     const announce = useAnnounce()
     const items = useAuthoringResource<ItemList>(itemsPath(campaignId))
@@ -52,6 +58,13 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
     const [preparing, setPreparing] = useState(false)
     const [prepareFailed, setPrepareFailed] = useState(false)
     const prepared = useRef<Award | null>(null)
+    // The recipient stays chosen after an award, so on its own it is not unsent input.
+    const [awardedTo, setAwardedTo] = useState("")
+    useReportUnsaved(
+        onUnsaved,
+        "award-item",
+        itemId !== "" || ownership !== "" || (holderId !== "" && holderId !== awardedTo) ? ["an item award"] : [],
+    )
     const present = participants.filter((p) => p.removed_at === null)
     const mutation = useAuthoringMutation<Award, ItemView>({
         scopeKey: `award-item:${campaignId}`,
@@ -70,8 +83,9 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
                 },
                 ctx,
             ),
-        onSuccess: async () => {
+        onSuccess: async (_view, award) => {
             prepared.current = null
+            setAwardedTo(award.holderId)
             setItemId("")
             setOwnership("")
             const outcome = await items.refetch()
@@ -79,6 +93,15 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
             announce("Item awarded")
         },
     })
+    const refreshed = useConfirmedRefresh({
+        status: mutation.status,
+        reset: mutation.reset,
+        what: "item list",
+        message: "Item awarded",
+        read: items.refetch,
+    })
+    // The items last read stay on screen when reading them again fails.
+    const listed = useKept(items.state, campaignId)
     const error = mutation.status.kind === "error" ? mutation.status.error : null
 
     async function submitAward() {
@@ -119,8 +142,8 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
     const explained = error?.code ? (CODE_MESSAGE[error.code] ?? null) : null
 
     if (items.state.kind === "loading") return <p role="status">Loading items…</p>
-    if (items.state.kind !== "ready") return <p role="alert">Items could not be loaded.</p>
-    const available = items.state.data.items.filter(
+    if (listed === null) return <p role="alert">Items could not be loaded.</p>
+    const available = listed.items.filter(
         (item) =>
             item.canon_status === "canon" &&
             item.lifecycle_status === "active" &&
@@ -132,6 +155,7 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
     return (
         <Wrapper aria-labelledby={showHeading ? "award-heading" : undefined}>
             {showHeading ? <h2 id="award-heading">Award an item</h2> : null}
+            {refreshed.notice}
             {prepareFailed ? <p role="alert">The item could not be checked, so nothing was awarded. Try again.</p> : null}
             {explained !== null ? (
                 <p role="alert">{explained}</p>
@@ -184,7 +208,7 @@ export function AwardItemSection({ campaignId, participants, showHeading = true 
                     <button
                         type="submit"
                         className="authoring-button"
-                        disabled={mutation.status.kind === "pending" || preparing}
+                        disabled={mutation.status.kind === "pending" || preparing || refreshed.held}
                     >
                         Award item
                     </button>

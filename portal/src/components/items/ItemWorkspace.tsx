@@ -217,6 +217,7 @@ function Workspace({
         when: drafts.when,
         consumeTime: () => drafts.setWhen(""),
         refetch: refetchItem,
+        pageStale: refreshFailed,
     })
 
     // Move focus to the section heading when the section changes after arrival (a link, Back or
@@ -284,14 +285,15 @@ function Workspace({
             {refreshFailed ? (
                 <div className="authoring-message authoring-message--warning" role="alert">
                     <p>
-                        The latest item information could not be loaded, so what is shown may be out of date. What
-                        you have typed is kept.
+                        {ops.saved !== null ? `${ops.saved} ` : null}The latest item information could not be loaded,
+                        so what is shown may be out of date. What you have typed is kept.
                     </p>
                     <button type="button" className="authoring-button" onClick={() => void refetchItem()}>
                         Try again
                     </button>
                 </div>
             ) : null}
+            {refreshFailed ? null : ops.unread}
             <ItemStateSummary view={data} />
             {!settled ? (
                 <p role="status">Loading the item…</p>

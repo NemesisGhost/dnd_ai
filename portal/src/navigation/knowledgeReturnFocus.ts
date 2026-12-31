@@ -15,8 +15,9 @@ type Stage = "list" | "claim" | "returned"
 
 interface Journey {
     campaignId: string
-    // The list's own address (path and query) when the claim was opened, perspective included.
-    address: string
+    // The list's own address (path and query) when the claim was opened, and the same address with the
+    // perspective the claim link filled in: the claim page's breadcrumb and list link return to that one.
+    addresses: string[]
     claimId: string
     stage: Stage
 }
@@ -42,8 +43,23 @@ function decoded(path: string): string {
     }
 }
 
-export function rememberOpenedClaim(campaignId: string, address: string, claimId: string): void {
-    journey = { campaignId, address: canonicalAddress(address), claimId, stage: "list" }
+// The list address with any perspective the claim link carries and the list's own address lacks: a
+// default perspective is in the card links without being in the address the list was opened at.
+function withClaimPerspective(address: string, claimSearch: string): string {
+    const [path, query] = address.split("?", 2)
+    const params = new URLSearchParams(query)
+    const claim = new URLSearchParams(claimSearch)
+    for (const key of ["character_id", "party_id"]) {
+        const value = claim.get(key)
+        if (value !== null && !params.has(key)) params.set(key, value)
+    }
+    const search = params.toString()
+    return search === "" ? path! : `${path}?${search}`
+}
+
+export function rememberOpenedClaim(campaignId: string, address: string, claimId: string, claimSearch = ""): void {
+    const addresses = [address, withClaimPerspective(address, claimSearch)].map(canonicalAddress)
+    journey = { campaignId, addresses, claimId, stage: "list" }
 }
 
 /** Called for every location the router settles on. Advances the journey or ends it. */
@@ -52,7 +68,7 @@ export function observeLocation(pathname: string, search: string): void {
     const here = decoded(pathname)
     const claimPath = decoded(`/app/${encodeURIComponent(journey.campaignId)}/knowledge/${encodeURIComponent(journey.claimId)}`)
     const listPath = decoded(`/app/${encodeURIComponent(journey.campaignId)}/knowledge`)
-    const onJourneyList = here === listPath && canonicalAddress(pathname + search) === journey.address
+    const onJourneyList = here === listPath && journey.addresses.includes(canonicalAddress(pathname + search))
 
     switch (journey.stage) {
         case "list":
@@ -79,7 +95,7 @@ export function takeOpenedClaim(campaignId: string, address: string): string | n
     const current = journey
     if (current === null || current.stage !== "returned") return null
     journey = null
-    if (current.campaignId !== campaignId || current.address !== canonicalAddress(address)) return null
+    if (current.campaignId !== campaignId || !current.addresses.includes(canonicalAddress(address))) return null
     return current.claimId
 }
 

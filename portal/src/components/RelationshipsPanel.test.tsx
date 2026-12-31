@@ -452,7 +452,23 @@ describe("RelationshipsPanel: a membership", () => {
         })
         await openRow(/^Open Membership with The Gilded Scale$/, "End or archive")
         fireEvent.click(await screen.findByRole("button", { name: "Restore relationship" }))
+        // Restoring is confirmed, and needs a reason (decision D-2).
+        const dialog = await screen.findByRole("dialog", { name: "Restore this relationship?" })
+        const confirm = within(dialog).getByRole("button", { name: "Restore relationship" })
+        fireEvent.click(confirm)
+        expect(within(dialog).getByText("A reason is required.")).toBeInTheDocument()
+        fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), { target: { value: "   " } })
+        fireEvent.click(confirm)
+        expect(server.callsTo("POST", `${BASE}/r1/restore`)).toHaveLength(0)
+        fireEvent.change(within(dialog).getByRole("textbox", { name: /Reason/ }), {
+            target: { value: " Archived by mistake " },
+        })
+        fireEvent.click(confirm)
         await vi.waitFor(() => expect(server.callsTo("POST", `${BASE}/r1/restore`)).toHaveLength(1))
+        expect(server.callsTo("POST", `${BASE}/r1/restore`)[0]!.body).toEqual({
+            expected_row_version: 2,
+            reason: "Archived by mistake",
+        })
     })
 
     it("still edits other kinds in place, with the correct and End forms", async () => {
@@ -1018,6 +1034,29 @@ describe("RelationshipsPanel: the Add form is revealed on request", () => {
         expect(server.callsTo("POST", BASE)).toHaveLength(1)
     })
 
+    it("drops the could-not-be-refreshed note once the list is read again, without adding again", async () => {
+        const server = setup()
+        let added = false
+        let failing = true
+        server.on("GET", LIST_PATH, () =>
+            added && failing ? { status: 500, body: {} } : { body: { as_of: "Year 3", items: [SUMMARY] } },
+        )
+        server.on("POST", BASE, () => {
+            added = true
+            return { status: 201, body: { ...VIEW, changed: true } }
+        })
+        const form = await addForm()
+        await pickWorship(form)
+        fireEvent.click(within(form).getByRole("button", { name: "Add relationship" }))
+        await screen.findAllByText(/was added, but the list could not be refreshed/)
+
+        failing = false
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull())
+        expect(screen.queryByText(/try again to\s+load it/)).toBeNull()
+        expect(server.callsTo("POST", BASE)).toHaveLength(1)
+    })
+
     it("keeps the form and its values when the server refuses", async () => {
         const server = setup()
         server.on("POST", BASE, {
@@ -1232,6 +1271,30 @@ describe("RelationshipsPanel: the editor keeps each form's input separate", () =
         fireEvent.click(screen.getByRole("button", { name: "Try again" }))
         await vi.waitFor(() => expect(screen.getByRole("button", { name: "Save relationship" })).toBeEnabled())
         expect(description()).toHaveValue("Edited again")
+        expect(server.callsTo("POST", `${BASE}/r1/update`)).toHaveLength(1)
+    })
+
+    // F-C22-054: the warning written when the read failed stayed after the retried read had worked.
+    it("stops saying the saved version could not be loaded once a later read works", async () => {
+        const { server } = live()
+        await openRow()
+        await screen.findByRole("form", { name: "Edit relationship" })
+        fireEvent.change(description(), { target: { value: "Saved text" } })
+        let detailFails = false
+        server.on("GET", `${BASE}/r1`, () =>
+            detailFails ? { status: 500, body: {} } : { body: { ...VIEW, description: "Saved text", row_version: 3 } },
+        )
+        server.on("POST", `${BASE}/r1/update`, () => {
+            detailFails = true
+            return { body: { ...VIEW, description: "Saved text", row_version: 3, changed: true } }
+        })
+        fireEvent.click(screen.getByRole("button", { name: "Save relationship" }))
+        const form = screen.getByRole("form", { name: "Edit relationship" })
+        expect(await within(form).findByText(/latest version could not be loaded/)).toBeInTheDocument()
+        detailFails = false
+        fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+        await vi.waitFor(() => expect(within(form).queryByText(/could not be loaded/)).toBeNull())
+        expect(within(form).getByRole("status")).not.toHaveTextContent("do not save it again")
         expect(server.callsTo("POST", `${BASE}/r1/update`)).toHaveLength(1)
     })
 })

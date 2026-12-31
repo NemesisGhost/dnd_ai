@@ -173,7 +173,9 @@ parameter (`dnd_ai.queries.integration.get_sync_state_view`'s own
 `campaign.view` — the read-only counterpart to this module's write
 capabilities, matching `dnd_ai.api.encounters._ENCOUNTER_VIEW_CAPABILITY`
 exactly, since a sync-status check is no more sensitive than reading the
-encounter/character state it summarizes.
+encounter/character state it summarizes. An encounter target also follows
+the member encounter-read rule for a person without `canon.edit`; a paired
+`FoundryAccess` adapter is limited by its scope instead.
 
 Ownership check, before the query even runs: `target_entity_id` must
 belong to a `core.entities` row whose `world_id` matches the campaign's
@@ -206,11 +208,13 @@ from dnd_ai.commands.integration import (
     apply_foundry_combat_sync,
 )
 from dnd_ai.domain.access import (
+    FOUNDRY_ACCESS_AUTH_METHOD,
     AccessContext,
     AuthenticatedPrincipal,
     assert_foundry_system_matches,
 )
 from dnd_ai.domain.authorization import AuthorizationPlan, Requirement
+from dnd_ai.queries.encounter import member_may_read_encounter
 from dnd_ai.queries.integration import InvalidSyncStateTargetError, get_sync_state_view
 
 from ._shared import timeline_world_id
@@ -254,6 +258,8 @@ _FOUNDRY_IDENTITY_MANAGE_CAPABILITY = "access.manage"
 # sync_state_endpoint — see this module's docstring ("sync_state_endpoint")
 # for why this mirrors dnd_ai.api.encounters._ENCOUNTER_VIEW_CAPABILITY.
 _INTEGRATION_VIEW_CAPABILITY = "campaign.view"
+# Who reads an encounter's sync state whatever its status: `dnd_ai.api.encounters`' own editor rule.
+_ENCOUNTER_MANAGE_CAPABILITY = "canon.edit"
 
 # Foundry scopes (dnd_ai.domain.foundry_pairing.FOUNDRY_SCOPES) this
 # module's three bounded adapter-facing routes each require from a paired
@@ -675,6 +681,7 @@ def _assert_sync_state_target_owned_by_campaign(
     world_id: uuid.UUID,
     target_entity_id: uuid.UUID | None,
     target_encounter_id: uuid.UUID | None,
+    member_read_only: bool,
 ) -> None:
     """Raises `NotFoundError` unless the named target actually belongs to
     the caller's own already-authorized campaign/world — see this module's
@@ -688,7 +695,11 @@ def _assert_sync_state_target_owned_by_campaign(
     either branch below — without this, a caller supplying both would
     silently have `target_encounter_id` ignored (only the entity branch
     runs), and a caller supplying neither would hit an `AssertionError`
-    (a 500) instead of the clean 400 this mirrors."""
+    (a 500) instead of the clean 400 this mirrors.
+
+    With `member_read_only` (a person without `canon.edit`), an encounter
+    must also pass the member encounter-read rule, or the answer is the same
+    `NotFoundError` (F-C22-009)."""
     if (target_entity_id is None) == (target_encounter_id is None):
         raise InvalidSyncStateTargetError(
             "exactly one of target_entity_id/target_encounter_id must be supplied "
@@ -701,14 +712,18 @@ def _assert_sync_state_target_owned_by_campaign(
             {"entity": target_entity_id, "world": world_id},
         ).scalar()
     else:
-        owned = connection.execute(
+        encounter = connection.execute(
             text(
-                "SELECT 1 FROM narrative.encounters "
+                "SELECT status, resulting_event_id FROM narrative.encounters "
                 "WHERE encounter_id = :encounter AND campaign_id = :campaign"
             ),
             {"encounter": target_encounter_id, "campaign": campaign_id},
-        ).scalar()
-    if owned is None:
+        ).one_or_none()
+        owned = encounter is not None and (
+            not member_read_only
+            or member_may_read_encounter(encounter.status, encounter.resulting_event_id)
+        )
+    if not owned:
         raise NotFoundError()
 
 
@@ -744,6 +759,9 @@ def sync_state_endpoint(
         world_id=world_id,
         target_entity_id=target_entity_id,
         target_encounter_id=target_encounter_id,
+        # The paired adapter's contract is its scope, not the linked person's editing right.
+        member_read_only=access.principal.auth_method != FOUNDRY_ACCESS_AUTH_METHOD
+        and not access.has_capability(_ENCOUNTER_MANAGE_CAPABILITY),
     )
 
     view = get_sync_state_view(

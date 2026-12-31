@@ -106,7 +106,7 @@ After `down -v`, reapply the runtime-role passwords with `database_recovery.py s
 ## 6. Reseed
 
 1. The migrations recreate every schema object and the reference data they seed: lookups, built-in roles and capabilities. Nothing else is seeded automatically. No demo-data script is maintained.
-2. With `DND_AI_DATABASE_URL` (or `DATABASE_URL`) exported, run `uv run python scripts/bootstrap_admin.py --login-name admin --display-name "Platform Administrator"`, then activate the account ([Start locally](start-locally.md) step 4).
+2. With `DND_AI_DATABASE_URL` (or `DATABASE_URL`) exported, run `uv run python scripts/bootstrap_admin.py --login-name platform-admin --display-name "Platform Administrator"`, then activate the account ([Start locally](start-locally.md) step 4).
 3. Recreate content through the application, for example by following [Create a world and run a session](../tutorials/first-campaign.md). Player characters created after the C13 cutover receive origins or stewardship under the new rules. Nothing is copied from the old database.
 
 ## 7. Verify

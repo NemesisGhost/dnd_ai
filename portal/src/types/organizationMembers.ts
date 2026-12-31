@@ -27,6 +27,10 @@ export interface MemberRow {
 export interface OrganizationMembers {
     organization_id: string
     status: string | null
+    // The world time the latest recorded status takes effect at, and whether that is after the
+    // campaign's clock. Absent from an older server.
+    status_effective?: string | null
+    status_takes_effect_later?: boolean
     // Member and office changes (shared world canon): campaign editor and world Editor.
     can_edit: boolean
     // The operational status is campaign state; absent from an older server (then `can_edit`).

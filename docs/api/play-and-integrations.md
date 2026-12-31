@@ -153,7 +153,7 @@ Encounter damage (this route and the Foundry combat sync) writes the encounter c
 | `POST /campaigns/{campaign_id}/events/{event_id}/correct` | CorrectEventRequest → 200 response | canon.edit · campaign receipt |
 | `GET /campaigns/{campaign_id}/events/{event_id}/correction-preview` | — → 200 object | canon.edit |
 
-The event view lists only the effects visible to the route campaign, and answers 404 for an event that is not ([ACCESS_CONTROL §3ae](ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02)). Since P15-C16-S02-T03 the preview, void and correct routes answer 404 for an event that is not fully visible to the route campaign, before any 409.
+The event view lists only the effects visible to the route campaign, and answers 404 for an event that is not ([ACCESS_CONTROL §3ae](ACCESS_CONTROL.md#3ae-origin-aware-event-visibility-p15-c16-s02-t02)). Since P15-C16-S02-T03 the preview, void and correct routes answer 404 for an event that is not fully visible to the route campaign, before any 409. Since P15-C22-S02-T27 the event view also reads an event a branch campaign inherits from an ancestor timeline (through the branch point; ACCESS_CONTROL §3ae, "Inherited events"). Its additive boolean `inherited` is `true` for such an event, which is read-only here: preview, void and correct keep answering 404 for it. `session_id` names only a session of the route campaign, so it is `null` for another campaign's session, an inherited event's included.
 | `POST /campaigns/{campaign_id}/events/{event_id}/void` | VoidEventRequest → 200 response | canon.edit · campaign receipt |
 
 ## Events
@@ -189,7 +189,7 @@ The event view lists only the effects visible to the route campaign, and answers
 | `POST /campaigns/{campaign_id}/integration/external-systems` | RegisterExternalSystemRequest → 201 RegisterExternalSystemResponse | canon.edit · campaign receipt |
 | `POST /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/foundry-identities` | LinkFoundryIdentityRequest → 200 LinkFoundryIdentityResponse | access.manage |
 | `POST /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/identifiers` | MapExternalIdentifierRequest → 200 MapExternalIdentifierResponse | canon.edit |
-| `GET /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/sync-state` | — → 200 SyncStateResponse | campaign.view |
+| `GET /campaigns/{campaign_id}/integration/external-systems/{external_system_id}/sync-state` | — → 200 SyncStateResponse | campaign.view. An encounter target follows the member encounter-read rule for a person without `canon.edit` (404 before the encounter starts, the same answer as an unknown id); a paired adapter is limited by its `sync_status_read` scope instead (F-C22-009) |
 | `POST /campaigns/{campaign_id}/integration/foundry/combat-sync` | ApplyFoundryCombatSyncRequest → 201 ApplyFoundryCombatSyncResponse | canon.edit |
 
 ## Interactions

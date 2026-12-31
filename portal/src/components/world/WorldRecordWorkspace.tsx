@@ -645,6 +645,7 @@ function Workspace({
                         historyHref={historyHref}
                         linkState={linkState}
                         onRetry={() => void lifecycle.refetch()}
+                        replacementHref={(id) => worldRecordPath(campaignId, category, id)}
                     />
                 )
             case "contents": {

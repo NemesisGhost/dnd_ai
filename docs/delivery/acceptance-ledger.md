@@ -8,6 +8,141 @@ Use the [maintained work register](work-register.md#maintained-work-register) fo
 
 The [owner clarification](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md#material-timeline-history) preserves routine campaign mechanics and assigns shared material history to P16. When completing P15, record the shipped routine allow-list and the interim limits of the current item and effective-time paths at [actor-s](work-register.md#actor-s) and [actor-b](work-register.md#actor-b). P15 acceptance does not certify P16 consistency. This note changes no run result, tested head or owner signoff below.
 
+## C22 run: candidate C22-RC1
+
+Opened by P15-C22-S01-T02 (2026-12-12) for [C22](p15-c22-release-verification-plan.md). Candidate **C22-RC1** is `591a19ba4738a17fc29e2ee42d1420b2f99b190c` (schema `166_self_manageable_conditions`); the run header and every section below this one belong to the earlier CP-11 baseline and are history, not C22 evidence. Every row here starts `Unexecuted`. Each evidence kind has its own column and none fills another ([C22 plan section 8.1](p15-c22-release-verification-plan.md#81-evidence-kinds-never-substituted-for-one-another)). Checks that are not guide tasks are recorded by checklist ID in the [validation record](p15-c22-validation-record.md). S02 filled only the database/API and scripted columns of the L and M rows ([journeys](p15-c22-s02-journeys.md)); **Result** stays `Unexecuted` until the other evidence a row needs has run.
+
+### Run header for the intended final candidate (S05-T03, 2026-12-14)
+
+| Item | Value |
+|---|---|
+| Intended final executable candidate | **C22-RC45** `a127b03d83161df8ebde31a79dcbdc3cc6e516e8` (C22-RC36 until 2026-12-14) |
+| Migration head | `166_self_manageable_conditions` |
+| State of the rows below | Each keeps the candidate and SHA it ran on. The 134 checklist rows that owed a scripted rerun were run at RC45 ([reconciliation section 9](p15-c22-s05-reconciliation.md#9-the-134-rows-at-c22-rc45-2026-12-14)): 133 passed; V-GATE-07 awaits the owner's statement. Guide-task rows are not re-labelled here; the stages name the guide tasks they ran ([journeys 3.11](p15-c22-s02-journeys.md#311-s05-consolidated-harness-at-c22-rc45)) |
+| Human and assistive-technology columns | Empty; the session ([checklist](p15-c22-s04-checklist.md)) is last and has not run |
+| Dossier | [Plan §11.22](p15-c22-release-verification-plan.md#1122-provisional-release-dossier-s05-t03-2026-12-14), provisional, no verdict |
+| Owner acceptance | Not given; no row here records it |
+
+### Changed and amended expectations
+
+| ID | Case / task | Ref | Persona | Result | Automated (J) | Database/API (D) | Scripted browser (S) | Human (H) | Assistive technology (A) | Candidate @ SHA | Finding | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 10.draft | Draft is the same 404 as missing (TC-10) | K1 | player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1 |
+| 10.archived | Archived or superseded published readable by reference (TC-10) | K1 | player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1 |
+| 31.browse | Archive browse and eligibility (TC-31) | K2 | gm, player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1, DR-5 |
+| 31.archived-direct | Archived claim direct read by audience member (TC-31) | K2 | player_a | Unexecuted | — | — | — | — | — | — | — | Amended per DR-1 |
+| 31.supersede | Replacement inherits no knowers (TC-31) | K2 | gm | Unexecuted | — | — | — | — | — | — | — |  |
+| 10.cross-scope | Branch campaign: parent history bounded, no inherited mechanical state | K3 | admin, player_a | Unexecuted | — | — | — | — | — | — | — | Changed in C22 |
+| 22.member-undiscovered | Undiscovered participant absent from the roster | K7 | admin, player_a, player_b | Unexecuted | — | — | — | — | — | — | — | Steps changed in C22 |
+
+### Guide tasks
+
+| ID | Case / task | Ref | Persona | Result | Automated (J) | Database/API (D) | Scripted browser (S) | Human (H) | Assistive technology (A) | Candidate @ SHA | Finding | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| L-A1 | Sign in as the Administrator and read the session | A1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-A2 | Login return, deep links and "opening is not creating" | A2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as signed out, ADMIN |
+| L-A3 | A disabled account cannot sign in | A3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as disabled account |
+| L-B1 | Read the Platform accounts list | B1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-B2 | Every other persona starts with nothing — and cannot reach platform or creation pages | B2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM, PLAYER-A, PLAYER-B, OBSERVER |
+| L-C1 | Create The Saltmarch and its primary timeline | C1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-C2 | Add a second timeline for later branch and archive checks | C2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-C3 | Create the calendar | C3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462; C22-RC24 @ 24eea8ab | — | Run as ADMIN; S02-T29 rerun at C22-RC24, journeys 3.8: the compare step with a guide-equivalent GM (`t29.gm`) refused |
+| L-C4 | Edit the world and timeline descriptions | C4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-D1 | Read the world's sharing page | D1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462; C22-RC24 @ 24eea8ab | — | Run as ADMIN; S02-T29 rerun at C22-RC24, journeys 3.8: the compare step with `t29.gm` refused |
+| L-D2 | Give the Game Master the world's Editor and Reviewer roles | D2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462; C22-RC24 @ 24eea8ab | — | Run as ADMIN; S02-T29 rerun at C22-RC24, journeys 3.8: step 4 and 5 with `t29.gm` and `ak.gm` (Editor and Reviewer): no management actions |
+| L-E1 | Setup cancellation and recovery (before creating the real campaign) | E1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-E2 | Create The Drowned Archive | E2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-E3 | Inspect Home and Settings; edit the campaign description | E3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-E4 | Bring in the five accounts and give each a campaign role | E4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN; S02-T38, [journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns): invitation leave and lost-response safeguards passed (V-DEF-04) |
+| L-E5 | Read the access overview and the access audit | E5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as ADMIN |
+| L-E6 | Record the world's named times | E6 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462; C22-RC24 @ 24eea8ab | — | Run as GM; S02-T29 rerun at C22-RC24, journeys 3.8: step 5 with `t29.gm` and `ak.gm`: calendar creation refused |
+| L-E7 | Advance and correct the campaign clock (before any session) | E7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
+| L-F1 | Places: a region, a settlement and a building | F1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
+| L-F2 | Every other location category, and the hierarchy guards | F2 | see task | Unexecuted | — | — | Passed; archive-parent step carried | — | — | C22-RC5 @ fbb01462 | — | Run as GM; Guide step 3 corrected in S02-T24 (ADR 0015 items 5 and 6): the archive is allowed; the blocked step is to be rerun against the corrected expectation; S02-T38, [journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns): carried against the corrected guide, record 3.19 |
+| L-F3 | Organizations and a religion | F3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
+| L-F4 | The NPC: Archivist Sella | F4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
+| L-G1 | Two player characters | G1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | Run as GM |
+| L-G2 | Link each player to their character | G2 | see task | Unexecuted | — | — | Failed at RC5, passed at RC6 | — | — | C22-RC6 @ dc6ab38e | F-C22-026 | Run as ADMIN |
+| L-G3 | Starting state and immutable builds | G3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
+| L-G4 | Parties and temporal membership | G4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
+| L-G5 | One coherent character record | G5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A, OBSERVER |
+| L-G6 | Relationships between records | G6 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e; C22-RC31 @ bff4a34c | — | Run as GM, PLAYER-A; S02-T38, [journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns): restore with reason passed; the step was Blocked before |
+| L-G7 | Organization members and offices | G7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e; C22-RC31 @ bff4a34c | — | Run as GM, PLAYER-A; S02-T38, [journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns): rerun passed, latest recorded status and effective time |
+| L-H1 | Schedule both sessions and prepare Session 1's participants | H1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
+| L-H2 | Staged navigation of the Run page | H2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e; C22-RC24 @ 24eea8ab | F-C22-022 | Run as GM; S02-T29 rerun at C22-RC24, journeys 3.8: after S02-T25, leaving with typed input asks; section and stage changes do not |
+| L-H3 | The quest: Recover the Lost Ledger | H3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
+| L-H4 | Knowledge claims, review and publication | H4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | F-C22-028 | Run as GM, PLAYER-A; Guide step 8 corrected in S02-T24: detach asks no confirmation |
+| L-H5 | The dungeon: The Cellar Vaults | H5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
+| L-H6 | A route between Hollowmere and The Archive | H6 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
+| L-H7 | Item definitions | H7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
+| L-H8 | Item instances: Brass Token and Tide Charm | H8 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
+| L-H9 | NPC portrayal for Archivist Sella | H9 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
+| L-H10 | Prepare the Vault dispute encounter | H10 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM |
+| L-H11 | Provenance across typed records | H11 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | F-C22-028 | Run as GM, PLAYER-A; Guide corrected in S02-T24: detach asks no confirmation |
+| L-I1 | Start the session; the log; the world-time bar | I1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC6 @ dc6ab38e | — | Run as GM, PLAYER-A |
+| L-I2 | Record a manual event, void it, correct another | I2 | see task | Unexecuted | — | — | Failed at RC6, passed at RC7 | — | — | C22-RC7 @ 779c9233 | F-C22-029 | Run as GM, PLAYER-A |
+| L-I3 | Advance the clock with a cause and a member-safe explanation | I3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC7 @ 779c9233 | — | Run as GM, PLAYER-A, OBSERVER |
+| L-I4 | Travel for individuals and the whole party | I4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC7 @ 779c9233 | — | Run as GM |
+| L-I5 | Quest runtime | I5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC7 @ 779c9233 | — | Run as GM, PLAYER-A |
+| L-I6 | Knowledge: reveal, learn, tell, believe, make public | I6 | see task | Unexecuted | — | — | Passed (steps 1–3 at RC7, 4–6 at RC8) | — | — | C22-RC8 @ 28c1a8c4 | F-C22-030 | Run as GM, PLAYER-A, PLAYER-B |
+| L-I7 | Dungeon runtime | I7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC8 @ 28c1a8c4 | — | Run as GM, PLAYER-A |
+| L-I8 | Items in play: award, equip, transfer, custody, quantity, attunement | I8 | see task | Unexecuted | — | — | Passed (steps at RC8, event wording at RC9) | — | — | C22-RC9 @ b97ae6eb | F-C22-031 | Run as GM, PLAYER-A, PLAYER-B |
+| L-I9 | NPC runtime: hit points, condition, location, resources | I9 | see task | Unexecuted | — | — | Passed with administrative setup | — | — | C22-RC11 @ b29dafd9; C22-RC24 @ 24eea8ab | F-C22-032 | Run as GM, PLAYER-A; S02-T29 rerun at C22-RC24, journeys 3.8: tracked resource set up by `track_character_resource` (no route); spend and restore passed; equivalence open (D-12) |
+| L-I10 | Run, finish, discard and abort encounters | I10 | see task | Unexecuted | — | — | Passed | — | — | C22-RC11 @ b29dafd9 | — | Run as GM |
+| L-I11 | Review the session, then end it | I11 | see task | Unexecuted | — | — | Passed (walk at RC11, status at RC12) | — | — | C22-RC12 @ 7a681faa | F-C22-033 | Run as GM |
+| L-J1 | The completed session is read-only; archive and restore it | J1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa | — | Run as GM, PLAYER-A |
+| L-J2 | Member-safe session roster | J2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa | — | Run as PLAYER-A, PLAYER-B, OBSERVER |
+| L-J3 | Knowledge as a player and as the observer | J3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa | — | Run as PLAYER-A, PLAYER-B, OBSERVER |
+| L-J4 | World browse, counts and navigation state | J4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa | — | Run as GM, PLAYER-A |
+| L-J5 | Member preview | J5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC12 @ 7a681faa; C22-RC24 @ 24eea8ab | F-C22-034 | Run as ADMIN (guide says GM), PLAYER-A; Guide corrected in S02-T24: the previewer is the campaign owner; the GM refusal is to be checked (T29); S02-T29 rerun at C22-RC24, journeys 3.8: GM (`ak.gm`) refused (403), Campaign Owner allowed |
+| L-J6 | Revision history and comparison | J6 | see task | Unexecuted | — | — | Failed at RC12, passed at RC13 | — | — | C22-RC13 @ 82a86dae | F-C22-035 | Run as GM, PLAYER-A |
+| L-J7 | Review queue and the general lifecycle | J7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae; C22-RC31 @ bff4a34c | F-C22-036 | Run as GM, PLAYER-A; S02-T38, [journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns): replacement links passed; the step was Blocked before |
+| L-J8 | Privacy sweep: UI and returned data, plus read-only database corroboration | J8 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae; C22-RC24 @ 24eea8ab | — | Run as PLAYER-A, PLAYER-B, OBSERVER, ADMIN; S02-T29 rerun at C22-RC24, journeys 3.8: Player A inside the branch campaign, 0 marker hits |
+| L-J9 | The plain-player denial matrix | J9 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae; C22-RC24 @ 24eea8ab | — | Run as PLAYER-A, OBSERVER, signed out; S02-T29 rerun at C22-RC24, journeys 3.8: Player A inside the branch campaign: GM event view and preview refused |
+| L-K1 | Archived and superseded places, and what a player can still reach | K1 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae; C22-RC31 @ bff4a34c | F-C22-036 | Run as GM, PLAYER-A; S02-T38, [journeys 3.9](p15-c22-s02-journeys.md#39-s02-t38-reruns): replacement link passed; the step was Blocked before |
+| L-K2 | Archive, restore and supersede a claim; archive browse | K2 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as GM, PLAYER-A |
+| L-K3 | Branch the timeline; the second campaign; denial against a foreign campaign | K3 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae; C22-RC24 @ 24eea8ab | F-C22-037 | Run as ADMIN, PLAYER-A; S02-T29 rerun at C22-RC24, journeys 3.8: after S02-T26 to T28, pre-branch parent narrative events inherited read-only; post-branch absent |
+| L-K4 | Archive guards and restore | K4 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as ADMIN, PLAYER-A |
+| L-K5 | Validation, stale writes and uncertain retries | K5 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as GM, ADMIN |
+| L-K6 | CSRF, signed-out writes and authority revoked mid-edit | K6 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as GM, ADMIN |
+| L-K7 | Prepare Session 2, including the "undiscovered participant" variant | K7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | Run as GM, ADMIN, PLAYER-A, PLAYER-B |
+| L-K8 | Targeted claim grants and preview agreement | K8 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae; C22-RC24 @ 24eea8ab | F-C22-034 | Run as ADMIN (guide says GM), OBSERVER, PLAYER-A; Guide corrected in S02-T24: the previews are the campaign owner's; the GM refusal is to be checked (T29); S02-T29 rerun at C22-RC24, journeys 3.8: GM (`ak.gm`) refused (403), Campaign Owner allowed |
+| L-L1 | Assign, replace and revoke control | L1 | see task | Unexecuted | — | Passed | — | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-L2 | Delegate assign-control to an assistant GM | L2 | see task | Unexecuted | — | Passed | — | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-L3 | Controller player profile | L3 | see task | Unexecuted | — | Passed | — | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-L4 | A fresh character and authoring delegation | L4 | see task | Unexecuted | — | Passed | — | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-L5 | Build scope, player-character portrayal and legacy routes | L5 | see task | Unexecuted | — | Passed | Passed | — | — | C22-RC13 @ 82a86dae | — | New in C22. Run as ADMIN, GM, PLAYER-A |
+| L-L6 | Campaign isolation of mechanical state | L6 | see task | Unexecuted | — | Passed | Passed | — | — | C22-RC13 @ 82a86dae | — | New in C22. Run as ADMIN, GM |
+| L-L7 | Controller hit points and temporary hit points | L7 | see task | Unexecuted | — | — | Passed | — | — | C22-RC13 @ 82a86dae | — | New in C22. Run as PLAYER-A, GM |
+| L-L8 | Self-manageable conditions and resources | L8 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-L9 | Controller equipment and attunement | L9 | see task | Unexecuted | — | — | Passed | — | — | C22-RC14 @ 738511bd | — | New in C22. Run as PLAYER-A, GM |
+| L-L10 | Revoke a controller mid-use | L10 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-L11 | Events across campaigns | L11 | see task | Unexecuted | — | Passed | Passed | — | — | C22-RC13 @ 82a86dae; C22-RC24 @ 24eea8ab | — | New in C22. Run as GM; S02-T29 rerun at C22-RC24, journeys 3.8: unchanged after S02-T26 to T28 |
+| L-L12 | Rediscover unpublished Knowledge and return | L12 | see task | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-M1a | Knowledge read recovery: V-FEAT-01 | M1.a | gm | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-M1b | Knowledge read recovery: V-FEAT-12 | M1.b | gm | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-M1c | Knowledge read recovery: V-FEAT-13 | M1.c | gm | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | F-C22-024 (fixed) | New in C22 |
+| L-M1d | Knowledge read recovery: V-FEAT-14 | M1.d | gm | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | New in C22 |
+| L-M1e | Knowledge read recovery: V-FEAT-15 | M1.e | gm | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | — | New in C22; real denial by removing canon.edit, simulated variants recorded separately |
+| L-M1f | Knowledge read recovery: V-FEAT-16 | M1.f | gm | Unexecuted | — | — | Passed (simulated) | — | — | C22-RC5 @ fbb01462 | — | New in C22; simulated client recovery only; real party boundary on V-ACC-04; record T and join < T (guide M1 membership timing) |
+| L-M1g | Knowledge read recovery: V-FEAT-17 | M1.g | gm | Unexecuted | — | — | Passed | — | — | C22-RC5 @ fbb01462 | F-C22-025 | New in C22; impact set includes CampaignKnowledgeDetailPage |
+| L-M2a | Startup preference recovery: V-FEAT-02 | M2.a | player_a, player_b | Unexecuted | — | — | Passed | — | — | C22-RC4 @ d63fc73b | — | New in C22 |
+| L-M2b | Startup preference recovery: V-FEAT-18 | M2.b | player_a, player_b | Unexecuted | — | — | Passed | — | — | C22-RC4 @ d63fc73b | — | New in C22 |
+| L-M2c | Startup preference recovery: V-FEAT-19 | M2.c | player_a, player_b | Unexecuted | — | — | Passed except one case | — | — | C22-RC4 @ d63fc73b | — | New in C22 |
+| L-M2d | Startup preference recovery: V-FEAT-20 | M2.d | player_a, player_b | Unexecuted | — | — | Passed | — | — | C22-RC4 @ d63fc73b | — | New in C22; orders 1 and 2 both required; A4 unit test is separate J evidence |
+| L-M2e | Startup preference recovery: V-FEAT-21 | M2.e | player_a, player_b | Unexecuted | — | — | Passed | — | — | C22-RC4 @ d63fc73b | — | New in C22 |
+| L-M2f | Startup preference recovery: V-FEAT-22 | M2.f | player_a, player_b | Unexecuted | — | — | Passed | — | — | C22-RC4 @ d63fc73b | F-C22-023 (fixed) | New in C22 |
+| L-M3a | Worlds filter: V-FEAT-07 | M3.a | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+| L-M3b | Worlds filter: V-FEAT-23 | M3.b | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+| L-M3c | Worlds filter: V-FEAT-24 | M3.c | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+| L-M3d | Worlds filter: V-FEAT-25 | M3.d | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+| L-M3e | Worlds filter: V-FEAT-26 | M3.e | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+| L-M3f | Worlds filter: V-FEAT-27 | M3.f | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+| L-M3g | Worlds filter: V-FEAT-28 | M3.g | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+| L-M3h | Worlds filter: V-FEAT-29 | M3.h | observer, admin | Unexecuted | — | — | Passed | — | — | C22-RC3 @ 225c1fb9 | — | New in C22 |
+
+**C22 completion pass (2026-12-13).** L-M2a to L-M2f and L-M3a to L-M3h were run again as scripted checks on the C22-RC14 executable tree (`738511bd`) and matched the results above, which keep their own candidates. Checklist rows outside the guide tasks are in the [validation record](p15-c22-validation-record.md#315-s02-completion-pass-sonnet-2026-12-13). No human result is recorded by either.
+
 ## Run header (fill in at the start of the human run)
 
 | Field | Value |
@@ -211,7 +346,7 @@ These were executed during CP-11 preparation on `9ab549ddbc78cb9b5c1aac9c99f3a96
 | 31.browse | TC-31: Archive browse Active/Archived/All, eligibility, paging (CP-7) | K2 | gm, player_a | Unexecuted | — | — | — | — | — | — | — | — | |
 | 31.archived-direct | TC-31: Archived claim direct read by audience member (DR-1) | K2 | player_a | Unexecuted | — | — | — | — | — | — | — | — | |
 | 31.supersede | TC-31: Supersede, replacement inherits no knowers | K2 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
-| 38.resource-positive | TC-38: Positive NPC resource adjustment (no supported fixture) — expected Blocked | I9 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
+| 38.resource-positive | TC-38: Positive NPC resource adjustment (tracking begins only by the internal command, OD-C18-1 (a)) — Blocked without it | I9 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
 | 38.resource-refusal | TC-38: Missing tracked-resource refusal | I9 | gm | Unexecuted | — | — | — | — | — | — | — | — | |
 | 38.move | TC-38: NPC move to a place (Task I9 step; scripted run could not select a place) | I9 | gm | Unexecuted | — | scripted: not exercised | — | — | — | — | — | — | |
 | 22.record-archive-restore | Op 22: archive then restore a published World record through Publication (supplemental scenario S-1, environment document §11.3; scripted run could not reach the Archive action) | S-1 | admin / gm | Unexecuted | — | scripted: not exercised | — | — | — | — | — | — | |

@@ -6,6 +6,8 @@ Use the [work register](work-register.md) for current disposition. Dated instruc
 
 > **Status: every task and variant below starts UNEXECUTED.** This guide is a test specification, not evidence. Nothing here has been passed by a human. Automated and scripted results are recorded separately in the [results ledger](acceptance-ledger.md) and never change a human result. Historical markings in [PHASE14_15_MANUAL_TESTING.md (historical)](https://github.com/NemesisGhost/dnd_ai/blob/53416d5/docs/PHASE14_15_MANUAL_TESTING.md) are preserved and are **not** fresh passes.
 
+> **C22 reconciliation (P15-C22-S01-T02, 2026-12-12).** This guide now also serves the C22 run on candidate `C22-RC1`. Tasks K3 and K7 were corrected to accepted contracts, K1 and K2 cite the approved published-history rule, G6, G7, E4, H2, I9, J7 and K1 carry the owner's C22 decisions of 2026-12-13, and section L adds the behaviors delivered by C11 to C21. The code, schema and database names in the header above and in the environment document are the CP-11 baseline; C22 runs on a task-owned disposable stack ([C22 plan](p15-c22-release-verification-plan.md#7-slices-and-tasks)). No task here has been run for C22.
+
 Companion documents (all under `docs/`):
 
 | Document | Use |
@@ -25,7 +27,7 @@ The journey is chronological, not TC-numbered. Original identifiers (TC-01–58,
 
 ## 2. Ground rules
 
-1. **Use the UI.** Every routine step is done in the portal. Where a supported step has no UI, the task says **API-ONLY** and explains the gap (only TC-58's claim-target grants and TC-48's replay checks need it).
+1. **Use the UI.** Every routine step is done in the portal. Where a supported step has no UI, the task says **API-ONLY** and explains the gap (TC-58's claim-target grants, TC-48's replay checks, and in section L the control-assignment, assign-control delegation, player-profile, authoring-delegation, build-scope and character-portrayal steps).
 2. **Do not seed through SQL or scripts.** Nothing in this journey is created with SQL, `setup_*` scripts, importers or the AI provider. Read-only database inspection is allowed where a task asks for it and is *corroboration*, not proof that the UI passed.
 3. **Passwords.** You (the owner) hold the existing passwords. Nothing in this guide, the ledger or the evidence may contain a password, activation/reset link, cookie, CSRF value or authorization header. Do not reset any account's password to make this easier; if you must, record that fact as a deviation.
 4. **Never test against the owner's dev servers.** Only `http://127.0.0.1:5174` (portal) and `http://127.0.0.1:8001` (API). Do not use `localhost`.
@@ -311,6 +313,7 @@ Each task lists: **Goal**; **Account** (window and the layer of authority being 
   3. **Non-disclosure of the lookup.** With the same control look up `disabled` and `nobody.here`. Expect the **same** neutral result ("No eligible account found for that login name.") for both — it must not reveal that `disabled` exists or is inactive. Then look up `gm` (already a member): same neutral result.
   4. **Assign roles** on the Access page for each membership: `gm` → **GM**; `player_a` → **Player**; `player_b` → **Player**; `observer` → **Observer**. Record each membership id in the Record register (do not record invitation material).
   5. ⟲ each invitee: reload **Campaigns** and open the campaign. Compare against Expect.
+- **C22 (decision D-4):** while the one-time link is on screen, or an issue is unanswered, leaving the Invitations page asks first; **Dismiss token** ends the question. A lost answer says the portal cannot tell whether the invitation was issued and points to the outstanding list. After a reload a second issue can create a second invitation: that is the recorded risk, not a failure of this task.
 - **Expect:** Invitation acceptance and adding a member give membership only; the role makes the difference. GM sees campaign authoring links; Players see player projections and no authoring; Observer sees read access with no character selector choices and no authoring. Nobody has a character perspective yet.
 - **Compare (four layers together):** GM now has campaign role GM + world roles Editor/Reviewer but **only** the Player system role → still no New world, no Platform accounts, no campaign **creation**.
 - **Creates → later:** memberships; role assignments; G2 adds character relationships.
@@ -376,8 +379,8 @@ All authoring is done as **⟲ GM** unless stated. World records live in the cam
 - **Steps:**
   1. For every non-dungeon category the form offers beyond region/settlement/building, create `Saltmarch <category>` with required subtype fields filled from offered options; select a valid published parent where applicable; save as draft; edit the summary; reload. Record each category + URL.
   2. In a draft hierarchy try to make a place its own parent; try to reparent an ancestor beneath its descendant.
-  3. Try to archive `Hollowmere` while The Archive still depends on it.
-- **Expect:** All ten supported categories have a working create/edit and correct subtype fields. Cycles are excluded or refused with a reason; hierarchy unchanged. Archiving a parent with live dependents is refused with a stated reason.
+  3. Archive `Hollowmere` while The Archive still names it as its parent; open The Archive; then restore Hollowmere.
+- **Expect:** All ten supported categories have a working create/edit and correct subtype fields. Cycles are excluded or refused with a reason; hierarchy unchanged. Archiving a parent whose children are still active is allowed: archiving checks only the preconditions [ADR 0015](../adr/0015-typed-world-content-authoring.md) item 5 names (for a place, none), and an existing reference to a later-archived record is preserved (item 6; [entity lifecycle §12](../ENTITY_LIFECYCLE.md#12-archival)), so The Archive keeps its parent. Restoring needs a reason. (C22 correction, S02-T24: this task formerly expected the archive to be refused; [F2 in the C22 journeys](p15-c22-s02-journeys.md#35-sections-a-to-k).)
 - **Creates → later:** drafts that fill the Review queue (J4).
 - **Refs:** TC-16.4–5. **Ledger:** L-F2.
 
@@ -414,7 +417,7 @@ All authoring is done as **⟲ GM** unless stated. World records live in the cam
 - **Account:** GM (player-character identity is the campaign-GM exception). **Start:** Characters → New character → PC.
 - **Steps:** `Mara Voss` and `Tobin Reed`: Human/Medium, origin Hollowmere; save, submit, approve, publish each. Record ids.
 - **Expect:** Both published and visible to GM. No player has a perspective on either yet.
-- **Compare:** Open each as ⟲ PLAYER-A: published character page is visible as a discoverable character without full-sheet access.
+- **Compare:** Open each as ⟲ PLAYER-A: with no relationship or revelation yet, the character is unavailable and no sheet or GM background is shown. A revelation later makes a character discoverable as its released public profile only, without sheet access. (Corrected 2026-12-14; the earlier wording expected visibility with no source.)
 - **Refs:** TC-18.2 · plan §5 (PC exception: GM can create/publish PC). **Ledger:** L-G1.
 
 ### Task G2 — Link each player to their character
@@ -479,12 +482,14 @@ All authoring is done as **⟲ GM** unless stated. World records live in the cam
   6. ⟲ PLAYER-A: open the same records and relationships; search the response for the marker.
 - **Expect:** Five kernel kinds save typed fields and roles atomically; wrong role shapes are excluded or refused; archived relationships take no new reaction changes; the player sees no private interpretation and no GM controls.
 - **Refs:** TC-35. **Ledger:** L-G6.
+- **C22 (decision D-2):** Restore opens a confirmation dialog that requires a reason, and the restore audit keeps it ([plan section 6.7](p15-c22-release-verification-plan.md#67-owner-decisions-recorded-and-the-remaining-s02-plan-2026-12-13)). A blank reason is refused; cancel restores nothing.
 
 ### Task G7 — Organization members and offices
 - **Goal:** Public roster vs hidden membership; status is event-backed.
 - **Account:** GM. **Start:** Hollowmere Council → **Members and offices**.
 - **Steps:** Add Archivist Sella: office `Keeper`, rank `Senior`, Known to public **Yes**. Add Tobin Reed with Known to public **No**. Edit Sella's office/rank in the relationship editor; save. Set a different offered operational status at T2; read its event. ⟲ PLAYER-A: read the roster and status. ⟲ GM: end Tobin's membership at a valid later time; compare current vs historical roster.
 - **Expect:** Public office/rank are in the player's roster; Tobin (not public) is absent and absent from the response; status is a timeline-state event, not a definition status overwrite; history stays coherent; archived targets cannot receive new memberships.
+- **C22 (decision D-3):** the Members and offices card says **Latest recorded status** with its effective world time, and "takes effect at …" instead when that time is after the campaign clock. It is the latest recording, not the status at the clock: a later recording with an earlier effective time replaces it. Record a status dated after the clock once to see the note.
 - **Refs:** TC-36. **Ledger:** L-G7.
 
 ---
@@ -515,6 +520,7 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
   2. Type a draft Session log entry and GM notes, select Travel choices, an Award recipient and a half-entered Advance time. Switch sections and stages and come back.
   3. Browser Back/Forward; reload `?section=travel`; open `?section=bogus`; follow each breadcrumb link.
 - **Expect:** Exactly one section visible at a time with its heading; unsaved inputs survive section changes and Back/Forward; reload selects the requested valid section; an invalid section resolves to the default without an extra Back entry; breadcrumb Sessions → Session 1 → Run session works; the roster section is present on Prepare.
+- **C22 (decision D-11b, and F-C22-022 and F-C22-025):** leaving the Run page (another route, a reload) with typed input the server does not hold asks first; input the server confirmed does not ask. While a log entry or journey has no answer yet, the question says it "may not have been saved". Keyboard, focus and 200% and 400% zoom of the Run page remain the human session's.
 - **Refs:** TC-23 · CP-3. **Ledger:** L-H2.
 
 ### Task H3 — The quest: Recover the Lost Ledger
@@ -528,6 +534,7 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
   5. Add Archivist Sella as a participant (offered role); add outcome code `success`, name `Ledger recovered`, an offered category, reward kind Other `A council favour`. Edit the outcome; remove and re-add the reward.
   6. Submit, approve and publish. ⟲ PLAYER-A: open the quest and inspect the response.
 - **Expect:** Order and metadata persist; the cycle is rejected and the valid dependency stays; references are published/authorized; publishing with missing required parts fails with an actionable explanation. The player response omits the GM notes and the GM-only objective; defining the quest activates nothing and awards nothing.
+- **C22 (decision D-11a):** the GM's quest list has no party selector; quest progress offers Everyone and each associated party, and players get a party selector. This is the accepted arrangement.
 - **Refs:** TC-26. **Ledger:** L-H3.
 
 ### Task H4 — Knowledge claims, review and publication
@@ -541,8 +548,8 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
   5. Make one unsaved edit, then **submit for review** — read the warning about the unapplied edit; discard it; read the summary in Review claim; approve; publish in Publication.
   6. Create draft location `The Hidden Quay` and a claim `The hidden quay exists.` about it; submit and approve the claim; try Publication — read the blocker; follow **Publish its subject first**; publish the location (submit/approve/publish); return and publish the claim.
   7. Create `Rejected claim`; submit; reject with a reason; **Return to draft** and edit it.
-  8. On K1's **Sources**: write and attach a source (offered type, title `Archive ledger page`, reference `GM-SOURCE-ONLY`) with Network open; check the `.create` and `.attach` idempotency keys differ; follow **View provenance**; start typing a second source, try to leave (cancel, then discard); detach with confirmation; reattach from the picker.
-- **Expect:** One guided claim page handles Prepare / Review & publish / Use in play; only the current section shows. Save is enabled only for changes; navigation and reload guards are real browser behaviour. The unpublished-subject blocker names the real cause and links the subject. Publishing a claim never requires a source and tells no audience. Sources change without changing the claim's definition version.
+  8. On K1's **Sources**: write and attach a source (offered type, title `Archive ledger page`, reference `GM-SOURCE-ONLY`) with Network open; check the `.create` and `.attach` idempotency keys differ; follow **View provenance**; start typing a second source, try to leave (cancel, then discard); detach (it applies at once, with no confirmation); reattach from the picker.
+- **Expect:** One guided claim page handles Prepare / Review & publish / Use in play; only the current section shows. Save is enabled only for changes; navigation and reload guards are real browser behaviour. The unpublished-subject blocker names the real cause and links the subject. Publishing a claim never requires a source and tells no audience. Sources change without changing the claim's definition version. Detaching asks no confirmation: it is reversible and keeps its history, and the confirmation rule covers archive, restore, reactivate, delete draft and supersede ([portal behavior](../reference/portal-behavior.md), "Confirmation"; C22 correction, S02-T24, [F-C22-028](p15-c22-validation-record.md#f-c22-028)).
 - **Compare:** ⟲ PLAYER-A: K1 is visible only after publication; the source reference text appears nowhere.
 - **Creates → later:** K1 (revealed in I6), claim 2 (archived/superseded in K2), Sources demo.
 - **Refs:** TC-28 · TC-29 · TC-32. **Ledger:** L-H4.
@@ -602,7 +609,7 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
 ### Task H11 — Provenance across typed records
 - **Goal:** One source attached to many records; provenance shown; GM-only.
 - **Account:** GM. **Start:** The Archive → **Sources**.
-- **Steps:** Write and attach source `Field notes` (offered type, reference `GM-PROVENANCE-ONLY`); record its id. Attach the same source to Hollowmere Council, Faith of the Tide, Archivist Sella, the quest, The Cellar Vaults and Tide Charm; open each **View provenance** and follow its links. Try attaching twice to The Archive; detach with confirmation; inspect provenance; reattach. On a draft record verify Sources, then approve/publish and confirm the attachment survives. Compare the record's row version before/after attaching. ⟲ PLAYER-A: type a captured provenance URL; inspect ordinary record responses.
+- **Steps:** Write and attach source `Field notes` (offered type, reference `GM-PROVENANCE-ONLY`); record its id. Attach the same source to Hollowmere Council, Faith of the Tide, Archivist Sella, the quest, The Cellar Vaults and Tide Charm; open each **View provenance** and follow its links. Try attaching twice to The Archive; detach (no confirmation; see H4); inspect provenance; reattach. On a draft record verify Sources, then approve/publish and confirm the attachment survives. Compare the record's row version before/after attaching. ⟲ PLAYER-A: type a captured provenance URL; inspect ordinary record responses.
 - **Expect:** Sources attach to the correct entity; duplicate attachment is explained; attach/detach does not revise the definition or invalidate approval; players cannot open provenance/history and get no reference text.
 - **Refs:** TC-45. **Ledger:** L-H11.
 
@@ -710,9 +717,9 @@ All as **⟲ GM** unless noted. Nothing here starts the session.
 ### Task I9 — NPC runtime: hit points, condition, location, resources
 - **Goal:** Tracked state commands with causal events.
 - **Account:** GM. **Start:** Archivist Sella's World page → **Run this NPC**.
-- **Steps:** HP change `-3` (expect 17); add an offered condition with source `Salt rot`; remove it; move to Hollowmere at an available time. Open **Resources**: expect "None tracked"; select an offered resource and try Change `-1`: refused (no tracked row), state unchanged. Do **not** claim a positive resource pass. ⟲ PLAYER-A: try the NPC controls and her portrayal address.
-- **Expect:** HP becomes 17 with a causal event; condition/location operations succeed; the missing-resource refusal is explained and nothing is initialized by adjustment; players cannot operate NPC controls. The positive NPC resource spend/restore variant is **Blocked** (no supported pre-tracked NPC fixture) unless the owner supplies one.
-- **Refs:** TC-38.3–4. **Ledger:** L-I9; 38.resource-refusal, 38.resource-positive (expected Blocked).
+- **Steps:** HP change `-3` (expect 17); add an offered condition with source `Salt rot`; remove it; move to Hollowmere at an available time. Open **Resources**: expect "None tracked"; select an offered resource and try Change `-1`: refused (no tracked row), state unchanged. ⟲ PLAYER-A: try the NPC controls and her portrayal address.
+- **Expect:** HP becomes 17 with a causal event; condition/location operations succeed; the missing-resource refusal is explained and nothing is initialized by adjustment; players cannot operate NPC controls. The positive NPC resource spend/restore variant needs a tracked row, which no route creates: under [OD-C18-1 option (a)](p15-c18-conditions-resources-cutover-plan.md#103-owner-decision-od-c18-1-recorded-option-a-2026-12-07) only the internal command `track_character_resource` begins tracking. Run it only where an operator has begun tracking that way and recorded it; otherwise the variant is **Blocked**. Never insert a row by SQL.
+- **Refs:** TC-38.3–4. **Ledger:** L-I9; 38.resource-refusal, 38.resource-positive (Blocked unless tracking was begun as above).
 
 ### Task I10 — Run, finish, discard and abort encounters
 - **Goal:** Vault dispute completes; two disposable encounters end other ways.
@@ -774,9 +781,9 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
 
 ### Task J5 — Member preview
 - **Goal:** The GM sees exactly what a member sees.
-- **Account:** GM, with PLAYER-A open for comparison. **Start:** Knowledge → **Member preview**.
-- **Steps:** Open Member preview before choosing anyone (no Knowledge request). Choose Player A, then Mara, no party filter. Compare *Known*, *Rumors*, *Character private*, *Public only*, search and details with Player A's own pages and requests using identical filters. Choose The Lantern-Bearers; open a claim; Back; reload; change the preview member to Observer. Edit the URL to an unknown member id; then Player A with Tobin's character; then a party without a usable character. **Return to Knowledge**. ⟲ PLAYER-A: type `/app/<C>/knowledge/member-preview`.
-- **Expect:** Before selection there is only the member-choice state and no Knowledge request; the banner names the subject and explains read-only preview; only the subject's own perspectives are offered; results match the member's own projection, never GM authority; changing the member clears old claims at once; invalid combinations show a safe error without a Knowledge request; Player A is refused at the preview address and makes no preview request.
+- **Account:** ADMIN (the campaign owner), with PLAYER-A open for comparison; then GM for the refusal. **Start:** Knowledge → **Member preview**.
+- **Steps:** Open Member preview before choosing anyone (no Knowledge request). Choose Player A, then Mara, no party filter. Compare *Known*, *Rumors*, *Character private*, *Public only*, search and details with Player A's own pages and requests using identical filters. Choose The Lantern-Bearers; open a claim; Back; reload; change the preview member to Observer. Edit the URL to an unknown member id; then Player A with Tobin's character; then a party without a usable character. **Return to Knowledge**. ⟲ PLAYER-A: type `/app/<C>/knowledge/member-preview`. ⟲ GM: type the same address.
+- **Expect:** Before selection there is only the member-choice state and no Knowledge request; the banner names the subject and explains read-only preview; only the subject's own perspectives are offered; results match the member's own projection, never GM authority; changing the member clears old claims at once; invalid combinations show a safe error without a Knowledge request; Player A is refused at the preview address and makes no preview request. The preview needs `access.manage`, which the Campaign Owner role holds and the GM role does not ([access control §3r](../api/ACCESS_CONTROL.md#3r-per-resource-audience-preview-delivered-checkpoint-15)), so the GM is refused like any member without it. (C22 correction, S02-T24: this task formerly named the GM as the previewer; [F-C22-034](p15-c22-validation-record.md#f-c22-034).)
 - **Refs:** TC-09. **Ledger:** L-J5.
 
 ### Task J6 — Revision history and comparison
@@ -797,6 +804,7 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
   5. Exercise category/status/search filters and **Load more** when available.
   6. ⟲ PLAYER-A: no Review navigation; type `/app/<C>/review`.
 - **Expect:** Queue counts and results agree with server state; every confirmation is clear and cancel changes nothing; supersession/archive preserve records and history; physical deletion is limited to the eligible draft and returns to a valid list; the player sees no review/lifecycle management and no draft content.
+- **C22 (decision D-9):** "follow the replacement link" applies to places, organizations and religions, on their reader and in the editors' Publication section; the link appears only when the reader may open the replacement. The item and character readers show none.
 - **Refs:** TC-47. **Ledger:** L-J7.
 
 ### Task J8 — Privacy sweep: UI and returned data, plus read-only database corroboration
@@ -842,7 +850,9 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
 - **Account:** GM, then PLAYER-A.
 - **Steps:** Create and publish `Old Pier` and `New Pier`; supersede Old Pier with New Pier. Create and publish `Sunken Reef`, and an organization `Reef Watch` with headquarters Sunken Reef, published. Create draft `Harbor Draft`. Archive Sunken Reef with a reason. ⟲ PLAYER-A: (a) open `Harbor Draft` by its URL; (b) open Sunken Reef from Reef Watch's headquarters link and by its prior URL; (c) open Old Pier (superseded) and follow its replacement; (d) look for archived records in World browse and try `lifecycle=archived`/archive browsing. Compare (a) with `00000000-0000-4000-8000-000000000001`.
 - **Expect (amended expectation):** The **draft** is the same not-available response as a missing id with no title/summary flash. The **archived and superseded published** records remain readable *by reference where already visible* (Reef via Reef Watch; Old Pier with its replacement link) as read-only history; they do not appear in ordinary lists or archive browsing for a player. Admin sees true statuses.
+- **C22 (decision D-9):** Old Pier's reader says "Replaced by" with a link to New Pier for anyone who may open New Pier.
 - **Refs:** TC-10 (**amended per DR-1**) · TC-31 (archived claims, in K2) · NV scenarios. **Ledger:** L-K1; 10.draft, 10.archived.
+- **Source of the amended expectation:** DR-1 in the [work register](work-register.md) (keep [entity lifecycle §3.3](../ENTITY_LIFECYCLE.md#33-read-side-visibility): published history stays readable by reference). Records [first-history](work-register.md#first-history).
 
 ### Task K2 — Archive, restore and supersede a claim; archive browse
 - **Goal:** Knowledge survives archive; replacement does not inherit knowers.
@@ -856,6 +866,7 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
   6. In Knowledge use the **Active / Archived / All** filter: Archived lists archived claims; All adds superseded; drafts never appear. ⟲ PLAYER-A: `lifecycle=archived|all` is refused (403) and no archive filter is offered.
 - **Expect:** Archive keeps recorded knowledge but offers no new learn/belief writes; Restore is prominent and requires its reason; the superseded claim links its replacement and text-only details; the replacement does not inherit knowers; archive browse eligibility is GM with private-read authority only.
 - **Refs:** TC-31 (amended per DR-1) · CP-7 (DR-5). **Ledger:** L-K2; 31.browse, 31.archived-direct, 31.supersede.
+- **Source of the amended expectation:** DR-1 and DR-5 in the [work register](work-register.md); [entity lifecycle §3.3](../ENTITY_LIFECYCLE.md#33-read-side-visibility). Records [first-history](work-register.md#first-history).
 
 ### Task K3 — Branch the timeline; the second campaign; denial against a foreign campaign
 - **Goal:** Branch lineage is fixed; later parent events never leak.
@@ -868,7 +879,7 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
   4. ADMIN: advance Branch Campaign's clock independently to a later time; compare both clocks.
   5. Inspect branch party memberships before creating any; inspect timeline edit fields for lineage/branch-point controls.
   6. ⟲ PLAYER-A: type `/app/<BranchCampaignId>/home` and a nonexistent campaign id; repeat the J9 routes against the branch campaign id.
-- **Expect:** Lineage is fixed; effective clock/build/state obey the branch point and exclude later parent changes; the post-branch parent event is absent and its branch-scoped URL is non-disclosing; branch clock writes never move the parent clock; party memberships start empty on the branch (do not fail the case for unimplemented inheritance); Player A cannot enter the branch campaign and gets the same response as for a nonexistent campaign.
+- **Expect:** Lineage is fixed; the effective clock obeys the branch point and excludes later parent changes; the branch campaign has **no mechanical state** (starting state, hit points, active build, conditions, resources, items) until it is initialized in that campaign, and reads none from the parent ([ADR 0021 §3.4](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md), [access control §3ac](../api/ACCESS_CONTROL.md)); (C22 correction: this task formerly expected build and state to follow the branch point) the post-branch parent event is absent and its branch-scoped URL is non-disclosing; branch clock writes never move the parent clock; party memberships start empty on the branch (do not fail the case for unimplemented inheritance); Player A cannot enter the branch campaign and gets the same response as for a nonexistent campaign.
 - **Refs:** TC-52 · TC-49.3 (foreign/nonexistent campaign) · SR-M6 (hosting). **Ledger:** L-K3; 10.cross-scope, 49.foreign.
 
 ### Task K4 — Archive guards and restore
@@ -911,9 +922,9 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
 - **Account:** GM; ADMIN for the API-only grant.
 - **Steps:**
   1. GM: create and publish NPC `Quiet Courier`. Open Session 2 → **Run** → Prepare → Participants: add Mara (Player character), Tobin (Player character), Archivist Sella (NPC), Quiet Courier (NPC).
-  2. **API-ONLY (documented UI gap — the Access UI creates only character allow grants):** ⟲ ADMIN POST `/api/campaigns/<C>/resource-grants` with `{"character_id":"<courier id>","capability_code":"campaign.view","effect":"deny","grantee_campaign_membership_id":"<Player A membership id>","reason":"Roster check"}`, current CSRF header, fresh `Idempotency-Key` (same private-capture procedure as K5 and K8). If the API refuses `character_id` for this capability, retry with `entity_id` and record which field worked; if neither works record the variant Blocked.
+  2. ⟲ ADMIN: **Access** → add a resource grant for Player A's membership → choose **Character** Quiet Courier, **What to deny** the view (whole-character) option, tick the confirmation and submit. (C22 correction: this step was API-ONLY before the character-deny control of [C02 S04](p15-c02-s04-character-denies-plan.md) shipped; a whole-character deny is an `entity_id` `campaign.view` deny, [access control §3v](../api/ACCESS_CONTROL.md).)
   3. ⟲ PLAYER-A and PLAYER-B: read Session 2's Participants roster.
-  4. ⟲ ADMIN revoke only this grant (`POST …/resource-grants/<grant-id>/revoke`); ⟲ PLAYER-A reload.
+  4. ⟲ ADMIN revoke only this grant from **Access**; ⟲ PLAYER-A reload.
   5. GM: schedule-edit Session 2's summary; in Prepare, add a Session 2 encounter plan if desired. Leave Session 2 **scheduled**; do not start it.
 - **Expect:** Player A's roster omits Quiet Courier entirely (no id, name, placeholder or count) while Player B's shows him; after revocation Player A's roster matches B's; participation grants no authority.
 - **Refs:** CP-8 (undiscovered NPC variant) · TC-22 (member roster). **Ledger:** L-K7; 22.member-undiscovered.
@@ -924,11 +935,224 @@ Session 1 is complete. Everything below reads what the run produced. Each task s
 - **Steps:**
   1. GM: create `This grant claim is public.` (settled, about Hollowmere): save, submit, approve, publish, make public at Hollowmere. Record its id. Confirm Observer and Player A can read it with no GM controls.
   2. **API-ONLY:** ADMIN POST `/api/campaigns/<C>/resource-grants` `{"knowledge_item_id":"<claim-id>","capability_code":"canon.edit","effect":"allow","grantee_campaign_membership_id":"<observer membership id>","reason":"Targeted claim test"}` (CSRF header + fresh key). Record the returned grant id.
-  3. ⟲ OBSERVER: reload the claim with `?section=who-knows`; inspect canonical fields, available controls and authoring requests. ⟲ GM: Member preview the Observer with the same filters; compare.
-  4. ADMIN POST the same route with `capability_code` `campaign.view`, `effect` `deny`, Player A's membership id, reason `Deny check`. ⟲ PLAYER-A: reload list/direct claim; ⟲ GM: preview Player A with identical filters.
+  3. ⟲ OBSERVER: reload the claim with `?section=who-knows`; inspect canonical fields, available controls and authoring requests. ⟲ ADMIN: Member preview the Observer with the same filters; compare.
+  4. ADMIN POST the same route with `capability_code` `campaign.view`, `effect` `deny`, Player A's membership id, reason `Deny check`. ⟲ PLAYER-A: reload list/direct claim; ⟲ ADMIN: preview Player A with identical filters.
   5. ADMIN revoke **only these two grants** (`POST …/resource-grants/<grant-id>/revoke`, fresh key each). Refresh both members and previews.
-- **Expect:** The canon allow reveals permitted canonical fields but adds no stages, Save/Discard, sources/lifecycle or Who-knows controls or authoring requests; the view-deny removes the claim and makes direct access non-disclosing; preview follows the subject's deny, not the previewer's authority; revoking restores each subject's original projection; no unrelated role or grant changed.
+- **Expect:** The canon allow reveals permitted canonical fields but adds no stages, Save/Discard, sources/lifecycle or Who-knows controls or authoring requests; the view-deny removes the claim and makes direct access non-disclosing; preview follows the subject's deny, not the previewer's authority; revoking restores each subject's original projection; no unrelated role or grant changed. The previews are the campaign owner's, as in J5 (C22 correction, S02-T24; [F-C22-034](p15-c22-validation-record.md#f-c22-034)).
 - **Refs:** TC-58. **Ledger:** L-K8; 58.allow, 58.deny, 58.revoke.
+
+---
+
+## L. Control, authoring, campaign state and rediscovery (C11 to C21)
+
+Added for the C22 run (P15-C22-S01-T02). Expectations come from the sources each task cites, and from the [C22 checklist](p15-c22-validation-checklist.md) rows it names. Run L after K, against the same campaign, unless a task says otherwise. Two extra pieces of setup are needed: a second campaign **Tide Watch** on **Main Timeline** (ADMIN creates it; used by L6, L11), and Mara Voss assigned for control in L1.
+
+### Task L1 — Assign, replace and revoke control
+- **Goal:** Control is an explicit, campaign-scoped assignment.
+- **Account:** ADMIN or GM (campaign owner or GM). **API-ONLY:** there is no portal screen for assignments.
+- **Steps:**
+  1. `POST /api/campaigns/<C>/characters/<Mara>/control-assignments` naming Player A's membership, `role: primary_controller`, `assignment_period_kind: ongoing`, a reason.
+  2. Add Player B as `co_controller` with a `dated` period starting at a world time after the current clock. Try a second primary.
+  3. `GET` the character's control assignments. ⟲ PLAYER-A and PLAYER-B: open Mara.
+  4. Advance the clock to the dated start; re-read. Replace the primary; revoke once; revoke the same row again.
+- **Expect:** A second live primary is refused. A dated assignment confers nothing before its start and the ongoing one needs no clock. Control confers discovery, the controller view, inventory and the player profile, and never canon edit, private view, a knowledge perspective or assignment authority. Replacing leaves co-controllers; revoking promotes nobody; the repeated revoke writes nothing ([ADR 0021 §2](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md), [access control §3y, §3z](../api/ACCESS_CONTROL.md)).
+- **Refs:** V-CTL-01 to V-CTL-03 · [actor-b](work-register.md#actor-b). **Ledger:** L-L1.
+
+### Task L2 — Delegate assign-control to an assistant GM
+- **Goal:** Delegation is bounded and cannot be passed on.
+- **Account:** ADMIN, then OBSERVER holding a temporary `assistant_gm` role. **API-ONLY.**
+- **Steps:**
+  1. Give OBSERVER the Assistant GM role on Access. `POST /api/campaigns/<C>/assign-control-delegations`.
+  2. ⟲ OBSERVER: assign control of Mara; then try to delegate onward.
+  3. ⟲ ADMIN: revoke the delegation. ⟲ OBSERVER: try another assignment. Remove the temporary role.
+- **Expect:** The delegate assigns in this campaign only and cannot redelegate; after revocation the next command is refused and assignments already made stay in force ([access control §3aa](../api/ACCESS_CONTROL.md)).
+- **Refs:** V-CTL-04 · actor-b. **Ledger:** L-L2.
+
+### Task L3 — Controller player profile
+- **Goal:** Controllers write the campaign's player profile and nothing else.
+- **Account:** PLAYER-A (primary), PLAYER-B (co-controller), GM. **API-ONLY.**
+- **Steps:**
+  1. `GET` then `POST /api/campaigns/<C>/characters/<Mara>/player-profile` as each controller, with the current `expected_row_version`.
+  2. ⟲ GM: read it and the public profile, portrayal and character summary. Read it through Tide Watch.
+  3. Revoke Player B's assignment; Player B saves again.
+- **Expect:** Both controllers can read and edit; versions are attributed; no canon, portrayal, mechanical or other-campaign write happens and nothing is published; after revocation the next read and save are refused with the same not-available answer ([ADR 0021 §7](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md), [access control §3x](../api/ACCESS_CONTROL.md)).
+- **Refs:** V-CTL-05 · actor-b, profile-authority. **Ledger:** L-L3.
+
+### Task L4 — A fresh character and authoring delegation
+- **Goal:** Authoring responsibility follows the character, not the campaign.
+- **Account:** ADMIN (world authority), GM without the world Editor role (end it, then restore). Delegation is **API-ONLY**.
+- **Steps:**
+  1. As GM without world authority create PC `Ness Harbor`. ⟲ Tide Watch GM: look for the draft.
+  2. ⟲ ADMIN review and publish it. ⟲ GM: try to edit it.
+  3. ⟲ ADMIN `POST /api/campaigns/<C>/characters/<id>/authoring-delegations` with `identity_edit`; GM edits; revoke; GM edits again. Restore GM's Editor role.
+- **Expect:** The never-published draft is visible and editable only to its origin campaign's editors; origin rights end at first publication; a delegation permits exactly its operations to that campaign; revocation ends it and keeps history ([ADR 0021 §4](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md), [access control §3ab](../api/ACCESS_CONTROL.md)).
+- **Refs:** V-AUT-01, V-AUT-02 · [actor-c](work-register.md#actor-c). **Ledger:** L-L4.
+
+### Task L5 — Build scope, player-character portrayal and legacy routes
+- **Goal:** Scope and portrayal follow per-character authority; old routes keep their contract.
+- **Account:** ADMIN, GM, PLAYER-A. Build scope and PC portrayal are **API-ONLY**.
+- **Steps:**
+  1. Create one `world_shared` and one `campaign` build for Ness Harbor; list builds in both campaigns.
+  2. `GET`/`POST /api/campaigns/<C>/authoring/characters/<Mara>/portrayal` as GM; then as PLAYER-A.
+  3. Read the same characters through `/npcs` and `/player-characters` and the session roster.
+- **Expect:** A campaign build is listed and activated only in its origin campaign and is answered like an unknown build elsewhere; a controlling player without canon edit is refused portrayal and no player response carries it; legacy routes keep their payloads and re-check current authority ([access control §3ac, §3ad](../api/ACCESS_CONTROL.md), [ADR 0021 §8](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)).
+- **Refs:** V-AUT-03 to V-AUT-05 · actor-c. **Ledger:** L-L5.
+
+### Task L6 — Campaign isolation of mechanical state
+- **Goal:** Campaigns sharing a timeline keep separate mechanical state.
+- **Account:** ADMIN and GM in The Drowned Archive and Tide Watch.
+- **Steps:**
+  1. Open Mara in Tide Watch before initializing anything.
+  2. Initialize starting state there; change hit points, temporary hit points, a condition, the active build and an item's equipped state.
+  3. Re-read both campaigns, events and counts included. Correct one change in Tide Watch.
+- **Expect:** Tide Watch starts without mechanical state and reads none from the other campaign; each change and correction affects only its campaign; legal ownership is unchanged by use; lineage seeding and cross-campaign copy are refused as not enabled ([ADR 0021 §3](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)).
+- **Refs:** V-MEC-01, V-MEC-02, V-MEC-08 · [actor-s](work-register.md#actor-s). **Ledger:** L-L6.
+
+### Task L7 — Controller hit points and temporary hit points
+- **Goal:** A controller changes only the bounded numbers.
+- **Account:** PLAYER-A (controller), GM.
+- **Steps:**
+  1. Open Mara's character page. Use **Change hit points** (damage, then healing past the maximum) and **Set temporary hit points**.
+  2. Change temporary hit points in two windows from the same starting value.
+  3. Read the GM view and the session log; try a build change and an encounter action as PLAYER-A.
+- **Expect:** Hit points stay within 0 and the maximum; the stale temporary-hit-point save is refused without disclosing the value; the change is attributed to this campaign; the controller gains no canon edit, build or encounter command ([ADR 0021 §2.5a](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md), [access control §3ac](../api/ACCESS_CONTROL.md)).
+- **Refs:** V-MEC-03, V-MEC-07 · actor-b. **Ledger:** L-L7.
+
+### Task L8 — Self-manageable conditions and resources
+- **Goal:** Controllers manage only what the campaign designated.
+- **Account:** GM, PLAYER-A.
+- **Steps:**
+  1. Before designating anything, look for condition controls as PLAYER-A.
+  2. ⟲ GM: in **Conditions players may manage** designate one condition. ⟲ PLAYER-A: apply and remove it; try another.
+  3. If Mara has a tracked resource, spend and recover it, including below zero and above the maximum. If no tracked resource can be established through supported screens, record the resource step Blocked.
+- **Expect:** With no designation no condition is offered; only designated ones apply; out-of-bounds resource changes are refused, never clamped; no resource is created or given a new maximum ([ADR 0021 §2.5a](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md), [C20 plan](p15-c20-controller-mechanics-plan.md)).
+- **Refs:** V-MEC-04, V-MEC-05 · actor-b. **Ledger:** L-L8.
+
+### Task L9 — Controller equipment and attunement
+- **Goal:** Controllers use what the character possesses, without changing ownership.
+- **Account:** PLAYER-A, GM.
+- **Steps:**
+  1. With the Tide Charm possessed by Mara: equip, attune, end attunement, unequip.
+  2. Try an item Mara does not possess; try to transfer or give away an item.
+  3. ⟲ GM: read ownership and possession; inspect the events.
+- **Expect:** The four operations work for possessed items within the attunement limit; transfers and ownership changes are not offered and are refused; ownership is unchanged ([ADR 0021 §2.5a, §3.1.1](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)).
+- **Refs:** V-MEC-06, V-MEC-07 · actor-b, pilot-item. **Ledger:** L-L9.
+
+### Task L10 — Revoke a controller mid-use
+- **Goal:** Authority ends on the next request.
+- **Account:** PLAYER-A (form open), ADMIN.
+- **Steps:**
+  1. PLAYER-A opens the character page and prepares a hit-point change.
+  2. ⟲ ADMIN revokes the assignment. ⟲ PLAYER-A submits; repeat the last successful request privately with its original key.
+  3. Reassign, then ADMIN creates a deny for one operation capability, then a whole-character view deny. Remove both.
+- **Expect:** The pending change and the replay are refused with nothing written; committed operations remain in history; an operation deny blocks only that operation and a whole-character deny suppresses every source ([ADR 0021 §2.8, §2.9](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md)).
+- **Refs:** V-ACC-01, V-ACC-02 · actor-b, browser. **Ledger:** L-L10.
+
+### Task L11 — Events across campaigns
+- **Goal:** One campaign's mechanics are invisible to another.
+- **Account:** GM in Tide Watch and in The Drowned Archive.
+- **Steps:**
+  1. After L6 and L7, search Tide Watch's events, recent events, session activity and counts for The Drowned Archive's mechanical changes, and open one by its URL.
+  2. Open a narrative event of The Drowned Archive from Tide Watch.
+  3. Attempt a correction preview for the hidden event from Tide Watch.
+- **Expect:** Mechanical events of the other campaign are absent from lists, counts and links and answer as missing, including for correction; narrative events stay visible under their own rules ([ADR 0021 §3.3](../adr/0021-shared-actor-identity-control-and-authoring-responsibility.md), [access control §3ae](../api/ACCESS_CONTROL.md)).
+- **Refs:** V-EVT-01 · actor-s. **Ledger:** L-L11.
+
+### Task L12 — Rediscover unpublished Knowledge and return
+- **Goal:** An author finds their unpublished claims and comes back to the same place.
+- **Account:** GM with campaign canon edit and world private read; then PLAYER-A.
+- **Steps:**
+  1. Create enough draft claims to fill two pages. On **Knowledge** choose **Publication: Unpublished**; page forward; open a claim; return by the breadcrumb and by Back.
+  2. Publish one; re-check Unpublished and Published. Choose Archived and All.
+  3. End the GM's world private read between pages, then page forward; restore it.
+  4. ⟲ PLAYER-A: look for the filter; type `?publication=unpublished`.
+- **Expect:** Unpublished claims carry author-only badges; returning restores the same list and focuses the opened claim once; the filter is disabled under Archived and All; lost eligibility is explained and the list restarts at page one; a member is never offered the filter and never sees a draft ([entity lifecycle §3.3](../ENTITY_LIFECYCLE.md#33-read-side-visibility), [C21 plan §12.7](p15-c21-knowledge-rediscovery-plan.md)).
+- **Refs:** V-KNW-01 to V-KNW-05 · browser, ax. **Ledger:** L-L12.
+
+---
+
+## M. Read recovery, startup preference and world filter (C03 and C06)
+
+Added under F-C22-012 and F-C22-013. Sources are cited on each [checklist](p15-c22-validation-checklist.md) row named in the step. Run on the disposable stack, after L, with the browser's Network log preserved.
+
+**Scripted browser (S).** Every step is written to be scripted: *hold* a request (delay it until released), *fail* it (abort or 500) or *refuse* it, by Playwright request routing or DevTools request blocking (which can only fail). Prefer a real access change to a fulfilled 403 or 404; a fulfilled status shows how the portal behaves, not that the server would refuse. Count writes in the Network log for every step, and record every message the announcer emits.
+
+**Not shown by these steps.** Hearing the announcements and seeing focus with assistive technology is V-AX-04 (TC-55); keyboard, 320 px and zoom are V-AX-01, V-AX-03 (C06 and C03 §7.3). Hook-level cases B10, B14, B15, A13, A14 (C03-S01) and A3 (C03-S02) are automated (J) only.
+
+### Task M1 — Knowledge read recovery
+- **Persona:** GM (canon edit). **Route:** Knowledge → a throwaway draft claim `M recovery` about The Archive → **Prepare → Claim**. Requests: `POST …/authoring/knowledge/<K>/update`; read-backs `GET …/authoring/knowledge/<K>` (authoring), `GET …/knowledge/<K>` (detail) and the lifecycle GET (copy the URLs from a reload).
+
+| Step (ledger) | Setup and actions | Expected, and what stays protected |
+|---|---|---|
+| **M1.a** (L-M1a) · V-FEAT-01 | Fail the detail GET. Change the statement and save. Release the fault and press **Load latest**. | One POST. A saved-but-behind notice, then "Knowledge claim saved" exactly once. |
+| **M1.b** (L-M1b) · V-FEAT-12 | Repeat save with, in turn: detail failing; authoring failing; both failing. In each, type a further change. With detail only failing, save again. With authoring only recovered (detail still failing) press **Load latest**. Then **submit for review** with the detail GET failing, and on a second claim with the authoring GET failing. | The notice names only what is behind. Detail-only: Save enabled and the second POST carries the newly read `expected_row_version`. Authoring outstanding: Save disabled, typed text kept as unsaved. Lifecycle steps are offered only from a fresh lifecycle read. |
+| **M1.c** (L-M1c) · V-FEAT-13 | For each of M1.b's failures: **Load latest** while still failing; press it twice quickly; release and press it again with focus on the button, then once more in a fresh run after moving focus to a field first. | Only outstanding reads are requested, once each; no POST. A repeated failure keeps notice and focus and is silent. Recovery announces the original done message once; focus goes to the page heading only if the button still held it. |
+| **M1.d** (L-M1d) · V-FEAT-14 | Hold the POST. Type a new statement; release. Repeat holding the read-back GETs instead. Repeat changing the field back to its pre-save value while held. Submit with a change note, once leaving it and once editing it while held. | Newer text stays as an unsaved draft against the new version, including the restored old value. Unchanged submitted input is not marked dirty. The submitted note clears; an edited note stays. |
+| **M1.e** (L-M1e) · V-FEAT-15 | **Real denial: remove `canon.edit`, keep campaign viewing.** Before the run ADMIN also gives `gm` the campaign **Player** role. Save; hold the detail GET before it reaches the server (route interception); in a second window ADMIN removes `gm`'s campaign **GM** role; continue the request. Repeat holding the authoring GET, and with **submit for review** holding the lifecycle and other read-backs. ↺ RESTORE GM and remove Player after each run. Details below. | Real statuses: detail **404** (unpublished claim), authoring **403**, lifecycle **403**. Claim content and editor are gone; only a saved confirmation with no statement, name or id. Done once, no "could not be loaded", leaving is not guarded, one POST. |
+| **M1.f** (L-M1f) · V-FEAT-16 | **Simulated client recovery, not a real revocation.** Give GM a character relationship that offers Mara as a perspective (↺ remove it afterwards). Open the claim with `?character_id=<Mara>&party_id=<Lantern-Bearers>`, complete steps 1 and 2 of **Membership timing** below, save, hold the detail GET, end Mara's membership at T in a second window (step 3; ↺ restore), then **fulfil** the held request as 404 instead of sending it. Do not reload: the client's own session read is the refresh. Also: fulfil 404 while the party is still listed; fulfil 404 with the session read failing. | Revoked party: one real session read no longer lists it, party removed from the address with history replaced and no discard prompt, claim read without it, done once, no second POST. Party still listed: unavailable, address unchanged. Session read failed: content kept with **Load latest**. |
+| **M1.g** (L-M1g) · V-FEAT-17 | With a read-back held: (1) change the character perspective with a clean form; (2) leave for the Knowledge list; (3) switch campaign; (4) sign out and sign in as another account. Release each time. | The late answer changes nothing on the new page, nothing from the old save is shown or announced, and no write repeats. Nothing of the claim is visible to an account that cannot read it. |
+
+**M1.e denial path.** The authoring read and lifecycle read need campaign `canon.edit`; without it a member is refused with 403. The detail read needs only `campaign.view`, and hides an unpublished claim from a caller without `canon.edit` with 404. So the claim must stay unpublished, and `gm` must keep the Player role and hold no grant or other role that gives `canon.edit` on it. Do not substitute removing `world.canon.read_private` (GM's world roles): GM would keep `canon.edit`, so that is a different path. Record each real request and status. **Simulated variants**, recorded as such and separate from the real ones: fulfil the detail GET as 403 and the authoring GET as 404, to show that 403 and 404 look the same.
+
+**M1.f evidence boundary.** GM's detail read is the canonical one for a `canon.edit` holder and does not depend on Mara's party membership: ending it alone still returns 200. L-M1f therefore shows only how the client recovers from a party-scoped 404. It shows neither server refusal nor end-to-end access loss.
+
+**Membership timing (M1.f and V-ACC-04).** A membership is current on `[join, leave)` at the campaign's effective clock, and ending it requires a leave time strictly after the join.
+
+1. **Record T**, the campaign's current effective world time: `current.world_time_id` and `current.display` from `GET …/clock`. The clock must be set. Read Mara's Lantern-Bearers membership: its join time J must be **earlier than T** (`J < T`; G4 joins Mara at T0). If J is T or later, as after an earlier run restored her at T, first advance the clock to a later world time (record one if none exists) and take that as T.
+2. **Positive read while the membership includes T** (`J <= T`, no end): the session read lists the Lantern-Bearers under Mara's `authorized_parties`, and, for V-ACC-04, the detail request answers 200.
+3. **End the membership at T:** Parties → The Lantern-Bearers → **End membership of Mara Voss**, choosing T. The request's `effective_to_world_time_id` must equal the recorded id. It is accepted because `J < T`.
+4. **Keep the clock at T.** Neither advance nor correct it. Read the session again before the detail is read again (V-ACC-04: reload, so the session and perspective are fresh; M1.f: the client does this itself).
+5. **Result at T:** leave is excluded, so the membership is no longer current. The session read still offers Mara as a perspective but no longer lists the Lantern-Bearers under her, and the detail request naming her and that party answers 404.
+
+↺ Restore after each run: **Add member** Mara to the Lantern-Bearers, joining at T.
+
+**Real party boundary (recorded on V-ACC-04, not on L-M1f).** Persona: PLAYER-A, without `canon.edit`, using Mara. Dependency: the named party is authorized only while the caller may view Mara and Mara is a current member of that party in this campaign. Choose a published claim K that PLAYER-A can read and follow steps 1 to 5: `GET …/knowledge/<K>?character_id=<Mara>&party_id=<Lantern-Bearers>` answers **200** at step 2 and the same request answers **404** at step 5. After the reload the portal may drop `party_id` from the address and read the claim again without it; that later read is not the one being checked. Existing database evidence: `tests/database/test_party_membership_effective_time.py::test_every_surface_agrees_at_every_clock_position` asserts that guard on the bootstrap and the Knowledge collection, not on the detail route, so the request above is still to be made. No step here produces a real party-scoped 404 on the post-save path, because the persona who saves is not party-dependent; the client side of that path stays C03-S01 B10–B14 (J) and the simulation above.
+
+**Impact set.** M1.f and M1.g also cover `CampaignKnowledgeDetailPage` (party clean-up, perspective sync, route handoff). The sets are judgments: rerun when unsure.
+
+- **Evidence:** J, S. **Ledger:** L-M1a to L-M1g.
+
+### Task M2 — Startup preference recovery
+- **Persona:** PLAYER-A, a member of The Drowned Archive and Tide Watch (ADMIN adds them to Tide Watch as Player). **Route:** `/settings`. Requests: `PUT /api/auth/preferences/campaign-startup`; session read `GET /api/auth/session`.
+
+| Step (ledger) | Setup and actions | Expected, and what stays protected |
+|---|---|---|
+| **M2.a** (L-M2a) · V-FEAT-02 | Choose **Always open this campaign** = Tide Watch; fail the session read; Save. Release and press **Check my session**. Open `/home`. Repeat saving the no-fixed-campaign choice. | First a "saved, but could not be confirmed" notice; the matching read clears it. `/home` opens Tide Watch. One PUT per Save; a `null` preference confirms the same way. |
+| **M2.b** (L-M2b) · V-FEAT-18 | With the notice up, change radio and select. Press **Check my session** with the session read failing; press it twice quickly while the read is held. | Notice, button and draft stay; no "Portal unavailable"; one "still could not be confirmed"; focus on the button; one session GET per press pair; no PUT. |
+| **M2.c** (L-M2c) · V-FEAT-19 | With a different draft selected, release and press **Check my session**. Repeat with the draft equal to the saved value, and once moving focus elsewhere while the read is held. Repeat letting another screen's session read confirm it. | "Startup preference saved." once. Newer draft kept with Save enabled; equal draft dropped with Save disabled. Focus to the checked radio only if the button still had it. No PUT. |
+| **M2.d** (L-M2d) · V-FEAT-20 | **Order 1:** leave save A unconfirmed. Select B and Save while holding B's PUT; press **Check my session** so A confirms. Release B as success, as a refusal (end B's campaign access, ↺ restore) and as a failure. Separately, let B be rejected before any check of A. **Order 2** (late check after a newer save): the sequence below. Both are recorded on L-M2d. | Order 1: "Your earlier startup preference change was confirmed." once, never worded as B's success; B's own result shows. Focus lands on the status region while controls are locked. A rejected B leaves A's notice until A is confirmed. Two PUTs only. |
+| **M2.e** (L-M2e) · V-FEAT-21 | With the notice up in PLAYER-A's window, sign out and sign in as PLAYER-B in a second tab of the same profile; return and press **Check my session**. | No notice, draft or status from PLAYER-A; PLAYER-B's own preference shows; no PUT. |
+| **M2.f** (L-M2f) · V-FEAT-22 | With the notice up, have ADMIN end the player's role in the submitted campaign, then check (↺ restore). In a second run end the session and check. | Lost campaign: notice stays, campaign not named or offered, Save disabled until another choice. Ended session: sign-in page, with no saved or refused claim. No PUT. |
+
+**M2.d order 2 (C03-S02 A4): a held check for X, a confirmed newer save Y, then the late X answer.** Start from **Resume my last visited campaign**. X is Tide Watch, Y is The Drowned Archive. Gate every response on an explicit release; use no sleeps.
+
+| # | Coordinate | Checkpoint before going on | Protected state |
+|---|---|---|---|
+| 1 | Save X with its read-back `GET /api/auth/session` failed. | PUT X 204; the unconfirmed notice shows. | One PUT. |
+| 2 | Arm a handler on the next session GET (the **check read**): fetch the real server answer, which holds X, and keep it unfulfilled. Press **Check my session**. | The answer is captured; "Checking your session…" shows. | Nothing confirmed yet. |
+| 3 | Choose Y and **Save**; let `PUT /api/auth/preferences/campaign-startup` and its read-back GET through. | PUT Y 204; the Network log shows the check read cancelled by the page; the read-back shows Y; "Startup preference saved."; no notice; Y selected, Save disabled. | Y is the confirmed value. |
+| 4 | Release the captured X answer into the check read and wait for the release call to settle. | No new message or announcement; no "earlier change was confirmed", no "could not be confirmed"; Y still selected, Save disabled. | Late X changes nothing. |
+| 5 | Reload `/settings`, then open `/home`. | Y is saved and The Drowned Archive opens. | Two PUTs in all. |
+
+**What order 2 shows.** The server answers are real and the timing is scripted. The page cancels the check read when Y is confirmed, so in a browser the late X answer is never delivered: this shows cancellation and no overwrite. That the hook also ignores a late result which *does* arrive is shown only by the C03-S02 A4 unit test (J), recorded separately.
+
+- **Evidence:** J, S. **Ledger:** L-M2a to L-M2f.
+
+### Task M3 — Worlds filter
+- **Setup:** ADMIN creates a world `Old Harbour`, gives OBSERVER the world Viewer role on it, then archives it. OBSERVER holds no world role on The Saltmarch and sees it only through the campaign. **Route:** `/worlds`; list request `GET /api/worlds?status=active|all&limit=100`.
+
+| Step (ledger) | Setup and actions | Expected, and what stays protected |
+|---|---|---|
+| **M3.a** (L-M3a) · V-FEAT-07 | OBSERVER opens `/worlds`, then ticks **Include archived worlds**. | Unchecked: The Saltmarch, "View only". Checked: also Old Harbour with an archived badge; The Saltmarch stays, unbadged and linking to the campaign. No other world or identifier. |
+| **M3.b** (L-M3b) · V-FEAT-23 | ADMIN (world role and campaign member of The Saltmarch), both positions. | The Saltmarch once, with its `/worlds/{id}` link. |
+| **M3.c** (L-M3c) · V-FEAT-24 | Tick and untick, watching the address and history length. Open `?archived=1`, `?status=archived`, `?status=active`, and one with an extra parameter. Leave and use Back and Forward. | `?archived=1` written and removed by replacement; both checked forms open checked; extra parameter kept; Back and Forward restore box and list. |
+| **M3.d** (L-M3d) · V-FEAT-25 | Arrive fresh; then tick with the keyboard; untick; tick and untick again before the first answer, with the responses held. | Heading focus once and no announcement on arrival; focus stays on the checkbox; one count per settled change, matching the list shown and taken from the fresh read. |
+| **M3.e** (L-M3e) · V-FEAT-26 | Tick, hold the answer, untick, then release the old answer last. Repeat with the newest read failing after an earlier list for that position had loaded. | The newest choice's list stays; the old answer is neither shown nor announced; a failed fresh read announces no count. |
+| **M3.f** (L-M3f) · V-FEAT-27 | A new account with no worlds, both positions. Then in each position: hold the list read; fail it; fulfil 403, 404 and 401 (record as simulated). | Loading text with a usable checkbox; the stated empty texts; denied, unavailable, error and expired states; no count announced for any failure. |
+| **M3.g** (L-M3g) · V-FEAT-28 | Fulfil the list with a `next_cursor` (simulated; creating 100 worlds is not required), both positions, with and without a campaign-only world. | The limit notice only when more exist, with the archived sentence when checked; one list request per position. |
+| **M3.h** (L-M3h) · V-FEAT-29 | Tick the box, then as ADMIN open `/campaigns/new` and the hierarchy panel's World selector. Check `/worlds` as OBSERVER for **Create a world**. | Setup asks only for active worlds and offers no archived one; the panel's choices do not change with the box; no create action without `world.create`. |
+
+- **Evidence:** J, S. **Ledger:** L-M3a to L-M3h.
 
 ---
 

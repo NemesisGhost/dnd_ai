@@ -234,6 +234,7 @@ def adjust_hit_points_endpoint(
                 _CANON_EDIT_CAPABILITY,
                 allow_foundry_access=True,
                 foundry_scope=_CHARACTER_STATE_SYNC_SCOPE,
+                deny_whole_character=True,
             )
         ),
     ],
@@ -323,7 +324,10 @@ def set_temporary_hit_points_endpoint(
     character_id: uuid.UUID,
     body: SetTemporaryHitPointsRequest,
     # `canon.edit`, OIDC only: no Foundry client calls this route (plan R6), so `allow_foundry_access` stays off.
-    access: Annotated[AccessContext, Depends(require_campaign_capability(_CANON_EDIT_CAPABILITY))],
+    access: Annotated[
+        AccessContext,
+        Depends(require_campaign_capability(_CANON_EDIT_CAPABILITY, deny_whole_character=True)),
+    ],
     plan: _Plan,
     connection: Annotated[Connection, Depends(get_connection)],
     idempotency_key: Annotated[str | None, Depends(get_idempotency_key)],
@@ -413,6 +417,7 @@ def apply_character_condition_endpoint(
                 _CANON_EDIT_CAPABILITY,
                 allow_foundry_access=True,
                 foundry_scope=_CHARACTER_STATE_SYNC_SCOPE,
+                deny_whole_character=True,
             )
         ),
     ],
@@ -505,6 +510,7 @@ def remove_character_condition_endpoint(
                 _CANON_EDIT_CAPABILITY,
                 allow_foundry_access=True,
                 foundry_scope=_CHARACTER_STATE_SYNC_SCOPE,
+                deny_whole_character=True,
             )
         ),
     ],
@@ -596,6 +602,7 @@ def adjust_character_resource_endpoint(
                 _CANON_EDIT_CAPABILITY,
                 allow_foundry_access=True,
                 foundry_scope=_CHARACTER_STATE_SYNC_SCOPE,
+                deny_whole_character=True,
             )
         ),
     ],

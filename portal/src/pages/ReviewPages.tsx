@@ -475,6 +475,36 @@ function show(value: unknown): string {
 
 const KIND_LABEL = { added: "Added", removed: "Removed", changed: "Changed" } as const
 
+const RECORD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LIST_ITEM_ID = /\[[^\]=]+=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/gi
+
+const isRecordId = (value: unknown): value is string => typeof value === "string" && RECORD_ID.test(value)
+
+// A stored snapshot refers to other records by id, and ids are never shown (portal behavior §5.11).
+// An id row is left out when the same reference also changed its name; otherwise it is reported in
+// words, and a list item identified by an id is numbered.
+function readableChanges(changes: RevisionComparison["changes"]): RevisionComparison["changes"] {
+    const paths = new Set(changes.map((c) => c.path))
+    const entries = new Map<string, number>()
+    const entry = (_match: string, id: string): string => {
+        if (!entries.has(id)) entries.set(id, entries.size + 1)
+        return `[entry ${entries.get(id)}]`
+    }
+    return changes
+        .filter((c) => {
+            const values = [c.before, c.after].filter((v) => v !== null && v !== undefined)
+            const onlyIds = values.length > 0 && values.every(isRecordId)
+            const prefix = c.path.slice(0, c.path.lastIndexOf(".") + 1)
+            return !(onlyIds && prefix !== "" && paths.has(`${prefix}name`))
+        })
+        .map((c) => ({
+            ...c,
+            path: c.path.replace(LIST_ITEM_ID, entry),
+            before: isRecordId(c.before) ? "a record" : c.before,
+            after: isRecordId(c.after) ? (isRecordId(c.before) ? "a different record" : "a record") : c.after,
+        }))
+}
+
 function Comparison({
     campaignId,
     entityId,
@@ -490,18 +520,19 @@ function Comparison({
     if (state.kind === "loading") return <p role="status">Comparing…</p>
     if (state.kind !== "ready") return <p role="alert">Those versions could not be compared.</p>
     const result = state.data
+    const changes = readableChanges(result.changes)
     return (
         <section aria-labelledby="comparison-heading">
             <h2 id="comparison-heading">
                 Version {result.from_version} compared with version {result.to_version}
             </h2>
-            {result.changes.length === 0 ? (
+            {changes.length === 0 ? (
                 <p>No differences in the authored fields.</p>
             ) : (
                 <div className="authoring-table-scroll">
                     <table className="authoring-table">
                         <caption>
-                            {result.changes.length} {result.changes.length === 1 ? "difference" : "differences"} in
+                            {changes.length} {changes.length === 1 ? "difference" : "differences"} in
                             the authored fields
                         </caption>
                         <thead>
@@ -513,7 +544,7 @@ function Comparison({
                             </tr>
                         </thead>
                         <tbody>
-                            {result.changes.map((c) => (
+                            {changes.map((c) => (
                                 <tr key={c.path}>
                                     <th scope="row">{c.path}</th>
                                     <td>{KIND_LABEL[c.kind]}</td>

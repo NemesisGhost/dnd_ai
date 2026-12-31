@@ -56,6 +56,11 @@ const CODE_MESSAGE: Readonly<Record<string, string>> = {
         "This NPC has no starting hit points yet. Set their starting state first, then change their hit points.",
 }
 
+// An untracked resource is the same 404 as a missing record (ACCESS_CONTROL.md), so the general
+// "record no longer exists" wording would be wrong about the NPC on screen.
+const UNTRACKED_RESOURCE =
+    "This NPC does not track that resource, or it is no longer available. Nothing changed."
+
 const humanize = (code: string): string => code.replace(/_/g, " ")
 
 // GM controls for a published NPC: hit points, conditions, resources and location, each one
@@ -186,6 +191,7 @@ function Panel({
     const [done, setDone] = useState<string | null>(null)
     // What the last confirmed command said, for the notice if the character could not be read back.
     const [saved, setSaved] = useState<string | null>(null)
+    const [sent, setSent] = useState<Command["op"] | null>(null)
 
     const mutation = useAuthoringMutation<Command, unknown>({
         scopeKey: `npc-runtime:${characterId}`,
@@ -249,7 +255,12 @@ function Panel({
         pageStale,
     })
     const error = mutation.status.kind === "error" ? mutation.status.error : null
-    const explained = error?.code ? (CODE_MESSAGE[error.code] ?? null) : null
+    const explained =
+        error !== null && sent === "resource" && error.kind === "unavailable"
+            ? UNTRACKED_RESOURCE
+            : error?.code
+              ? (CODE_MESSAGE[error.code] ?? null)
+              : null
     // Hit points, conditions and resources change relative to what the server holds. Until the
     // character is read again the panel shows the values from before, so a second change is held
     // rather than typed against numbers that are no longer true.
@@ -261,6 +272,7 @@ function Panel({
         }
         setProblem(null)
         setDone(message)
+        setSent(command.op)
         mutation.submit(command)
     }
 

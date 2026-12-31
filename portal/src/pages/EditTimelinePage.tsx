@@ -16,6 +16,7 @@ import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
 import { usePageArrival } from "../hooks/usePageArrival"
 import { useUnsavedChangesGuard } from "../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../hooks/outcomeUnknown"
 import type {
     TimelineDetail,
     TimelineMutationResponse,
@@ -92,6 +93,7 @@ function EditTimelineForm({ worldId, timeline, refreshing, kept, onKeep, refetch
     const guard = useUnsavedChangesGuard(
         name !== timeline.name || description !== (timeline.description ?? ""),
     )
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const mutation = useAuthoringMutation<UpdateTimelineRequest, TimelineMutationResponse>({
         scopeKey: `edit-timeline:${timeline.timeline_id}:${timeline.row_version}`,
         request: (body, ctx) => updateTimeline(worldId, timeline.timeline_id, body, ctx),
@@ -197,7 +199,8 @@ function EditTimelineForm({ worldId, timeline, refreshing, kept, onKeep, refetch
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard unsaved changes?"
-                description="You have edits to this timeline that have not been saved."
+                description={
+unknownOutcome ? "You have edits to this timeline that may not have been saved." : "You have edits to this timeline that have not been saved."}
                 confirmLabel="Discard changes"
                 onConfirm={guard.discard}
                 onCancel={guard.stay}

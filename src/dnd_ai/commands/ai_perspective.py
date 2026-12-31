@@ -90,6 +90,7 @@ def party_perspective_requirement(
         if (
             access is None
             or facts is None
+            or access.denies_whole_character(character_id)
             or not access.has_capability(PERSPECTIVE_CAPABILITY, character_id=character_id)
             or not facts.party_in_campaign
             or not facts.member_now

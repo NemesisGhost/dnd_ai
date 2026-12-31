@@ -122,6 +122,30 @@ describe("AwardItemSection", () => {
         expect(server.callsTo("GET", "/campaigns/c1/authoring/items/i1")).toHaveLength(0)
     })
 
+    // F-C22-057: a confirmed award whose re-read fails keeps the form, says it was saved and reads again.
+    it("says an award was saved when the items cannot be read back, and retries only the read", async () => {
+        const server = setup([ITEM("i1", "Free Sword")])
+        const AWARD = "/campaigns/c1/items/i1/award"
+        server.on("POST", AWARD, () => {
+            server.on("GET", "/campaigns/c1/authoring/items", {
+                status: 500,
+                body: { error: { code: "internal_error", message: "m", correlation_id: "c" } },
+            })
+            return { body: { changed: true } }
+        })
+        fireEvent.change(await screen.findByRole("combobox", { name: "Item" }), { target: { value: "i1" } })
+        fireEvent.change(screen.getByRole("combobox", { name: "Award to" }), { target: { value: "n1" } })
+        fireEvent.click(screen.getByRole("radio", { name: "Leave ownership as it is" }))
+        fireEvent.click(screen.getByRole("button", { name: "Award item" }))
+        expect(await screen.findByText(/Item awarded\. The latest item list could not be loaded/)).toBeInTheDocument()
+        expect(screen.getByRole("button", { name: "Award item" })).toBeDisabled()
+        server.on("GET", "/campaigns/c1/authoring/items", { body: { items: [] } })
+        fireEvent.click(screen.getByRole("button", { name: "Load latest" }))
+        await screen.findByText(/No published item is waiting/)
+        expect(screen.queryByText(/item list could not be loaded/)).toBeNull()
+        expect(server.callsTo("POST", AWARD)).toHaveLength(1)
+    })
+
     it("says when nothing is waiting", async () => {
         setup([ITEM("i2", "Carried", { holder_name: "Bryn" })])
         expect(await screen.findByText(/No published item is waiting/)).toBeInTheDocument()

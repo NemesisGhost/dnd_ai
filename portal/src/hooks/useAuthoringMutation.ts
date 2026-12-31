@@ -3,6 +3,7 @@ import { useAnnounce } from "../components/authoring/announcer"
 import { useSession } from "../context/SessionContext"
 import { classifyApiError } from "../types/apiError"
 import type { AuthoringError } from "../types/apiError"
+import { useReportOutcomeUnknown } from "./outcomeUnknown"
 
 export type AuthoringMutationStatus =
     | { kind: "idle" }
@@ -85,6 +86,9 @@ export interface UseAuthoringMutationResult<TBody, TResult> {
     // It is never retryable (nothing of it is kept), so the caller shows its own notice and offers a read, not a
     // retry. Cleared by `reset`, by the next send, and by a scope change.
     withdrawn: boolean
+    // True while what happened to a sent write is not known: not yet answered, or its answer was lost. It is
+    // false once the server has confirmed it, even while `status` stays "pending" through the follow-up read.
+    outcomeUnknown: boolean
 }
 
 interface Snapshot<TResult> {
@@ -93,6 +97,8 @@ interface Snapshot<TResult> {
     receipt: TResult | null
     // The error of a withdrawn attempt whose answer was lost (see `UseAuthoringMutationResult.withdrawn`).
     withdrawn?: true
+    // The pending write has been confirmed and its follow-up is still running.
+    confirmed?: true
 }
 
 interface Reservation {
@@ -174,6 +180,10 @@ export function useAuthoringMutation<TBody, TResult>({
     const status = current ? snapshot.status : IDLE
     const receipt = current ? snapshot.receipt : null
     const withdrawn = current && snapshot.withdrawn === true
+    const outcomeUnknown =
+        (status.kind === "pending" && snapshot.confirmed !== true) ||
+        (status.kind === "error" && (status.error.kind === "network" || status.error.kind === "server"))
+    useReportOutcomeUnknown(outcomeUnknown)
 
     const start = useCallback(
         (body: TBody, send: LastAttempt<TBody, TResult>["request"]): boolean => {
@@ -261,6 +271,8 @@ export function useAuthoringMutation<TBody, TResult>({
                     }
                     return
                 }
+                // Confirmed: the status stays "pending" through the follow-up, but its outcome is now known.
+                setSnapshot((snapshot) => ({ ...snapshot, confirmed: true }))
                 // Anything but a completed read leaves the refresh unresolved: a superseded read
                 // is only a promise that a newer one will answer.
                 let refresh: "ok" | "failed" = "ok"
@@ -342,5 +354,5 @@ export function useAuthoringMutation<TBody, TResult>({
         })
     }, [scopeKey])
 
-    return { status, receipt, submit, retry, reset, discard, withdrawn }
+    return { status, receipt, submit, retry, reset, discard, withdrawn, outcomeUnknown }
 }

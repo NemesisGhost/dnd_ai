@@ -124,8 +124,11 @@ export function AddCharacterRelationship({
                 className="access-role-editor__trigger"
                 onClick={() => {
                     reset()
+                    // Opening starts on the character a `?character=` link named, as at mount.
                     setSelectedCharacterId(
-                        assignableCharacters[0]?.character_id ?? "",
+                        preselected
+                            ? (preselectCharacterId ?? "")
+                            : (assignableCharacters[0]?.character_id ?? ""),
                     )
                     setIsEditing(true)
                 }}

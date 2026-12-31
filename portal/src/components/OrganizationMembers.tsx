@@ -340,7 +340,14 @@ function StatusControl({
             }}
         >
             <h3>Operational status</h3>
-            <p>Now: {roster.status === null ? "not recorded" : humanize(roster.status)}</p>
+            <p data-testid="latest-status">
+                Latest recorded status: {roster.status === null ? "not recorded" : humanize(roster.status)}
+                {roster.status === null || !roster.status_effective
+                    ? ""
+                    : roster.status_takes_effect_later
+                      ? ` (takes effect at ${roster.status_effective})`
+                      : ` (effective ${roster.status_effective})`}
+            </p>
             {error?.kind === "stale" ? (
                 <StaleWriteNotice
                     onLoadLatest={() => {

@@ -473,7 +473,13 @@ describe("CampaignStartupForm unconfirmed episode", () => {
                 .getAllByRole("option")
                 .map((option) => option.textContent),
         ).toEqual(["Choose a campaign", "Alpha Campaign"])
+        // The remaining campaign is not shown as if chosen: picking the shown option would change nothing,
+        // so it could never be chosen.
+        expect(campaignSelect()).toHaveValue("")
         expect(saveButton()).toBeDisabled()
+        fireEvent.change(campaignSelect(), { target: { value: "campaign-a" } })
+        expect(campaignSelect()).toHaveValue("campaign-a")
+        expect(saveButton()).toBeEnabled()
     })
 
     it("Check my session reads once in place, with a signal, and never reloads or sends the PUT again", async () => {

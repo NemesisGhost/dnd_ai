@@ -120,6 +120,7 @@ function WorldTimesContent({ campaignId, page, calendars, refetch, pageStale }: 
     // Changing the key starts a new, empty form; it is only done when nothing is unresolved.
     const [formKey, setFormKey] = useState(0)
     const [dirty, setDirty] = useState(false)
+    const [unknownAnswer, setUnknownAnswer] = useState(false)
     const [status, setStatus] = useState<AuthoringMutationStatus>({ kind: "idle" })
     const [confirming, setConfirming] = useState<"discard" | "unresolved" | null>(null)
     // The time just recorded, for the visible confirmation.
@@ -148,10 +149,12 @@ function WorldTimesContent({ campaignId, page, calendars, refetch, pageStale }: 
     const unresolved = status.kind === "error" && (status.error.kind === "network" || status.error.kind === "server")
     // Leaving the page would lose entered values, a request in flight, or the means to retry an uncertain one.
     // (A confirmed write whose list could not be read loses nothing but a notice, so it is not guarded.)
-    const guard = useUnsavedChangesGuard(dirty || pending || unresolved)
+    // Sent and not yet answered. A confirmed write whose list is still being read is not.
+    const unanswered = pending && unknownAnswer
+    const guard = useUnsavedChangesGuard(dirty || unanswered || unresolved)
     // A question about leaving replaces any other question, so none can wait unseen behind it.
     if (guard.blocked && confirming !== null) setConfirming(null)
-    const leaveMessage = pending
+    const leaveMessage = unanswered
         ? "A time is being recorded. If you leave now you will not see whether it was saved; check the list afterwards."
         : unresolved
           ? "A time you were recording may already have been recorded. If you leave you cannot retry it from here; check the list afterwards."
@@ -339,6 +342,7 @@ function WorldTimesContent({ campaignId, page, calendars, refetch, pageStale }: 
                         holdUnresolved
                         onDirtyChange={handleDirty}
                         onStatusChange={handleStatus}
+                        onUnansweredChange={setUnknownAnswer}
                         onCreated={async (receipt, { hasUnrecordedInput }) => {
                             const epoch = formEpoch.current
                             setLastId(receipt.world_time_id)

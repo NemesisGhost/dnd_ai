@@ -14,7 +14,7 @@ export interface EventEffectView {
     previous: unknown
     new: unknown
     application_status: string
-    // Readable names for a location change; null when absent or not resolvable.
+    // Readable names for an id-valued change (place, time, party, build); null when absent or not resolvable.
     target_name?: string | null
     previous_name?: string | null
     new_name?: string | null
@@ -41,6 +41,9 @@ export interface EventAuthoringView {
     effects: EventEffectView[]
     correction: EventCorrectionInfo | null
     corrects_event_id: string | null
+    // Recorded on an ancestor timeline before this campaign's branch point (P15-C22-S02-T27): readable here, and
+    // correctable only where it was recorded. Absent from older answers, which means false.
+    inherited?: boolean
     // The same explanation the readers get, with correction reasons and every own-timeline link.
     explanation?: EventExplanation | null
 }

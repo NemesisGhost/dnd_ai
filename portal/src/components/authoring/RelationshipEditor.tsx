@@ -16,6 +16,7 @@ import type {
 } from "../../types/relationshipAuthoring"
 import { combineRefetchOutcomes } from "../../utils/refreshOutcome"
 import { RELATIONSHIP_CODE_MESSAGE, counterparts, periodSummary } from "../../utils/relationshipForm"
+import { validateReason } from "../../utils/authoringValidation"
 import { DraftConflict } from "../quests/DraftConflict"
 import { useUnsavedReport } from "../quests/useUnsavedReport"
 import type { ReportUnsaved } from "../quests/useUnsavedReport"
@@ -76,10 +77,20 @@ interface Shared {
         result: RelationshipView,
         message: string,
         change?: { archived?: boolean },
-    ) => Promise<{ note: string; outcome: RefetchOutcome }>
+    ) => Promise<{ note: SaveNote; outcome: RefetchOutcome }>
+    // The record version the forms currently show, from the last read that loaded.
+    shownVersion: number
     // The latest read of this relationship failed and the form shows the last that loaded.
     stale: boolean
     loadLatest: () => void
+}
+
+// What a form says about its last save. `unreadVersion` is set when the record could not be read back: the
+// warning holds only until a read shows that version or a newer one, and then `done` is what is true.
+interface SaveNote {
+    text: string
+    done: string
+    unreadVersion: number | null
 }
 
 // One form's request, with its own status. The values the form sent are accepted into its draft when
@@ -88,7 +99,12 @@ interface Shared {
 function useFormCommand(shared: Shared, scope: string) {
     const { reload } = useSession()
     const meta = useRef<{ accept: () => void; message: string; change?: { archived?: boolean } } | null>(null)
-    const [note, setNote] = useState<string | null>(null)
+    const [saved, setSaved] = useState<SaveNote | null>(null)
+    // Adjusted while rendering: a read that has shown the saved version ends the warning for good.
+    if (saved !== null && saved.unreadVersion !== null && !shared.stale && shared.shownVersion >= saved.unreadVersion) {
+        setSaved({ text: saved.done, done: saved.done, unreadVersion: null })
+    }
+    const note = saved === null ? null : saved.text
     const mutation = useAuthoringMutation<RelationshipCommand, RelationshipView>({
         scopeKey: `relationship:${shared.relationshipId}:${scope}`,
         request: (command, ctx) => runRelationshipCommand(shared.campaignId, shared.relationshipId, command, ctx),
@@ -100,7 +116,7 @@ function useFormCommand(shared: Shared, scope: string) {
             if (sent === null) return
             sent.accept()
             const { note, outcome } = await shared.afterWrite(result, sent.message, sent.change)
-            setNote(note)
+            setSaved(note)
             return outcome
         },
     })
@@ -117,7 +133,7 @@ function useFormCommand(shared: Shared, scope: string) {
         sent: { accept: () => void; message: string; change?: { archived?: boolean } },
     ) => {
         meta.current = sent
-        setNote(null)
+        setSaved(null)
         mutation.submit(command)
     }
     const feedback: ReactNode =
@@ -178,6 +194,9 @@ export function RelationshipEditor({
     const [pending, setPending] = useState<Record<string, boolean>>({})
     const [mode, setMode] = useState<Mode>("details")
     const [confirmArchive, setConfirmArchive] = useState(false)
+    const [confirmRestore, setConfirmRestore] = useState(false)
+    const [restoreReason, setRestoreReason] = useState("")
+    const [restoreProblem, setRestoreProblem] = useState<string | null>(null)
     const headingId = `relationship-editor-heading-${relationshipId}`
 
     const markDirty = useCallback((key: string, label: string | null) => {
@@ -207,13 +226,12 @@ export function RelationshipEditor({
         const own = await detail.refetch()
         const listed = await onChanged(change)
         const outcome = combineRefetchOutcomes([own, listed])
-        const note =
+        const done = result.changed === false ? "Nothing changed" : message
+        const note: SaveNote =
             own !== "ok"
-                ? "Saved. The latest version could not be loaded; do not save it again."
-                : result.changed === false
-                  ? "Nothing changed"
-                  : message
-        announce(note)
+                ? { text: "Saved. The latest version could not be loaded; do not save it again.", done, unreadVersion: result.row_version }
+                : { text: done, done, unreadVersion: null }
+        announce(note.text)
         return { note, outcome }
     }
     const shared: Shared = {
@@ -223,6 +241,7 @@ export function RelationshipEditor({
         markDirty,
         markPending,
         afterWrite,
+        shownVersion: view?.row_version ?? 0,
         stale,
         loadLatest: () => void detail.refetch(),
     }
@@ -386,12 +405,11 @@ export function RelationshipEditor({
                             type="button"
                             className="authoring-button"
                             disabled={lifecycle.disabled}
-                            onClick={() =>
-                                lifecycle.run(
-                                    { op: "restore", body: { expected_row_version: view.row_version } },
-                                    { accept: () => undefined, message: "Relationship restored" },
-                                )
-                            }
+                            onClick={() => {
+                                setRestoreReason("")
+                                setRestoreProblem(null)
+                                setConfirmRestore(true)
+                            }}
                         >
                             Restore relationship
                         </button>
@@ -399,6 +417,33 @@ export function RelationshipEditor({
                 </div>
                 <SavedNote note={lifecycle.note} dirty={false} />
             </div>
+            <ConfirmDialog
+                open={confirmRestore}
+                title="Restore this relationship?"
+                description="It goes back into use, and readers who may see it see it again."
+                confirmLabel="Restore relationship"
+                reason={{
+                    label: "Reason",
+                    required: true,
+                    value: restoreReason,
+                    onChange: setRestoreReason,
+                    error: restoreProblem,
+                }}
+                onConfirm={() => {
+                    const problem = validateReason(restoreReason, true)
+                    setRestoreProblem(problem)
+                    if (problem !== null) return
+                    setConfirmRestore(false)
+                    lifecycle.run(
+                        {
+                            op: "restore",
+                            body: { expected_row_version: view.row_version, reason: restoreReason.trim() },
+                        },
+                        { accept: () => undefined, message: "Relationship restored" },
+                    )
+                }}
+                onCancel={() => setConfirmRestore(false)}
+            />
             <ConfirmDialog
                 open={confirmArchive}
                 title="Archive and discard unsaved input?"

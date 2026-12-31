@@ -192,7 +192,9 @@ def request_npc_conversation_turn_endpoint(
     # Decision G-2: every caller, `canon.edit` included, proves the established party perspective
     # (`character.view_knowledge` for the character, the party in this campaign, the character a current
     # member at the campaign clock). One non-disclosing 404.
-    if not access.has_capability(PERSPECTIVE_CAPABILITY, character_id=body.requesting_character_id):
+    if access.denies_whole_character(body.requesting_character_id) or not access.has_capability(
+        PERSPECTIVE_CAPABILITY, character_id=body.requesting_character_id
+    ):
         raise PartyPerspectiveRefusedError("party perspective not authorized")
     perspective_facts_or_refuse(
         connection,

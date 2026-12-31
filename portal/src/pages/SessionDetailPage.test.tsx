@@ -283,6 +283,16 @@ describe("SessionDetailPage participants", () => {
         expect(runLink()).toBeNull()
     })
 
+    it("labels the status as the session list does, not with the lifecycle code", () => {
+        const overview = () => screen.getByRole("region", { name: "Overview" })
+        const done = renderSessionDetail(withRoster({ play_status: "completed", status_code: "active" }), ["canon.edit"])
+        expect(within(overview()).getByText("Completed")).toBeInTheDocument()
+        expect(within(overview()).queryByText("active")).toBeNull()
+        done.unmount()
+        renderSessionDetail(withRoster({ play_status: "completed", status_code: "archived" }), ["canon.edit"])
+        expect(within(overview()).getByText("Completed (archived)")).toBeInTheDocument()
+    })
+
     it("shows a member only the participants returned, linking only those the server says open", () => {
         renderSessionDetail({
             ...sessionFixture,

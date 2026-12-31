@@ -22,8 +22,9 @@ export const QUEST_COMMAND_MESSAGE: Readonly<Record<string, string>> = {
 }
 
 export interface QuestCommandHandle {
-    // Sends one command. `after` runs once the command succeeded and the quest was read again, so a
-    // form clears only what its own successful command consumed.
+    // Sends one command. `after` runs once the server has confirmed it, before the quest is read again,
+    // so a form clears only what its own successful command consumed and holds nothing sent as unsaved
+    // meanwhile.
     send: (command: QuestCommand, message: string, after?: () => void) => void
     busy: boolean
     // The section's own failure notice, or null. It lives in the section that sent the command.
@@ -55,8 +56,8 @@ export function useQuestCommand({
         onSuccess: async () => {
             const done = pending.current
             pending.current = null
-            const outcome = await refetch()
             done?.after()
+            const outcome = await refetch()
             // A confirmed write whose re-read failed is reported by the mutation, not as done.
             if (outcome === "ok" && done?.message) announce(done.message)
             return outcome

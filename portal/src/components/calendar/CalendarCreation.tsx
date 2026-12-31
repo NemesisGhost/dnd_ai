@@ -10,6 +10,7 @@ import { useStagedNavigation } from "../staged/useStagedNavigation"
 import { useSession } from "../../context/SessionContext"
 import { useAuthoringMutation } from "../../hooks/useAuthoringMutation"
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard"
+import { useOutcomeUnknown } from "../../hooks/outcomeUnknown"
 import type { CalendarReceipt, CreateCalendarBody } from "../../types/worldTime"
 import { toCalendarBody } from "../../utils/worldTimeForm"
 import { CalendarBasics } from "./CalendarBasics"
@@ -43,6 +44,7 @@ export function CalendarCreation({ worldId }: { worldId: string }) {
     const [attempt, setAttempt] = useState(0)
     const nav = useStagedNavigation<CalendarStep, CalendarStep>(STEP_REFS, "basics", { ready: true })
     const guard = useUnsavedChangesGuard(draft.touched)
+    const unknownOutcome = useOutcomeUnknown(guard.blocked)
     const worldHref = `/worlds/${encodeURIComponent(worldId)}`
 
     const mutation = useAuthoringMutation<CreateCalendarBody, CalendarReceipt>({
@@ -214,7 +216,8 @@ export function CalendarCreation({ worldId }: { worldId: string }) {
             <ConfirmDialog
                 open={guard.blocked}
                 title="Discard unsaved changes?"
-                description="You have entered details for a new calendar that have not been saved."
+                description={
+unknownOutcome ? "You have entered details for a new calendar that may not have been saved." : "You have entered details for a new calendar that have not been saved."}
                 confirmLabel="Discard changes"
                 onConfirm={guard.discard}
                 onCancel={guard.stay}

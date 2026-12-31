@@ -11,6 +11,8 @@ interface InvitationsSectionProps {
     onMutationStart: () => void
     issuedToken: string | null
     onIssuedTokenChange: (token: string | null) => void
+    // Whether an issue is still unanswered or its answer was lost, for the page's departure guard.
+    onUnresolvedChange?: (unresolved: "pending" | "uncertain" | null) => void
 }
 
 function formatTimestamp(timestamp: string): string {
@@ -21,7 +23,7 @@ function formatTimestamp(timestamp: string): string {
 }
 
 function createStatusMessage(
-    kind: "pending" | "success" | "replayed" | "denied" | "conflict" | "error",
+    kind: "pending" | "success" | "replayed" | "denied" | "conflict" | "error" | "uncertain",
 ): string {
     switch (kind) {
         case "pending":
@@ -36,6 +38,8 @@ function createStatusMessage(
             return "This invitation request conflicted with another request. Try again."
         case "error":
             return "The invitation could not be issued. Try again."
+        case "uncertain":
+            return "The portal cannot tell whether this invitation was issued. Check the outstanding invitations below before issuing another."
     }
 }
 
@@ -173,6 +177,7 @@ export function InvitationsSection({
     onMutationStart,
     issuedToken,
     onIssuedTokenChange,
+    onUnresolvedChange,
 }: InvitationsSectionProps) {
     const emailInputId = useId()
     const createStatusId = useId()
@@ -196,9 +201,16 @@ export function InvitationsSection({
             setCopyLinkStatus("idle")
             retry()
         },
+        retry,
     )
 
     const isCreatePending = createStatus.kind === "pending"
+    const unresolved =
+        createStatus.kind === "pending" || createStatus.kind === "uncertain" ? createStatus.kind : null
+    useEffect(() => {
+        onUnresolvedChange?.(unresolved)
+    }, [unresolved, onUnresolvedChange])
+    useEffect(() => () => onUnresolvedChange?.(null), [onUnresolvedChange])
 
     async function handleCopyToken(): Promise<void> {
         if (issuedToken === null) {
@@ -257,7 +269,8 @@ export function InvitationsSection({
                     autoComplete="off"
                     onChange={(event) => {
                         setInvitedEmail(event.currentTarget.value)
-                        if (createStatus.kind !== "idle") {
+                        // An unknown outcome stays unknown however the label is edited.
+                        if (createStatus.kind !== "idle" && createStatus.kind !== "uncertain") {
                             reset()
                         }
                     }}
@@ -279,7 +292,8 @@ export function InvitationsSection({
                         createStatus.kind === "replayed" ||
                         createStatus.kind === "denied" ||
                         createStatus.kind === "conflict" ||
-                        createStatus.kind === "error"
+                        createStatus.kind === "error" ||
+                        createStatus.kind === "uncertain"
                             ? "access-role-editor__status access-role-editor__status--error"
                             : "access-role-editor__status"
                     }

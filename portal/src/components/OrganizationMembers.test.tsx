@@ -149,6 +149,19 @@ describe("OrganizationMembers", () => {
         expect(screen.getByRole("form", { name: "Organization status" })).toBeInTheDocument()
     })
 
+    // Decision D-3: the status is the latest recorded one, with the world time it takes effect at.
+    it.each([
+        [{ status_effective: "Year 3", status_takes_effect_later: false }, "Latest recorded status: dormant (effective Year 3)"],
+        [{ status_effective: "Year 9", status_takes_effect_later: true }, "Latest recorded status: dormant (takes effect at Year 9)"],
+        [{ status_effective: null, status_takes_effect_later: false }, "Latest recorded status: dormant"],
+        [{ status: null, status_effective: null, status_takes_effect_later: false }, "Latest recorded status: not recorded"],
+    ])("labels the latest recorded status %#", async (fields, text) => {
+        setup(roster(fields))
+        const form = await screen.findByRole("form", { name: "Organization status" })
+        expect(within(form).getByTestId("latest-status").textContent).toBe(text)
+        expect(screen.queryByText(/^Now:/)).toBeNull()
+    })
+
     it("keeps Add a member closed until asked, then opens it beside the roster and closes it on Cancel", async () => {
         setup()
         const button = await screen.findByRole("button", { name: "Add a member" })

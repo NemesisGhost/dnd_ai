@@ -604,3 +604,35 @@ describe("WorldsPage filter announcements bind to the latest fresh read (C06-1)"
         expect(announce).not.toHaveBeenCalledWith(expect.stringContaining("including archived"))
     })
 })
+
+// A person can change the filter after a list is on screen and before React has run that render's
+// passive effects. Testing Library's `act` flushes them first, so this test renders outside it.
+describe("F11: a change made as soon as the list appears", () => {
+    it("is still announced when the fresh read settles", async () => {
+        const server = installMockServer()
+        server.on("GET", /^\/worlds\?/, page([world("w1", "Eberron")], "cur"))
+        const environment = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }
+        const { announce } = render()
+        environment.IS_REACT_ACT_ENVIRONMENT = false
+        try {
+            await new Promise<void>((done) => {
+                // A mutation observer runs between the commit and the passive effects.
+                const observer = new MutationObserver(() => {
+                    const box = document.querySelector<HTMLInputElement>('input[type="checkbox"]')
+                    if (box !== null && document.body.textContent?.includes("Only the first 100")) {
+                        observer.disconnect()
+                        box.click()
+                        done()
+                    }
+                })
+                observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+            })
+        } finally {
+            environment.IS_REACT_ACT_ENVIRONMENT = true
+        }
+        await waitFor(() =>
+            expect(announce).toHaveBeenCalledWith("Showing 1 world, including archived."),
+        )
+        expect(announce).toHaveBeenCalledTimes(1)
+    })
+})

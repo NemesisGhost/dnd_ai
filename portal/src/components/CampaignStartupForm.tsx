@@ -138,7 +138,9 @@ export function CampaignStartupForm({
                 <select
                     id={selectId}
                     className="campaign-startup-form__select"
-                    value={choice.campaignId}
+                    // A choice the list no longer holds shows the placeholder, not the first campaign: a browser
+                    // fires no change for the option already shown, so that campaign could not be chosen.
+                    value={selectedCampaignAvailable ? choice.campaignId : ""}
                     disabled={!preferredSelected || pending}
                     required={preferredSelected}
                     onChange={(event) =>

@@ -2408,6 +2408,8 @@ a.app-header__title:focus-visible {
    (.portal-sidebar__access-group above). */
 .access-tab-nav__list {
   display: flex;
+  /* The four tabs wrap at narrow widths instead of widening the page. */
+  flex-wrap: wrap;
   gap: 0.5rem;
   padding: 0;
   margin: 0 0 1rem;

@@ -12,6 +12,7 @@ import {
     applyDirection,
     compareNullableTimestamps,
 } from "../utils/sorting"
+import { sessionStatusLabel } from "../utils/sessionStatus"
 import type { SortDirection } from "../utils/sorting"
 
 interface SessionsPageProps {
@@ -71,13 +72,6 @@ function renderTimestamp(timestamp: string | null) {
     )
 }
 
-const PLAY_STATUS_LABEL: Readonly<Record<string, string>> = {
-    unscheduled: "Not scheduled",
-    scheduled: "Scheduled",
-    in_progress: "In progress",
-    completed: "Completed",
-}
-
 // `state` is the Sessions task the list is the page of: a session opened from here is a step of it.
 const columnsFor = (state: CrumbState | undefined): SortableTableColumn<CampaignSessionListItem>[] => [
     {
@@ -99,10 +93,7 @@ const columnsFor = (state: CrumbState | undefined): SortableTableColumn<Campaign
                 (a.play_status ?? "").localeCompare(b.play_status ?? ""),
             ),
         ),
-        render: (session) =>
-            `${PLAY_STATUS_LABEL[session.play_status ?? "unscheduled"] ?? "Not scheduled"}${
-                session.status_code === "archived" ? " (archived)" : ""
-            }`,
+        render: (session) => sessionStatusLabel(session),
     },
     {
         key: "session_scheduled_for",

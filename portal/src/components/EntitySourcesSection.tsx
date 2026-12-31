@@ -4,6 +4,8 @@ import { Link } from "react-router"
 import { attachSource, createSource, detachSource, provenancePath, sourcesPath } from "../api/sources"
 import { useSession } from "../context/SessionContext"
 import { useAuthoringMutation } from "../hooks/useAuthoringMutation"
+import { useConfirmedRefresh } from "../hooks/useConfirmedRefresh"
+import { useKept } from "../hooks/useKeptResource"
 import { combineRefetchOutcomes } from "../utils/refreshOutcome"
 import { useAuthoringResource } from "../hooks/useAuthoringResource"
 import { useHeldWorldCapability, WORLD_CANON_READ_PRIVATE } from "../hooks/useWorldCapability"
@@ -90,6 +92,8 @@ function LoadedSources({
     const [reference, setReference] = useState("")
     const [problem, setProblem] = useState<string | null>(null)
     const [done, setDone] = useState<string | null>(null)
+    // What the last confirmed change says once it has happened.
+    const [saved, setSaved] = useState<string | null>(null)
     const [adding, setAdding] = useState(false)
     const mutation = useAuthoringMutation<Command, unknown>({
         scopeKey: `sources:${entityId}`,
@@ -113,6 +117,7 @@ function LoadedSources({
         },
         onSuccess: async () => {
             const message = done
+            setSaved(message)
             setDone(null)
             setChoice("")
             setType("")
@@ -125,16 +130,25 @@ function LoadedSources({
     })
     const error = mutation.status.kind === "error" ? mutation.status.error : null
     const explained = error?.code ? (CODE_MESSAGE[error.code] ?? null) : null
-    const busy = mutation.status.kind === "pending"
+    const refreshed = useConfirmedRefresh({
+        status: mutation.status,
+        reset: mutation.reset,
+        what: "list of sources",
+        message: saved,
+        read: async () => combineRefetchOutcomes(await Promise.all([provenance.refetch(), sources.refetch()])),
+    })
+    // What was last read stays on screen when reading it again fails.
+    const view = useKept(provenance.state, entityId)
+    const list = useKept(sources.state, campaignId)
+    // Nothing further is sent while what is shown is from before a confirmed change.
+    const busy = mutation.status.kind === "pending" || refreshed.held
     const dirty = choice !== "" || type !== "" || title.trim() !== "" || reference.trim() !== ""
     useEffect(() => {
         onDirtyChange?.(dirty)
         return () => onDirtyChange?.(false)
     }, [dirty, onDirtyChange])
 
-    if (provenance.state.kind !== "ready" || sources.state.kind !== "ready") return null
-    const view = provenance.state.data
-    const list = sources.state.data
+    if (view === null || list === null) return null
     const attachedIds = new Set(view.links.filter((l) => l.is_attached).map((l) => l.source_id))
     const available = list.items.filter((s) => !attachedIds.has(s.source_id))
     const attached = view.links.filter((l) => l.is_attached)
@@ -151,6 +165,7 @@ function LoadedSources({
     const body = (
         <>
             {intro}
+            {refreshed.notice}
             {explained !== null ? (
                 <p role="alert">{explained}</p>
             ) : error !== null ? (
